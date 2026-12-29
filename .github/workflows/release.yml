@@ -43,6 +43,8 @@ jobs:
 
       - name: Build AppImage
         working-directory: apps/desktop/src-tauri
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
         run: pnpm dlx @tauri-apps/cli@2.12.6 build --bundles appimage
 
       - name: Collect artifact
