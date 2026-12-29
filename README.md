@@ -34,9 +34,13 @@ server crates exist from day one — agents are a first-class audience.
 
 ## Status
 
-**v0 scaffold.** The workspace, docs, and CI exist; every crate is
-intentionally empty of code. See [docs/architecture.md](docs/architecture.md)
-and [docs/vision.md](docs/vision.md).
+**W1 foundation built.** `aswattha-core` and `aswattha-cli` implement the
+vault, blocks/takes/moments history, the Loro document + Markdown projector,
+the SQLite FTS5 + graph index, the view-time word diff, and the `aswattha`
+command-line tool, with 72 tests green. The remaining crates are stubs for
+W2+ (app shell, API/MCP, canvas, sync, publish, packaging). See
+[docs/architecture.md](docs/architecture.md),
+[docs/decisions.md](docs/decisions.md), and [docs/vision.md](docs/vision.md).
 
 ## Build
 
@@ -45,21 +49,33 @@ Rust stable, edition 2021:
 ```sh
 cargo check --workspace
 cargo test --workspace
+cargo run -p aswattha-cli -- --help
 ```
 
-CI runs the same on every push to `main` and every pull request.
+CI runs check + test on every push to `main` and every pull request.
+
+### Quick start
+
+```sh
+aswattha init ~/notes/vault
+cd ~/notes/vault
+aswattha new "My first note" --body "Hello [[Second Note]]."
+aswattha show "My first note" --json
+aswattha search hello
+aswattha graph
+```
 
 ## Layout
 
 | Crate | Role |
 | --- | --- |
-| `aswattha-core` | Vault model: notes, links, graph; the only crate that touches vault files |
-| `aswattha-sync` | GitHub sync base + encrypted P2P replication above it |
-| `aswattha-publish` | Publish API for the study site |
-| `aswattha-api` | Local HTTP API on 127.0.0.1 |
-| `aswattha-mcp` | MCP server for AI agents |
-| `aswattha-cli` | Command-line interface |
-| `aswattha-app` | App shell: editor, edgeless canvas, flows |
+| `aswattha-core` | Vault model: Loro note documents, blocks/takes/moments, Markdown projector, FTS5 index, graph export, diff |
+| `aswattha-sync` | GitHub sync base + encrypted P2P replication above it (W6) |
+| `aswattha-publish` | Publish API for the study site (W7) |
+| `aswattha-api` | Local HTTP API on 127.0.0.1 (W2) |
+| `aswattha-mcp` | MCP server for AI agents (W2) |
+| `aswattha-cli` | Command-line interface (`aswattha`) |
+| `aswattha-app` | App shell: editor, edgeless canvas, flows (W2+) |
 
 ## License
 

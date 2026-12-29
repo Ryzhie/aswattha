@@ -1,9 +1,32 @@
-//! Aswattha's vault model: the trunk of the tree.
+//! Aswattha's core: the trunk of the tree.
 //!
-//! Owns the on-disk truth of the vault — notes as plain Markdown with a
-//! JSON sidecar per note — plus wiki-links, backlinks, and the knowledge
-//! graph derived from them. Every other crate reads and writes the vault
-//! through this one.
+//! Owns the on-disk truth of a vault: one Loro CRDT document per note as the
+//! source of truth, plain Markdown + JSON sidecars as its projection, the
+//! Variorum-style block/take/moment history, a derived SQLite FTS5 + link
+//! index, the knowledge-graph export, and the view-time word diff.
 //!
-//! v0 skeleton: intentionally empty of code. The shape is being set by the
-//! research threads; see docs/architecture.md.
+//! * `Vault` — high-level operations over a vault directory.
+//! * `NoteDoc` — the Loro document model for a single note.
+//! * `projector` — deterministic Loro -> Markdown rendering and atomic writes.
+//! * `diff` — tokenized, budgeted Myers diff with space absorption.
+//! * `index` / `graph` — derived search and graph state (rebuildable).
+
+pub mod diff;
+pub mod doc;
+pub mod error;
+pub mod frontmatter;
+pub mod graph;
+pub mod history;
+pub mod index;
+pub mod markdown;
+pub mod model;
+pub mod projector;
+pub mod store;
+pub mod ulid;
+pub mod vault;
+
+pub use diff::{compare, compare_with_budget, DiffResult, DiffRun, DiffRunKind};
+pub use doc::NoteDoc;
+pub use error::{AswatthaError, Result};
+pub use model::*;
+pub use vault::{Vault, VaultOptions};

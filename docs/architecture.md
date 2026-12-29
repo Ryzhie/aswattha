@@ -1,9 +1,9 @@
-# Architecture — v0 skeleton
+# Architecture
 
-> **Status: v0.** Coarse by design: this is the skeleton the scaffold commits
-> to, to be refined by the research threads. Calls the research has already
-> made are cited and adopted; everything else is an open question, numbered
-> at the end.
+> **Status: W1 foundation built.** `aswattha-core` and `aswattha-cli` are
+> implemented and tested; the other five crates remain library stubs for W2+.
+> This document is the working spec the code follows. Numbered decisions with
+> rationale and test evidence live in [decisions.md](decisions.md).
 
 ## Shape
 
@@ -12,14 +12,14 @@ One Rust core, many surfaces, plain files on disk.
 ```mermaid
 graph TD
     subgraph Surfaces
-        APP["aswattha-app"]
-        CLI["aswattha-cli"]
-        API["aswattha-api"]
-        MCP["aswattha-mcp"]
-        PUB["aswattha-publish"]
+        APP["aswattha-app (W2)"]
+        CLI["aswattha-cli (W1, built)"]
+        API["aswattha-api (W2)"]
+        MCP["aswattha-mcp (W2)"]
+        PUB["aswattha-publish (W7)"]
     end
-    CORE["aswattha-core — vault model"]
-    SYNC["aswattha-sync"]
+    CORE["aswattha-core (W1, built)"]
+    SYNC["aswattha-sync (W6)"]
     APP --> CORE
     APP --> SYNC
     CLI --> CORE
@@ -29,43 +29,210 @@ graph TD
     SYNC --> CORE
 ```
 
-| Crate | Responsibility |
+| Crate | Status | Responsibility |
+| --- | --- | --- |
+| `aswattha-core` | **built (W1)** | Vault, note documents (Loro), blocks/takes/moments, projector, FTS5 index, graph export, diff. The only crate that touches vault files. |
+| `aswattha-cli` | **built (W1)** | `aswattha` binary over the same core operations. |
+| `aswattha-sync` | stub (W6) | GitHub bridge + iroh P2P + age envelopes, using the core's export/import seam. |
+| `aswattha-publish` | stub (W7) | One-way publish API for the study site (ORIG-44 contract). |
+| `aswattha-api` | stub (W2) | Local HTTP API on 127.0.0.1, token-authenticated. |
+| `aswattha-mcp` | stub (W2) | MCP server (stdio) sharing the API operation set. |
+| `aswattha-app` | stub (W2) | Tauri 2 + React 19 + CodeMirror 6 shell. |
+
+## Storage and identity
+
+The vault is a directory:
+
+```text
+<vault>/
+  notes/
+    <slug>.md            Markdown projection (YAML frontmatter + body)
+    <slug>.md.json       JSON sidecar (id, links, history summary)
+  .aswattha/
+    vault.json           vault id, name, schema, settings (history_pruning, last_idle_sweep_ms)
+    store/
+      <hex(id)>.loro     one Loro document per note — the source of truth
+    tombstones.json      sticky app-level deletions
+```
+
+Derived state (never synced, rebuildable):
+
+```text
+$ASWATTHA_STATE_DIR/<vault-key>/index.sqlite      # or
+$XDG_STATE_HOME/aswattha/<vault-key>/index.sqlite # or
+~/.local/state/aswattha/<vault-key>/index.sqlite
+```
+
+`<vault-key>` is the first 16 hex characters of SHA-256 over the canonical
+vault path.
+
+### The projection rule
+
+- **One Loro document per note** is the source of truth the app edits.
+- **Markdown is a deterministic projection**: `render(doc)` is byte-identical
+  to the file on disk after every commit; writes are atomic (temp file in the
+  same directory + rename) and skipped when bytes are unchanged.
+- **File → document** on boot (`Vault::open`) and on `rescan`: parse Markdown
+  into blocks, align against the document's placed blocks (unchanged blocks
+  keep their ids; blocks edited in place keep their ids; deleted blocks are
+  unplaced but kept in the document as history), mint a ULID into frontmatter
+  when missing, and update the document + index. Re-importing content equal to
+  `render(doc)` is a no-op (zero ops, zero moments, identical store bytes).
+- **External deletion never deletes**: if a note's file disappears, `rescan`
+  re-projects it from the document and reports `restored_from_deletion`.
+- **App deletion is a sticky tombstone**: `delete_note` removes the file, the
+  sidecar, the document and its index row, and records the id in
+  `tombstones.json`. A resurrected file carrying that id is removed again and
+  reported as `tombstone_enforced`.
+
+### Note file format
+
+```markdown
+---
+id: 01J...            # stable ULID (non-ULID legacy ids are preserved)
+title: My Note
+type: concept         # optional
+tags: [maths, analysis]
+aliases: [MN]         # optional
+created: 2026-12-29T15:00:00Z
+updated: 2026-12-29T15:04:12Z
+<unknown keys sorted and preserved>
+---
+# Heading
+
+Body paragraph. [[Wiki Link]]
+```
+
+Canonical key order is `id`, `title`, `type`, `tags`, `aliases`, `created`,
+`updated`, then unknown keys sorted. Unknown frontmatter keys are preserved
+through Loro and re-emitted. `path` is stored in document metadata, not in the
+frontmatter.
+
+### Loro document schema
+
+One `LoroDoc` per note with fixed root containers:
+
+| Container | Type | Contents |
+| --- | --- | --- |
+| `meta` | `LoroMap` | id, title, type, tags (JSON), aliases (JSON), created/updated strings, `created_ms`/`updated_ms` (i64), extra frontmatter (JSON), vault-relative `path` |
+| `order` | `LoroList` | placed block ids, in note order (placements) |
+| `choices` | `LoroMap` | block id → chosen take id (the choice lives on the pointer) |
+| `blocks` | `LoroMap` | block id → JSON `BlockMeta` (take fan, default take, timestamps) |
+| `texts` | `LoroMap` | take id → mergeable `LoroText` (one mutable text per take) |
+| `moments` | `LoroMap` | moment id → JSON `Moment` (append-only full-text snapshots) |
+| `note_moments` | `LoroMap` | note-moment id → JSON `NoteMoment` (entries: block id, take id, position, pinned moment id — ids and positions only, no words) |
+| `edges` | `LoroMap` | edge id → JSON `Edge` (`derived_from` / `version_of` block lineage) |
+
+Take texts use Loro's mergeable child containers
+(`ensure_mergeable_text(take_id)`), so concurrent first creation on two
+devices resolves to the same container. Metadata blobs are LWW JSON strings;
+this is sufficient for single-user W1 and documented in decisions D5.
+
+`NoteDoc` exposes the sync seam: `to_bytes()` / `from_bytes()` for snapshots,
+`version_vector()`, `export_updates(&vv)` / `export_all_updates()`, and
+`import(bytes)`. Two documents that start from one snapshot, edit different
+blocks offline, and exchange updates converge to identical projected Markdown
+(tested). Peer ids are Loro's random per-session ids; per-device identity is a
+W6 concern.
+
+### Blocks and Markdown segmentation
+
+- Blocks are separated by blank lines (whitespace-only lines).
+- Blank lines inside fenced code blocks (`` ``` `` / `~~~`) do not split a
+  block.
+- ATX headings (`#` … `######` followed by space/EOL) are always their own
+  block.
+- Rendering joins block texts with `"\n\n"` and adds a single trailing `"\n"`
+  (empty body renders as `""`).
+- Stored block text must be a single non-empty block: `is_single_block(text)`
+  requires `parse_blocks(text) == [text]`. `edit_block` rejects multi-paragraph
+  or empty text; `set_body`/import align whole bodies instead.
+- `split_block` splits at a character index (trimming whitespace at the cut);
+  `merge_blocks` joins adjacent blocks with `"\n"`, falling back to `" "` when
+  the second block starts with a heading; `delete_block` unplaces the block
+  but keeps its metadata, texts, and moments in the document.
+
+## Versioned writing (Variorum model)
+
+Entities: **note** → ordered **placements** → **block** → **take** (the fan) →
+**moment** (append-only full-text snapshot) → **choice** (on the placement) →
+**edge**; plus **note_moment** / **note_moment_entry**.
+
+- A **moment** is `{ id, block_id, take_id, text, kind: manual|auto, label, created_at }`,
+  ordered by `(created_at, id)` — never a per-take sequence number.
+- A **note moment** records placements + choices + order, pinning each entry to
+  a take moment id (`{ block_id, take_id, position, moment_id }`). Entries
+  contain ids and positions only, no user words.
+- **Capture occasions**:
+  - *Manual*: `commit` on a block (named moment, never pruned) or `version`
+    (whole-note moment).
+  - *Quiet ("leaving")*: `capture_quiet` appends one `auto` moment per placed
+    block whose chosen take is dirty (current text ≠ latest moment text); clean
+    takes gain nothing.
+  - *Idle backstop*: `sweep_idle(idle_ms, now_ms)` captures quiet moments for
+    notes untouched for the window, with a low-water-mark from the previous
+    sweep (`last_idle_sweep_ms`) so unchanged notes are skipped. A second sweep
+    inside the window adds none.
+  - *Structural acts* (`insert_block`, `delete_block`, `move_block`,
+    `split_block`, `merge_blocks`) capture an automatic whole-note moment and
+    snapshot any dirty chosen takes first.
+  - *Import* captures `auto` moments for changed/created takes (`imported`) and
+    a note moment when structure changed.
+  - Not on every keystroke: `edit_block` only mutates the working text.
+- **Restore saves-now-first**: restoring a moment appends an `auto` moment
+  ("before restore") of the current text when it differs, then sets the take
+  text to the snapshot. History is append-only; restoring never truncates.
+- **Pruning**: Standard policy prunes `auto` moments older than 90 days beyond
+  the newest 10 per take; manual moments are never pruned; moments pinned by
+  any note-moment entry are never pruned; `history_pruning = never` prunes
+  nothing. `Vault::prune` returns the pruned list.
+- **Diff is view-time only**: word-token Myers with a 1,000-token-edit budget,
+  coarse single-change fallback past the budget, plain-space absorption, and
+  paragraph breaks never absorbed. Three renderings (`old`, `new`, `unified`)
+  are derived from one answer; nothing is stored.
+
+## Search and graph (derived)
+
+SQLite (bundled, WAL) at the state-dir index path:
+
+- `notes` table (id, path, title, body, tags JSON, aliases JSON, type,
+  created, updated, updated_ms, content_hash)
+- `notes_fts` FTS5 virtual table (`id UNINDEXED, title, body, tags`,
+  `unicode61 remove_diacritics 2`); queries are sanitized into prefix terms
+  joined by `AND`, ranked by `bm25`, with body snippets.
+- `links` table: `(from_id, target_key, target_raw, kind, count)` where `kind`
+  is `link` or `embed`.
+
+The index is never synced and is rebuilt automatically when its `vault_id` /
+schema does not match, when the indexed note count differs from the live
+document count, or on demand (`rebuild_index`).
+
+Wiki-links are `[[target]]`, `[[target|label]]`, `[[target#heading]]`, and
+`![[embed]]`, skipping fenced code blocks and inline code spans. Targets
+resolve by note id, then title (case-insensitive), then alias, then path (with
+or without `notes/` and `.md`, or file stem); unresolved targets are reported
+separately. Graph export: `{ nodes, edges, unresolved }` with per-node link and
+backlink counts; `backlinks` and `links` are available per note. Graph/backlink
+links are note-level; block-lineage edges stay in the note document.
+
+## CLI
+
+`aswattha [--vault <path>] [--json] <command>`; the vault is discovered from
+`--vault`, `$ASWATTHA_VAULT`, or the nearest parent containing `.aswattha`.
+
+| Group | Commands |
 | --- | --- |
-| `aswattha-core` | The vault model and the only crate that touches vault files: Markdown notes + JSON sidecars, wiki-links, backlinks, the derived knowledge graph. |
-| `aswattha-sync` | Sync engine. GitHub sync is the base transport (history for free); end-to-end encrypted P2P replication layers on top. Only the document scope of app state syncs — presence (cursors, selection) and session (camera, zoom, UI prefs) stay local. |
-| `aswattha-publish` | Publish API: renders selected notes and graph data and pushes them to the study site. One-way; the vault stays the source of truth. |
-| `aswattha-api` | Local HTTP API on 127.0.0.1, token-authenticated: the programmatic surface for the app, scripts, and integrations. |
-| `aswattha-mcp` | MCP server (stdio) exposing vault operations to AI agents; shares its operation set with the local HTTP API. |
-| `aswattha-cli` | Command-line surface over the same core operations. |
-| `aswattha-app` | The app shell: editor, edgeless infinite canvas, guided flows, graph view. |
+| Vault | `init [path] [--name]`, `status`, `policy <standard\|never>`, `rebuild-index`, `delete <note>`, `rescan` |
+| Notes | `new <title> [--body|--body-file] [--tags] [--alias] [--type]`, `import <files...>`, `list`, `show <note> [--raw]` |
+| Blocks | `edit <note> <block> (--text|--file|--stdin)`, `body <note> (--text|--file|--stdin)`, `insert <note> <text> --index N`, `delete-block`, `move-block`, `split-block --at N`, `merge-blocks <first> <second>`, `edge` |
+| History | `commit <note> [--block] [--label] [--kind manual\|auto]`, `restore <note> <block> <moment>`, `history <note> [--block]`, `diff <note> <block> --from <m\|now> [--to <m\|now>] [--format old\|new\|unified\|json]`, `version`, `versions`, `show-version`, `capture`, `sweep`, `prune` |
+| Query | `search <query> [--limit]`, `graph`, `backlinks <note>`, `links <note>` |
 
-All seven crates are empty library stubs today; `aswattha-api`,
-`aswattha-cli`, and `aswattha-app` grow their binary entry
-points with the first features.
+Notes resolve by id, path, title, alias, slug, or unique id prefix; blocks and
+moments resolve by exact id or unique prefix. `--json` emits pretty JSON for
+the data commands; `graph` always prints JSON.
 
-## Storage
-
-- Notes are **plain Markdown** on disk — the source of truth, readable by any
-  editor, owned by no app.
-- Each note has a **JSON sidecar** (`<note>.md.json`) holding what
-  Markdown cannot: stable note id, link cache, canvas positions, version
-  metadata. Schema is open (open question 1).
-- The knowledge graph is **derived** from the notes, not stored as truth.
-- Canvas boards are records in the same store as notes: one record kind —
-  position + size + z-order + payload — with boards owning children
-  geometrically and identity living in ids, so notes are first-class
-  documents rendered live on the board (adopted from the canvas/moodboard
-  research, ORIG-42; moodboards later become a mode of this engine, not a
-  second system).
-
-## Surfaces
-
-- **CLI** — scriptable, agent-friendly.
-- **Local HTTP API** — 127.0.0.1 only, token-authenticated.
-- **MCP server** — the same operations, for AI agents.
-- **Publish API** — one-way push to the public study site.
-
-## Stack (adopted from the app-stack survey, ORIG-45)
+## Stack (adopted from ORIG-45)
 
 - Tauri 2 shell, React 19 + TypeScript frontend over the shared Rust core.
 - CodeMirror 6 for note editing.
@@ -74,37 +241,34 @@ points with the first features.
   dot grid) is CSS, not shaders.
 - `rmcp` for the MCP server.
 - Nothing on Blood or Rattle for the first slice.
+- No Manim anywhere in Aswattha (withdrawn by the owner, 2026-12-29).
 
-## Sync
+## Sync and publishing (designed, W6/W7)
 
-Two layers, in order:
+- **Sync**: Loro CRDT per note over iroh 1.x (`aswattha/sync/1`), GitHub bridge
+  as durable base, two-level `K_vault` envelope via age PQ recipients, FF-only
+  pushes, CRDT merge before re-commit. Core exposes the doc-level export/import
+  seam now; the vault doc, transport, and keys land in W6.
+- **Publishing**: runtime API + client render (ORIG-44 contract), single bearer
+  token for slice 1, garden behind the existing study-site cookie gate. Core
+  renders Markdown + graph data for `aswattha-publish` to push in W7.
 
-1. **GitHub sync** — git as transport: durable, versioned, already proven in
-   the existing vault (obsidian-git). The base layer Aswattha can always
-   fall back to.
-2. **Encrypted P2P** — end-to-end encrypted replication between the person's
-   own devices, layered above the GitHub base so the vault stays usable and
-   consistent even when GitHub is not reachable.
+## Deferred (designed for, not built)
 
-Conflict handling is an open question (3); whatever the answer, only
-document scope crosses devices.
+Lexicon, book/video library, moodboards (mode of the canvas engine), essay
+refinement + citations, multi-user presence (MLS), AI agent surfaces beyond the
+CLI/API/MCP contract, and the app shell itself (W2+).
 
-## Versioned writing
+## Verification
 
-Variorum-style: a work keeps its layers — drafts, annotations, published
-variants — as first-class versions rather than overwritten history. Whether
-this rides git or the sidecar is open (8).
-
-## Open questions for the research threads
-
-1. JSON sidecar schema (id, links, canvas positions, version metadata).
-2. Vault directory layout and naming.
-3. Sync conflict strategy: CRDT vs OT vs git-merge on Markdown.
-4. P2P transport, encryption primitives, and key management.
-5. Canvas record store format on disk (per-board vs per-item sidecars) and
-   how boards reference note ids.
-6. Publish pipeline: render target, site data format, deploy trigger.
-7. Graph index: full rebuild vs incremental maintenance.
-8. Versioned-writing model: git-backed layers vs sidecar version log.
-
-Each becomes testable when its owning thread lands.
+- `cargo test --workspace`: 45 core unit tests + 23 core integration tests +
+  4 CLI end-to-end tests, all green; `cargo clippy --workspace --all-targets`
+  clean.
+- Acceptance tests from ORIG-41 §12 are covered by
+  `crates/aswattha-core/tests/core_tests.rs`: commit/restore round-trip, quiet
+  capture cadence, pruning rule (15 auto + 3 manual → 5 prunable), diff
+  behaviour (space absorption, paragraph breaks, reconstruction, budget), and
+  no-keystroke-bloat (only moments at occasions).
+- Projector idempotence and no-op re-import are asserted byte-for-byte.
+- Import compatibility was smoke-tested against 40 real notes copied from the
+  existing original_intelligence vault (all imported, second rescan no-op).

@@ -6,4 +6,15 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[[bin]]
+name = "aswattha"
+path = "src/main.rs"
+
 [dependencies]
+aswattha-core = { path = "../aswattha-core" }
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

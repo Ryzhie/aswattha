@@ -25,8 +25,9 @@ graph TD
 
 ## Principles
 
-- **Local-first.** The vault is plain files on disk. Markdown is the source
-  of truth; metadata lives in a JSON sidecar next to each note. No cloud
+- **Local-first.** The vault is plain files on disk. Each note's Loro CRDT
+  document is the source of truth and the Markdown file + JSON sidecar are its
+  deterministic projection, so external editors stay first-class. No cloud
   service is required for any core act.
 - **One core, many surfaces.** A single Rust core serves the app, a CLI, a
   local HTTP API, and an MCP server for AI agents.

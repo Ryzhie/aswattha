@@ -1,0 +1,214 @@
+//! The Loro -> Markdown projector.
+//!
+//! The Markdown file is a rendering of the note's Loro document:
+//! * `render_note(doc)` is deterministic; after every commit the file on disk
+//!   is byte-identical to `render_note(doc)`.
+//! * Writing is atomic (temp file + rename) and skipped when the bytes are
+//!   unchanged.
+//! * A JSON sidecar (`<note>.md.json`) sits next to the note with the note id,
+//!   link cache, and history summary — what Markdown cannot carry.
+
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::Serialize;
+
+use crate::doc::NoteDoc;
+use crate::error::{AswatthaError, Result};
+use crate::frontmatter::{render_file, Frontmatter};
+use crate::markdown::{extract_wikilinks, render_blocks};
+use crate::model::{NoteMeta, NoteMoment};
+
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// The ordered placed blocks as `(block_id, take_id, text)`.
+pub fn placed_blocks(doc: &NoteDoc) -> Vec<(String, String, String)> {
+    let order = doc.order();
+    let choices = doc.choices();
+    let blocks = doc.blocks();
+    let mut out = Vec::with_capacity(order.len());
+    for block_id in order {
+        let Some(meta) = blocks.get(&block_id) else {
+            continue;
+        };
+        let take_id = choices
+            .get(&block_id)
+            .filter(|t| meta.take(t).is_some())
+            .cloned()
+            .unwrap_or_else(|| meta.default_take.clone());
+        let text = doc.take_text(&take_id).unwrap_or_default();
+        out.push((block_id, take_id, text));
+    }
+    out
+}
+
+/// Render the canonical Markdown body (blocks joined by blank lines).
+pub fn render_body(doc: &NoteDoc) -> String {
+    let texts: Vec<String> = placed_blocks(doc).into_iter().map(|(_, _, t)| t).collect();
+    render_blocks(&texts)
+}
+
+/// Convert note metadata to canonical frontmatter.
+pub fn frontmatter_for(meta: &NoteMeta) -> Frontmatter {
+    Frontmatter {
+        id: meta.id.clone(),
+        title: meta.title.clone(),
+        note_type: meta.note_type.clone(),
+        tags: meta.tags.clone(),
+        aliases: meta.aliases.clone(),
+        created: meta.created.clone(),
+        updated: meta.updated.clone(),
+        extra: meta.extra.clone(),
+    }
+}
+
+/// Render the complete canonical note file (frontmatter + body).
+pub fn render_note(doc: &NoteDoc) -> Result<String> {
+    let meta = doc.meta()?;
+    let fm = frontmatter_for(&meta);
+    let body = render_body(doc);
+    Ok(render_file(&fm, &body))
+}
+
+/// Sidecar JSON (`<note>.md.json`) content.
+#[derive(Debug, Clone, Serialize)]
+pub struct Sidecar {
+    pub schema: u32,
+    pub id: String,
+    pub title: String,
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_type: Option<String>,
+    pub tags: Vec<String>,
+    pub aliases: Vec<String>,
+    pub created: String,
+    pub updated: String,
+    pub block_count: usize,
+    pub links: Vec<SidecarLink>,
+    pub history: SidecarHistory,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SidecarLink {
+    pub target: String,
+    pub kind: String,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SidecarHistory {
+    pub moments: usize,
+    pub note_moments: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_moment_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_note_moment_at: Option<i64>,
+}
+
+pub fn sidecar_for(doc: &NoteDoc) -> Result<Sidecar> {
+    let meta = doc.meta()?;
+    let body = render_body(doc);
+    let mut links: Vec<SidecarLink> = Vec::new();
+    for link in extract_wikilinks(&body) {
+        if let Some(existing) = links
+            .iter_mut()
+            .find(|l| l.target == link.target && l.kind == link.kind.as_str())
+        {
+            existing.count += 1;
+        } else {
+            links.push(SidecarLink {
+                target: link.target,
+                kind: link.kind.as_str().to_string(),
+                count: 1,
+            });
+        }
+    }
+    let moments = doc.moments();
+    let note_moments: Vec<NoteMoment> = doc.note_moments();
+    let block_count = doc.order().len();
+    Ok(Sidecar {
+        schema: 1,
+        id: meta.id,
+        title: meta.title,
+        path: meta.path,
+        note_type: meta.note_type,
+        tags: meta.tags,
+        aliases: meta.aliases,
+        created: meta.created,
+        updated: meta.updated,
+        block_count,
+        links,
+        history: SidecarHistory {
+            moments: moments.len(),
+            note_moments: note_moments.len(),
+            latest_moment_at: moments.last().map(|m| m.created_at),
+            latest_note_moment_at: note_moments.last().map(|m| m.created_at),
+        },
+    })
+}
+
+/// Write bytes to `path` atomically (temp file in the same directory +
+/// rename). Returns `true` if the file was written, `false` if the existing
+/// content was already byte-identical.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<bool> {
+    if let Ok(existing) = std::fs::read(path) {
+        if existing == bytes {
+            return Ok(false);
+        }
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".to_string());
+    let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!(".{file_name}.tmp-{}-{n}", std::process::id());
+    let tmp_path = path.with_file_name(tmp_name);
+    let write_result = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&tmp_path, path)?;
+        Ok(())
+    })();
+    if let Err(e) = write_result {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(AswatthaError::Io(e));
+    }
+    Ok(true)
+}
+
+/// Write the Markdown projection and sidecar for a document. Returns whether
+/// the Markdown file changed on disk.
+pub fn project_doc(vault_root: &Path, doc: &NoteDoc) -> Result<bool> {
+    let meta = doc.meta()?;
+    if meta.path.is_empty() {
+        return Err(AswatthaError::Other(format!(
+            "note {} has no vault path",
+            meta.id
+        )));
+    }
+    let md = render_note(doc)?;
+    let md_path = vault_root.join(&meta.path);
+    let changed = write_atomic(&md_path, md.as_bytes())?;
+    let sidecar = serde_json::to_string_pretty(&sidecar_for(doc)?)?;
+    let sidecar_path = vault_root.join(format!("{}.json", meta.path));
+    write_atomic(&sidecar_path, sidecar.as_bytes())?;
+    Ok(changed)
+}
+
+/// Remove the projected file and sidecar for a note path.
+pub fn remove_projection(vault_root: &Path, rel_path: &str) -> Result<()> {
+    let md_path = vault_root.join(rel_path);
+    if md_path.exists() {
+        std::fs::remove_file(&md_path)?;
+    }
+    let sidecar_path = vault_root.join(format!("{rel_path}.json"));
+    if sidecar_path.exists() {
+        std::fs::remove_file(&sidecar_path)?;
+    }
+    Ok(())
+}
