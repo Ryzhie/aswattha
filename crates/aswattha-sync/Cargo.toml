@@ -7,3 +7,21 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+age = "0.13"
+aswattha-core = { path = "../aswattha-core" }
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.3"
+hex = "0.4"
+hmac = "0.12"
+iroh = "1.7"
+loro = "1.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util"] }
+
+[dev-dependencies]
+tempfile = "3"
