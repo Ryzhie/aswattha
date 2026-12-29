@@ -58,13 +58,13 @@ The vault is a directory:
 Derived state (never synced, rebuildable):
 
 ```text
-$ASWATTHA_STATE_DIR/<vault-key>/index.sqlite      # or
-$XDG_STATE_HOME/aswattha/<vault-key>/index.sqlite # or
-~/.local/state/aswattha/<vault-key>/index.sqlite
+$ASWATTHA_STATE_DIR/<vault-id>/index.sqlite      # or
+$XDG_STATE_HOME/aswattha/<vault-id>/index.sqlite # or
+~/.local/state/aswattha/<vault-id>/index.sqlite
 ```
 
-`<vault-key>` is the first 16 hex characters of SHA-256 over the canonical
-vault path.
+`<vault-id>` is the ULID in `.aswattha/vault.json`, so derived state survives
+moving the vault directory and never lives inside the vault.
 
 ### The projection rule
 
@@ -106,7 +106,9 @@ Body paragraph. [[Wiki Link]]
 Canonical key order is `id`, `title`, `type`, `tags`, `aliases`, `created`,
 `updated`, then unknown keys sorted. Unknown frontmatter keys are preserved
 through Loro and re-emitted. `path` is stored in document metadata, not in the
-frontmatter.
+frontmatter. Renaming a title (`rename_note`) keeps the old title as an alias
+so wiki-links stay intact and leaves the file path unchanged; `move_note`
+changes the path (file + sidecar move) while keeping id, title, and links.
 
 ### Loro document schema
 
@@ -178,6 +180,9 @@ Entities: **note** → ordered **placements** → **block** → **take** (the fa
     snapshot any dirty chosen takes first.
   - *Import* captures `auto` moments for changed/created takes (`imported`) and
     a note moment when structure changed.
+  - *Daily backstop*: `daily_backstop(now_ms)` captures an automatic
+    whole-note moment for every note whose newest note-moment is at least 24
+    hours old.
   - Not on every keystroke: `edit_block` only mutates the working text.
 - **Restore saves-now-first**: restoring a moment appends an `auto` moment
   ("before restore") of the current text when it differs, then sets the take
@@ -186,6 +191,12 @@ Entities: **note** → ordered **placements** → **block** → **take** (the fa
   the newest 10 per take; manual moments are never pruned; moments pinned by
   any note-moment entry are never pruned; `history_pruning = never` prunes
   nothing. `Vault::prune` returns the pruned list.
+- **Whole-note versions**: `capture_note_moment` (manual save), `note_at`
+  (render as of a version), `compare_versions` (word diff between two versions
+  or a version and `now`), and `restore_version` (saves the current state as
+  an automatic "before restore" note-moment plus per-take insurance moments,
+  restores placements/choices/pinned texts, and records the restored state as
+  its own manual version `restored from <label>`; history stays append-only).
 - **Diff is view-time only**: word-token Myers with a 1,000-token-edit budget,
   coarse single-change fallback past the budget, plain-space absorption, and
   paragraph breaks never absorbed. Three renderings (`old`, `new`, `unified`)
@@ -211,9 +222,14 @@ Wiki-links are `[[target]]`, `[[target|label]]`, `[[target#heading]]`, and
 `![[embed]]`, skipping fenced code blocks and inline code spans. Targets
 resolve by note id, then title (case-insensitive), then alias, then path (with
 or without `notes/` and `.md`, or file stem); unresolved targets are reported
-separately. Graph export: `{ nodes, edges, unresolved }` with per-node link and
-backlink counts; `backlinks` and `links` are available per note. Graph/backlink
-links are note-level; block-lineage edges stay in the note document.
+separately. Frontmatter relations add typed edges:
+`relations: { <kind>: <target> | [<target>, ...] }` and
+`related: <target> | [<target>, ...]` (kind `related`); targets may be wrapped
+in `[[...]]`. Graph export: `{ nodes, edges, unresolved }` with typed edges
+(`link`, `embed`, or the frontmatter relation kind), edge counts, and per-node
+link/backlink counts; `backlinks` and `links` are available per note.
+Graph/backlink links are note-level; block-lineage edges stay in the note
+document.
 
 ## CLI
 
@@ -222,15 +238,19 @@ links are note-level; block-lineage edges stay in the note document.
 
 | Group | Commands |
 | --- | --- |
-| Vault | `init [path] [--name]`, `status`, `policy <standard\|never>`, `rebuild-index`, `delete <note>`, `rescan` |
-| Notes | `new <title> [--body|--body-file] [--tags] [--alias] [--type]`, `import <files...>`, `list`, `show <note> [--raw]` |
-| Blocks | `edit <note> <block> (--text|--file|--stdin)`, `body <note> (--text|--file|--stdin)`, `insert <note> <text> --index N`, `delete-block`, `move-block`, `split-block --at N`, `merge-blocks <first> <second>`, `edge` |
-| History | `commit <note> [--block] [--label] [--kind manual\|auto]`, `restore <note> <block> <moment>`, `history <note> [--block]`, `diff <note> <block> --from <m\|now> [--to <m\|now>] [--format old\|new\|unified\|json]`, `version`, `versions`, `show-version`, `capture`, `sweep`, `prune` |
+| Vault | `init [path] [--name]`, `status`, `policy <standard\|never>`, `rebuild-index`, `index rebuild`, `delete <note>`, `rescan` |
+| Notes | `note new <title> [--body\|--body-file] [--tags] [--alias] [--type]`, `note list`, `note show <note> [--raw]`, `note edit <note> <block> (--text\|--file\|--stdin)`, `note body <note> (--text\|--file\|--stdin)`, `note rename <note> <title>`, `note move <note> <path>`, `note delete <note>`, `import <files...>` |
+| Blocks | `insert <note> <text> --index N`, `delete-block`, `move-block`, `split-block --at N`, `merge-blocks <first> <second>`, `edge` |
+| History | `commit <note> [--block] [--label] [--kind manual\|auto]`, `restore <note> <block> <moment>`, `history <note> [--block]`, `diff <note> <block> --from <m\|now> [--to <m\|now>] [--format old\|new\|unified\|json]`, `version save\|list\|show\|diff\|restore`, `capture`, `sweep`, `backstop`, `prune` |
 | Query | `search <query> [--limit]`, `graph`, `backlinks <note>`, `links <note>` |
 
+Short aliases `new`, `list`, `show`, `edit`, `body`, and `delete` remain
+available at the top level for convenience.
+
 Notes resolve by id, path, title, alias, slug, or unique id prefix; blocks and
-moments resolve by exact id or unique prefix. `--json` emits pretty JSON for
-the data commands; `graph` always prints JSON.
+moments resolve by exact id or unique prefix; whole-note versions resolve by
+exact id, unique id prefix, or exact unique label. `--json` emits pretty JSON
+for the data commands; `graph` always prints JSON.
 
 ## Stack (adopted from ORIG-45)
 
@@ -261,9 +281,10 @@ CLI/API/MCP contract, and the app shell itself (W2+).
 
 ## Verification
 
-- `cargo test --workspace`: 45 core unit tests + 23 core integration tests +
-  4 CLI end-to-end tests, all green; `cargo clippy --workspace --all-targets`
-  clean.
+- `cargo test --workspace`: 46 core unit tests + 27 core integration tests +
+  5 CLI end-to-end tests (78 total), all green;
+  `cargo clippy --workspace --all-targets -- -D warnings` clean (also run in
+  CI).
 - Acceptance tests from ORIG-41 §12 are covered by
   `crates/aswattha-core/tests/core_tests.rs`: commit/restore round-trip, quiet
   capture cadence, pruning rule (15 auto + 3 manual → 5 prunable), diff

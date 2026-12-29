@@ -17,7 +17,7 @@ use serde::Serialize;
 use crate::doc::NoteDoc;
 use crate::error::{AswatthaError, Result};
 use crate::frontmatter::{render_file, Frontmatter};
-use crate::markdown::{extract_wikilinks, render_blocks};
+use crate::markdown::{extract_frontmatter_relations, extract_wikilinks, render_blocks};
 use crate::model::{NoteMeta, NoteMoment};
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -110,19 +110,25 @@ pub fn sidecar_for(doc: &NoteDoc) -> Result<Sidecar> {
     let meta = doc.meta()?;
     let body = render_body(doc);
     let mut links: Vec<SidecarLink> = Vec::new();
-    for link in extract_wikilinks(&body) {
+    let mut push_link = |target: String, kind: String| {
         if let Some(existing) = links
             .iter_mut()
-            .find(|l| l.target == link.target && l.kind == link.kind.as_str())
+            .find(|l| l.target == target && l.kind == kind)
         {
             existing.count += 1;
         } else {
             links.push(SidecarLink {
-                target: link.target,
-                kind: link.kind.as_str().to_string(),
+                target,
+                kind,
                 count: 1,
             });
         }
+    };
+    for link in extract_wikilinks(&body) {
+        push_link(link.target, link.kind.as_str().to_string());
+    }
+    for rel in extract_frontmatter_relations(&meta.extra) {
+        push_link(rel.target, rel.kind);
     }
     let moments = doc.moments();
     let note_moments: Vec<NoteMoment> = doc.note_moments();

@@ -12,7 +12,8 @@ use crate::graph;
 use crate::history::{self, KEEP_AUTO_MOMENTS, QUIET_RETENTION_MS};
 use crate::index::{Index, IndexedLink, IndexedNote, INDEX_SCHEMA};
 use crate::markdown::{
-    char_to_byte, extract_wikilinks, first_heading, is_single_block, parse_blocks, slugify,
+    char_to_byte, extract_frontmatter_relations, extract_wikilinks, first_heading, is_single_block,
+    parse_blocks, slugify,
 };
 use crate::model::*;
 use crate::projector::{self, write_atomic};
@@ -108,7 +109,7 @@ impl Vault {
         )?;
         let state_dir = options
             .state_dir
-            .unwrap_or_else(|| default_state_dir(&root));
+            .unwrap_or_else(|| default_state_dir(&config.vault_id));
         let mut index = Index::open(&state_dir.join("index.sqlite"))?;
         index.reset()?;
         index.set_meta("vault_id", &config.vault_id)?;
@@ -142,7 +143,7 @@ impl Vault {
         }
         let state_dir = options
             .state_dir
-            .unwrap_or_else(|| default_state_dir(&root));
+            .unwrap_or_else(|| default_state_dir(&config.vault_id));
         let index = Index::open(&state_dir.join("index.sqlite"))?;
         let mut vault = Vault {
             root,
@@ -478,6 +479,77 @@ impl Vault {
             blocks_removed: stats.removed,
             moments_added: stats.moments_added,
         })
+    }
+
+    /// Rename a note's title. The old title is kept as an alias so existing
+    /// wiki-links keep resolving; the file path and note id are unchanged.
+    pub fn rename_note(&mut self, note_query: &str, new_title: &str) -> Result<NoteSummary> {
+        let new_title = new_title.trim();
+        if new_title.is_empty() {
+            return Err(AswatthaError::InvalidArgument(
+                "title cannot be empty".into(),
+            ));
+        }
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let mut meta = doc.meta()?;
+        let old_title = meta.title.clone();
+        if old_title == new_title {
+            return Ok(NoteSummary::from_meta(&meta, doc.order().len()));
+        }
+        meta.title = new_title.to_string();
+        if !old_title.trim().is_empty() && !meta.aliases.iter().any(|a| a == &old_title) {
+            meta.aliases.push(old_title);
+        }
+        let now = now_ms();
+        meta.updated = format_rfc3339(now);
+        meta.updated_ms = now;
+        doc.write_meta(&meta)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        Ok(NoteSummary::from_meta(&meta, doc.order().len()))
+    }
+
+    /// Move a note to a new vault-relative path, keeping its id and links.
+    pub fn move_note(&mut self, note_query: &str, new_path: &str) -> Result<NoteSummary> {
+        let rel = normalize_note_path(new_path)?;
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let mut meta = doc.meta()?;
+        if rel == meta.path {
+            return Ok(NoteSummary::from_meta(&meta, doc.order().len()));
+        }
+        if self.index.path_in_use(&rel)? {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "note path already in use: {rel}"
+            )));
+        }
+        if self.root.join(&rel).exists() {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "file already exists at {rel}"
+            )));
+        }
+        let old_path = meta.path.clone();
+        meta.path = rel.clone();
+        let now = now_ms();
+        meta.updated = format_rfc3339(now);
+        meta.updated_ms = now;
+        doc.write_meta(&meta)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        let old_md = self.root.join(&old_path);
+        if old_md.exists() {
+            std::fs::remove_file(old_md)?;
+        }
+        let old_sidecar = self.root.join(format!("{}.json", old_path));
+        if old_sidecar.exists() {
+            std::fs::remove_file(old_sidecar)?;
+        }
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        Ok(NoteSummary::from_meta(&meta, doc.order().len()))
     }
 
     pub fn edit_block(
@@ -1366,24 +1438,7 @@ impl Vault {
     pub fn note_at(&mut self, note_query: &str, note_moment_query: &str) -> Result<NoteAtView> {
         let id = self.resolve_note_id(note_query)?;
         let doc = self.load_doc(&id)?;
-        let note_moments = doc.note_moments();
-        let q = note_moment_query.trim();
-        let nm = note_moments
-            .iter()
-            .find(|m| m.id == q)
-            .cloned()
-            .or_else(|| {
-                let matches: Vec<&NoteMoment> = note_moments
-                    .iter()
-                    .filter(|m| m.id.starts_with(q))
-                    .collect();
-                if matches.len() == 1 {
-                    Some(matches[0].clone())
-                } else {
-                    None
-                }
-            })
-            .ok_or_else(|| AswatthaError::NoteMomentNotFound(note_moment_query.to_string()))?;
+        let nm = find_note_moment(&doc, note_moment_query)?;
         let moments: HashMap<String, Moment> = doc
             .moments()
             .into_iter()
@@ -1501,6 +1556,143 @@ impl Vault {
             self.index_doc(&doc)?;
         }
         Ok(report)
+    }
+
+    /// Compare the rendered bodies of two whole-note versions (or "now").
+    pub fn compare_versions(
+        &mut self,
+        note_query: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<DiffResult> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let body_for = |q: &str| -> Result<String> {
+            if q.eq_ignore_ascii_case("now") {
+                Ok(projector::render_body(&doc))
+            } else {
+                let nm = find_note_moment(&doc, q)?;
+                let moments: HashMap<String, Moment> = doc
+                    .moments()
+                    .into_iter()
+                    .map(|m| (m.id.clone(), m))
+                    .collect();
+                let texts: Vec<String> = nm
+                    .entries
+                    .iter()
+                    .map(|e| {
+                        moments
+                            .get(&e.moment_id)
+                            .map(|m| m.text.clone())
+                            .unwrap_or_default()
+                    })
+                    .collect();
+                Ok(crate::markdown::render_blocks(&texts))
+            }
+        };
+        let old = body_for(from)?;
+        let new = body_for(to)?;
+        Ok(crate::diff::compare(&old, &new))
+    }
+
+    /// Restore a note to a saved whole-note version. Saves the current state
+    /// first (as an automatic note-moment plus per-take insurance moments),
+    /// restores placements, choices, and pinned texts, then records the
+    /// restored state as its own manual version. History is append-only.
+    pub fn restore_version(&mut self, note_query: &str, version_query: &str) -> Result<NoteAtView> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let nm = find_note_moment(&doc, version_query)?;
+        let now = now_ms();
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("before restore"), now)?;
+        let moments: HashMap<String, Moment> = doc
+            .moments()
+            .into_iter()
+            .map(|m| (m.id.clone(), m))
+            .collect();
+        let blocks_meta = doc.blocks();
+        let mut new_order: Vec<String> = Vec::new();
+        for entry in &nm.entries {
+            let Some(pinned) = moments.get(&entry.moment_id) else {
+                return Err(AswatthaError::MomentNotFound(entry.moment_id.clone()));
+            };
+            let mut meta = blocks_meta
+                .get(&entry.block_id)
+                .cloned()
+                .ok_or_else(|| AswatthaError::BlockNotFound(entry.block_id.clone()))?;
+            if meta.take(&entry.take_id).is_none() {
+                return Err(AswatthaError::TakeNotFound(entry.take_id.clone()));
+            }
+            let current = doc.take_text(&entry.take_id).unwrap_or_default();
+            if current != pinned.text {
+                history::append_take_moment(
+                    &doc,
+                    &entry.block_id,
+                    &entry.take_id,
+                    &current,
+                    MomentKind::Auto,
+                    Some("before restore"),
+                    now,
+                )?;
+                doc.set_take_text(&entry.take_id, &pinned.text)?;
+            }
+            doc.set_choice(&entry.block_id, &entry.take_id)?;
+            meta.updated_at = now;
+            if let Some(t) = meta.take_mut(&entry.take_id) {
+                t.updated_at = now;
+            }
+            doc.put_block_meta(&meta)?;
+            new_order.push(entry.block_id.clone());
+        }
+        doc.set_order(&new_order)?;
+        let label = match &nm.label {
+            Some(l) => format!("restored from {l}"),
+            None => format!("restored from {}", nm.id),
+        };
+        let restored = history::capture_note_moment(&doc, MomentKind::Manual, Some(&label), now)?;
+        doc.touch(now)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        self.note_at(&id, &restored.id)
+    }
+
+    /// Daily auto backstop: capture an automatic whole-note moment for every
+    /// note whose newest note-moment is at least 24 hours old.
+    pub fn daily_backstop(&mut self, now_ms_arg: i64) -> Result<Vec<NoteMoment>> {
+        let day_ms = 24 * 60 * 60 * 1000i64;
+        let tombstones = self.load_tombstones()?;
+        let mut out = Vec::new();
+        for id in self.all_doc_ids()? {
+            if tombstones.contains_key(&id) {
+                continue;
+            }
+            let doc = match self.load_doc(&id) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let latest = doc.note_moments().last().map(|m| m.created_at);
+            let due = match latest {
+                Some(t) => now_ms_arg.saturating_sub(t) >= day_ms,
+                None => true,
+            };
+            if !due {
+                continue;
+            }
+            let nm = history::capture_note_moment(
+                &doc,
+                MomentKind::Auto,
+                Some("daily backstop"),
+                now_ms_arg,
+            )?;
+            doc.commit();
+            self.save_doc(&doc)?;
+            self.project_doc_checked(&doc)?;
+            self.index_doc(&doc)?;
+            out.push(nm);
+        }
+        Ok(out)
     }
 
     // ----- structural acts ----------------------------------------------
@@ -1888,6 +2080,41 @@ fn resolve_any_block_id(doc: &NoteDoc, query: &str) -> Result<String> {
     }
 }
 
+fn find_note_moment(doc: &NoteDoc, query: &str) -> Result<NoteMoment> {
+    let note_moments = doc.note_moments();
+    let q = query.trim();
+    if q.is_empty() {
+        return Err(AswatthaError::NoteMomentNotFound(query.to_string()));
+    }
+    if let Some(m) = note_moments.iter().find(|m| m.id == q) {
+        return Ok(m.clone());
+    }
+    let by_label: Vec<&NoteMoment> = note_moments
+        .iter()
+        .filter(|m| m.label.as_deref() == Some(q))
+        .collect();
+    match by_label.len() {
+        1 => return Ok(by_label[0].clone()),
+        n if n > 1 => {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "ambiguous note moment label: {query}"
+            )))
+        }
+        _ => {}
+    }
+    let matches: Vec<&NoteMoment> = note_moments
+        .iter()
+        .filter(|m| m.id.starts_with(q))
+        .collect();
+    match matches.len() {
+        1 => Ok(matches[0].clone()),
+        0 => Err(AswatthaError::NoteMomentNotFound(query.to_string())),
+        _ => Err(AswatthaError::InvalidArgument(format!(
+            "ambiguous note moment id prefix: {query}"
+        ))),
+    }
+}
+
 fn resolve_block_moment(doc: &NoteDoc, block: &BlockMeta, query: &str) -> Result<Moment> {
     let take_ids: HashSet<&str> = block.takes.iter().map(|t| t.id.as_str()).collect();
     let moments: Vec<Moment> = doc
@@ -1957,6 +2184,12 @@ fn indexed_note_from_doc(doc: &NoteDoc) -> Result<IndexedNote> {
         let key = wl.target.to_lowercase();
         *link_counts
             .entry((key, wl.target.clone(), wl.kind.as_str().to_string()))
+            .or_insert(0) += 1;
+    }
+    for rel in extract_frontmatter_relations(&meta.extra) {
+        let key = rel.target.to_lowercase();
+        *link_counts
+            .entry((key, rel.target.clone(), rel.kind.clone()))
             .or_insert(0) += 1;
     }
     let links = link_counts

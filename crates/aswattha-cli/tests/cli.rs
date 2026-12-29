@@ -71,6 +71,7 @@ fn full_cli_journey() {
     assert!(String::from_utf8_lossy(&second.stderr).contains("already initialized"));
 
     let calc = r.run_json(&[
+        "note",
         "new",
         "Calculus Notes",
         "--body",
@@ -87,6 +88,7 @@ fn full_cli_journey() {
     assert_eq!(calc["tags"], serde_json::json!(["maths", "calculus"]));
 
     let phys = r.run_json(&[
+        "note",
         "new",
         "Physics",
         "--body",
@@ -95,24 +97,25 @@ fn full_cli_journey() {
     ]);
     let phys_id = phys["id"].as_str().unwrap().to_string();
 
-    let list = r.run_json(&["list", "--json"]);
+    let list = r.run_json(&["note", "list", "--json"]);
     assert_eq!(list.as_array().unwrap().len(), 2);
-    let human_list = r.run(&["list"]);
+    let human_list = r.run(&["note", "list"]);
     assert!(human_list.contains("Calculus Notes"));
 
-    let shown = r.run_json(&["show", "calculus notes", "--json"]);
+    let shown = r.run_json(&["note", "show", "calculus notes", "--json"]);
     let blocks = shown["blocks"].as_array().unwrap();
     assert_eq!(blocks.len(), 2);
     let block_id = blocks[0]["id"].as_str().unwrap().to_string();
-    let human_show = r.run(&["show", "calculus-notes"]);
+    let human_show = r.run(&["note", "show", "calculus-notes"]);
     assert!(human_show.contains("Calculus Notes"));
     assert!(human_show.contains(&block_id));
-    let raw_show = r.run(&["show", "calculus-notes", "--raw"]);
+    let raw_show = r.run(&["note", "show", "calculus-notes", "--raw"]);
     assert!(raw_show.starts_with("---\n"));
     assert!(raw_show.contains("The derivative of x squared is 2x."));
 
     // Edit a block.
     let edited = r.run_json(&[
+        "note",
         "edit",
         "calculus-notes",
         &block_id,
@@ -141,6 +144,7 @@ fn full_cli_journey() {
 
     // Edit again and commit draft two.
     r.run(&[
+        "note",
         "edit",
         "calculus-notes",
         &block_id,
@@ -222,12 +226,19 @@ fn full_cli_journey() {
         .contains("The derivative of x^2 is 2x."));
 
     // Whole-note versions.
-    let version = r.run_json(&["version", "calculus-notes", "--label", "v1", "--json"]);
+    let version = r.run_json(&[
+        "version",
+        "save",
+        "calculus-notes",
+        "--label",
+        "v1",
+        "--json",
+    ]);
     let version_id = version["id"].as_str().unwrap().to_string();
     assert_eq!(version["entries"].as_array().unwrap().len(), 2);
-    let versions = r.run_json(&["versions", "calculus-notes", "--json"]);
+    let versions = r.run_json(&["version", "list", "calculus-notes", "--json"]);
     assert!(versions.as_array().unwrap().len() >= 2);
-    let shown_version = r.run(&["show-version", "calculus-notes", &version_id]);
+    let shown_version = r.run(&["version", "show", "calculus-notes", &version_id]);
     assert!(shown_version.contains("The derivative of x^2 is 2x."));
     assert!(shown_version.contains("See [[Physics]]."));
 
@@ -281,10 +292,16 @@ fn full_cli_journey() {
     assert!(phys_path.exists());
 
     // Delete note (tombstone).
-    let deleted = r.run_json(&["delete", "physics", "--json"]);
+    let deleted = r.run_json(&["note", "delete", "physics", "--json"]);
     assert_eq!(deleted["deleted"], phys_id.as_str());
     assert!(!phys_path.exists());
-    assert_eq!(r.run_json(&["list", "--json"]).as_array().unwrap().len(), 1);
+    assert_eq!(
+        r.run_json(&["note", "list", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     let graph = r.run_json(&["graph"]);
     assert_eq!(graph["nodes"].as_array().unwrap().len(), 1);
     assert_eq!(graph["unresolved"].as_array().unwrap().len(), 1);
@@ -302,7 +319,7 @@ fn full_cli_journey() {
     assert_eq!(status["history_pruning"], "never");
 
     // Rebuild index.
-    let rebuilt = r.run_json(&["rebuild-index", "--json"]);
+    let rebuilt = r.run_json(&["index", "rebuild", "--json"]);
     assert_eq!(rebuilt["indexed"], 1);
     assert_eq!(
         r.run_json(&["search", "derivative", "--json"])
@@ -318,6 +335,7 @@ fn structural_cli_commands() {
     let r = Runner::new();
     r.init();
     let note = r.run_json(&[
+        "note",
         "new",
         "Structure",
         "--body",
@@ -325,14 +343,14 @@ fn structural_cli_commands() {
         "--json",
     ]);
     let id = note["id"].as_str().unwrap().to_string();
-    let shown = r.run_json(&["show", &id, "--json"]);
+    let shown = r.run_json(&["note", "show", &id, "--json"]);
     let first = shown["blocks"][0]["id"].as_str().unwrap().to_string();
 
     let inserted = r.run_json(&["insert", &id, "Head block.", "--index", "0", "--json"]);
     assert_eq!(inserted["position"], 0);
     let inserted_id = inserted["id"].as_str().unwrap().to_string();
     r.run(&["move-block", &id, &inserted_id, "2"]);
-    let shown = r.run_json(&["show", &id, "--json"]);
+    let shown = r.run_json(&["note", "show", &id, "--json"]);
     assert_eq!(shown["blocks"][2]["id"], inserted_id.as_str());
 
     let split = r.run_json(&["split-block", &id, &first, "--at", "5", "--json"]);
@@ -343,7 +361,7 @@ fn structural_cli_commands() {
     assert_eq!(merged["text"], "First\nparagraph.");
 
     r.run(&["delete-block", &id, &inserted_id]);
-    let shown = r.run_json(&["show", &id, "--json"]);
+    let shown = r.run_json(&["note", "show", &id, "--json"]);
     assert_eq!(shown["blocks"].as_array().unwrap().len(), 2);
     let history = r.run_json(&["history", &id, "--json"]);
     assert!(history["note_moments"].as_array().unwrap().len() >= 5);
@@ -353,12 +371,12 @@ fn structural_cli_commands() {
 fn capture_commit_all_and_sweep_commands() {
     let r = Runner::new();
     r.init();
-    let note = r.run_json(&["new", "Cadence", "--body", "One.\n\nTwo.", "--json"]);
+    let note = r.run_json(&["note", "new", "Cadence", "--body", "One.\n\nTwo.", "--json"]);
     let id = note["id"].as_str().unwrap().to_string();
-    let shown = r.run_json(&["show", &id, "--json"]);
+    let shown = r.run_json(&["note", "show", &id, "--json"]);
     let b1 = shown["blocks"][0]["id"].as_str().unwrap().to_string();
 
-    r.run(&["edit", &id, &b1, "--text", "One edited."]);
+    r.run(&["note", "edit", &id, &b1, "--text", "One edited."]);
     let captured = r.run_json(&["capture", &id, "--json"]);
     assert_eq!(captured.as_array().unwrap().len(), 1);
     assert_eq!(captured[0]["kind"], "auto");
@@ -383,7 +401,7 @@ fn capture_commit_all_and_sweep_commands() {
 fn errors_and_vault_discovery() {
     let r = Runner::new();
     // No vault yet: discovery fails with a helpful message.
-    let out = r.raw(&["list"]);
+    let out = r.raw(&["note", "list"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("no Aswattha vault found"));
 
@@ -395,6 +413,7 @@ fn errors_and_vault_discovery() {
         .args([
             "--vault",
             r.root.to_str().unwrap(),
+            "note",
             "new",
             "From Elsewhere",
             "--body",
@@ -412,25 +431,25 @@ fn errors_and_vault_discovery() {
     );
 
     // Missing note.
-    let out = r.raw(&["show", "no-such-note"]);
+    let out = r.raw(&["note", "show", "no-such-note"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("note not found"));
 
     // Edit without a text source.
-    let shown = r.run_json(&["show", "from-elsewhere", "--json"]);
+    let shown = r.run_json(&["note", "show", "from-elsewhere", "--json"]);
     let block = shown["blocks"][0]["id"].as_str().unwrap().to_string();
-    let out = r.raw(&["edit", "from-elsewhere", &block]);
+    let out = r.raw(&["note", "edit", "from-elsewhere", &block]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("provide exactly one of"));
 
     // Invalid block text (multi-paragraph).
-    let out = r.raw(&["edit", "from-elsewhere", &block, "--text", "A\n\nB"]);
+    let out = r.raw(&["note", "edit", "from-elsewhere", &block, "--text", "A\n\nB"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("invalid block text"));
 
     // Body via stdin.
     let mut child = Command::new(env!("CARGO_BIN_EXE_aswattha"))
-        .args(["body", "from-elsewhere", "--stdin", "--json"])
+        .args(["note", "body", "from-elsewhere", "--stdin", "--json"])
         .current_dir(&r.root)
         .env("ASWATTHA_STATE_DIR", &r.state)
         .env_remove("ASWATTHA_VAULT")
@@ -469,5 +488,139 @@ fn errors_and_vault_discovery() {
     assert_eq!(
         r.run_json(&["search", "imported", "--json"])[0]["title"],
         "Imported From Outside"
+    );
+}
+
+#[test]
+fn note_rename_move_version_and_backstop_commands() {
+    let r = Runner::new();
+    r.init();
+    let alpha = r.run_json(&["note", "new", "Alpha", "--body", "Alpha body.", "--json"]);
+    let alpha_id = alpha["id"].as_str().unwrap().to_string();
+    let alpha_path = alpha["path"].as_str().unwrap().to_string();
+    let beta = r.run_json(&[
+        "note",
+        "new",
+        "Beta",
+        "--body",
+        "Links to [[Alpha]].",
+        "--json",
+    ]);
+    let beta_id = beta["id"].as_str().unwrap().to_string();
+
+    let graph = r.run_json(&["graph", "--json"]);
+    assert_eq!(graph["edges"].as_array().unwrap().len(), 1);
+    assert_eq!(graph["edges"][0]["to"], alpha_id.as_str());
+
+    // Rename keeps the id and path; the old title stays as an alias.
+    let renamed = r.run_json(&["note", "rename", &alpha_id, "Alpha Renamed", "--json"]);
+    assert_eq!(renamed["id"], alpha_id.as_str());
+    assert_eq!(renamed["title"], "Alpha Renamed");
+    assert_eq!(renamed["path"], alpha_path.as_str());
+    assert_eq!(renamed["aliases"], serde_json::json!(["Alpha"]));
+    let graph = r.run_json(&["graph", "--json"]);
+    assert_eq!(graph["edges"][0]["to"], alpha_id.as_str());
+    assert_eq!(graph["unresolved"].as_array().unwrap().len(), 0);
+
+    // Move keeps the id and links, removes the old file, writes the new one.
+    let moved = r.run_json(&[
+        "note",
+        "move",
+        &alpha_id,
+        "notes/archive/alpha.md",
+        "--json",
+    ]);
+    assert_eq!(moved["id"], alpha_id.as_str());
+    assert_eq!(moved["path"], "notes/archive/alpha.md");
+    assert!(!r.root.join(&alpha_path).exists());
+    assert!(r.root.join("notes/archive/alpha.md").exists());
+    let graph = r.run_json(&["graph", "--json"]);
+    assert_eq!(graph["edges"][0]["to"], alpha_id.as_str());
+
+    // Whole-note versions: save, list, show, diff, restore.
+    let beta_block = r.run_json(&["note", "show", &beta_id, "--json"])["blocks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let v1 = r.run_json(&["version", "save", &beta_id, "--label", "v1", "--json"]);
+    let v1_id = v1["id"].as_str().unwrap().to_string();
+    r.run(&[
+        "note",
+        "edit",
+        &beta_id,
+        &beta_block,
+        "--text",
+        "See [[Alpha Renamed]] for details.",
+    ]);
+    let v2 = r.run_json(&["version", "save", &beta_id, "--label", "v2", "--json"]);
+    let v2_id = v2["id"].as_str().unwrap().to_string();
+
+    let versions = r.run_json(&["version", "list", &beta_id, "--json"]);
+    let ids: Vec<&str> = versions
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["id"].as_str().unwrap())
+        .collect();
+    assert!(ids.contains(&v1_id.as_str()));
+    assert!(ids.contains(&v2_id.as_str()));
+    let human_versions = r.run(&["version", "list", &beta_id]);
+    assert!(human_versions.contains("v1") && human_versions.contains("v2"));
+
+    let unified = r.run(&[
+        "version", "diff", &beta_id, "--from", &v1_id, "--to", &v2_id, "--format", "unified",
+    ]);
+    assert!(
+        unified.contains("[-") && unified.contains("{+"),
+        "unified: {unified}"
+    );
+    let no_change = r.run_json(&[
+        "version", "diff", &beta_id, "--from", &v2_id, "--to", "now", "--format", "json",
+    ]);
+    assert_eq!(no_change["change_count"], 0);
+
+    let shown = r.run(&["version", "show", &beta_id, &v1_id]);
+    assert!(shown.contains("Links to [[Alpha]]."));
+    assert!(!shown.contains("updated"));
+
+    let restored = r.run_json(&["version", "restore", &beta_id, &v1_id, "--json"]);
+    assert_eq!(restored["blocks"][0]["text"], "Links to [[Alpha]].");
+    let shown_now = r.run_json(&["note", "show", &beta_id, "--json"]);
+    assert_eq!(shown_now["blocks"][0]["text"], "Links to [[Alpha]].");
+    assert!(fs::read_to_string(r.root.join("notes/beta.md"))
+        .unwrap()
+        .contains("Links to [[Alpha]]."));
+    let versions = r.run_json(&["version", "list", &beta_id, "--json"]);
+    let labels: Vec<&str> = versions
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v["label"].as_str())
+        .collect();
+    assert!(labels.iter().any(|l| l.starts_with("restored from v1")));
+    assert!(labels.contains(&"before restore"));
+    assert!(labels.contains(&"v2"));
+
+    // Daily backstop: nothing now, captures both notes two days later.
+    assert_eq!(
+        r.run_json(&["backstop", "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    let future = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+        + 2 * 24 * 60 * 60 * 1000;
+    let captured = r.run_json(&["backstop", "--now-ms", &future.to_string(), "--json"]);
+    assert_eq!(captured.as_array().unwrap().len(), 2);
+    assert_eq!(
+        r.run_json(&["backstop", "--now-ms", &future.to_string(), "--json"])
+            .as_array()
+            .unwrap()
+            .len(),
+        0
     );
 }

@@ -36,8 +36,9 @@ server crates exist from day one — agents are a first-class audience.
 
 **W1 foundation built.** `aswattha-core` and `aswattha-cli` implement the
 vault, blocks/takes/moments history, the Loro document + Markdown projector,
-the SQLite FTS5 + graph index, the view-time word diff, and the `aswattha`
-command-line tool, with 72 tests green. The remaining crates are stubs for
+the SQLite FTS5 + graph index (wikilinks + typed frontmatter relations), the
+view-time word diff, whole-note versions, and the `aswattha` command-line
+tool, with 78 tests green. The remaining crates are stubs for
 W2+ (app shell, API/MCP, canvas, sync, publish, packaging). See
 [docs/architecture.md](docs/architecture.md),
 [docs/decisions.md](docs/decisions.md), and [docs/vision.md](docs/vision.md).
@@ -59,11 +60,19 @@ CI runs check + test on every push to `main` and every pull request.
 ```sh
 aswattha init ~/notes/vault
 cd ~/notes/vault
-aswattha new "My first note" --body "Hello [[Second Note]]."
-aswattha show "My first note" --json
+aswattha note new "My first note" --body "Hello [[Second Note]]."
+aswattha note list
+aswattha note show "My first note" --json
 aswattha search hello
-aswattha graph
+aswattha graph --json
+aswattha version save "My first note" --label "draft one"
+aswattha version list "My first note"
+aswattha index rebuild
 ```
+
+No system libraries are needed: SQLite is bundled by `rusqlite` and Loro is
+pure Rust. CI runs `cargo clippy --workspace --all-targets -- -D warnings` and
+`cargo test --workspace`.
 
 ## Layout
 

@@ -1189,3 +1189,269 @@ fn low_level_history_helpers_match_vault_rules() {
     assert_eq!(candidates.len(), 5);
     assert!(candidates.iter().all(|m| m.kind == MomentKind::Auto));
 }
+
+#[test]
+fn rename_and_move_keep_id_and_links() {
+    let tv = TestVault::new();
+    let mut v = tv.open();
+    let alpha = new_note(&mut v, "Alpha", "Alpha body.");
+    let beta = v
+        .create_note(NewNote {
+            title: "Beta".into(),
+            body: "Links to [[Alpha]].".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let graph = v.graph().unwrap();
+    assert_eq!(graph.edges.len(), 1);
+
+    // Rename: id and path stay; the old title becomes an alias.
+    let renamed = v.rename_note(&alpha.id, "Alpha Renamed").unwrap();
+    assert_eq!(renamed.id, alpha.id);
+    assert_eq!(renamed.title, "Alpha Renamed");
+    assert_eq!(
+        renamed.path, alpha.path,
+        "rename is a metadata change; file stays"
+    );
+    assert_eq!(renamed.aliases, vec!["Alpha"]);
+    let content = fs::read_to_string(tv.path(&renamed.path)).unwrap();
+    let (parsed, _) = parse_note_file(&content).unwrap();
+    let parsed = parsed.unwrap();
+    assert_eq!(parsed.title.as_deref(), Some("Alpha Renamed"));
+    assert_eq!(parsed.aliases, vec!["Alpha"]);
+    assert_projection_matches(&v, &alpha.id);
+
+    // Links by the old title still resolve via the alias.
+    let graph = v.graph().unwrap();
+    assert_eq!(graph.edges.len(), 1);
+    assert_eq!(graph.edges[0].to, alpha.id);
+    assert!(graph.unresolved.is_empty());
+    let backlinks = v.backlinks(&alpha.id).unwrap();
+    assert_eq!(backlinks.len(), 1);
+    assert_eq!(backlinks[0].from_id, beta.id);
+
+    // Move: id, title, aliases, and links all survive; old files are gone.
+    let moved = v
+        .move_note(&alpha.id, "notes/archive/alpha-renamed")
+        .unwrap();
+    assert_eq!(moved.id, alpha.id);
+    assert_eq!(moved.path, "notes/archive/alpha-renamed.md");
+    assert!(!tv.path(&alpha.path).exists());
+    assert!(!tv.path("notes/alpha.md.json").exists());
+    assert!(tv.path("notes/archive/alpha-renamed.md").exists());
+    assert!(tv.path("notes/archive/alpha-renamed.md.json").exists());
+    let graph = v.graph().unwrap();
+    assert_eq!(graph.edges[0].to, alpha.id);
+    assert_eq!(v.resolve_note("Alpha Renamed").unwrap().id, alpha.id);
+    assert_eq!(v.resolve_note("Alpha").unwrap().id, alpha.id);
+    assert_eq!(v.search("Alpha body", 5).unwrap()[0].note_id, alpha.id);
+    assert_projection_matches(&v, &alpha.id);
+    assert!(v.rescan().unwrap().is_empty());
+
+    // Moving onto an occupied path is rejected.
+    let err = v.move_note(&alpha.id, "notes/beta.md").unwrap_err();
+    assert!(matches!(err, AswatthaError::InvalidArgument(_)));
+}
+
+#[test]
+fn graph_export_three_note_fixture_with_typed_edges() {
+    let tv = TestVault::new();
+    let mut v = tv.open();
+    let a = new_note(&mut v, "Vectors", "Vectors have magnitude and direction.");
+    let b = v
+        .create_note(NewNote {
+            title: "Dot Product".into(),
+            body: "The dot product multiplies [[Vectors]].".into(),
+            tags: vec!["algebra".into()],
+            extra: BTreeMap::from([(
+                "relations".into(),
+                serde_json::json!({"prerequisite": ["Vectors"], "source": "[[Book One]]"}),
+            )]),
+            ..Default::default()
+        })
+        .unwrap();
+    let c = v
+        .create_note(NewNote {
+            title: "Matrices".into(),
+            body: "Matrices transform space; see [[Dot Product]] and [[Missing Topic]].".into(),
+            extra: BTreeMap::from([("related".into(), serde_json::json!("Vectors"))]),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let g = v.graph().unwrap();
+    assert_eq!(g.nodes.len(), 3);
+    assert_eq!(g.edges.len(), 4, "edges: {:?}", g.edges);
+    assert!(g
+        .edges
+        .iter()
+        .any(|e| e.from == b.id && e.to == a.id && e.kind == "link" && e.count == 1));
+    assert!(g
+        .edges
+        .iter()
+        .any(|e| e.from == b.id && e.to == a.id && e.kind == "prerequisite" && e.count == 1));
+    assert!(g
+        .edges
+        .iter()
+        .any(|e| e.from == c.id && e.to == b.id && e.kind == "link"));
+    assert!(g
+        .edges
+        .iter()
+        .any(|e| e.from == c.id && e.to == a.id && e.kind == "related"));
+
+    assert_eq!(g.unresolved.len(), 2, "unresolved: {:?}", g.unresolved);
+    assert!(g
+        .unresolved
+        .iter()
+        .any(|u| u.from == b.id && u.target == "Book One" && u.kind == "source"));
+    assert!(g
+        .unresolved
+        .iter()
+        .any(|u| u.from == c.id && u.target == "Missing Topic" && u.kind == "link"));
+
+    let node_a = g.nodes.iter().find(|n| n.id == a.id).unwrap();
+    assert_eq!(node_a.backlink_count, 3);
+    assert_eq!(node_a.link_count, 0);
+    let node_b = g.nodes.iter().find(|n| n.id == b.id).unwrap();
+    assert_eq!(node_b.link_count, 2, "body link + prerequisite");
+    assert_eq!(node_b.backlink_count, 1);
+    assert_eq!(node_b.tags, vec!["algebra"]);
+    let node_c = g.nodes.iter().find(|n| n.id == c.id).unwrap();
+    assert_eq!(node_c.link_count, 2, "body link + related");
+    assert_eq!(node_c.backlink_count, 0);
+
+    let bl = v.backlinks(&a.id).unwrap();
+    assert!(bl
+        .iter()
+        .any(|x| x.from_id == b.id && x.kind == "prerequisite"));
+    assert!(bl.iter().any(|x| x.from_id == c.id && x.kind == "related"));
+
+    // Sidecar link cache includes frontmatter relations too.
+    let sidecar: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(tv.path("notes/dot-product.md.json")).unwrap())
+            .unwrap();
+    assert!(sidecar["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|l| l["target"] == "Book One" && l["kind"] == "source"));
+    assert!(sidecar["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|l| l["target"] == "Vectors" && l["kind"] == "prerequisite"));
+
+    // Graph JSON round-trips through serde.
+    let json = serde_json::to_string(&g).unwrap();
+    let parsed: Graph = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed, g);
+}
+
+#[test]
+fn version_diff_and_restore_whole_note() {
+    let tv = TestVault::new();
+    let mut v = tv.open();
+    let note = new_note(&mut v, "Essay", "First para.\n\nSecond para.");
+    let b1 = v.read_note(&note.id).unwrap().blocks[0].id.clone();
+
+    let v1 = v
+        .capture_note_moment(&note.id, Some("v1"), MomentKind::Manual)
+        .unwrap();
+    v.edit_block(&note.id, &b1, "First para revised.").unwrap();
+    let extra = v.insert_block(&note.id, 2, "Third para.").unwrap();
+    let v2 = v
+        .capture_note_moment(&note.id, Some("v2"), MomentKind::Manual)
+        .unwrap();
+
+    // Whole-note version diff.
+    let diff = v.compare_versions(&note.id, &v1.id, &v2.id).unwrap();
+    assert!(diff.change_count >= 1);
+    assert_eq!(diff.render_old(), "First para.\n\nSecond para.\n");
+    assert_eq!(
+        diff.render_new(),
+        "First para revised.\n\nSecond para.\n\nThird para.\n"
+    );
+    let diff_now = v.compare_versions(&note.id, &v2.id, "now").unwrap();
+    assert_eq!(diff_now.change_count, 0);
+
+    // Restore v1: structure, choices, and text go back; history stays.
+    let at = v.restore_version(&note.id, &v1.id).unwrap();
+    let texts: Vec<&str> = at.blocks.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(texts, vec!["First para.", "Second para."]);
+    let view = v.read_note(&note.id).unwrap();
+    let now_texts: Vec<&str> = view.blocks.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(now_texts, vec!["First para.", "Second para."]);
+    assert_projection_matches(&v, &note.id);
+
+    // The block added after v1 is unplaced but kept in the document.
+    let doc = v.load_doc(&note.id).unwrap();
+    assert!(doc.blocks().contains_key(&extra.id));
+    assert!(!doc.order().contains(&extra.id));
+
+    let history = v.history(&note.id, None).unwrap();
+    assert!(history.note_moments.iter().any(|nm| {
+        nm.kind == MomentKind::Manual
+            && nm
+                .label
+                .as_deref()
+                .map(|l| l.starts_with("restored from v1"))
+                .unwrap_or(false)
+    }));
+    assert!(history
+        .note_moments
+        .iter()
+        .any(|nm| nm.label.as_deref() == Some("before restore")));
+    assert!(history.note_moments.iter().any(|nm| nm.id == v2.id));
+
+    // v2 still renders, and restoring it brings the added block back with its id.
+    let at2 = v.note_at(&note.id, &v2.id).unwrap();
+    let texts2: Vec<&str> = at2.blocks.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(
+        texts2,
+        vec!["First para revised.", "Second para.", "Third para."]
+    );
+    let restored2 = v.restore_version(&note.id, &v2.id).unwrap();
+    assert_eq!(restored2.blocks.len(), 3);
+    let view = v.read_note(&note.id).unwrap();
+    assert_eq!(view.blocks[2].id, extra.id);
+    assert_eq!(view.blocks[2].text, "Third para.");
+    assert_projection_matches(&v, &note.id);
+
+    // History is append-only: every earlier version still exists.
+    let history = v.history(&note.id, None).unwrap();
+    assert!(history.note_moments.iter().any(|nm| nm.id == v1.id));
+    assert!(history.note_moments.iter().any(|nm| nm.id == v2.id));
+    assert!(v.restore_version(&note.id, "nmo_missing").is_err());
+}
+
+#[test]
+fn daily_backstop_captures_once_per_day() {
+    let tv = TestVault::new();
+    let mut v = tv.open();
+    let note = new_note(&mut v, "Daily", "Body.");
+    let now = now_ms();
+
+    // Freshly created: not due within the first day.
+    assert!(v.daily_backstop(now + 60 * 60 * 1000).unwrap().is_empty());
+
+    // One day later: one automatic whole-note moment.
+    let captured = v.daily_backstop(now + 24 * 60 * 60 * 1000 + 5_000).unwrap();
+    assert_eq!(captured.len(), 1);
+    assert_eq!(captured[0].kind, MomentKind::Auto);
+    assert_eq!(captured[0].label.as_deref(), Some("daily backstop"));
+    let count_after = v.history(&note.id, None).unwrap().note_moments.len();
+
+    // A second backstop the same day adds nothing.
+    assert!(v
+        .daily_backstop(now + 24 * 60 * 60 * 1000 + 6_000)
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        v.history(&note.id, None).unwrap().note_moments.len(),
+        count_after
+    );
+
+    // Two days later: due again.
+    let later = v.daily_backstop(now + 3 * 24 * 60 * 60 * 1000).unwrap();
+    assert_eq!(later.len(), 1);
+}

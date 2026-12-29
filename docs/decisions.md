@@ -177,7 +177,8 @@ The CLI prints `[-old-]{+new+}` markers in `--format unified`.
 ### D19 — Derived index lives in state dir, never synced, rebuildable [captain + W1]
 SQLite (bundled, WAL) with FTS5 (`unicode61 remove_diacritics 2`) and a links
 table at `$ASWATTHA_STATE_DIR` / `$XDG_STATE_HOME/aswattha` /
-`~/.local/state/aswattha` / `<vault-key>/index.sqlite`. Auto-rebuild when the
+`~/.local/state/aswattha` / `<vault-id>/index.sqlite` (the vault's ULID, never
+inside the vault). Auto-rebuild when the
 vault id/schema mismatches, when indexed count differs from live documents, or
 on `rebuild_index`. Queries are sanitized into quoted prefix terms joined by
 `AND`, ranked by `bm25`, with body snippets.
@@ -187,26 +188,62 @@ on `rebuild_index`. Queries are sanitized into quoted prefix terms joined by
 ### D20 — Link resolution order and graph export [W1]
 Wiki-links (excluding fenced blocks and inline code) resolve by id → title →
 alias → path/stem (case-insensitive except id); embeds are tracked as
-`kind = embed`. Graph export `{ nodes, edges, unresolved }` includes per-node
-link/backlink counts; unresolved targets are reported separately; self-links
-are dropped from graph edges. Note-level links are derived from note text at
-index time; block-lineage edges stay in the note document.
-*Verified*: `graph_resolves_links_and_backlinks`, `graph.rs` unit tests.
+`kind = embed`. Frontmatter relations add typed edges:
+`relations: { <kind>: <target> | [<target>, ...] }` and
+`related: <target> | [<target>, ...]` (kind `related`), targets optionally
+wrapped in `[[...]]`; both body links and relations are cached in the sidecar
+and indexed. Graph export `{ nodes, edges, unresolved }` includes typed edges
+with counts and per-node link/backlink counts; unresolved targets are reported
+separately; self-links are dropped from graph edges. Note-level links are
+derived from note text and frontmatter at index time; block-lineage edges stay
+in the note document.
+*Verified*: `graph_resolves_links_and_backlinks`,
+`graph_export_three_note_fixture_with_typed_edges`, `graph.rs` unit tests,
+`extracts_frontmatter_relations` (unit).
 
 ### D21 — CLI surface and vault discovery [W1]
 `aswattha [--vault] [--json] <command>` resolves the vault from `--vault`,
-`$ASWATTHA_VAULT`, or the nearest parent containing `.aswattha`. Commands cover
-vault lifecycle, notes, block edits, structural acts, history/versions/diff,
-capture/sweep/prune, search/graph/backlinks/links, rescan, delete, index
-rebuild, status, and policy. `--json` is pretty JSON; ambiguous id prefixes are
-rejected rather than guessed.
-*Verified*: `crates/aswattha-cli/tests/cli.rs` (4 end-to-end tests).
+`$ASWATTHA_VAULT`, or the nearest parent containing `.aswattha`. The brief's
+command groups are first-class: `note new|list|show|edit|body|rename|move|delete`,
+`version save|list|show|diff|restore`, `index rebuild`, plus `init`, `search`,
+`graph`, `backlinks`, `links`, `import`, structural block commands, `commit`,
+`restore`, `history`, `diff`, `capture`, `sweep`, `backstop`, `prune`,
+`rescan`, `status`, `policy`, `edge`. Short aliases `new`, `list`, `show`,
+`edit`, `body`, `delete` remain at top level. `--json` is pretty JSON;
+ambiguous id prefixes are rejected rather than guessed.
+*Verified*: `crates/aswattha-cli/tests/cli.rs` (5 end-to-end tests).
 
 ### D22 — No Manim; no Blood or Rattle in slice 1 [captain]
 Manim was withdrawn by the owner on 2026-12-29; nothing in Aswattha depends on
 it. Blood (pre-alpha, unaudited crypto) and Rattle (unmaintained research
 preview) stay out of the first slice; a pure Blood module behind a Rust trait
 remains a possible later experiment.
+
+### D23 — Rename and move are metadata changes that keep identity and links [captain + W1]
+`rename_note` changes the title, keeps the old title as an alias so wiki-links
+still resolve, and leaves the file path unchanged. `move_note` changes the
+vault-relative path (old Markdown + sidecar removed, new ones projected) while
+keeping id, title, aliases, and links; moving onto an occupied path is rejected.
+External file moves/renames are reconciled the same way (id from frontmatter,
+`meta.path` updated, `moved` event). A 3-note graph fixture verifies typed
+edges from wikilinks and frontmatter relations together.
+*Verified*: `rename_and_move_keep_id_and_links`,
+`external_rename_keeps_note_id_and_updates_path`,
+`graph_export_three_note_fixture_with_typed_edges`.
+
+### D24 — Whole-note version diff/restore and daily backstop [captain + W1]
+`compare_versions(note, from, to)` word-diffs the rendered bodies of two
+note-moments (or one against `now`). `restore_version(note, version)` first
+captures an automatic "before restore" note-moment (snapshotting dirty takes),
+then restores order, choices, and pinned texts (appending per-take "before
+restore" insurance moments where text differs), and finally records the
+restored state as its own manual version (`restored from <label>`); blocks
+added after the version are unplaced but kept, and history remains append-only.
+`daily_backstop(now_ms)` captures an automatic whole-note moment for notes
+whose newest note-moment is at least 24 hours old.
+*Verified*: `version_diff_and_restore_whole_note`,
+`daily_backstop_captures_once_per_day`,
+`note_rename_move_version_and_backstop_commands` (CLI).
 
 ## Open questions resolved from the v0 scaffold
 

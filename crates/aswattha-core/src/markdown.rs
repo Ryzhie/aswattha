@@ -298,6 +298,83 @@ fn link_target(inner: &str) -> Option<String> {
     Some(target.to_string())
 }
 
+/// A typed relation declared in frontmatter (`relations:` map or `related:`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relation {
+    pub target: String,
+    pub kind: String,
+}
+
+/// Extract typed relations from frontmatter extra fields.
+///
+/// * `relations: { <kind>: <target> | [<target>, ...] }` — one relation per target
+/// * `related: <target> | [<target>, ...]` — kind `related`
+///
+/// Targets may be wrapped in `[[...]]` and may carry `|label` / `#heading`.
+pub fn extract_frontmatter_relations(
+    extra: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Vec<Relation> {
+    let mut out = Vec::new();
+    if let Some(relations) = extra.get("relations") {
+        match relations {
+            serde_json::Value::Object(map) => {
+                for (kind, value) in map {
+                    let kind = kind.trim();
+                    if kind.is_empty() {
+                        continue;
+                    }
+                    collect_relation_value(value, kind, &mut out);
+                }
+            }
+            other => collect_relation_value(other, "related", &mut out),
+        }
+    }
+    if let Some(related) = extra.get("related") {
+        collect_relation_value(related, "related", &mut out);
+    }
+    out
+}
+
+fn collect_relation_value(value: &serde_json::Value, kind: &str, out: &mut Vec<Relation>) {
+    match value {
+        serde_json::Value::String(s) => {
+            if let Some(target) = relation_target(s) {
+                out.push(Relation {
+                    target,
+                    kind: kind.to_string(),
+                });
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                if let serde_json::Value::String(s) = item {
+                    if let Some(target) = relation_target(s) {
+                        out.push(Relation {
+                            target,
+                            kind: kind.to_string(),
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn relation_target(raw: &str) -> Option<String> {
+    let mut t = raw.trim();
+    if let Some(inner) = t.strip_prefix("[[").and_then(|s| s.strip_suffix("]]")) {
+        t = inner;
+    }
+    let t = t.split('|').next().unwrap_or(t);
+    let t = t.split('#').next().unwrap_or(t).trim();
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
+}
+
 /// Turn a title into a filesystem-friendly slug. Unicode letters and digits
 /// are kept (lowercased); runs of other characters become single hyphens.
 pub fn slugify(title: &str) -> String {
@@ -433,6 +510,43 @@ mod tests {
     fn ignores_self_heading_links() {
         let links = extract_wikilinks("Jump to [[#Heading]] and [[ ]]");
         assert!(links.is_empty());
+    }
+
+    #[test]
+    fn extracts_frontmatter_relations() {
+        let mut extra = std::collections::BTreeMap::new();
+        extra.insert(
+            "relations".to_string(),
+            serde_json::json!({
+                "prerequisite": ["Alpha", "[[Beta|the beta]]"],
+                "source": "[[Book#Chapter 1]]",
+                "ignored": 42
+            }),
+        );
+        extra.insert("related".to_string(), serde_json::json!("Gamma"));
+        let rels = extract_frontmatter_relations(&extra);
+        assert_eq!(
+            rels,
+            vec![
+                Relation {
+                    target: "Alpha".into(),
+                    kind: "prerequisite".into()
+                },
+                Relation {
+                    target: "Beta".into(),
+                    kind: "prerequisite".into()
+                },
+                Relation {
+                    target: "Book".into(),
+                    kind: "source".into()
+                },
+                Relation {
+                    target: "Gamma".into(),
+                    kind: "related".into()
+                },
+            ]
+        );
+        assert!(extract_frontmatter_relations(&Default::default()).is_empty());
     }
 
     #[test]

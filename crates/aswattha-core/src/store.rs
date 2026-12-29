@@ -95,14 +95,11 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-/// Default derived-state directory for a vault:
-/// `$ASWATTHA_STATE_DIR/<vault-key>` or
-/// `$XDG_STATE_HOME/aswattha/<vault-key>` or
-/// `~/.local/state/aswattha/<vault-key>`.
-pub fn default_state_dir(vault_root: &Path) -> PathBuf {
-    let canonical = std::fs::canonicalize(vault_root).unwrap_or_else(|_| vault_root.to_path_buf());
-    let hash = sha256_hex(canonical.to_string_lossy().as_bytes());
-    let key = &hash[..16];
+/// Default derived-state directory for a vault, keyed by the vault id:
+/// `$ASWATTHA_STATE_DIR/<vault-id>` or
+/// `$XDG_STATE_HOME/aswattha/<vault-id>` or
+/// `~/.local/state/aswattha/<vault-id>`.
+pub fn default_state_dir(vault_id: &str) -> PathBuf {
     let base = if let Some(dir) = std::env::var_os("ASWATTHA_STATE_DIR") {
         PathBuf::from(dir)
     } else if let Some(dir) = std::env::var_os("XDG_STATE_HOME") {
@@ -110,9 +107,9 @@ pub fn default_state_dir(vault_root: &Path) -> PathBuf {
     } else if let Some(home) = std::env::var_os("HOME") {
         PathBuf::from(home).join(".local/state/aswattha")
     } else {
-        vault_root.join(".aswattha/state")
+        PathBuf::from(".aswattha/state")
     };
-    base.join(key)
+    base.join(vault_id)
 }
 
 #[cfg(test)]
@@ -136,11 +133,11 @@ mod tests {
     }
 
     #[test]
-    fn state_dir_is_stable_and_scoped_by_path() {
-        let a = default_state_dir(Path::new("/tmp/vault-a"));
-        let b = default_state_dir(Path::new("/tmp/vault-b"));
-        assert_eq!(a, default_state_dir(Path::new("/tmp/vault-a")));
+    fn state_dir_is_stable_and_scoped_by_vault_id() {
+        let a = default_state_dir("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+        let b = default_state_dir("01ARZ3NDEKTSV4RRFFQ69G5FAW");
+        assert_eq!(a, default_state_dir("01ARZ3NDEKTSV4RRFFQ69G5FAV"));
         assert_ne!(a, b);
-        assert!(a.to_string_lossy().contains("aswattha"));
+        assert!(a.ends_with("01ARZ3NDEKTSV4RRFFQ69G5FAV"));
     }
 }

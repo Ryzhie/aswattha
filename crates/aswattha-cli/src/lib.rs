@@ -38,6 +38,11 @@ pub enum Command {
         #[arg(long)]
         name: Option<String>,
     },
+    /// Note commands: new, list, show, edit, body, rename, move, delete
+    Note {
+        #[command(subcommand)]
+        cmd: NoteCmd,
+    },
     /// Create a note
     New {
         title: String,
@@ -144,16 +149,38 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = FormatArg::Unified)]
         format: FormatArg,
     },
-    /// Capture a whole-note version (manual Save version)
+    /// Whole-note versions: save, list, show, diff, restore
     Version {
+        #[command(subcommand)]
+        cmd: VersionCmd,
+    },
+    /// Save a whole-note version (manual Save version)
+    #[command(hide = true)]
+    SaveVersion {
         note: String,
         #[arg(long)]
         label: Option<String>,
     },
+    #[command(hide = true)]
     /// List whole-note versions
     Versions { note: String },
+    #[command(hide = true)]
     /// Show a note as of a whole-note version
     ShowVersion { note: String, version: String },
+    /// Compare two whole-note versions (or "now")
+    #[command(hide = true)]
+    VersionDiff {
+        note: String,
+        #[arg(long)]
+        from: String,
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long, value_enum, default_value_t = FormatArg::Unified)]
+        format: FormatArg,
+    },
+    /// Restore a note to a saved whole-note version
+    #[command(hide = true)]
+    VersionRestore { note: String, version: String },
     /// Capture quiet auto moments for dirty takes ("leaving the note")
     Capture { note: String },
     /// Idle-backstop sweep: capture quiet moments for notes untouched for --idle-ms
@@ -186,8 +213,25 @@ pub enum Command {
     Rescan,
     /// Delete a note (sticky tombstone)
     Delete { note: String },
+    #[command(hide = true)]
     /// Rebuild the derived search/graph index
     RebuildIndex,
+    /// Index commands: rebuild
+    Index {
+        #[command(subcommand)]
+        cmd: IndexCmd,
+    },
+    #[command(hide = true)]
+    /// Rename a note's title (old title kept as an alias)
+    Rename { note: String, title: String },
+    #[command(hide = true)]
+    /// Move a note to a new path inside the vault
+    Move { note: String, path: String },
+    /// Daily auto backstop: capture whole-note moments older than 24 hours
+    Backstop {
+        #[arg(long)]
+        now_ms: Option<i64>,
+    },
     /// Show vault status
     Status,
     /// Set the automatic history pruning policy
@@ -205,6 +249,91 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = EdgeArg::DerivedFrom)]
         kind: EdgeArg,
     },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum NoteCmd {
+    /// Create a note
+    New {
+        title: String,
+        #[arg(long)]
+        body: Option<String>,
+        #[arg(long)]
+        body_file: Option<PathBuf>,
+        #[arg(long, value_delimiter = ',')]
+        tags: Vec<String>,
+        #[arg(long)]
+        alias: Vec<String>,
+        #[arg(long = "type")]
+        note_type: Option<String>,
+    },
+    /// List notes
+    List,
+    /// Show a note with its blocks and ids (--raw for the projected Markdown)
+    Show {
+        note: String,
+        #[arg(long)]
+        raw: bool,
+    },
+    /// Replace one block's text
+    Edit {
+        note: String,
+        block: String,
+        #[arg(long)]
+        text: Option<String>,
+        #[arg(long)]
+        file: Option<PathBuf>,
+        #[arg(long)]
+        stdin: bool,
+    },
+    /// Replace a note's body with Markdown (preserving block ids where possible)
+    Body {
+        note: String,
+        #[arg(long)]
+        text: Option<String>,
+        #[arg(long)]
+        file: Option<PathBuf>,
+        #[arg(long)]
+        stdin: bool,
+    },
+    /// Rename a note's title (old title kept as an alias)
+    Rename { note: String, title: String },
+    /// Move a note to a new path inside the vault
+    Move { note: String, path: String },
+    /// Delete a note (sticky tombstone)
+    Delete { note: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum VersionCmd {
+    /// Save a whole-note version
+    Save {
+        note: String,
+        #[arg(long)]
+        label: Option<String>,
+    },
+    /// List whole-note versions
+    List { note: String },
+    /// Show a note as of a version
+    Show { note: String, version: String },
+    /// Compare two versions of a note (or "now")
+    Diff {
+        note: String,
+        #[arg(long)]
+        from: String,
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long, value_enum, default_value_t = FormatArg::Unified)]
+        format: FormatArg,
+    },
+    /// Restore a note to a saved version (current state saved first)
+    Restore { note: String, version: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum IndexCmd {
+    /// Rebuild the derived search/graph index from vault documents
+    Rebuild,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -311,7 +440,76 @@ pub fn run(cli: Cli) -> CliResult<()> {
         json: cli.json,
     };
     let json = ctx.json;
-    match cli.command {
+    let command = match cli.command {
+        Command::Note { cmd } => match cmd {
+            NoteCmd::New {
+                title,
+                body,
+                body_file,
+                tags,
+                alias,
+                note_type,
+            } => Command::New {
+                title,
+                body,
+                body_file,
+                tags,
+                alias,
+                note_type,
+            },
+            NoteCmd::List => Command::List,
+            NoteCmd::Show { note, raw } => Command::Show { note, raw },
+            NoteCmd::Edit {
+                note,
+                block,
+                text,
+                file,
+                stdin,
+            } => Command::Edit {
+                note,
+                block,
+                text,
+                file,
+                stdin,
+            },
+            NoteCmd::Body {
+                note,
+                text,
+                file,
+                stdin,
+            } => Command::Body {
+                note,
+                text,
+                file,
+                stdin,
+            },
+            NoteCmd::Rename { note, title } => Command::Rename { note, title },
+            NoteCmd::Move { note, path } => Command::Move { note, path },
+            NoteCmd::Delete { note } => Command::Delete { note },
+        },
+        Command::Version { cmd } => match cmd {
+            VersionCmd::Save { note, label } => Command::SaveVersion { note, label },
+            VersionCmd::List { note } => Command::Versions { note },
+            VersionCmd::Show { note, version } => Command::ShowVersion { note, version },
+            VersionCmd::Diff {
+                note,
+                from,
+                to,
+                format,
+            } => Command::VersionDiff {
+                note,
+                from,
+                to,
+                format,
+            },
+            VersionCmd::Restore { note, version } => Command::VersionRestore { note, version },
+        },
+        Command::Index { cmd } => match cmd {
+            IndexCmd::Rebuild => Command::RebuildIndex,
+        },
+        other => other,
+    };
+    match command {
         Command::Init { path, name } => cmd_init(&path, name.as_deref(), json),
         Command::New {
             title,
@@ -636,7 +834,7 @@ pub fn run(cli: Cli) -> CliResult<()> {
             }
             Ok(())
         }
-        Command::Version { note, label } => {
+        Command::SaveVersion { note, label } => {
             let mut vault = open_vault(&ctx)?;
             let nm = vault.capture_note_moment(&note, label.as_deref(), MomentKind::Manual)?;
             if json {
@@ -684,6 +882,38 @@ pub fn run(cli: Cli) -> CliResult<()> {
                 for b in &at.blocks {
                     println!("{}\n", b.text);
                 }
+            }
+            Ok(())
+        }
+        Command::VersionDiff {
+            note,
+            from,
+            to,
+            format,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            let to = to.unwrap_or_else(|| "now".to_string());
+            let result = vault.compare_versions(&note, &from, &to)?;
+            match format {
+                FormatArg::Json => print_json(&result)?,
+                FormatArg::Old => println!("{}", result.render_old()),
+                FormatArg::New => println!("{}", result.render_new()),
+                FormatArg::Unified => println!("{}", result.render_unified()),
+            }
+            Ok(())
+        }
+        Command::VersionRestore { note, version } => {
+            let mut vault = open_vault(&ctx)?;
+            let at = vault.restore_version(&note, &version)?;
+            if json {
+                print_json(&at)?;
+            } else {
+                println!(
+                    "Restored note to version {} — saved as {} ({} blocks)",
+                    version,
+                    at.note_moment.id,
+                    at.blocks.len()
+                );
             }
             Ok(())
         }
@@ -817,6 +1047,46 @@ pub fn run(cli: Cli) -> CliResult<()> {
             }
             Ok(())
         }
+        Command::Rename { note, title } => {
+            let mut vault = open_vault(&ctx)?;
+            let summary = vault.rename_note(&note, &title)?;
+            if json {
+                print_json(&summary)?;
+            } else {
+                println!("Renamed to '{}' ({})", summary.title, summary.id);
+                println!("  path: {}", summary.path);
+            }
+            Ok(())
+        }
+        Command::Move { note, path } => {
+            let mut vault = open_vault(&ctx)?;
+            let summary = vault.move_note(&note, &path)?;
+            if json {
+                print_json(&summary)?;
+            } else {
+                println!("Moved to {} ({})", summary.path, summary.id);
+            }
+            Ok(())
+        }
+        Command::Backstop { now_ms } => {
+            let mut vault = open_vault(&ctx)?;
+            let now = now_ms.unwrap_or_else(aswattha_core::ulid::now_ms);
+            let captured = vault.daily_backstop(now)?;
+            if json {
+                print_json(&captured)?;
+            } else if captured.is_empty() {
+                println!("Daily backstop captured nothing.");
+            } else {
+                for nm in &captured {
+                    println!(
+                        "Captured note version {} ({} blocks)",
+                        nm.id,
+                        nm.entries.len()
+                    );
+                }
+            }
+            Ok(())
+        }
         Command::RebuildIndex => {
             let mut vault = open_vault(&ctx)?;
             let count = vault.rebuild_index()?;
@@ -900,6 +1170,9 @@ pub fn run(cli: Cli) -> CliResult<()> {
                 );
             }
             Ok(())
+        }
+        Command::Note { .. } | Command::Version { .. } | Command::Index { .. } => {
+            unreachable!("nested commands are normalized before dispatch")
         }
     }
 }
