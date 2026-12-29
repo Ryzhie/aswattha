@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Aswattha
+GenericName=Thinking System
+Comment=A local-first personal thinking system
+Exec=aswattha-desktop
+Icon=aswattha
+Terminal=false
+Categories=Office;
+Keywords=notes;markdown;knowledge;graph;thinking;zettelkasten;
+StartupNotify=true
+StartupWMClass=aswattha-desktop

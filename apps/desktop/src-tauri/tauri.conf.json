@@ -28,12 +28,25 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["appimage"],
+    "publisher": "Rishi Patel",
+    "homepage": "https://github.com/Ryzhie/aswattha",
+    "copyright": "© 2026 Rishi Patel",
+    "license": "MIT",
+    "category": "Productivity",
+    "shortDescription": "A local-first personal thinking system",
+    "longDescription": "Aswattha is a local-first personal thinking system: plain Markdown notes, a knowledge graph, an edgeless canvas, guided flows, versioned writing, publishing, and encrypted peer-to-peer sync.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.png"
-    ]
+    ],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   }
 }

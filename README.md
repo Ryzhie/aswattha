@@ -43,6 +43,68 @@ W2+ (app shell, API/MCP, canvas, sync, publish, packaging). See
 [docs/architecture.md](docs/architecture.md),
 [docs/decisions.md](docs/decisions.md), and [docs/vision.md](docs/vision.md).
 
+## Install
+
+### Arch Linux (from source)
+
+The package builds the desktop app from the release tag and installs
+`aswattha-desktop`, the `.desktop` entry, and the icons. Requires
+`base-devel`; the runtime dependencies (`webkit2gtk-4.1`, `gtk3`, `libsoup3`,
+`glib2`, `cairo`, `pango`, `gdk-pixbuf2`, `hicolor-icon-theme`,
+`desktop-file-utils`) are pulled in by pacman.
+
+```sh
+git clone https://github.com/Ryzhie/aswattha.git
+cd aswattha/packaging/arch
+makepkg -si
+```
+
+From a checkout of this repository with an AUR helper:
+
+```sh
+yay -Bi packaging/arch
+```
+
+Launch **Aswattha** from your app launcher, or run `aswattha-desktop`.
+
+### AppImage (x86_64 Linux)
+
+The AppImage is built on Debian 12 (glibc 2.36 baseline) in CI and attaches to
+each [release](https://github.com/Ryzhie/aswattha/releases). It uses the
+system's WebKitGTK 4.1 and GTK 3 rather than bundling them.
+
+```sh
+mkdir -p ~/Applications
+curl -L -o ~/Applications/Aswattha.AppImage \
+  https://github.com/Ryzhie/aswattha/releases/download/v0.1.0/aswattha-0.1.0-x86_64.AppImage
+chmod +x ~/Applications/Aswattha.AppImage
+~/Applications/Aswattha.AppImage
+```
+
+On Arch: `sudo pacman -S webkit2gtk-4.1 gtk3` if they are not already
+installed. A desktop entry for the app launcher:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Aswattha
+Comment=A local-first personal thinking system
+Exec=/home/YOU/Applications/Aswattha.AppImage
+Icon=aswattha
+Terminal=false
+Categories=Office;
+```
+
+Save it as `~/.local/share/applications/aswattha.desktop`, put the icon at
+`~/.local/share/icons/hicolor/512x512/apps/aswattha.png`, then run
+`update-desktop-database ~/.local/share/applications`.
+
+### Launching
+
+Aswattha opens on the Welcome screen where you can pick or create a vault, or
+set `ASWATTHA_VAULT=/path/to/vault` before launching. Settings are stored in
+`~/.config/me.ryzhe.aswattha/settings.json`.
+
 ## Build
 
 Rust stable, edition 2021:

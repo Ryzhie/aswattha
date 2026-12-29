@@ -1,0 +1,44 @@
+# Maintainer: Rishi Patel
+pkgname=aswattha
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A local-first personal thinking system"
+arch=('x86_64')
+url="https://github.com/Ryzhie/aswattha"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'pango' 'gdk-pixbuf2' 'hicolor-icon-theme' 'desktop-file-utils')
+makedepends=('rust' 'cargo' 'nodejs' 'pnpm' 'pkgconf' 'git')
+source=("git+https://github.com/Ryzhie/aswattha.git#tag=v${pkgver}"
+        "aswattha.desktop")
+sha256sums=('SKIP'
+            'SKIP')
+
+build() {
+  cd "${srcdir}/aswattha"
+
+  pushd apps/desktop
+  pnpm install --frozen-lockfile --ignore-scripts
+  pnpm build
+  popd
+
+  cd apps/desktop/src-tauri
+  cargo build --release --locked
+}
+
+package() {
+  cd "${srcdir}/aswattha"
+
+  install -Dm755 apps/desktop/src-tauri/target/release/aswattha-desktop \
+    "${pkgdir}/usr/bin/aswattha-desktop"
+  install -Dm644 "${srcdir}/aswattha.desktop" \
+    "${pkgdir}/usr/share/applications/aswattha.desktop"
+  install -Dm644 apps/desktop/src-tauri/icons/icon.png \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/aswattha.png"
+  install -Dm644 apps/desktop/src-tauri/icons/128x128@2x.png \
+    "${pkgdir}/usr/share/icons/hicolor/256x256/apps/aswattha.png"
+  install -Dm644 apps/desktop/src-tauri/icons/128x128.png \
+    "${pkgdir}/usr/share/icons/hicolor/128x128/apps/aswattha.png"
+  install -Dm644 apps/desktop/src-tauri/icons/32x32.png \
+    "${pkgdir}/usr/share/icons/hicolor/32x32/apps/aswattha.png"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
