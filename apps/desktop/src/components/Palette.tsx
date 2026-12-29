@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { noteState, STATE_COLOR } from "../lib/format";
+import { Icon, type IconName } from "../lib/icons";
+import { useApp } from "../state/store";
+import type { SearchHit } from "../lib/types";
+
+interface Item {
+  id: string;
+  group: string;
+  label: string;
+  sub?: string;
+  icon?: IconName;
+  dot?: string;
+  keys?: string[];
+  run: () => void;
+}
+
+function matches(label: string, tokens: string[]): boolean {
+  const l = label.toLowerCase();
+  return tokens.every((t) => l.includes(t));
+}
+
+export function Palette() {
+  const app = useApp();
+  const open = app.paletteOpen;
+  const [query, setQuery] = useState("");
+  const [sel, setSel] = useState(0);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setSel(0);
+      setHits([]);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const q = query.trim();
+    const mySeq = ++seq.current;
+    if (q.length < 2) {
+      setHits([]);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await app.backend.search(q, 8);
+        if (seq.current === mySeq) setHits(res);
+      } catch {
+        if (seq.current === mySeq) setHits([]);
+      }
+    }, 130);
+    return () => window.clearTimeout(timer);
+  }, [query, open, app.backend]);
+
+  const items = useMemo<Item[]>(() => {
+    const q = query.trim().toLowerCase();
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const out: Item[] = [];
+
+    // Jump to: recent notes first, then any matching note.
+    const recent = app.recentNoteIds
+      .map((id) => app.notes.find((n) => n.id === id))
+      .filter((n): n is NonNullable<typeof n> => !!n);
+    const pool = [...recent, ...app.notes.filter((n) => !app.recentNoteIds.includes(n.id))];
+    const seen = new Set<string>();
+    const noteMatches = pool.filter((n) => {
+      if (seen.has(n.id)) return false;
+      if (!tokens.length) return true;
+      const hay = `${n.title} ${n.path} ${n.tags.join(" ")} ${n.aliases.join(" ")}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+    for (const n of noteMatches.slice(0, tokens.length ? 6 : 5)) {
+      seen.add(n.id);
+      const st = noteState(n);
+      out.push({
+        id: `note:${n.id}`,
+        group: "Jump to",
+        label: n.title,
+        sub: n.path.replace(/^notes\//, ""),
+        dot: STATE_COLOR[st],
+        run: () => app.openNote(n.id),
+      });
+    }
+
+    // Full-text search hits for longer queries.
+    if (q.length >= 2) {
+      for (const h of hits) {
+        if (seen.has(h.note_id)) continue;
+        seen.add(h.note_id);
+        const note = app.notes.find((n) => n.id === h.note_id);
+        const st = note ? noteState(note) : "permanent";
+        out.push({
+          id: `hit:${h.note_id}`,
+          group: "Notes",
+          label: h.title,
+          sub: h.path.replace(/^notes\//, ""),
+          dot: STATE_COLOR[st],
+          run: () => app.openNote(h.note_id),
+        });
+      }
+    }
+
+    const surfaces: Array<{ id: string; label: string; icon: IconName; run: () => void }> = [
+      { id: "s:home", label: "Home", icon: "home", run: () => app.openSurface("home") },
+      { id: "s:explore", label: "Explore", icon: "explore", run: () => app.openSurface("explore") },
+      { id: "s:think", label: "Think", icon: "think", run: () => app.openSurface("think") },
+    ];
+    for (const s of surfaces) {
+      if (tokens.length && !matches(s.label, tokens)) continue;
+      out.push({ id: s.id, group: "Surfaces", label: s.label, icon: s.icon, run: s.run });
+    }
+
+    const actions: Array<{ id: string; label: string; icon: IconName; keys?: string[]; run: () => void; when?: boolean }> = [
+      { id: "a:new", label: "New note", icon: "plus", keys: ["N"], run: () => void app.newNote() },
+      {
+        id: "a:version",
+        label: "Save version",
+        icon: "save",
+        keys: ["Ctrl", "S"],
+        run: () => {
+          if (app.activeTab.kind === "note" && app.activeTab.noteId) {
+            const id = app.activeTab.noteId;
+            window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: id }));
+          } else {
+            app.toast("Open a note first to save a version");
+          }
+        },
+      },
+      { id: "a:theme", label: app.theme === "night" ? "Switch to day" : "Switch to night", icon: app.theme === "night" ? "sun" : "moon", run: app.toggleTheme },
+      { id: "a:sidebar", label: "Toggle sidebar", icon: "sidebar", keys: ["Ctrl", "\\"], run: app.toggleSidebar },
+    ];
+    for (const a of actions) {
+      if (tokens.length && !matches(a.label, tokens)) continue;
+      out.push({ id: a.id, group: "Actions", label: a.label, icon: a.icon, keys: a.keys, run: a.run });
+    }
+    return out;
+  }, [app, query, hits]);
+
+  useEffect(() => {
+    setSel((s) => Math.min(Math.max(0, s), Math.max(0, items.length - 1)));
+  }, [items.length]);
+
+  if (!open) return null;
+
+  const close = () => app.setPaletteOpen(false);
+  const runItem = (item: Item | undefined) => {
+    if (!item) return;
+    close();
+    item.run();
+  };
+
+  let lastGroup = "";
+  return (
+    <div
+      className="scrim show"
+      aria-hidden={false}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div
+        className="palette"
+        role="dialog"
+        aria-label="Command palette"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            close();
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setSel((s) => (items.length ? (s + 1) % items.length : 0));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setSel((s) => (items.length ? (s - 1 + items.length) % items.length : 0));
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            runItem(items[sel]);
+          }
+        }}
+      >
+        <div className="pal-in">
+          <Icon name="search" size={16} />
+          <input
+            ref={inputRef}
+            type="text"
+            placeholder="Type a command or search notes…"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSel(0);
+            }}
+          />
+          <kbd>Esc</kbd>
+        </div>
+        <div className="pal-list">
+          {items.length === 0 ? (
+            <div className="pal-empty">Nothing matches “{query.trim()}”.</div>
+          ) : (
+            items.map((item, i) => {
+              const header = item.group !== lastGroup ? item.group : null;
+              lastGroup = item.group;
+              return (
+                <div key={item.id}>
+                  {header && <div className="pal-group">{header}</div>}
+                  <button
+                    className={`pal-item ${i === sel ? "sel" : ""}`}
+                    onMouseEnter={() => setSel(i)}
+                    onClick={() => runItem(item)}
+                  >
+                    {item.icon ? <Icon name={item.icon} size={14} /> : <span className="pi-dot" style={{ ["--c" as string]: item.dot ?? "var(--faint)" }} />}
+                    <span className="pi-label">{item.label}</span>
+                    <span className="pi-sub">
+                      {item.sub && <span>{item.sub}</span>}
+                      {item.keys?.map((k) => <kbd key={k}>{k}</kbd>)}
+                    </span>
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+        <div className="pal-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+          <span><kbd>↵</kbd> open</span>
+          <span><kbd>Esc</kbd> close</span>
+        </div>
+      </div>
+    </div>
+  );
+}

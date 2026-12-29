@@ -229,6 +229,14 @@ version = "0.1.0"
 [[package]]
 name = "aswattha-app"
 version = "0.1.0"
+dependencies = [
+ "aswattha-core",
+ "chrono",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+]
 
 [[package]]
 name = "aswattha-cli"

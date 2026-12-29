@@ -1,0 +1,152 @@
+import { useEffect } from "react";
+import { Grain } from "./components/Grain";
+import { Palette } from "./components/Palette";
+import { Sidebar } from "./components/Sidebar";
+import { StatusBar } from "./components/StatusBar";
+import { TitleBar } from "./components/TitleBar";
+import { Toasts } from "./components/Toasts";
+import { BrandMark } from "./lib/icons";
+import { Explore } from "./screens/Explore";
+import { Home } from "./screens/Home";
+import { NoteEditor } from "./screens/NoteEditor";
+import { Think } from "./screens/Think";
+import { Welcome } from "./screens/Welcome";
+import { useApp } from "./state/store";
+
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable === true;
+}
+
+export default function App() {
+  const app = useApp();
+  const { booting, vault, activeTab, tabs, paletteOpen, sidebarCollapsed } = app;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        app.setPaletteOpen(!paletteOpen);
+        return;
+      }
+      if (e.key === "Escape" && paletteOpen) {
+        app.setPaletteOpen(false);
+        return;
+      }
+      if (!vault || paletteOpen) return;
+      if (mod && e.shiftKey && e.code === "Backslash") {
+        e.preventDefault();
+        if (app.activeTab.kind === "note") app.toggleRail("note");
+        return;
+      }
+      if (mod && e.code === "Backslash") {
+        e.preventDefault();
+        app.toggleSidebar();
+        return;
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("aswattha:focus-sidebar", { detail: "search" }));
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (app.activeTab.kind === "note" && app.activeTab.noteId) {
+          window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: app.activeTab.noteId }));
+        } else {
+          app.toast("Open a note first to save a version");
+        }
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "w") {
+        if (app.activeTab.closable) {
+          e.preventDefault();
+          app.closeTab(app.activeTab.key);
+        }
+        return;
+      }
+      if (mod && e.key === "Tab") {
+        e.preventDefault();
+        app.cycleTab(e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (mod || e.altKey || isTyping(e.target)) return;
+      if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        void app.newNote();
+      } else if (e.key === "t" || e.key === "T") {
+        e.preventDefault();
+        if (app.activeTab.kind === "home") window.dispatchEvent(new CustomEvent("aswattha:focus-think"));
+        else app.openSurface("think");
+      } else if (e.key === "/") {
+        if (app.activeTab.kind === "explore") return; // Explore focuses its Ask bar
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("aswattha:focus-sidebar", { detail: "files" }));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [app, paletteOpen, vault]);
+
+  if (booting) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-mark">
+          <BrandMark size={24} />
+          opening vault…
+        </div>
+      </div>
+    );
+  }
+
+  if (!vault) {
+    return (
+      <>
+        <Welcome />
+        <Toasts />
+        <Grain />
+      </>
+    );
+  }
+
+  const thinkOpen = tabs.some((t) => t.kind === "think");
+  const noteTabs = tabs.filter((t) => t.kind === "note");
+
+  return (
+    <div className={`app ${sidebarCollapsed ? "sb-collapsed" : ""}`}>
+      <TitleBar />
+      <div className="body">
+        <Sidebar />
+        <main className="main">
+          <section className={`view view-home ${activeTab.kind === "home" ? "active" : ""}`} aria-label="Home" aria-hidden={activeTab.kind !== "home"}>
+            <Home />
+          </section>
+          <section className={`view view-explore ${activeTab.kind === "explore" ? "active" : ""}`} aria-label="Explore" aria-hidden={activeTab.kind !== "explore"}>
+            <Explore active={activeTab.kind === "explore"} />
+          </section>
+          {thinkOpen && (
+            <section className={`view view-think ${activeTab.kind === "think" ? "active" : ""}`} aria-label="Think" aria-hidden={activeTab.kind !== "think"}>
+              <Think />
+            </section>
+          )}
+          {noteTabs.map((t) => (
+            <section
+              key={t.key}
+              className={`view view-note ${activeTab.key === t.key ? "active" : ""}`}
+              aria-label={t.title}
+              aria-hidden={activeTab.key !== t.key}
+            >
+              <NoteEditor noteId={t.noteId!} active={activeTab.key === t.key} />
+            </section>
+          ))}
+        </main>
+      </div>
+      <StatusBar />
+      <Palette />
+      <Toasts />
+      <Grain />
+    </div>
+  );
+}

@@ -1,0 +1,1179 @@
+// Demo backend: an in-memory vault that implements the same Backend contract
+// as the Tauri command layer. Used when the UI runs in a plain browser (Vite
+// dev / screenshot harness) so every surface can be exercised without a vault
+// on disk. The status bar labels it "demo vault".
+
+import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
+import type {
+  Backlink,
+  Backend,
+  Bootstrap,
+  Graph,
+  GraphEdge,
+  GraphNode,
+  HistoryView,
+  HomeSummary,
+  LinkRef,
+  Moment,
+  NewNoteInput,
+  NoteMoment,
+  NoteMomentEntry,
+  NoteRead,
+  NoteSummary,
+  NoteView,
+  NoteWriteResult,
+  SearchHit,
+  Thought,
+  VaultInfo,
+} from "./types";
+
+interface DemoBlock {
+  id: string;
+  text: string;
+  updated_at: number;
+}
+
+interface DemoNote {
+  id: string;
+  path: string;
+  title: string;
+  note_type: string | null;
+  tags: string[];
+  aliases: string[];
+  created_ms: number;
+  updated_ms: number;
+  blocks: DemoBlock[];
+  moments: Moment[];
+  noteMoments: NoteMoment[];
+}
+
+const HOUR = 3_600_000;
+const DAY = 86_400_000;
+const THOUGHTS_KEY = "aswattha.demo.thoughts.v1";
+
+interface SeedNote {
+  title: string;
+  folder: string;
+  type?: string | null;
+  tags?: string[];
+  updatedHoursAgo: number;
+  createdDaysAgo: number;
+  body: string;
+  versions?: { label: string; daysAgo: number }[];
+}
+
+const SEEDS: SeedNote[] = [
+  {
+    title: "spec.ma",
+    folder: "03 ANALYSIS",
+    type: "fleeting",
+    tags: ["spec", "mechanics"],
+    updatedHoursAgo: 3,
+    createdDaysAgo: 12,
+    versions: [{ label: "tighten the claim", daysAgo: 4 }],
+    body: `A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong: a reader should be able to check it against the thing that gets built and say *this held* or *this did not*.
+
+Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent notes without a source]] problem wearing a calendar costume. It also shows up in [[Differentiating from first principles]], [[Integration as accumulation]], [[Why notes die in folders]], [[The ashvattha inversion]] and [[Questions I keep circling]].
+
+## What the spec has to name
+
+Three things, in order: the invariant that must survive every edit, the measurement that proves it, and the version where the claim changed.
+
+> "A specification is a promise with a diff attached."
+>
+> — Variorum, "how my ideas changed over time"
+
+\`\`\`rust
+fn holds(spec: &Spec, build: &Build) -> Verdict {
+    spec.checks().all(|c| c.holds(build))
+}
+\`\`\`
+
+The rail beside each block is its whole history — manual saves in accent, quiet saves folded. Restore always saves now first.`,
+  },
+  {
+    title: "Rebuilding the planner",
+    folder: "03 ANALYSIS",
+    type: "developing",
+    tags: ["system", "planner"],
+    updatedHoursAgo: 2,
+    createdDaysAgo: 6,
+    versions: [{ label: "first sketch", daysAgo: 2 }],
+    body: `Every time the list gets long I stop trusting the order and start a new one. That is not a discipline problem — it is a missing invariant, the one [[spec.ma]] keeps asking for.
+
+The planner should answer one question on open: what is the next thing worth doing? Everything else is [[The ashvattha inversion]] applied to tasks: prune inputs before they reach the trunk.
+
+Related: [[Why notes die in folders]] and [[Weekly review — 29 Dec]].`,
+  },
+  {
+    title: "Differentiating from first principles",
+    folder: "03 ANALYSIS",
+    type: "permanent",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 26,
+    createdDaysAgo: 20,
+    body: `A derivative is the limit of a chord's gradient as the two points collapse into one. Write the difference quotient, expand, cancel, then let \`h\` go to zero.
+
+The geometric picture is what sticks: a tangent is the chord you get when the second point stops being somewhere else. Next: [[Chain rule, geometrically]] and [[Stationary points checklist]].
+
+Links back to [[spec.ma]] because a definition is also a claim that can be tested.`,
+  },
+  {
+    title: "Chain rule, geometrically",
+    folder: "03 ANALYSIS",
+    type: "permanent",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 50,
+    createdDaysAgo: 18,
+    body: `If \`y\` changes three times as fast as \`u\`, and \`u\` changes twice as fast as \`x\`, then \`y\` changes six times as fast as \`x\`. The rule is just rates multiplying.
+
+Related: [[Differentiating from first principles]], [[Implicit differentiation — worked]].`,
+  },
+  {
+    title: "Stationary points checklist",
+    folder: "03 ANALYSIS",
+    type: "permanent",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 72,
+    createdDaysAgo: 17,
+    body: `1. Differentiate. 2. Solve \`dy/dx = 0\`. 3. Classify with the second derivative or a sign table. 4. Say what the point means in the problem's units.
+
+Built on [[Differentiating from first principles]].`,
+  },
+  {
+    title: "Integration as accumulation",
+    folder: "03 ANALYSIS",
+    type: "literature",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 28,
+    createdDaysAgo: 14,
+    versions: [{ label: "add the area picture", daysAgo: 2 }],
+    body: `An integral is a running total of tiny contributions. The area under a curve is one instance; distance from velocity is another; probability mass is a third.
+
+Once the picture is "add up thin slices", [[By parts without the table]] and [[Substitution: choosing u]] stop feeling like recipes.`,
+  },
+  {
+    title: "By parts without the table",
+    folder: "03 ANALYSIS",
+    type: "developing",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 96,
+    createdDaysAgo: 13,
+    body: `Integration by parts is the product rule read backwards: \`∫u dv = uv − ∫v du\`. Pick \`u\` so that differentiating it makes things simpler.
+
+Related: [[Integration as accumulation]].`,
+  },
+  {
+    title: "Substitution: choosing u",
+    folder: "03 ANALYSIS",
+    type: "permanent",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 120,
+    createdDaysAgo: 13,
+    body: `Choose \`u\` to be the inner function whose derivative is already sitting somewhere in the integrand. If you cannot find its derivative, try a different \`u\`.
+
+Related: [[Integration as accumulation]].`,
+  },
+  {
+    title: "Implicit differentiation — worked",
+    folder: "03 ANALYSIS",
+    type: "permanent",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 8 * 24,
+    createdDaysAgo: 22,
+    body: `Differentiate both sides with respect to \`x\`, remembering that \`y\` is a function of \`x\` so every \`y\` term picks up \`dy/dx\` by the chain rule.
+
+See [[Chain rule, geometrically]].`,
+  },
+  {
+    title: "Rates of change in context",
+    folder: "03 ANALYSIS",
+    type: "literature",
+    tags: ["maths", "calculus"],
+    updatedHoursAgo: 9 * 24,
+    createdDaysAgo: 21,
+    body: `Connected rates problems are chain-rule problems with units attached. Write what you are given, what you want, and the equation that links them.
+
+See [[Differentiating from first principles]].`,
+  },
+  {
+    title: "Why notes die in folders",
+    folder: "03 ANALYSIS",
+    type: "fleeting",
+    tags: ["system"],
+    updatedHoursAgo: 5,
+    createdDaysAgo: 3,
+    body: `A folder is a decision made once. A link is a decision made every time you reread. Notes filed once and never linked are notes that were never really thought about.
+
+Counter-claim to test: folders are cheap, links are expensive. See [[Rebuilding the planner]], [[The ashvattha inversion]], [[spec.ma]].`,
+  },
+  {
+    title: "The ashvattha inversion",
+    folder: "00 SYSTEM",
+    type: "fleeting",
+    tags: ["system", "gita"],
+    updatedHoursAgo: 24,
+    createdDaysAgo: 5,
+    body: `In the Gita the ashvattha tree is rooted above and branches below. Knowledge grows by pruning what you take in — the roots — not by adding more leaves.
+
+This is why [[Why notes die in folders]] and why curation beats capture. See also [[spec.ma]] and [[Rebuilding the planner]].`,
+  },
+  {
+    title: "Questions I keep circling",
+    folder: "03 ANALYSIS",
+    type: "fleeting",
+    tags: ["questions"],
+    updatedHoursAgo: 26,
+    createdDaysAgo: 2,
+    body: `What would make me notice that a note has gone stale? Why do I trust a list more after rewriting it? Is a thought that never becomes a note still thinking?
+
+See [[spec.ma]] and [[Why notes die in folders]].`,
+  },
+  {
+    title: "Weekly review — 29 Dec",
+    folder: "00 SYSTEM",
+    type: "permanent",
+    tags: ["review"],
+    updatedHoursAgo: 6,
+    createdDaysAgo: 2,
+    body: `What moved this week: [[Rebuilding the planner]] and the spec claims behind it. What stalled: [[Questions I keep circling]] — they are still questions, which may be the right state.
+
+One thing to cut next week: another reading queue.`,
+  },
+  {
+    title: "spec.ph",
+    folder: "01 SPECS",
+    type: "fleeting",
+    tags: ["spec", "physics"],
+    updatedHoursAgo: 48,
+    createdDaysAgo: 15,
+    versions: [{ label: "add waves", daysAgo: 2 }],
+    body: `Physics claims that must survive the mark scheme: define the quantity, name the unit, state the direction. Links: [[Current electricity — field notes]], [[Progressive waves — definitions]], [[spec.ma]].`,
+  },
+  {
+    title: "Current electricity — field notes",
+    folder: "01 SPECS",
+    type: "literature",
+    tags: ["physics"],
+    updatedHoursAgo: 72,
+    createdDaysAgo: 15,
+    body: `Current is charge per second; drift velocity is tiny and the signal is fast because the field travels, not the electrons. See [[Kirchhoff in one page]] and [[Resistivity: why length matters]].`,
+  },
+  {
+    title: "Kirchhoff in one page",
+    folder: "01 SPECS",
+    type: "permanent",
+    tags: ["physics"],
+    updatedHoursAgo: 96,
+    createdDaysAgo: 15,
+    body: `Charge in equals charge out at a junction; energy per coulomb around a loop sums to zero. Everything else in circuits is Ohm's law wearing a hat.
+
+See [[Current electricity — field notes]] and [[Potential dividers]].`,
+  },
+  {
+    title: "Potential dividers",
+    folder: "01 SPECS",
+    type: "permanent",
+    tags: ["physics"],
+    updatedHoursAgo: 6 * 24,
+    createdDaysAgo: 16,
+    body: `Two resistors in series split the potential difference in the ratio of their resistances. Add a load and the ratio changes — that is the whole trick question.
+
+See [[Kirchhoff in one page]].`,
+  },
+  {
+    title: "Resistivity: why length matters",
+    folder: "01 SPECS",
+    type: "developing",
+    tags: ["physics"],
+    updatedHoursAgo: 5 * 24,
+    createdDaysAgo: 16,
+    body: `Resistance grows with length and shrinks with cross-sectional area: \`R = ρL/A\`. Resistivity is the material's own stubbornness.
+
+See [[Current electricity — field notes]].`,
+  },
+  {
+    title: "Progressive waves — definitions",
+    folder: "01 SPECS",
+    type: "permanent",
+    tags: ["physics"],
+    updatedHoursAgo: 48,
+    createdDaysAgo: 18,
+    body: `A progressive wave transfers energy without transferring matter. Amplitude, wavelength, frequency, phase — each one needs a definition that fits a two-mark question.
+
+See [[Phase difference, two sources]] and [[Stationary waves on a string]].`,
+  },
+  {
+    title: "Phase difference, two sources",
+    folder: "01 SPECS",
+    type: "literature",
+    tags: ["physics"],
+    updatedHoursAgo: 7 * 24,
+    createdDaysAgo: 18,
+    body: `Phase difference is the fraction of a cycle one wave is ahead of another, measured in radians. Path difference turns into phase difference through \`2π/λ\`.
+
+See [[Progressive waves — definitions]].`,
+  },
+  {
+    title: "Stationary waves on a string",
+    folder: "01 SPECS",
+    type: "fleeting",
+    tags: ["physics"],
+    updatedHoursAgo: 24,
+    createdDaysAgo: 4,
+    body: `Two identical waves travelling in opposite directions superpose. The result looks still, but energy is sloshing between the nodes.
+
+See [[Progressive waves — definitions]] and [[Nodes and antinodes]].`,
+  },
+  {
+    title: "Nodes and antinodes",
+    folder: "01 SPECS",
+    type: "permanent",
+    tags: ["physics"],
+    updatedHoursAgo: 8 * 24,
+    createdDaysAgo: 19,
+    body: `A node is a point of zero displacement; an antinode is a point of maximum displacement. Adjacent nodes are half a wavelength apart.
+
+See [[Stationary waves on a string]].`,
+  },
+  {
+    title: "Permanent notes without a source",
+    folder: "05 SCHOOL",
+    type: "developing",
+    tags: ["notes", "method"],
+    updatedHoursAgo: 48,
+    createdDaysAgo: 10,
+    body: `A permanent note should be able to say where it came from and what it argues with. Without a source it is an opinion with good formatting.
+
+See [[spec.ma]] and [[Questions I keep circling]].`,
+  },
+  {
+    title: "Vectors: adding without arrows",
+    folder: "05 SCHOOL",
+    type: "permanent",
+    tags: ["maths", "vectors"],
+    updatedHoursAgo: 9 * 24,
+    createdDaysAgo: 25,
+    body: `Adding vectors is adding displacements: go along one, then along the other. Column vectors make it arithmetic; geometry keeps it honest.
+
+See [[Scalar product intuition]].`,
+  },
+  {
+    title: "Scalar product intuition",
+    folder: "05 SCHOOL",
+    type: "permanent",
+    tags: ["maths", "vectors"],
+    updatedHoursAgo: 11 * 24,
+    createdDaysAgo: 25,
+    body: `The scalar product measures how much one vector points along another. When it is zero, they are perpendicular.
+
+See [[Vectors: adding without arrows]].`,
+  },
+  {
+    title: "Exponentials and logs",
+    folder: "05 SCHOOL",
+    type: "literature",
+    tags: ["maths"],
+    updatedHoursAgo: 12 * 24,
+    createdDaysAgo: 30,
+    body: `A logarithm answers "what power?". Exponential growth is constant proportional growth: the bigger it is, the faster it grows.
+
+See [[Why e appears in growth]].`,
+  },
+  {
+    title: "Why e appears in growth",
+    folder: "05 SCHOOL",
+    type: "developing",
+    tags: ["maths"],
+    updatedHoursAgo: 13 * 24,
+    createdDaysAgo: 28,
+    body: `\`e\` is the base whose growth rate equals its size: \`d/dx e^x = e^x\`. It is not a constant someone picked; it is the fixed point of "rate equals amount".
+
+See [[Exponentials and logs]].`,
+  },
+  {
+    title: "Reading: The Beginning of Infinity",
+    folder: "",
+    type: "literature",
+    tags: ["reading"],
+    updatedHoursAgo: 3 * 24,
+    createdDaysAgo: 9,
+    body: `Good explanations are hard to vary: every detail does work. Bad explanations can be swapped around without changing the story.
+
+This is the same test as [[spec.ma]]. See also [[The ashvattha inversion]] and [[Questions I keep circling]].`,
+  },
+  {
+    title: "Garden publish: first note",
+    folder: "",
+    type: "developing",
+    tags: ["publish"],
+    updatedHoursAgo: 2 * 24,
+    createdDaysAgo: 3,
+    body: `The first note to leave the vault should be the one with the most to say: [[spec.ma]]. Publishing is a diff, not a switch — nothing leaves without seeing what changed.
+
+Depends on [[Permanent notes without a source]].`,
+  },
+];
+
+function makeVault(): DemoNote[] {
+  const now = Date.now();
+  const notes: DemoNote[] = [];
+  let seq = 1;
+  const nextId = (prefix: string) => `${prefix}_${String(seq++).padStart(6, "0")}`;
+
+  for (const seed of SEEDS) {
+    const id = `01DEMO${String(notes.length + 1).padStart(20, "0")}`;
+    const created = now - seed.createdDaysAgo * DAY;
+    const updated = now - seed.updatedHoursAgo * HOUR;
+    const slug = seed.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const path = seed.folder ? `notes/${seed.folder}/${slug}.md` : `notes/${slug}.md`;
+    const texts = parseBlocks(seed.body);
+    const note: DemoNote = {
+      id,
+      path,
+      title: seed.title,
+      note_type: seed.type ?? null,
+      tags: seed.tags ?? [],
+      aliases: [],
+      created_ms: created,
+      updated_ms: updated,
+      blocks: [],
+      moments: [],
+      noteMoments: [],
+    };
+    texts.forEach((text, i) => {
+      const block: DemoBlock = { id: nextId("blk"), text, updated_at: updated };
+      note.blocks.push(block);
+      const take = `tak_${block.id.slice(4)}`;
+      const firstMomentAt = i === 0 ? created : Math.min(updated, created + i * 60000);
+      note.moments.push({
+        id: nextId("mom"),
+        take_id: take,
+        block_id: block.id,
+        text,
+        kind: "auto",
+        label: "initial",
+        created_at: firstMomentAt,
+      });
+    });
+    // Seed a manual version (and the moments it pinned) for notes that have one.
+    for (const v of seed.versions ?? []) {
+      const at = now - v.daysAgo * DAY;
+      const entries: NoteMomentEntry[] = [];
+      for (const block of note.blocks) {
+        const take = `tak_${block.id.slice(4)}`;
+        const existing = note.moments.filter((m) => m.block_id === block.id).sort((a, b) => a.created_at - b.created_at);
+        const latest = existing[existing.length - 1];
+        const differs = !latest || latest.text !== block.text;
+        let momentId: string;
+        if (differs) {
+          const m: Moment = {
+            id: nextId("mom"),
+            take_id: take,
+            block_id: block.id,
+            text: block.text,
+            kind: "auto",
+            label: "snapshot",
+            created_at: at,
+          };
+          note.moments.push(m);
+          momentId = m.id;
+        } else {
+          momentId = latest.id;
+        }
+        entries.push({ block_id: block.id, take_id: take, position: entries.length, moment_id: momentId });
+      }
+      note.noteMoments.push({
+        id: nextId("nmo"),
+        kind: "manual",
+        label: v.label,
+        created_at: at,
+        entries,
+      });
+    }
+    // Initial note moment for every note.
+    const initialEntries: NoteMomentEntry[] = note.blocks.map((b, i) => ({
+      block_id: b.id,
+      take_id: `tak_${b.id.slice(4)}`,
+      position: i,
+      moment_id: note.moments.find((m) => m.block_id === b.id)!.id,
+    }));
+    note.noteMoments.unshift({
+      id: nextId("nmo"),
+      kind: "auto",
+      label: "initial",
+      created_at: created,
+      entries: initialEntries,
+    });
+    // spec.ma: a quiet save + a deleted take so the block rail has texture.
+    if (seed.title === "spec.ma") {
+      const b0 = note.blocks[0];
+      const take = `tak_${b0.id.slice(4)}`;
+      const m0 = note.moments.find((m) => m.block_id === b0.id)!;
+      m0.text = "A specification is a claim about the future written in the present tense.";
+      m0.label = "initial";
+      note.moments.push({
+        id: nextId("mom"),
+        take_id: take,
+        block_id: b0.id,
+        text: "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong.",
+        kind: "manual",
+        label: "tighten the claim",
+        created_at: now - 4 * DAY,
+      });
+      note.moments.push({
+        id: nextId("mom"),
+        take_id: take,
+        block_id: b0.id,
+        text: b0.text,
+        kind: "auto",
+        label: "imported",
+        created_at: now - 1 * DAY,
+      });
+    }
+    notes.push(note);
+  }
+  return notes;
+}
+
+function slugify(title: string): string {
+  const s = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return s || "untitled";
+}
+
+function pathSlug(path: string): string {
+  const base = path.replace(/\\/g, "/").split("/").pop() ?? path;
+  return base.replace(/\.md$/, "");
+}
+
+export function createDemoBackend(): Backend {
+  let notes = makeVault();
+  let counter = 9000;
+  const nextId = (prefix: string) => `${prefix}_d${String(counter++).padStart(5, "0")}`;
+  const now = () => Date.now();
+
+  let thoughts: Thought[] = loadThoughts();
+
+  function loadThoughts(): Thought[] {
+    const t = now();
+    const seeded: Thought[] = [
+      {
+        id: "thg_d00001",
+        text: "Why does the planner keep breaking at the weekly review? Every time the list gets long I stop trusting the order and start a new one.",
+        at: t - 2 * HOUR,
+      },
+      {
+        id: "thg_d00002",
+        text: "Maybe a note should only earn a place in the graph once it argues with something. spec.ma is the only one that does that right now.",
+        at: t - 5 * HOUR,
+      },
+      {
+        id: "thg_d00003",
+        text: "The friction is the feature: if it asks for a title, I close the app. Keep the bar on Home.",
+        at: t - 26 * HOUR,
+      },
+    ];
+    try {
+      const raw = localStorage.getItem(THOUGHTS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Thought[];
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      }
+    } catch {
+      /* storage unavailable — keep the seed */
+    }
+    saveThoughts(seeded);
+    return seeded;
+  }
+
+  function saveThoughts(list: Thought[]) {
+    try {
+      localStorage.setItem(THOUGHTS_KEY, JSON.stringify(list));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function findNote(query: string): DemoNote {
+    const q = query.trim().toLowerCase();
+    const found =
+      notes.find((n) => n.id === query) ??
+      notes.find((n) => n.id.toLowerCase() === q) ??
+      notes.find((n) => n.title.toLowerCase() === q) ??
+      notes.find((n) => n.aliases.some((a) => a.toLowerCase() === q)) ??
+      notes.find((n) => n.path.toLowerCase() === q) ??
+      notes.find((n) => pathSlug(n.path).toLowerCase() === q) ??
+      notes.find((n) => n.title.toLowerCase().includes(q));
+    if (!found) throw new Error(`note not found: ${query}`);
+    return found;
+  }
+
+  function resolveTarget(target: string): DemoNote | undefined {
+    const t = target.trim().toLowerCase();
+    if (!t) return undefined;
+    return (
+      notes.find((n) => n.id === target) ??
+      notes.find((n) => n.title.toLowerCase() === t) ??
+      notes.find((n) => n.aliases.some((a) => a.toLowerCase() === t)) ??
+      notes.find((n) => n.path.toLowerCase() === t || n.path.toLowerCase() === `notes/${t}.md`) ??
+      notes.find((n) => pathSlug(n.path).toLowerCase() === t)
+    );
+  }
+
+  function bodyOf(note: DemoNote): string {
+    return renderBlocks(note.blocks.map((b) => b.text));
+  }
+
+  function summaryOf(note: DemoNote): NoteSummary {
+    return {
+      id: note.id,
+      path: note.path,
+      title: note.title,
+      note_type: note.note_type,
+      tags: note.tags,
+      aliases: note.aliases,
+      created: new Date(note.created_ms).toISOString(),
+      updated: new Date(note.updated_ms).toISOString(),
+      updated_ms: note.updated_ms,
+      block_count: note.blocks.length,
+    };
+  }
+
+  function takeOf(block: DemoBlock): string {
+    return `tak_${block.id.slice(4)}`;
+  }
+
+  function momentsOf(note: DemoNote, blockId: string): Moment[] {
+    return note.moments.filter((m) => m.block_id === blockId).sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id));
+  }
+
+  function linkInfo(note: DemoNote): { links: LinkRef[]; backlinks: Backlink[] } {
+    const body = bodyOf(note);
+    const links: LinkRef[] = [];
+    const seen = new Set<string>();
+    for (const wl of extractWikilinks(body)) {
+      const target = resolveTarget(wl.target);
+      if (target && target.id === note.id) continue;
+      const key = wl.target;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      links.push({ to_id: target?.id ?? null, target: wl.target, kind: "link", count: 1 });
+    }
+    const backlinks: Backlink[] = [];
+    for (const other of notes) {
+      if (other.id === note.id) continue;
+      const hit = extractWikilinks(bodyOf(other)).find((wl) => {
+        const t = resolveTarget(wl.target);
+        return t?.id === note.id;
+      });
+      if (hit) {
+        backlinks.push({ from_id: other.id, from_title: other.title, from_path: other.path, kind: "link", count: 1 });
+      }
+    }
+    return { links, backlinks };
+  }
+
+  function noteView(note: DemoNote): NoteView {
+    return {
+      ...summaryOf(note),
+      blocks: note.blocks.map((b, i) => {
+        const moments = momentsOf(note, b.id);
+        return {
+          id: b.id,
+          position: i,
+          take_id: takeOf(b),
+          text: b.text,
+          takes: [
+            {
+              id: takeOf(b),
+              label: null,
+              status: "active",
+              chosen: true,
+              text: b.text,
+              moment_count: moments.length,
+              updated_at: b.updated_at,
+            },
+          ],
+          moment_count: moments.length,
+          updated_at: b.updated_at,
+        };
+      }),
+      edges: [],
+    };
+  }
+
+  function readNote(id: string): NoteRead {
+    const note = findNote(id);
+    const { links, backlinks } = linkInfo(note);
+    return { note: noteView(note), markdown: bodyOf(note), backlinks, links };
+  }
+
+  function graph(): Graph {
+    const nodes: GraphNode[] = [];
+    const edges: GraphEdge[] = [];
+    const unresolved: Graph["unresolved"] = [];
+    const outCount = new Map<string, number>();
+    const inCount = new Map<string, number>();
+    for (const note of notes) {
+      for (const wl of extractWikilinks(bodyOf(note))) {
+        const target = resolveTarget(wl.target);
+        if (!target) {
+          unresolved.push({ from: note.id, target: wl.target, kind: "link", count: 1 });
+          continue;
+        }
+        if (target.id === note.id) continue;
+        const existing = edges.find((e) => e.from === note.id && e.to === target.id && e.kind === "link");
+        if (existing) existing.count += 1;
+        else edges.push({ from: note.id, to: target.id, kind: "link", count: 1 });
+        outCount.set(note.id, (outCount.get(note.id) ?? 0) + 1);
+        inCount.set(target.id, (inCount.get(target.id) ?? 0) + 1);
+      }
+    }
+    for (const note of notes) {
+      nodes.push({
+        id: note.id,
+        title: note.title,
+        path: note.path,
+        tags: note.tags,
+        aliases: note.aliases,
+        updated_ms: note.updated_ms,
+        link_count: outCount.get(note.id) ?? 0,
+        backlink_count: inCount.get(note.id) ?? 0,
+      });
+    }
+    return { nodes, edges, unresolved };
+  }
+
+  function uniquePath(folder: string | null | undefined, title: string): string {
+    const clean = (folder ?? "")
+      .replace(/\\/g, "/")
+      .split("/")
+      .map((s) => s.trim())
+      .filter((s) => s && s !== "." && s !== "..")
+      .join("/");
+    const slug = slugify(title || "untitled");
+    let candidate = clean ? `notes/${clean}/${slug}.md` : `notes/${slug}.md`;
+    let n = 2;
+    while (notes.some((x) => x.path === candidate)) {
+      candidate = clean ? `notes/${clean}/${slug}-${n}.md` : `notes/${slug}-${n}.md`;
+      n++;
+    }
+    return candidate;
+  }
+
+  function createNote(input: NewNoteInput): NoteSummary {
+    const t = now();
+    const title = (input.title || "").trim() || "Untitled";
+    const id = `01DEMO${String(notes.length + 1).padStart(14, "0")}${String(counter++).slice(-6)}`;
+    const note: DemoNote = {
+      id,
+      path: uniquePath(input.folder, title),
+      title,
+      note_type: input.note_type ?? null,
+      tags: input.tags ?? [],
+      aliases: [],
+      created_ms: t,
+      updated_ms: t,
+      blocks: [],
+      moments: [],
+      noteMoments: [],
+    };
+    for (const text of parseBlocks(input.body ?? "")) {
+      const block: DemoBlock = { id: nextId("blk"), text, updated_at: t };
+      note.blocks.push(block);
+      note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "initial", created_at: t });
+    }
+    note.noteMoments.push({
+      id: nextId("nmo"),
+      kind: "auto",
+      label: "initial",
+      created_at: t,
+      entries: note.blocks.map((b, i) => ({ block_id: b.id, take_id: takeOf(b), position: i, moment_id: momentsOf(note, b.id)[0].id })),
+    });
+    notes = [note, ...notes];
+    return summaryOf(note);
+  }
+
+  function writeNote(id: string, body: string): NoteWriteResult {
+    const note = findNote(id);
+    const t = now();
+    const texts = parseBlocks(body);
+    const before = bodyOf(note);
+    const old = note.blocks.slice();
+    const used = new Set<string>();
+    let added = 0;
+    let updated = 0;
+    let momentsAdded = 0;
+    const next: DemoBlock[] = [];
+    for (let i = 0; i < texts.length; i++) {
+      const text = texts[i];
+      let match = old.find((b) => !used.has(b.id) && b.text === text);
+      if (!match && i < old.length && !used.has(old[i].id)) match = old[i];
+      if (match) {
+        used.add(match.id);
+        if (match.text !== text) {
+          match = { ...match, text, updated_at: t };
+          updated++;
+          note.moments.push({ id: nextId("mom"), take_id: takeOf(match), block_id: match.id, text, kind: "auto", label: "imported", created_at: t });
+          momentsAdded++;
+        }
+        next.push(match);
+      } else {
+        const block: DemoBlock = { id: nextId("blk"), text, updated_at: t };
+        added++;
+        note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
+        momentsAdded++;
+        next.push(block);
+      }
+    }
+    const removed = old.filter((b) => !used.has(b.id)).length;
+    const changed = added + updated + removed > 0;
+    if (changed) {
+      note.blocks = next;
+      note.updated_ms = t;
+    }
+    const after = bodyOf(note);
+    return {
+      note: summaryOf(note),
+      markdown: after,
+      outcome: {
+        note_id: note.id,
+        path: note.path,
+        title: note.title,
+        status: before === after ? "noop" : "updated",
+        blocks_added: added,
+        blocks_updated: updated,
+        blocks_removed: removed,
+        moments_added: momentsAdded,
+      },
+    };
+  }
+
+  function renameNote(id: string, title: string): NoteSummary {
+    const note = findNote(id);
+    const next = title.trim();
+    if (next && next !== note.title) {
+      if (!note.aliases.includes(note.title)) note.aliases.push(note.title);
+      note.title = next;
+      note.updated_ms = now();
+    }
+    return summaryOf(note);
+  }
+
+  function history(id: string): HistoryView {
+    const note = findNote(id);
+    return {
+      note_id: note.id,
+      blocks: note.blocks.map((b, i) => ({
+        block_id: b.id,
+        position: i,
+        chosen_take_id: takeOf(b),
+        takes: [
+          {
+            take_id: takeOf(b),
+            label: null,
+            chosen: true,
+            moments: momentsOf(note, b.id).sort((a, b2) => b2.created_at - a.created_at),
+          },
+        ],
+      })),
+      note_moments: note.noteMoments.slice().sort((a, b) => b.created_at - a.created_at),
+    };
+  }
+
+  function versionSave(id: string, label?: string): NoteMoment {
+    const note = findNote(id);
+    const t = now();
+    const entries: NoteMomentEntry[] = [];
+    for (const block of note.blocks) {
+      const moments = momentsOf(note, block.id);
+      const latest = moments[moments.length - 1];
+      let momentId: string;
+      if (!latest || latest.text !== block.text) {
+        const m: Moment = { id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text: block.text, kind: "auto", label: "snapshot", created_at: t };
+        note.moments.push(m);
+        momentId = m.id;
+      } else {
+        momentId = latest.id;
+      }
+      entries.push({ block_id: block.id, take_id: takeOf(block), position: entries.length, moment_id: momentId });
+    }
+    const nm: NoteMoment = {
+      id: nextId("nmo"),
+      kind: "manual",
+      label: label?.trim() || null,
+      created_at: t,
+      entries,
+    };
+    note.noteMoments.push(nm);
+    note.updated_ms = t;
+    return nm;
+  }
+
+  function restoreMoment(id: string, blockId: string, momentId: string): NoteRead {
+    const note = findNote(id);
+    const block = note.blocks.find((b) => b.id === blockId);
+    const moment = note.moments.find((m) => m.id === momentId);
+    if (!block || !moment) throw new Error("moment not found");
+    const t = now();
+    if (block.text !== moment.text) {
+      note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text: block.text, kind: "auto", label: "before restore", created_at: t });
+      block.text = moment.text;
+      block.updated_at = t;
+      note.updated_ms = t;
+    }
+    return readNote(id);
+  }
+
+  function restoreVersion(id: string, versionId: string): NoteRead {
+    const note = findNote(id);
+    const nm = note.noteMoments.find((m) => m.id === versionId);
+    if (!nm) throw new Error("version not found");
+    const t = now();
+    const beforeEntries: NoteMomentEntry[] = [];
+    for (const block of note.blocks) {
+      const moments = momentsOf(note, block.id);
+      const latest = moments[moments.length - 1];
+      if (!latest || latest.text !== block.text) {
+        const m: Moment = { id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text: block.text, kind: "auto", label: "before restore", created_at: t };
+        note.moments.push(m);
+        beforeEntries.push({ block_id: block.id, take_id: takeOf(block), position: beforeEntries.length, moment_id: m.id });
+      }
+    }
+    const restoredBlocks: DemoBlock[] = [];
+    for (const entry of nm.entries.slice().sort((a, b) => a.position - b.position)) {
+      const moment = note.moments.find((m) => m.id === entry.moment_id);
+      const text = moment?.text ?? "";
+      let block = note.blocks.find((b) => b.id === entry.block_id);
+      if (!block) {
+        block = { id: entry.block_id, text, updated_at: t };
+        note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
+      } else if (block.text !== text) {
+        note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
+        block = { ...block, text, updated_at: t };
+      }
+      restoredBlocks.push(block);
+    }
+    note.blocks = restoredBlocks;
+    note.updated_ms = t;
+    const restoredEntries: NoteMomentEntry[] = note.blocks.map((b, i) => ({
+      block_id: b.id,
+      take_id: takeOf(b),
+      position: i,
+      moment_id: momentsOf(note, b.id).slice(-1)[0].id,
+    }));
+    note.noteMoments.push({
+      id: nextId("nmo"),
+      kind: "manual",
+      label: nm.label ? `restored from ${nm.label}` : "restored version",
+      created_at: t,
+      entries: restoredEntries,
+    });
+    return readNote(id);
+  }
+
+  function search(query: string, limit = 20): SearchHit[] {
+    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return [];
+    const hits: SearchHit[] = [];
+    for (const note of notes) {
+      const title = note.title.toLowerCase();
+      const tags = note.tags.join(" ").toLowerCase();
+      const body = bodyOf(note);
+      const lower = body.toLowerCase();
+      if (!tokens.every((tok) => title.includes(tok) || tags.includes(tok) || lower.includes(tok))) continue;
+      let score = 0;
+      for (const tok of tokens) {
+        if (title.includes(tok)) score += 6;
+        if (tags.includes(tok)) score += 2;
+        const occurrences = lower.split(tok).length - 1;
+        score += Math.min(occurrences, 8);
+      }
+      const first = lower.indexOf(tokens[0]);
+      let snippet: string;
+      if (first === -1) {
+        snippet = body.slice(0, 140).replace(/\s+/g, " ").trim();
+      } else {
+        const start = Math.max(0, first - 56);
+        const end = Math.min(body.length, first + 120);
+        snippet = (start > 0 ? "…" : "") + body.slice(start, end).replace(/\s+/g, " ").trim() + (end < body.length ? "…" : "");
+      }
+      hits.push({ note_id: note.id, path: note.path, title: note.title, snippet, score });
+    }
+    hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+    return hits.slice(0, limit);
+  }
+
+  function homeSummary(): HomeSummary {
+    const t = now();
+    const weekAgo = t - 7 * DAY;
+    const g = graph();
+    const nodeById = new Map(g.nodes.map((n) => [n.id, n]));
+    let written = 0;
+    let fresh = 0;
+    let versions = 0;
+    const activity = new Set<string>();
+    const dayKey = (ms: number) => {
+      const d = new Date(ms);
+      return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    };
+    let last: DemoNote | null = null;
+    const fleeting: { links: number; updated: number; note: DemoNote }[] = [];
+    const hubs: { links: number; updated: number; note: DemoNote }[] = [];
+    for (const note of notes) {
+      if (note.updated_ms >= weekAgo) written++;
+      if (note.created_ms >= weekAgo) fresh++;
+      versions += note.noteMoments.filter((m) => m.created_at >= weekAgo).length;
+      activity.add(dayKey(note.updated_ms));
+      if (!last || note.updated_ms > last.updated_ms) last = note;
+      const node = nodeById.get(note.id);
+      const links = node ? node.link_count + node.backlink_count : 0;
+      if (note.note_type === "fleeting") fleeting.push({ links, updated: note.updated_ms, note });
+      else if (note.note_type !== "archived") hubs.push({ links, updated: note.updated_ms, note });
+    }
+    for (const th of thoughts) activity.add(dayKey(th.at));
+    // streak
+    const today = new Date(t);
+    const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    let cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    if (!activity.has(keyOf(cursor))) cursor = new Date(cursor.getTime() - DAY);
+    let streak = 0;
+    while (activity.has(keyOf(cursor))) {
+      streak++;
+      cursor = new Date(cursor.getTime() - DAY);
+    }
+    const week: string[] = [];
+    for (let back = 6; back >= 0; back--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - back);
+      week.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+    }
+    fleeting.sort((a, b) => b.links - a.links || a.updated - b.updated);
+    hubs.sort((a, b) => b.links - a.links || a.updated - b.updated);
+    const tends = [
+      ...fleeting.slice(0, 5).map(({ links, note }) => ({ id: note.id, title: note.title, path: note.path, state: "fleeting" as const, links })),
+      ...hubs.slice(0, Math.max(0, 5 - fleeting.length)).map(({ links, note }) => ({ id: note.id, title: note.title, path: note.path, state: "permanent" as const, links })),
+    ];
+    return {
+      notes: notes.length,
+      written_this_week: written,
+      new_this_week: fresh,
+      thoughts_kept: thoughts.length,
+      versions_this_week: versions,
+      streak_days: streak,
+      last_note: last
+        ? {
+            id: last.id,
+            title: last.title,
+            path: last.path,
+            updated_ms: last.updated_ms,
+            backlinks: nodeById.get(last.id)?.backlink_count ?? 0,
+          }
+        : null,
+      tends,
+      week,
+    };
+  }
+
+  const vault: VaultInfo = {
+    path: "~/Aswattha (demo vault)",
+    name: "Aswattha",
+    note_count: 0,
+    state_dir: "in-memory demo",
+    index_path: "in-memory demo",
+  };
+
+  const backend: Backend = {
+    kind: "demo",
+    async bootstrap(): Promise<Bootstrap> {
+      return {
+        vault: { ...vault, note_count: notes.length },
+        last_vault: null,
+        recent_vaults: [],
+        boot_error: null,
+        config_path: "browser demo — no vault on disk",
+      };
+    },
+    async openVault() {
+      return { ...vault, note_count: notes.length };
+    },
+    async createVault() {
+      return { ...vault, note_count: notes.length };
+    },
+    async pickFolder() {
+      return null;
+    },
+    async listNotes() {
+      return notes.map(summaryOf).sort((a, b) => b.updated_ms - a.updated_ms);
+    },
+    async readNote(id: string) {
+      return readNote(id);
+    },
+    async writeNote(id: string, body: string) {
+      return writeNote(id, body);
+    },
+    async createNote(input: NewNoteInput) {
+      return createNote(input);
+    },
+    async renameNote(id: string, title: string) {
+      return renameNote(id, title);
+    },
+    async resolveNote(query: string) {
+      try {
+        return summaryOf(findNote(query));
+      } catch {
+        return null;
+      }
+    },
+    async search(query: string, limit?: number) {
+      return search(query, limit);
+    },
+    async graph() {
+      return graph();
+    },
+    async history(id: string) {
+      return history(id);
+    },
+    async versionSave(id: string, label?: string) {
+      return versionSave(id, label);
+    },
+    async restoreMoment(id: string, blockId: string, momentId: string) {
+      return restoreMoment(id, blockId, momentId);
+    },
+    async restoreVersion(id: string, versionId: string) {
+      return restoreVersion(id, versionId);
+    },
+    async listThoughts() {
+      return thoughts.slice().sort((a, b) => b.at - a.at || b.id.localeCompare(a.id));
+    },
+    async keepThought(text: string) {
+      const trimmed = text.trim();
+      if (!trimmed) throw new Error("a thought needs some words");
+      const thought: Thought = { id: nextId("thg"), text: trimmed, at: now() };
+      thoughts = [thought, ...thoughts];
+      saveThoughts(thoughts);
+      return thought;
+    },
+    async deleteThought(id: string) {
+      const before = thoughts.length;
+      thoughts = thoughts.filter((t) => t.id !== id);
+      saveThoughts(thoughts);
+      return thoughts.length !== before;
+    },
+    async crystallizeThought(id: string, title?: string) {
+      const thought = thoughts.find((t) => t.id === id);
+      if (!thought) throw new Error("thought not found");
+      const derived = title?.trim() || thought.text.split(/\s+/).slice(0, 7).join(" ").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") || "Untitled thought";
+      const note = createNote({ title: derived, body: thought.text });
+      thoughts = thoughts.filter((t) => t.id !== id);
+      saveThoughts(thoughts);
+      return note;
+    },
+    async homeSummary() {
+      return homeSummary();
+    },
+    async windowAction() {
+      /* window controls are desktop-only */
+    },
+  };
+  return backend;
+}

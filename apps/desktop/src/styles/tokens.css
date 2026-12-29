@@ -1,0 +1,59 @@
+/* ==========================================================================
+   Aswattha design tokens — night (default) and day.
+   Source: plans/aswattha-ui.md §A10. One accent (indigo); the other hues are
+   semantic roles only.
+   ========================================================================== */
+:root {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Inter Display", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrainsMono Nerd Font Mono", "SF Mono", "Cascadia Code", ui-monospace, "Noto Sans Mono", Menlo, Consolas, monospace;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Noto Serif", Georgia, serif;
+
+  --bg-0: #07070c; --bg-1: #0d0d16; --bg-2: #11121d;
+  --panel: rgba(18, 19, 29, .72); --panel-solid: #12131d; --panel-soft: rgba(18, 19, 29, .5);
+  --raise: rgba(255, 255, 255, .045); --raise-2: rgba(255, 255, 255, .075);
+  --edge: rgba(255, 255, 255, .075); --edge-strong: rgba(255, 255, 255, .14);
+  --edge-soft: rgba(255, 255, 255, .045); --edge-hi: rgba(255, 255, 255, .065);
+  --ink: #eef0f7; --ink-2: #c4c8d8; --dim: #9aa0b4; --faint: #6f7489; --ghost: #454a5e; --on-ink: #0b0c14;
+  --accent: #7c83ff; --accent-hi: #a3a8ff; --accent-soft: rgba(124, 131, 255, .14); --accent-line: rgba(124, 131, 255, .38);
+  --accent-glow: rgba(124, 131, 255, .45); --accent-bloom: rgba(124, 131, 255, .22); --on-accent: #07070c;
+  --sky: #5cc8ff; --green: #58e08c; --amber: #ffc857; --violet: #b78cff; --rose: #ff7ab8;
+  --sky-soft: rgba(92, 200, 255, .12); --green-soft: rgba(88, 224, 140, .12); --amber-soft: rgba(255, 200, 87, .12);
+  --violet-soft: rgba(183, 140, 255, .13); --rose-soft: rgba(255, 122, 184, .12);
+  --sky-line: rgba(92, 200, 255, .32); --green-line: rgba(88, 224, 140, .32); --amber-line: rgba(255, 200, 87, .34);
+  --violet-line: rgba(183, 140, 255, .34); --rose-line: rgba(255, 122, 184, .32);
+
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 22px; --r-pill: 999px;
+  --ease: cubic-bezier(.22, 1, .36, 1); --ease-move: cubic-bezier(.45, 0, .15, 1);
+  --t-1: 120ms; --t-2: 180ms; --t-3: 240ms; --t-4: 400ms;
+  --shadow-pop: 0 28px 70px -24px rgba(0, 0, 0, .85), 0 0 0 1px rgba(255, 255, 255, .05);
+  --shadow-soft: 0 8px 22px -12px rgba(0, 0, 0, .7);
+  --titlebar-h: 40px; --statusbar-h: 26px; --sidebar-w: 236px; --rail-w: 300px;
+  --dot: rgba(255, 255, 255, .075); --grain-op: .045;
+  --aurora-1: rgba(124, 131, 255, .16); --aurora-2: rgba(92, 200, 255, .085); --aurora-3: rgba(183, 140, 255, .11);
+  --chrome: rgba(9, 9, 15, .86); --sb-bg: rgba(9, 9, 15, .5); --scrim: rgba(3, 3, 8, .58);
+  --mark-bg: rgba(124, 131, 255, .22);
+
+  /* 4px base, 8px rhythm */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px; --s-16: 64px;
+}
+html[data-theme="day"] {
+  --bg-0: #F1F5FB; --bg-1: #E9EEF7; --bg-2: #FFFFFF;
+  --panel: rgba(255, 255, 255, .88); --panel-solid: #FFFFFF; --panel-soft: rgba(255, 255, 255, .66);
+  --raise: rgba(11, 18, 32, .045); --raise-2: rgba(11, 18, 32, .075);
+  --edge: #E3E9F2; --edge-strong: #D5DEEA; --edge-soft: #EDF1F7; --edge-hi: rgba(255, 255, 255, .95);
+  --ink: #0B1220; --ink-2: #1E293B; --dim: #64748B; --faint: #8A97AB; --ghost: #B6C2D4; --on-ink: #FFFFFF;
+  --accent: #4F55E0; --accent-hi: #3D43CC; --accent-soft: rgba(79, 85, 224, .09); --accent-line: rgba(79, 85, 224, .36);
+  --accent-glow: rgba(79, 85, 224, .20); --accent-bloom: rgba(79, 85, 224, .14); --on-accent: #FFFFFF;
+  --sky: #0E8FD0; --green: #0F9D58; --amber: #B87500; --violet: #7A4FD8; --rose: #C93B7E;
+  --sky-soft: rgba(14, 143, 208, .09); --green-soft: rgba(15, 157, 88, .09); --amber-soft: rgba(184, 117, 0, .09);
+  --violet-soft: rgba(122, 79, 216, .09); --rose-soft: rgba(201, 59, 126, .09);
+  --sky-line: rgba(14, 143, 208, .28); --green-line: rgba(15, 157, 88, .28); --amber-line: rgba(184, 117, 0, .28);
+  --violet-line: rgba(122, 79, 216, .28); --rose-line: rgba(201, 59, 126, .28);
+  --shadow-pop: 0 28px 70px -28px rgba(15, 23, 42, .28), 0 0 0 1px rgba(15, 23, 42, .04);
+  --shadow-soft: 0 6px 16px -10px rgba(15, 23, 42, .18);
+  --dot: rgba(11, 18, 32, .10); --grain-op: .022;
+  --aurora-1: rgba(79, 85, 224, .08); --aurora-2: rgba(14, 143, 208, .05); --aurora-3: rgba(122, 79, 216, .06);
+  --chrome: rgba(255, 255, 255, .82); --sb-bg: rgba(255, 255, 255, .55); --scrim: rgba(15, 23, 42, .28);
+  --mark-bg: rgba(79, 85, 224, .14);
+}
