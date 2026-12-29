@@ -1,0 +1,4 @@
+# Track stable. Honored by rustup; when rustup is absent (e.g. a system
+# toolchain), the installed Rust is used as-is.
+[toolchain]
+channel = "stable"

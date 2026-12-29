@@ -1,0 +1,13 @@
+# Rust
+/target
+debug/
+
+# Profiling
+*.profraw
+*.profdata
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
