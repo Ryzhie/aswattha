@@ -24,7 +24,7 @@
 .thinkbar {
   position: relative; margin-top: 28px; border-radius: var(--r-lg); padding: 18px 20px 12px;
   background: linear-gradient(180deg, rgba(22, 23, 36, .82), rgba(16, 17, 27, .74));
-  backdrop-filter: blur(calc(18px * var(--glass, 1))) saturate(1.2); -webkit-backdrop-filter: blur(calc(18px * var(--glass, 1))) saturate(1.2);
+   
   border: 1px solid rgba(124, 131, 255, .28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 24px 60px -30px rgba(124, 131, 255, .6), 0 2px 10px rgba(0, 0, 0, .35);
   transition: border-color var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease), transform var(--t-2) var(--ease);
@@ -61,7 +61,7 @@ html[data-theme="day"] .thinkbar textarea::placeholder { color: var(--faint); }
 .sec .t-eyebrow { margin-bottom: 10px; display: flex; }
 .note-card {
   display: block; text-align: left; width: 336px; max-width: 100%; border-radius: var(--r-md); padding: 13px 15px 12px;
-  background: var(--panel); backdrop-filter: blur(calc(14px * var(--glass, 1))); -webkit-backdrop-filter: blur(calc(14px * var(--glass, 1)));
+  background: var(--panel);  
   border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi);
   transition: transform var(--t-2) var(--ease), border-color var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease);
 }
@@ -73,7 +73,7 @@ html[data-theme="day"] .thinkbar textarea::placeholder { color: var(--faint); }
 
 .tend-card {
   display: flex; align-items: center; gap: 14px; border-radius: 16px; padding: 12px 14px 12px 12px;
-  background: var(--panel); backdrop-filter: blur(calc(14px * var(--glass, 1))); -webkit-backdrop-filter: blur(calc(14px * var(--glass, 1)));
+  background: var(--panel);  
   border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi);
   transition: transform var(--t-2) var(--ease), border-color var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease), opacity var(--t-2) var(--ease);
 }
@@ -105,7 +105,7 @@ html[data-theme="day"] .thinkbar textarea::placeholder { color: var(--faint); }
 .home-side { padding-top: 2px; }
 .explore-card {
   display: block; width: 100%; text-align: left; border-radius: 16px; padding: 8px 8px 4px; background: var(--panel);
-  backdrop-filter: blur(calc(14px * var(--glass, 1))); -webkit-backdrop-filter: blur(calc(14px * var(--glass, 1)));
+   
   border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi);
   transition: transform var(--t-2) var(--ease), border-color var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease);
 }
@@ -135,7 +135,7 @@ html[data-theme="day"] .graph-vignette { background: radial-gradient(120% 100% a
 }
 .askbar {
   flex: 1; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 9px 0 16px; border-radius: 15px;
-  background: var(--panel); backdrop-filter: blur(calc(20px * var(--glass, 1))) saturate(1.25); -webkit-backdrop-filter: blur(calc(20px * var(--glass, 1))) saturate(1.25);
+  background: var(--panel);  
   border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi), 0 18px 44px -22px rgba(0, 0, 0, .8);
   transition: border-color var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease);
 }
@@ -147,7 +147,7 @@ html[data-theme="day"] .graph-vignette { background: radial-gradient(120% 100% a
 .ex-tools { display: flex; gap: 6px; }
 .glass-btn {
   width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: var(--dim);
-  background: var(--panel); backdrop-filter: blur(calc(18px * var(--glass, 1))); -webkit-backdrop-filter: blur(calc(18px * var(--glass, 1)));
+  background: var(--panel);  
   border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi);
   transition: border-color var(--t-1) var(--ease), color var(--t-1) var(--ease), transform 90ms var(--ease);
 }
@@ -160,7 +160,7 @@ html[data-theme="day"] .graph-vignette { background: radial-gradient(120% 100% a
 }
 .chip {
   display: inline-flex; align-items: center; gap: 7px; height: 29px; padding: 0 11px; border-radius: var(--r-pill);
-  background: var(--panel-soft); backdrop-filter: blur(calc(14px * var(--glass, 1))); -webkit-backdrop-filter: blur(calc(14px * var(--glass, 1))); border: 1px solid var(--edge);
+  background: var(--panel-soft);   border: 1px solid var(--edge);
   font: 500 12px/1 var(--font-sans); color: var(--ink-2); letter-spacing: .002em; white-space: nowrap;
   transition: transform var(--t-2) var(--ease), border-color var(--t-2) var(--ease), background var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease), color var(--t-2) var(--ease);
 }
@@ -192,7 +192,7 @@ html[data-theme="day"] .region i { box-shadow: none; }
 .scrub {
   position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 12;
   display: flex; align-items: center; gap: 11px; height: 46px; width: min(470px, calc(100% - 48px)); padding: 0 14px 0 8px; border-radius: var(--r-pill);
-  background: var(--panel); backdrop-filter: blur(calc(20px * var(--glass, 1))) saturate(1.25); -webkit-backdrop-filter: blur(calc(20px * var(--glass, 1))) saturate(1.25);
+  background: var(--panel);  
   border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi), 0 18px 44px -20px rgba(0, 0, 0, .85);
 }
 .play {
@@ -223,7 +223,7 @@ html[data-theme="day"] .track .knob { box-shadow: 0 0 0 3px var(--accent), 0 2px
 .focus-chip {
   position: absolute; top: 120px; left: 50%; transform: translate(-50%, -4px); z-index: 12; display: none; align-items: center; gap: 8px;
   height: 30px; padding: 0 6px 0 12px; border-radius: var(--r-pill); background: var(--panel);
-  backdrop-filter: blur(calc(16px * var(--glass, 1))); -webkit-backdrop-filter: blur(calc(16px * var(--glass, 1)));
+   
   border: 1px solid var(--accent-line); box-shadow: 0 8px 22px -10px var(--accent-glow);
   font: 500 12px/1 var(--font-sans); color: var(--ink-2);
 }
@@ -235,7 +235,7 @@ html[data-theme="day"] .track .knob { box-shadow: 0 0 0 3px var(--accent), 0 2px
 
 .answer-card {
   position: absolute; right: 24px; top: 158px; width: 292px; z-index: 13; border-radius: 16px; padding: 15px 15px 12px;
-  background: var(--panel); backdrop-filter: blur(calc(20px * var(--glass, 1))) saturate(1.25); -webkit-backdrop-filter: blur(calc(20px * var(--glass, 1))) saturate(1.25);
+  background: var(--panel);  
   border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-pop);
   display: none;
 }
@@ -255,8 +255,8 @@ html[data-theme="day"] .track .knob { box-shadow: 0 0 0 3px var(--accent), 0 2px
 .ac-clear:hover { background: var(--raise); color: var(--ink); }
 
 .hover-card {
-  position: absolute; z-index: 20; width: 300px; border-radius: 14px; padding: 13px 14px 11px; pointer-events: none;
-  background: var(--panel); backdrop-filter: blur(calc(22px * var(--glass, 1))) saturate(1.3); -webkit-backdrop-filter: blur(calc(22px * var(--glass, 1))) saturate(1.3);
+  position: absolute; z-index: 20; width: 304px; border-radius: 12px; padding: 13px 14px 11px; pointer-events: none;
+  background: var(--panel);  
   border: 1px solid var(--edge-strong); box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-pop);
   opacity: 0; transform: translateY(4px); transition: opacity var(--t-1) var(--ease), transform var(--t-1) var(--ease);
 }
@@ -271,6 +271,16 @@ html[data-theme="day"] .track .knob { box-shadow: 0 0 0 3px var(--accent), 0 2px
 .hc-foot .pill-ink { height: 26px; padding: 0 11px; font-size: 11.5px; pointer-events: auto; }
 .hc-foot .pill-ghost { height: 26px; padding: 0 9px; font-size: 11.5px; pointer-events: auto; }
 .hc-foot .hc-hint { margin-left: auto; display: flex; align-items: center; gap: 4px; font: 400 10.5px/1 var(--font-sans); color: var(--faint); }
+.hover-card.pinned { border-color: var(--accent-line); box-shadow: var(--glass-inset), 0 0 0 3px var(--accent-bloom), var(--glass-shadow); }
+.hc-top-r { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hc-pin {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font: 600 9px/1 var(--font-mono); letter-spacing: .07em; text-transform: uppercase;
+  color: var(--accent-hi); padding: 3px 6px; border-radius: 5px;
+  border: 1px solid var(--accent-line); background: var(--accent-soft);
+}
+.hc-close { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--dim); background: transparent; cursor: pointer; }
+.hc-close:hover { background: var(--raise-2); color: var(--ink); }
 
 .explore-empty {
   position: absolute; inset: 0; display: grid; place-items: center; z-index: 5;
@@ -288,7 +298,7 @@ html[data-theme="day"] .track .knob { box-shadow: 0 0 0 3px var(--accent), 0 2px
 .refuge {
   margin-top: 26px; border-radius: var(--r-lg); padding: 18px 20px 12px; position: relative;
   background: linear-gradient(180deg, rgba(22, 20, 34, .82), rgba(16, 15, 26, .74));
-  backdrop-filter: blur(calc(18px * var(--glass, 1))); -webkit-backdrop-filter: blur(calc(18px * var(--glass, 1)));
+   
   border: 1px solid rgba(183, 140, 255, .28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 24px 60px -32px rgba(183, 140, 255, .55);
   transition: border-color var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease);
@@ -363,7 +373,7 @@ html[data-theme="night"] .moment-pop { background: rgba(18, 19, 30, .97); }
 .moment-pop .mp-when { font: 500 10px/1 var(--font-mono); color: var(--faint); }
 .moment-pop .mp-text {
   margin: 10px 0 0; padding: 9px 11px; border-radius: 9px; background: var(--raise); border: 1px solid var(--edge-soft);
-  font: 400 15px/1.6 var(--font-serif); color: var(--ink); max-height: 180px; overflow: auto; white-space: pre-wrap;
+  font: 400 17.5px/1.6 var(--font-serif); color: var(--ink); max-height: 180px; overflow: auto; white-space: pre-wrap;
 }
 .moment-pop .mp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .moment-pop .mp-note { font: 400 11px/1.35 var(--font-sans); color: var(--faint); }

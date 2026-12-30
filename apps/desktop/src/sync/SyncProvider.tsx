@@ -16,11 +16,14 @@ import type { AppSettings, PairingView, SyncView } from "./types";
 export type SettingsSection =
   | "glance"
   | "vault"
+  | "github"
   | "sync"
+  | "keys"
   | "appearance"
   | "editor"
   | "publish"
-  | "about";
+  | "about"
+  | "advanced";
 
 interface W12ContextValue {
   backend: W12Backend;
@@ -136,12 +139,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [vault, refreshSync]);
 
   // Apply appearance preferences to the document root. The app-level zoom
-  // (store) owns --content-zoom; the reading font size multiplies into it via
-  // --font-scale. Glass maps the named level onto the numeric --glass blur
-  // multiplier used by the shell styles.
+  // (store) owns --content-zoom / data-zoom; the reading font size multiplies
+  // into it via --font-scale. Glass intensity is the named data-glass level
+  // (off · subtle · regular · strong) read by glass.css.
   useEffect(() => {
     const root = document.documentElement;
-    const glassScale = { off: 0, subtle: 0.6, regular: 1, strong: 1.8 } as const;
     root.dataset.accent = settings.accent;
     root.dataset.glass = settings.glass;
     root.dataset.fontSize = String(settings.font_size);
@@ -149,7 +151,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     root.dataset.reduced = settings.reduced_motion ? "1" : "0";
     root.dataset.serif = settings.serif_face ? "1" : "0";
     root.dataset.rail = settings.show_rail ? "on" : "off";
-    root.style.setProperty("--glass", String(glassScale[settings.glass] ?? 1));
     root.style.setProperty("--font-scale", String(settings.font_size / 100));
   }, [
     settings.accent,

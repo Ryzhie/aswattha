@@ -5,7 +5,7 @@
 import { folderOf, hashString, mulberry32, noteState } from "../lib/format";
 import type { Graph, GraphEdge, GraphNode, NoteState, NoteSummary } from "../lib/types";
 
-export const REGION_COLORS = ["#5cc8ff", "#58e08c", "#ffc857", "#b78cff", "#ff7ab8", "#7c83ff"];
+export const REGION_COLORS = ["#5cc8ff", "#58e08c", "#ffc857", "#b78cff", "#ff7ab8", "#4d9dff", "#ff7a5c", "#e06cff", "#3fd4c4", "#9be564"];
 const FIELD_COLOR = "#b9c1e6";
 
 export interface LayoutNode {

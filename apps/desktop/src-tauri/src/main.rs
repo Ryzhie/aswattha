@@ -510,6 +510,15 @@ async fn note_rename(
 }
 
 #[tauri::command]
+async fn note_move(
+    state: State<'_, AppState>,
+    query: String,
+    path: String,
+) -> Result<NoteSummary, String> {
+    state.move_note(&query, &path).map_err(err)
+}
+
+#[tauri::command]
 async fn note_resolve(
     state: State<'_, AppState>,
     query: String,
@@ -1358,6 +1367,7 @@ fn main() {
             note_write,
             note_create,
             note_rename,
+            note_move,
             note_resolve,
             search,
             graph,

@@ -56,7 +56,7 @@
   border-left: 2px solid var(--accent-line);
   padding-left: 18px !important;
   font-family: var(--font-serif);
-  font-size: 16.5px;
+  font-size: 18px;
   line-height: 1.6;
   letter-spacing: 0;
   color: var(--ink);
@@ -101,7 +101,7 @@ html[data-theme="day"] .cm-code-line { background: #F7F9FD; }
 }
 .fmt-bubble .fb-btn:hover { background: var(--raise-2); color: var(--ink); }
 .fmt-bubble .fb-btn b { font-weight: 700; font-size: 13px; }
-.fmt-bubble .fb-btn i { font-style: italic; font-family: var(--font-serif); font-size: 14px; }
+.fmt-bubble .fb-btn i { font-style: italic; font-family: var(--font-sans); font-size: 13px; }
 .fmt-bubble .fb-sep { width: 1px; height: 18px; background: var(--edge); margin: 0 3px; }
 .fmt-bubble .fb-sw {
   width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; box-shadow: 0 0 0 1px var(--edge);

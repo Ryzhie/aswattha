@@ -381,6 +381,9 @@ export function createSyntheticBackend(count: number): Backend {
     async renameNote(id: string, title: string) {
       return { ...(byId.get(id) ?? sorted[0]), title };
     },
+    async moveNote(id: string, path: string) {
+      return { ...(byId.get(id) ?? sorted[0]), path };
+    },
     async resolveNote(query: string) {
       const q = query.toLowerCase();
       return sorted.find((n) => n.title.toLowerCase().includes(q)) ?? null;

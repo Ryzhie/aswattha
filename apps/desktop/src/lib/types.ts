@@ -444,6 +444,7 @@ export interface Backend {
   writeNote(id: string, body: string): Promise<NoteWriteResult>;
   createNote(input: NewNoteInput): Promise<NoteSummary>;
   renameNote(id: string, title: string): Promise<NoteSummary>;
+  moveNote(id: string, path: string): Promise<NoteSummary>;
   resolveNote(query: string): Promise<NoteSummary | null>;
   search(query: string, limit?: number): Promise<SearchHit[]>;
   graph(): Promise<Graph>;

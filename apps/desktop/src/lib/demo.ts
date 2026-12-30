@@ -1555,6 +1555,18 @@ export function createDemoBackend(): Backend {
     return summaryOf(note);
   }
 
+  function moveNote(id: string, path: string): NoteSummary {
+    const note = findNote(id);
+    const next = path.trim();
+    if (!next || next === note.path) return summaryOf(note);
+    if (notes.some((n) => n.id !== note.id && n.path === next)) {
+      throw new Error(`note path already in use: ${next}`);
+    }
+    note.path = next;
+    note.updated_ms = now();
+    return summaryOf(note);
+  }
+
   function history(id: string): HistoryView {
     const note = findNote(id);
     return {
@@ -2406,6 +2418,9 @@ export function createDemoBackend(): Backend {
     },
     async renameNote(id: string, title: string) {
       return renameNote(id, title);
+    },
+    async moveNote(id: string, path: string) {
+      return moveNote(id, path);
     },
     async resolveNote(query: string) {
       try {

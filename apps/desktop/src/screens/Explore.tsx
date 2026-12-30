@@ -50,17 +50,101 @@ export function Explore({ active }: { active: boolean }) {
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_OPTIONS);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const hoverLocked = useRef(false);
-  const hoverClearTimer = useRef(0);
-  const cancelHoverClear = useCallback(() => {
-    if (hoverClearTimer.current) {
-      window.clearTimeout(hoverClearTimer.current);
-      hoverClearTimer.current = 0;
-    }
-  }, []);
-  useEffect(() => cancelHoverClear, [cancelHoverClear]);
+  const [pinned, setPinned] = useState(-1);
   const hoverRef = useRef(-1);
   hoverRef.current = hover;
+  const hoverPosRef = useRef<{ x: number; y: number } | null>(null);
+  hoverPosRef.current = hoverPos;
+  const pinnedRef = useRef(-1);
+  pinnedRef.current = pinned;
+  const hoverCardRef = useRef<HTMLDivElement | null>(null);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const hitRef = useRef(-1);
+  const intentTimer = useRef(0);
+  const intentNode = useRef(-1);
+  const closeTimer = useRef(0);
+  const nodePosRef = useRef<{ x: number; y: number } | null>(null);
+  const nodePositions = useRef(new Map<number, { x: number; y: number }>());
+
+  const clearHoverTimers = useCallback(() => {
+    if (intentTimer.current) {
+      window.clearTimeout(intentTimer.current);
+      intentTimer.current = 0;
+    }
+    if (closeTimer.current) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = 0;
+    }
+    intentNode.current = -1;
+  }, []);
+  useEffect(() => clearHoverTimers, [clearHoverTimers]);
+
+  const cancelHoverClose = useCallback(() => {
+    if (closeTimer.current) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = 0;
+    }
+  }, []);
+
+  const hideHover = useCallback(() => {
+    clearHoverTimers();
+    pinnedRef.current = -1;
+    setPinned(-1);
+    setHover(-1);
+    setHoverPos(null);
+    nodePosRef.current = null;
+  }, [clearHoverTimers]);
+
+  const scheduleHoverClose = useCallback(
+    (ms: number) => {
+      if (pinnedRef.current >= 0) return;
+      cancelHoverClose();
+      closeTimer.current = window.setTimeout(() => {
+        closeTimer.current = 0;
+        if (pinnedRef.current < 0 && hoverRef.current >= 0) hideHover();
+      }, ms);
+    },
+    [cancelHoverClose, hideHover],
+  );
+
+  const pinHover = useCallback(
+    (i: number) => {
+      if (i < 0) return;
+      clearHoverTimers();
+      pinnedRef.current = i;
+      setPinned(i);
+      const pos = nodePositions.current.get(i) ?? nodePosRef.current;
+      if (pos) {
+        nodePosRef.current = pos;
+        setHoverPos(pos);
+      }
+      setHover(i);
+    },
+    [clearHoverTimers],
+  );
+
+  const inHoverCorridor = useCallback((px: number, py: number): boolean => {
+    const card = hoverCardRef.current;
+    const stage = stageRef.current;
+    const nodePos = hoverPosRef.current;
+    if (!card || !stage || !nodePos) return false;
+    const vr = stage.getBoundingClientRect();
+    const cr = card.getBoundingClientRect();
+    const cx = cr.left - vr.left;
+    const cy = cr.top - vr.top;
+    const cw = cr.width;
+    const ch = cr.height;
+    if (px >= cx - 6 && px <= cx + cw + 6 && py >= cy - 6 && py <= cy + ch + 6) return true;
+    const mx = cx + cw / 2;
+    const my = cy + ch / 2;
+    const dx = mx - nodePos.x;
+    const dy = my - nodePos.y;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = clamp(((px - nodePos.x) * dx + (py - nodePos.y) * dy) / len2, 0, 1);
+    const qx = nodePos.x + dx * t;
+    const qy = nodePos.y + dy * t;
+    return Math.hypot(px - qx, py - qy) < 46;
+  }, []);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
   const graphModeRef = useRef(graphMode);
@@ -85,12 +169,11 @@ export function Explore({ active }: { active: boolean }) {
     setHighlight(null);
     setAskKind("");
     setAnswer(null);
-    setHover(-1);
-    setHoverPos(null);
-  }, []);
+    hideHover();
+  }, [hideHover]);
 
   const focusNode = useCallback(
-    (i: number) => {
+    (i: number, keepHover = false) => {
       const n = layoutRef.current?.nodes[i];
       if (!n) return;
       setMode("node");
@@ -99,10 +182,9 @@ export function Explore({ active }: { active: boolean }) {
       setAskKind("");
       setHighlight(new Set([i, ...n.adj]));
       setAnswer(null);
-      setHover(-1);
-      setHoverPos(null);
+      if (!keepHover) hideHover();
     },
-    [],
+    [hideHover],
   );
 
   const setGraphMode = useCallback(
@@ -112,10 +194,9 @@ export function Explore({ active }: { active: boolean }) {
         return;
       }
       setGraphModeState((prev) => (prev === next ? prev : next));
-      setHover(-1);
-      setHoverPos(null);
+      hideHover();
     },
-    [toast],
+    [hideHover, toast],
   );
 
   const resetView = useCallback(() => {
@@ -136,10 +217,9 @@ export function Explore({ active }: { active: boolean }) {
     setHighlight(null);
     setAskKind("");
     setAnswer(null);
-    setHover(-1);
-    setHoverPos(null);
+    hideHover();
     rendererRef.current?.flyToRegion(i);
-  }, [clearIsolation]);
+  }, [clearIsolation, hideHover]);
 
   const showAnswer = useCallback((kind: string, a: Answer, set: Set<number>) => {
     setMode("ask");
@@ -322,11 +402,10 @@ export function Explore({ active }: { active: boolean }) {
     setHighlight(null);
     setAskKind("");
     setAnswer(null);
-    setHover(-1);
-    setHoverPos(null);
+    hideHover();
     setScrub(1);
     setPlaying(false);
-  }, [graph]);
+  }, [graph, hideHover]);
 
   // Menu closes on outside pointerdown.
   useEffect(() => {
@@ -371,27 +450,64 @@ export function Explore({ active }: { active: boolean }) {
   const callbacks = {
     onHover: (i: number, pos: { x: number; y: number } | null) => {
       if (i < 0) {
-        // Leave grace: the card sits a few px off the node, so a pointer on
-        // its way to the card crosses empty canvas first.
-        if (hoverLocked.current || hoverClearTimer.current) return;
-        hoverClearTimer.current = window.setTimeout(() => {
-          hoverClearTimer.current = 0;
-          if (hoverLocked.current) return;
-          setHover(-1);
-          setHoverPos(null);
-        }, 260);
+        hitRef.current = -1;
+        nodePosRef.current = null;
+        if (intentTimer.current) {
+          window.clearTimeout(intentTimer.current);
+          intentTimer.current = 0;
+        }
+        intentNode.current = -1;
+        if (pinnedRef.current >= 0) return;
+        if (hoverRef.current >= 0) {
+          const p = pointerRef.current;
+          if (hoverPosRef.current && p && inHoverCorridor(p.x, p.y)) cancelHoverClose();
+          else scheduleHoverClose(260);
+        }
         return;
       }
-      cancelHoverClear();
-      hoverLocked.current = false;
-      setHover(i);
-      setHoverPos(pos);
+      hitRef.current = i;
+      if (pos) {
+        nodePosRef.current = pos;
+        nodePositions.current.set(i, pos);
+      }
+      if (pinnedRef.current >= 0) return;
+      cancelHoverClose();
+      if (hoverRef.current === i) {
+        if (pos) setHoverPos(pos);
+        return;
+      }
+      if (intentNode.current === i) return;
+      intentNode.current = i;
+      if (intentTimer.current) window.clearTimeout(intentTimer.current);
+      const delay = hoverRef.current >= 0 ? 110 : 70;
+      intentTimer.current = window.setTimeout(() => {
+        intentTimer.current = 0;
+        if (intentNode.current !== i || pinnedRef.current >= 0) return;
+        intentNode.current = -1;
+        const p = nodePositions.current.get(i) ?? pos;
+        if (p) {
+          nodePosRef.current = p;
+          setHoverPos(p);
+        }
+        setHover(i);
+      }, delay);
     },
     onClickNode: (i: number) => {
       const n = layoutRef.current?.nodes[i];
       if (!n) return;
-      focusNode(i);
-      app.openNote(n.id);
+      focusNode(i, true);
+      pinHover(i);
+    },
+    onEmptyClick: () => {
+      if (pinnedRef.current >= 0) {
+        hideHover();
+        return;
+      }
+      hideHover();
+      if (stateRef.current.mode !== "all") clearIsolation();
+    },
+    onCameraMove: () => {
+      if (hoverRef.current >= 0 || pinnedRef.current >= 0) hideHover();
     },
     onClearIsolation: () => clearIsolation(),
     onFlyIn: (i: number) => {
@@ -407,6 +523,13 @@ export function Explore({ active }: { active: boolean }) {
       }
     },
     onSpaceTap: () => setPlaying((p) => !p),
+    onStats: (st: { fps: number; mode: string; renderer: string }) => {
+      window.dispatchEvent(
+        new CustomEvent("aswattha:graph-stats", {
+          detail: { fps: st.fps, mode: st.mode, renderer: st.renderer },
+        }),
+      );
+    },
     onFallback: () => {
       if (fallbackNotified.current) return;
       fallbackNotified.current = true;
@@ -473,9 +596,21 @@ export function Explore({ active }: { active: boolean }) {
       } else if (e.key === "2") {
         e.preventDefault();
         setGraphMode("3d");
+      } else if (e.key === "Enter") {
+        const idx = pinnedRef.current >= 0 ? pinnedRef.current : hoverRef.current;
+        const n = idx >= 0 ? layoutRef.current?.nodes[idx] : null;
+        if (n) {
+          e.preventDefault();
+          hideHover();
+          app.openNote(n.id);
+        }
       } else if (e.key === "Escape") {
         if (menuOpen) {
           setMenuOpen(false);
+          return;
+        }
+        if (pinnedRef.current >= 0) {
+          hideHover();
           return;
         }
         clearIsolation();
@@ -483,7 +618,7 @@ export function Explore({ active }: { active: boolean }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, clearIsolation, menuOpen, rendererRef, setGraphMode]);
+  }, [active, app, clearIsolation, hideHover, menuOpen, rendererRef, setGraphMode]);
 
   const setScrubFromClientX = (clientX: number) => {
     const track = trackRef.current;
@@ -538,17 +673,38 @@ export function Explore({ active }: { active: boolean }) {
     return layout.regions[n.region]?.name ?? "notes";
   };
 
+  const onStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const r = stage.getBoundingClientRect();
+    const pos = { x: e.clientX - r.left, y: e.clientY - r.top };
+    pointerRef.current = pos;
+    const target = e.target as Element | null;
+    if (target && target.closest && target.closest(".hover-card")) {
+      cancelHoverClose();
+      return;
+    }
+    if (hitRef.current >= 0 || pinnedRef.current >= 0 || hoverRef.current < 0) return;
+    if (inHoverCorridor(pos.x, pos.y)) cancelHoverClose();
+    else scheduleHoverClose(260);
+  };
+
+  const onStagePointerLeave = () => {
+    pointerRef.current = null;
+    if (pinnedRef.current < 0) scheduleHoverClose(200);
+  };
+
   let hoverLeft = 0;
   let hoverTop = 0;
   if (hoverPos) {
     hoverLeft = hoverPos.x + 20;
     if (hoverLeft + 314 > stageSize.w - 12) hoverLeft = hoverPos.x - 324;
     hoverLeft = clamp(hoverLeft, 12, Math.max(12, stageSize.w - 316));
-    hoverTop = clamp(hoverPos.y - 46, 112, Math.max(112, stageSize.h - 250));
+    hoverTop = clamp(hoverPos.y - 46, 128, Math.max(128, stageSize.h - 250));
   }
 
   return (
-    <div className="explore-stage" ref={stageRef}>
+    <div className="explore-stage" ref={stageRef} onPointerMove={onStagePointerMove} onPointerLeave={onStagePointerLeave}>
       <canvas id="graph2d" ref={canvas2dRef} className={`graph-canvas ${graphMode === "2d" ? "show" : ""}`} />
       <canvas id="graph3d" ref={canvas3dRef} className={`graph-canvas ${graphMode === "3d" && glOk ? "show" : ""}`} />
       <canvas id="graphLabels" ref={labelsRef} className="graph-labels" />
@@ -590,8 +746,8 @@ export function Explore({ active }: { active: boolean }) {
                 <button data-mode="2d" title="2D map (1)" className={graphMode === "2d" ? "on" : ""} onClick={() => setGraphMode("2d")}>
                   2D
                 </button>
-                <button data-mode="3d" title="3D view (2)" className={graphMode === "3d" ? "on" : ""} onClick={() => setGraphMode("3d")}>
-                  3D
+                <button data-mode="3d" title="Canopy — 3D map (2)" className={graphMode === "3d" ? "on" : ""} onClick={() => setGraphMode("3d")}>
+                  Canopy
                 </button>
               </div>
               <button className="glass-btn" id="frameBtn" title="Frame all (F)" aria-label="Frame graph" onClick={resetView}>
@@ -769,20 +925,17 @@ export function Explore({ active }: { active: boolean }) {
 
           {hoverNode && hoverPos && (
             <div
-              className="hover-card show"
+              ref={hoverCardRef}
+              className={`hover-card show ${pinned === hover ? "pinned" : ""}`}
+              data-testid="hover-card"
               style={{
                 left: hoverLeft,
                 top: hoverTop,
               }}
-              onMouseEnter={() => {
-                cancelHoverClear();
-                hoverLocked.current = true;
-              }}
-              onMouseLeave={() => {
-                hoverLocked.current = false;
-                cancelHoverClear();
-                setHover(-1);
-                setHoverPos(null);
+              onPointerEnter={() => cancelHoverClose()}
+              onPointerMove={() => cancelHoverClose()}
+              onPointerLeave={() => {
+                if (pinnedRef.current < 0) scheduleHoverClose(200);
               }}
             >
               <div className="hc-top">
@@ -790,7 +943,25 @@ export function Explore({ active }: { active: boolean }) {
                   <i />
                   <span>{STATE_LABEL[hoverNode.state]}</span>
                 </span>
-                <span className="hc-path">{regionOfNode(hoverNode)}</span>
+                <span className="hc-top-r">
+                  {pinned === hover && (
+                    <span className="hc-pin" data-testid="hover-pin">
+                      Pinned
+                    </span>
+                  )}
+                  <span className="hc-path">{regionOfNode(hoverNode)}</span>
+                  {pinned === hover && (
+                    <button
+                      type="button"
+                      className="hc-close"
+                      aria-label="Close pinned card"
+                      title="Close (Esc)"
+                      onClick={() => hideHover()}
+                    >
+                      <Icon name="close" size={11} />
+                    </button>
+                  )}
+                </span>
               </div>
               <div className="hc-title">{hoverNode.title}</div>
               <div className="hc-meta">
@@ -804,10 +975,27 @@ export function Explore({ active }: { active: boolean }) {
                 </div>
               )}
               <div className="hc-foot">
-                <button className="pill-ink" onClick={() => app.openNote(hoverNode.id)}>
+                <button
+                  className="pill-ink"
+                  data-testid="hover-open"
+                  onClick={() => {
+                    const n = hoverNode;
+                    hideHover();
+                    app.openNote(n.id);
+                  }}
+                >
                   Open ↵
                 </button>
-                <button className="pill-ghost" onClick={() => focusNode(hoverNode.i)}>
+                <button
+                  className="pill-ghost"
+                  data-testid="hover-focus"
+                  onClick={() => {
+                    const n = hoverNode;
+                    const keep = pinnedRef.current === n.i;
+                    focusNode(n.i, keep);
+                    if (!keep) hideHover();
+                  }}
+                >
                   Focus
                 </button>
                 <span className="hc-hint">

@@ -275,6 +275,10 @@ impl AppState {
         self.with_vault(|v| Ok(v.rename_note(query, title)?))
     }
 
+    pub fn move_note(&self, query: &str, path: &str) -> AppResult<NoteSummary> {
+        self.with_vault(|v| Ok(v.move_note(query, path)?))
+    }
+
     pub fn search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>> {
         self.with_vault(|v| Ok(v.search(query, limit)?))
     }

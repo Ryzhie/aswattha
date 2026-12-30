@@ -1,34 +1,61 @@
-/* Bundled variable fonts — no network, no system-fallback look.
-   Inter (opsz 14–32, wght 100–900) + JetBrains Mono (wght 100–800), latin subset.
-   Licences: src/assets/fonts/LICENSE-*.txt */
+/* Bundled faces — no network, no system-fallback look (plans/aswattha-ui.md §A2, rev 3).
+Basteleur Bold 700 + Moonlight 400 (Keussel, SIL OFL 1.1, Reserved Font Name kept)
+Inter Variable 100–900 · Inter Display 500/600 · JetBrains Mono 500/600 (SIL OFL 1.1)
+Licences: src/assets/fonts/LICENSE-*.txt */
 
 @font-face {
   font-family: "Inter";
   font-style: normal;
-  font-display: swap;
+  font-display: block;
   font-weight: 100 900;
-  src: url("../assets/fonts/inter-latin-opsz-normal.woff2") format("woff2-variations");
+  src: url("../assets/fonts/inter-var.woff2") format("woff2");
 }
 @font-face {
   font-family: "Inter";
   font-style: italic;
-  font-display: swap;
+  font-display: block;
   font-weight: 100 900;
-  src: url("../assets/fonts/inter-latin-opsz-italic.woff2") format("woff2-variations");
+  src: url("../assets/fonts/inter-italic.woff2") format("woff2");
 }
-/* Display cut: same variable file pinned to the top of the optical-size axis. */
 @font-face {
   font-family: "Inter Display";
   font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  font-variation-settings: "opsz" 32;
-  src: url("../assets/fonts/inter-latin-opsz-normal.woff2") format("woff2-variations");
+  font-display: block;
+  font-weight: 500;
+  src: url("../assets/fonts/inter-display-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter Display";
+  font-style: normal;
+  font-display: block;
+  font-weight: 600;
+  src: url("../assets/fonts/inter-display-600.woff2") format("woff2");
 }
 @font-face {
   font-family: "JetBrains Mono";
   font-style: normal;
-  font-display: swap;
-  font-weight: 100 800;
-  src: url("../assets/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+  font-display: block;
+  font-weight: 500;
+  src: url("../assets/fonts/jbmono-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: block;
+  font-weight: 600;
+  src: url("../assets/fonts/jbmono-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Basteleur";
+  font-style: normal;
+  font-display: block;
+  font-weight: 400;
+  src: url("../assets/fonts/basteleur-moonlight.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Basteleur";
+  font-style: normal;
+  font-display: block;
+  font-weight: 700;
+  src: url("../assets/fonts/basteleur-bold.woff2") format("woff2");
 }

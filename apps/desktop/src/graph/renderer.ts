@@ -52,6 +52,8 @@ export interface GraphStats {
 export interface GraphCallbacks {
   onHover?: (index: number, pos: { x: number; y: number } | null) => void;
   onClickNode?: (index: number) => void;
+  onEmptyClick?: () => void;
+  onCameraMove?: () => void;
   onClearIsolation?: () => void;
   onFlyIn?: (index: number) => void;
   onReset?: (silent: boolean) => void;
@@ -486,12 +488,14 @@ export class GraphRenderer {
   }
 
   orbitBy(dx: number, dy: number): void {
+    this.callbacks.onCameraMove?.();
     this.g3.yaw -= dx * 0.0055;
     this.g3.pitch = clamp(this.g3.pitch + dy * 0.0055, -PITCH_LIMIT, PITCH_LIMIT);
     this.requestRender();
   }
 
   panBy(dx: number, dy: number): void {
+    this.callbacks.onCameraMove?.();
     if (this.mode === "2d" || !this.glOk) {
       const z = z2v(this.g2.zoom, this.W, this.H);
       this.g2.x -= dx / z;
@@ -508,6 +512,7 @@ export class GraphRenderer {
   }
 
   zoomAt(mx: number, my: number, scale: number): void {
+    this.callbacks.onCameraMove?.();
     if (this.mode === "2d" || !this.glOk) {
       const W = this.W;
       const H = this.H;
@@ -553,6 +558,7 @@ export class GraphRenderer {
   }
 
   resetView(silent = false): void {
+    this.callbacks.onCameraMove?.();
     Object.assign(this.g3, CAM3_DEFAULT);
     Object.assign(this.g2, CAM2_DEFAULT);
     this.emitHover(-1, null);
@@ -563,6 +569,7 @@ export class GraphRenderer {
   flyToNode(i: number): void {
     const n = this.layout?.nodes[i];
     if (!n) return;
+    this.callbacks.onCameraMove?.();
     if (this.mode === "2d" || !this.glOk) {
       this.g2.x = n.x;
       this.g2.y = n.y;
@@ -579,6 +586,7 @@ export class GraphRenderer {
   flyToRegion(i: number): void {
     const reg = this.layout?.regions[i];
     if (!reg) return;
+    this.callbacks.onCameraMove?.();
     if (this.mode === "2d" || !this.glOk) {
       this.g2.x = reg.cx;
       this.g2.y = reg.cy;
@@ -711,6 +719,8 @@ export class GraphRenderer {
           this.pendingClick = -1;
           if (idx >= 0) this.callbacks.onClickNode?.(idx);
         }, 250);
+      } else if (this.callbacks.onEmptyClick) {
+        this.callbacks.onEmptyClick();
       } else if (this.state.mode !== "all") {
         this.callbacks.onClearIsolation?.();
       }

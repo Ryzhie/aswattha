@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { getBackend } from "../lib/backend";
+import { folderOf, noteSlug } from "../lib/format";
 import type {
   Backend,
   CrystallizeOptions,
@@ -118,6 +119,7 @@ interface AppStore {
   cycleTab(dir: 1 | -1): void;
   newNote(input?: Partial<NewNoteInput>): Promise<NoteSummary | null>;
   renameNote(id: string, title: string): Promise<boolean>;
+  moveNote(id: string, folder: string): Promise<boolean>;
   saveNote(id: string, body: string): Promise<NoteWriteResult | null>;
   saveVersion(id: string, label?: string): Promise<NoteMoment | null>;
   keepThought(text: string): Promise<Thought | null>;
@@ -151,17 +153,17 @@ const RECENT_KEY = "aswattha.recentNotes";
 const ZOOM_KEY = "aswattha.zoom";
 const SIDEBAR_KEY = "aswattha.sidebarW";
 
-export const ZOOM_STEPS = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5];
-export const SIDEBAR_MIN = 180;
-export const SIDEBAR_MAX = 420;
-export const SIDEBAR_DEFAULT = 236;
+export const ZOOM_STEPS = [0.9, 1, 1.25, 1.5];
+export const SIDEBAR_MIN = 200;
+export const SIDEBAR_MAX = 360;
+export const SIDEBAR_DEFAULT = 240;
 
 export function clampSidebarWidth(w: number): number {
   return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
 }
 
 function clampZoom(z: number): number {
-  return Math.min(1.5, Math.max(0.8, Math.round(z * 100) / 100));
+  return Math.min(1.5, Math.max(0.9, Math.round(z * 100) / 100));
 }
 
 function loadZoom(): number {
@@ -169,7 +171,7 @@ function loadZoom(): number {
     const raw = localStorage.getItem(ZOOM_KEY);
     if (raw) {
       const z = Number(raw);
-      if (Number.isFinite(z) && z >= 0.8 && z <= 1.5) return clampZoom(z);
+      if (Number.isFinite(z) && z >= 0.9 && z <= 1.5) return clampZoom(z);
     }
   } catch {
     /* ignore */
@@ -298,7 +300,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [theme, themeMode]);
 
   useEffect(() => {
-    document.documentElement.style.setProperty("--content-zoom", String(zoom));
+    const root = document.documentElement;
+    root.style.setProperty("--content-zoom", String(zoom));
+    root.dataset.zoom = String(Math.round(zoom * 100));
     try {
       localStorage.setItem(ZOOM_KEY, String(zoom));
     } catch {
@@ -634,6 +638,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [backend, refreshGraph, toast, upsertNote],
   );
 
+  const moveNote = useCallback(
+    async (id: string, folder: string): Promise<boolean> => {
+      const note = notesRef.current.find((n) => n.id === id);
+      if (!note) return false;
+      const fromFolder = folderOf(note.path);
+      const toFolder = folder.trim();
+      if (fromFolder === toFolder) return false;
+      const newPath = toFolder ? `notes/${toFolder}/${noteSlug(note.path)}.md` : `notes/${noteSlug(note.path)}.md`;
+      try {
+        const updated = await backend.moveNote(id, newPath);
+        upsertNote(updated);
+        void refreshGraph();
+        void refreshHome();
+        toast(`Moved “${note.title}” · ${fromFolder || "notes"} → ${toFolder || "notes"}`, "info", {
+          label: "Undo",
+          run: () => {
+            void (async () => {
+              try {
+                const back = await backend.moveNote(id, note.path);
+                upsertNote(back);
+                void refreshGraph();
+              } catch (e) {
+                toast(`Could not undo move: ${String(e)}`, "error");
+              }
+            })();
+          },
+        });
+        return true;
+      } catch (e) {
+        toast(`Could not move note: ${String(e)}`, "error");
+        return false;
+      }
+    },
+    [backend, refreshGraph, refreshHome, toast, upsertNote],
+  );
+
   const scheduleGraphRefresh = useCallback(() => {
     if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
     refreshTimer.current = window.setTimeout(() => {
@@ -785,20 +825,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const zoomIn = useCallback(() => {
     setZoomState((cur) => {
       const next = ZOOM_STEPS.find((s) => s > cur + 0.001) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
-      toast(`Zoom ${Math.round(next * 100)}%`);
+      toast(`Content zoom · ${Math.round(next * 100)}%`);
       return next;
     });
   }, [toast]);
   const zoomOut = useCallback(() => {
     setZoomState((cur) => {
       const prev = [...ZOOM_STEPS].reverse().find((s) => s < cur - 0.001) ?? ZOOM_STEPS[0];
-      toast(`Zoom ${Math.round(prev * 100)}%`);
+      toast(`Content zoom · ${Math.round(prev * 100)}%`);
       return prev;
     });
   }, [toast]);
   const resetZoom = useCallback(() => {
     setZoomState(1);
-    toast("Zoom 100%");
+    toast("Content zoom · 100%");
   }, [toast]);
   const setSidebarWidth = useCallback((w: number) => setSidebarWidthState(clampSidebarWidth(w)), []);
 
@@ -908,6 +948,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     cycleTab,
     newNote,
     renameNote,
+    moveNote,
     saveNote,
     saveVersion,
     keepThought,

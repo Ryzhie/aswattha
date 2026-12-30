@@ -36,28 +36,29 @@ html[data-theme="day"] {
   --mk-rose: #C93B7E;
 }
 
-/* Shell + branch-path breadcrumb */
+/* Shell + branch breadcrumb (rev 3: only at depth > 0) */
 .ts-shell { position: relative; }
 .editor-shell.stream-mode { max-width: none; }
 .ts-crumb {
-  position: sticky; top: -1px; z-index: 12; display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px; margin-bottom: 10px; border-radius: 12px;
-  background: var(--panel); backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi);
-  font: 500 10.5px/1.2 var(--font-mono); color: var(--dim);
+  position: sticky; top: -1px; z-index: 12; display: none; align-items: center; gap: 8px;
+  margin: 0 0 14px; height: 30px; padding: 0 6px 0 10px; border-radius: 9px; max-width: 100%;
+  border: 1px solid var(--accent-line); background: var(--accent-soft);
+  font: 500 11px/1 var(--font-mono); color: var(--accent-hi);
 }
-.ts-crumb-label { flex: none; text-transform: uppercase; letter-spacing: .1em; font-size: 9.5px; color: var(--faint); }
-.ts-crumb-segs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; flex-wrap: nowrap; }
-.ts-crumb-seg {
-  max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 500 11px/1.3 var(--font-sans); color: var(--dim); padding: 3px 7px; border-radius: 6px;
-  background: transparent; cursor: pointer; transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+.ts-crumb.show { display: flex; animation: ts-rise var(--t-2) var(--ease) both; }
+.ts-crumb .bc-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ts-crumb .bc-txt b { color: var(--ink); font-weight: 600; }
+.ts-crumb .bc-parent {
+  margin-left: auto; flex: none; height: 22px; padding: 0 8px; border-radius: 6px;
+  font: 600 11px/1 var(--font-sans); color: var(--ink-2); background: var(--raise); cursor: pointer;
 }
-.ts-crumb-seg:hover { background: var(--raise-2); color: var(--ink); }
-.ts-crumb-seg.on { color: var(--accent-hi); background: var(--accent-soft); }
-.ts-crumb-sep { flex: none; color: var(--ghost); font-size: 11px; }
-.ts-crumb-empty { font: 500 11px/1.2 var(--font-sans); color: var(--faint); }
-.ts-crumb-stats { margin-left: auto; flex: none; font: 500 9.5px/1 var(--font-mono); letter-spacing: .04em; color: var(--faint); }
+.ts-crumb .bc-parent:hover { background: var(--raise-2); color: var(--ink); }
+
+.stream-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: var(--r-pill);
+  border: 1px solid var(--edge); background: var(--raise);
+  font: 500 10px/1 var(--font-mono); color: var(--dim); white-space: nowrap;
+}
 
 /* The stream: sentence-block tree */
 .ts-stream { display: flex; flex-direction: column; padding-bottom: 40px; }
@@ -113,7 +114,7 @@ html[data-theme="day"] {
 
 .ts-content {
   flex: 1; min-width: 0; padding-top: 2px;
-  font: 400 15.5px/1.62 var(--font-sans); letter-spacing: -.003em; color: var(--ink-2);
+  font: 400 15.5px/1.72 var(--font-sans); letter-spacing: -.004em; color: var(--ink-2);
 }
 .ts-row.editing .ts-content { padding-top: 0; }
 .ts-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -137,7 +138,7 @@ html[data-theme="day"] {
 .ts-edit {
   display: block; width: 100%; resize: none; border: 0; outline: 0; background: transparent;
   padding: 0; margin: 0; overflow: hidden; min-height: 26px;
-  font: 400 15.5px/1.62 var(--font-sans); letter-spacing: -.003em; color: var(--ink);
+  font: 400 15.5px/1.72 var(--font-sans); letter-spacing: -.004em; color: var(--ink);
   caret-color: var(--accent-hi);
 }
 .ts-edit::placeholder { color: var(--faint); }
@@ -193,7 +194,7 @@ html[data-theme="day"] {
 /* Block-level formatting */
 .ts-h { color: var(--ink); font-family: var(--font-display); font-weight: 600; letter-spacing: -.02em; }
 .ts-h1 { font-size: 26px; line-height: 1.3; letter-spacing: -.028em; }
-.ts-h2 { font-size: 21px; line-height: 1.3; letter-spacing: -.024em; }
+.ts-h2 { font-size: 22px; line-height: 1.3; letter-spacing: -.024em; }
 .ts-h3 { font-size: 18px; line-height: 1.35; }
 .ts-h4 { font-size: 16px; line-height: 1.4; letter-spacing: -.015em; }
 .ts-h5, .ts-h6 { font-size: 15.5px; line-height: 1.45; font-family: var(--font-sans); letter-spacing: -.01em; }
@@ -220,7 +221,7 @@ html[data-theme="day"] .ts-fence { background: #F7F9FD; }
 .ts-kind-contrast { color: var(--rose); border-color: var(--rose-line); background: var(--rose-soft); }
 .ts-kind-fleeting { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); }
 .ts-kind-aside { color: var(--dim); }
-.ts-kind-step { color: var(--sky); border-color: var(--sky-line); background: var(--sky-soft); }
+.ts-kind-step { color: var(--teal); border-color: var(--teal-line); background: var(--teal-soft); }
 .ts-kind-plain { color: var(--dim); }
 
 /* Live embed cards */
@@ -228,7 +229,7 @@ html[data-theme="day"] .ts-fence { background: #F7F9FD; }
 .ts-embed { border-radius: 12px; }
 .ts-embed-card {
   position: relative; padding: 9px 12px 10px; cursor: pointer;
-  background: var(--panel); backdrop-filter: blur(14px) saturate(1.2);
+  background: var(--panel); 
   border: 1px solid var(--edge); border-left: 2px solid var(--accent-line);
   box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-soft);
   transition: transform var(--t-2) var(--ease), border-color var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease);
@@ -287,7 +288,7 @@ html[data-theme="night"] .ts-toolbar { background: rgba(16, 17, 27, .97); }
 }
 .ts-tb-btn:hover { background: var(--raise-2); color: var(--ink); }
 .ts-tb-btn.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-hi); }
-.ts-tb-italic { font-style: italic; font-family: var(--font-serif); font-size: 14px; }
+.ts-tb-italic { font-style: italic; font-family: var(--font-sans); font-size: 13px; }
 .ts-tb-code { font-family: var(--font-mono); font-size: 10.5px; }
 .ts-tb-sep { width: 1px; height: 16px; background: var(--edge-strong); margin: 0 3px; }
 .ts-tb-hint { margin-left: auto; padding-right: 3px; font: 500 9.5px/1 var(--font-mono); letter-spacing: .04em; color: var(--faint); }
@@ -389,3 +390,30 @@ html[data-theme="night"] .ts-sigil-menu { background: rgba(16, 17, 27, .98); }
 }
 .editor-mode button:hover { color: var(--ink); }
 .editor-mode button.on { background: var(--accent-soft); color: var(--accent-hi); box-shadow: inset 0 0 0 1px var(--accent-line); }
+
+/* ── rev 3: fold chip, focus mode, quote/cite ───────────────────────────── */
+.ts-fold-wrap { margin: 6px 0 10px; }
+.fold-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px;
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--raise);
+  font: 500 10.5px/1 var(--font-mono); color: var(--dim); cursor: pointer;
+  transition: border-color var(--t-1) var(--ease), color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.fold-chip:hover { border-color: var(--accent-line); color: var(--ink); background: var(--raise-2); }
+.fold-chip svg { width: 10px; height: 10px; color: var(--accent-hi); }
+
+.ts-row { transition: opacity var(--t-3) var(--ease), filter var(--t-3) var(--ease), background var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
+html[data-focus="on"] .note-wrap .ts-row:not(.chain) { opacity: .2; filter: saturate(.35); }
+html[data-focus="on"] .note-wrap .ts-row.chain { opacity: 1; }
+html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0 1px var(--accent-line); }
+
+.ts-quote { margin: 6px 0 2px; padding: 2px 0 2px 18px; border-left: 2px solid var(--accent-line); font: 400 21px/1.48 var(--font-serif); letter-spacing: 0; color: var(--ink); }
+.ts-cite { display: block; margin-top: 8px; font: 500 10.5px/1.4 var(--font-mono); font-style: normal; color: var(--faint); letter-spacing: .03em; text-transform: uppercase; }
+.ts-row > .ts-main > .ts-content > .ts-cite { margin-top: 2px; }
+
+.ts-hl { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ts-wl:hover { border-bottom-color: var(--sky); box-shadow: inset 0 -1px 0 var(--sky-line); }
+
+@media (max-width: 1180px) {
+  .ts-main { padding-left: calc(var(--depth, 0) * 18px); }
+}

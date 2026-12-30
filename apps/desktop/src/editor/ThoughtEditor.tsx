@@ -68,6 +68,7 @@ export interface ThoughtEditorProps {
   history?: HistoryView | null;
   onChanged: () => void;
   onShowMoment?: (blockId: string, moment: Moment, x: number, y: number) => void;
+  focusMode?: boolean;
 }
 
 interface EditState {
@@ -127,6 +128,12 @@ function walkTree(nodes: BlockTreeNode[], fn: (node: BlockTreeNode) => void): vo
     fn(n);
     walkTree(n.children, fn);
   }
+}
+
+function countDescendants(node: BlockTreeNode): number {
+  let n = 0;
+  for (const c of node.children) n += 1 + countDescendants(c);
+  return n;
 }
 
 function findBlock(tree: BlockTreeView | null, blockId: string): ThoughtBlockView | null {
@@ -218,7 +225,7 @@ function isInsidePopover(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && !!target.closest(".ts-toolbar, .ts-suggest, .ts-sigil-menu");
 }
 
-export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment }: ThoughtEditorProps) {
+export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment, focusMode = false }: ThoughtEditorProps) {
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
@@ -408,6 +415,22 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       return () => window.clearTimeout(id);
     }
   }, [loaded, tree, noteId]);
+
+  // Sidebar Outline jumps to a block without opening a new note.
+  useEffect(() => {
+    const onJump = (e: Event) => {
+      const detail = (e as CustomEvent<{ noteId?: string; blockId?: string }>).detail;
+      if (!detail || detail.noteId !== noteId || !detail.blockId) return;
+      focusBlockRef.current(detail.blockId);
+    };
+    window.addEventListener("aswattha:jump-block", onJump);
+    return () => window.removeEventListener("aswattha:jump-block", onJump);
+  }, [noteId]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    window.dispatchEvent(new CustomEvent("aswattha:active-block", { detail: { noteId, blockId: focusedId } }));
+  }, [loaded, noteId, focusedId]);
 
   // Embeds update live when a source note changes elsewhere in the app.
   useEffect(() => {
@@ -850,6 +873,15 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       appRef.current.toast(errText(e), "error");
     }
   }, [refresh]);
+
+  useEffect(() => {
+    const onHighlight = () => {
+      const ed = editStateRef.current;
+      if (ed && ed.selEnd > ed.selStart) void applyMarkFromToolbar("highlight", "amber");
+    };
+    window.addEventListener("aswattha:highlight-amber", onHighlight);
+    return () => window.removeEventListener("aswattha:highlight-amber", onHighlight);
+  }, [applyMarkFromToolbar]);
 
   const applyLinkFromToolbar = useCallback(async (url: string) => {
     const ed = editStateRef.current;
@@ -1365,16 +1397,38 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     [tree, focusedId],
   );
   const stats = useMemo(() => {
-    let blocks = 0;
     let branches = 0;
     if (tree) {
       walkTree(tree.roots, (n) => {
-        blocks++;
-        if (n.children.length) branches++;
+        if (n.block.parent) branches++;
       });
     }
+    const blocks = tree ? visibleBlocks(tree, folded).length : 0;
     return { blocks, branches };
-  }, [tree]);
+  }, [tree, folded]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    window.dispatchEvent(new CustomEvent("aswattha:stream-stats", { detail: { noteId, ...stats } }));
+  }, [loaded, noteId, stats]);
+
+  const chainIds = useMemo(() => {
+    const out = new Set<string>();
+    if (!focusMode || !tree) return out;
+    const active = focusedId ?? visibleBlocks(tree, folded)[0]?.id ?? null;
+    if (!active) return out;
+    const path = findPath(tree.roots, active);
+    if (!path) return out;
+    for (const n of path) out.add(n.block.id);
+    const addDesc = (node: BlockTreeNode) => {
+      for (const c of node.children) {
+        out.add(c.block.id);
+        addDesc(c);
+      }
+    };
+    addDesc(path[path.length - 1]);
+    return out;
+  }, [focusMode, tree, focusedId, folded]);
 
   const findEmbedFor = useCallback((hostBlockId: string, raw: string): EmbedView | null => {
     const inner = raw.startsWith("![[") && raw.endsWith("]]") ? raw.slice(3, -2).trim() : raw;
@@ -1426,6 +1480,27 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       onLinkClick: openUrl,
       onEmbed: (rawEmbed) => renderEmbedFor(block.id, rawEmbed),
     };
+    const trimmedBody = body.trim();
+    if (kind === "plain" && trimmedBody.startsWith(">")) {
+      const quoteMatch = /^>\s?([\s\S]*)$/.exec(trimmedBody);
+      if (quoteMatch) {
+        const [quotePart, ...citeParts] = quoteMatch[1].split(/\n\s*—\s+/);
+        const cite = citeParts.length ? `— ${citeParts.join(" — ")}` : null;
+        return (
+          <blockquote className="ts-quote">
+            <InlineText text={quotePart} ctx={ctx} />
+            {cite && <cite className="ts-cite">{cite}</cite>}
+          </blockquote>
+        );
+      }
+    }
+    if (kind === "plain" && /^—\s/.test(trimmedBody)) {
+      return (
+        <div className="ts-cite">
+          <InlineText text={trimmedBody} ctx={ctx} />
+        </div>
+      );
+    }
     if (kind === "heading") {
       const level = Math.min(6, Math.max(1, parseSigil(raw).sigil.length || 1));
       return (
@@ -1550,12 +1625,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const histEntries = historyEntries.get(block.id) ?? [];
     const draftChild = draft && draft.mode === "child" && draft.anchorId === block.id;
     const draftSibling = draft && draft.mode === "sibling" && draft.anchorId === block.id;
+    const inChain = chainIds.has(block.id);
+    const hiddenDesc = hasKids ? countDescendants(node) : 0;
     return (
       <Fragment key={block.id}>
         <div
           className={`ts-row ${isEditing ? "editing" : ""} ${focusedId === block.id ? "focused" : ""} ${
             flashId === block.id ? "flash" : ""
-          } ${kind !== "plain" ? `kind-${kind}` : ""}`}
+          } ${kind !== "plain" ? `kind-${kind}` : ""} ${inChain ? "chain" : ""}`}
           data-block-id={block.id}
           data-depth={depth}
           data-kind={kind}
@@ -1655,7 +1732,29 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 <span className="ts-dot" aria-hidden />
               )}
             </div>
-            <div className="ts-content">{isEditing ? renderEditArea(block) : renderDisplay(block, kind, sigil, body)}</div>
+            <div className="ts-content">
+              {isEditing ? renderEditArea(block) : renderDisplay(block, kind, sigil, body)}
+              {isFolded && hasKids && (
+                <div className="ts-fold-wrap">
+                  <button
+                    type="button"
+                    className="fold-chip"
+                    data-action="unfold"
+                    title="Unfold this branch"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void toggleFold(block.id);
+                    }}
+                  >
+                    <ChevronGlyph dir="down" size={10} />
+                    <span>
+                      {hiddenDesc} deeper · folded
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="ts-actions">
               <button
                 type="button"
@@ -1782,39 +1881,27 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     (suggest.items.length > 0 ||
       (suggest.mode === "link" && suggest.query.trim().length > 0 && !suggest.query.includes("#")));
 
+  const crumbParent = activePath.length > 1 ? activePath[activePath.length - 2].block : null;
+  const crumbDepth = activePath.length - 1;
+
   return (
     <div className={`ts-shell ${active ? "active" : ""}`} data-note-id={noteId}>
-      <div className="ts-crumb" role="navigation" aria-label="Branch path">
-        <span className="ts-crumb-label">Branch path</span>
-        {activePath.length > 0 ? (
-          <div className="ts-crumb-segs">
-            {activePath.map((n, i) => (
-              <Fragment key={n.block.id}>
-                {i > 0 && (
-                  <span className="ts-crumb-sep" aria-hidden>
-                    ›
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className={`ts-crumb-seg ${i === activePath.length - 1 ? "on" : ""}`}
-                  data-crumb-id={n.block.id}
-                  title={plainPreview(blockBody(n.block), 140)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => focusBlock(n.block.id)}
-                >
-                  {plainPreview(blockBody(n.block), 30) || "…"}
-                </button>
-              </Fragment>
-            ))}
-          </div>
-        ) : (
-          <span className="ts-crumb-empty">Root stream</span>
-        )}
-        <span className="ts-crumb-stats">
-          {stats.blocks} {stats.blocks === 1 ? "block" : "blocks"} · {stats.branches} {stats.branches === 1 ? "branch" : "branches"}
-        </span>
-      </div>
+      {crumbParent && (
+        <div className="ts-crumb show" role="navigation" aria-label="Branch path" data-testid="branch-crumb">
+          <span className="bc-txt">
+            ↳ branch · depth {crumbDepth} · from <b>“{plainPreview(blockBody(crumbParent), 46)}”</b>
+          </span>
+          <button
+            type="button"
+            className="bc-parent"
+            data-action="parent"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => focusBlock(crumbParent.id)}
+          >
+            ↑ parent
+          </button>
+        </div>
+      )}
 
       <div className="ts-stream" ref={streamRef}>
         {tree.roots.length === 0 ? (

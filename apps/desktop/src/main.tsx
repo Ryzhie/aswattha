@@ -9,6 +9,7 @@ import "./styles/editor.css";
 import "./styles/zettel.css";
 import "./styles/library.css";
 import App from "./App";
+import "./styles/glass.css";
 import { AppProvider } from "./state/store";
 
 createRoot(document.getElementById("root")!).render(

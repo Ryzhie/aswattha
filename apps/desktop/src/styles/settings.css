@@ -1,55 +1,10 @@
 /* ==========================================================================
-   W12 — Settings screen, sync popover and appearance hooks.
-   Ported from the UI prototype (plans/aswattha-ui.md §C8, §C9) and wired to
-   the appearance attributes SyncProvider writes on <html>.
-   ========================================================================== */
+W12 — Settings screen, sync popover and appearance hooks.
+Ported from the UI prototype (plans/aswattha-ui.md §C8, §C9) and wired to
+the appearance attributes SyncProvider writes on <html>.
+========================================================================== */
 
-/* ── Appearance hooks: accent, glass, grain, motion, serif, rail, zoom ──── */
-html { --glass-blur: 18px; --glass-sat: 1.2; }
-html[data-glass="off"] { --glass-blur: 0px; --glass-sat: 1; }
-html[data-glass="subtle"] { --glass-blur: 10px; --glass-sat: 1.1; }
-html[data-glass="strong"] { --glass-blur: 34px; --glass-sat: 1.7; }
-
-html[data-glass="off"] .titlebar,
-html[data-glass="off"] .sidebar,
-html[data-glass="off"] .statusbar,
-html[data-glass="off"] .palette,
-html[data-glass="off"] .moment-pop,
-html[data-glass="off"] .sync-pop,
-html[data-glass="off"] .modal,
-html[data-glass="off"] .s-card,
-html[data-glass="off"] .toast {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html[data-glass="off"] .titlebar,
-html[data-glass="off"] .sidebar,
-html[data-glass="off"] .statusbar,
-html[data-glass="off"] .sync-pop,
-html[data-glass="off"] .s-card {
-  background: var(--panel-solid);
-}
-html[data-glass="subtle"] .titlebar,
-html[data-glass="subtle"] .sidebar,
-html[data-glass="subtle"] .statusbar,
-html[data-glass="subtle"] .sync-pop,
-html[data-glass="subtle"] .modal,
-html[data-glass="subtle"] .s-card {
-  backdrop-filter: blur(10px) saturate(1.1);
-  -webkit-backdrop-filter: blur(10px) saturate(1.1);
-}
-html[data-glass="strong"] .titlebar,
-html[data-glass="strong"] .sidebar,
-html[data-glass="strong"] .statusbar,
-html[data-glass="strong"] .sync-pop,
-html[data-glass="strong"] .modal,
-html[data-glass="strong"] .s-card {
-  backdrop-filter: blur(34px) saturate(1.7);
-  -webkit-backdrop-filter: blur(34px) saturate(1.7);
-}
-html[data-glass="strong"] { --chrome: rgba(9, 9, 15, .62); --panel: rgba(18, 19, 29, .56); }
-html[data-theme="day"][data-glass="strong"] { --chrome: rgba(255, 255, 255, .62); --panel: rgba(255, 255, 255, .66); }
-
+/* ── Appearance hooks: grain, motion, serif, rail (glass lives in glass.css) ── */
 html[data-grain="off"] .grain { opacity: 0; }
 
 html[data-reduced="1"] *,
@@ -60,7 +15,7 @@ html[data-reduced="1"] *::after {
   transition-duration: .01ms !important;
 }
 
-html[data-serif="1"] .editor-shell .cm-content { font-family: var(--font-serif); font-size: 16.5px; letter-spacing: 0; }
+html[data-serif="1"] .editor-shell .cm-content { font-family: var(--font-serif); font-size: 17.5px; letter-spacing: 0; }
 html[data-serif="1"] .editor-shell .cm-content .cm-line:not([class*="cm-h"]) { font-family: var(--font-serif); }
 html[data-serif="1"] .cm-h1, html[data-serif="1"] .cm-h2, html[data-serif="1"] .cm-h3, html[data-serif="1"] .cm-h4 { font-family: var(--font-display); }
 
@@ -155,8 +110,8 @@ html[data-theme="day"] .seg button.on { background: #fff; box-shadow: 0 1px 3px 
   position: relative; border-radius: var(--r-md); padding: 2px 16px; margin-bottom: 14px;
   background: var(--panel); border: 1px solid var(--edge);
   box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-soft);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+
+
 }
 html[data-theme="day"] .s-card { background: rgba(255, 255, 255, .86); box-shadow: inset 0 1px 0 #fff, 0 8px 22px -16px rgba(15, 23, 42, .18); }
 .s-card > .srow-s:first-child { border-top: 0; }
@@ -315,8 +270,8 @@ html[data-theme="day"] .swatch { border-color: rgba(15, 23, 42, .16); }
   position: fixed; z-index: 7900; width: 364px; max-width: calc(100vw - 24px);
   border-radius: 16px; padding: 14px 14px 12px;
   background: var(--panel-solid); border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+
+
   animation: riseIn var(--t-2) var(--ease) both;
 }
 html[data-theme="night"] .sync-pop { background: rgba(16, 17, 27, .97); }

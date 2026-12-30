@@ -109,8 +109,8 @@ html[data-theme="day"] .pill-ink:hover { background: #1e293b; }
 
 .glass {
   background: var(--panel);
-  backdrop-filter: blur(calc(16px * var(--glass, 1))) saturate(1.25);
-  -webkit-backdrop-filter: blur(calc(16px * var(--glass, 1))) saturate(1.25);
+  
+  
   border: 1px solid var(--edge);
   box-shadow: inset 0 1px 0 var(--edge-hi);
 }

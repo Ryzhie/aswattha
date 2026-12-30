@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { folderOf, fmt, readingMinutes, shortAgo, STATE_COLOR, noteState, timeAgo } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { boardStatusText, useBoardStatus } from "../canvas/boardStatus";
@@ -14,6 +14,58 @@ function useTicker(ms: number) {
   return now;
 }
 
+/** 5×5 activity dot matrix (framework §16.1): lights on edit / save / sync and
+ *  fades after 900 ms. The lit set is deterministic: (i·7+3) mod 25 < level. */
+function GlyphMatrix({ syncState }: { syncState: string }) {
+  const [level, setLevel] = useState(0);
+  const clearTimer = useRef(0);
+  const pulse = (n: number) => {
+    setLevel(n);
+    if (clearTimer.current) window.clearTimeout(clearTimer.current);
+    clearTimer.current = window.setTimeout(() => {
+      clearTimer.current = 0;
+      setLevel(0);
+    }, 900);
+  };
+  const pulseRef = useRef(pulse);
+  pulseRef.current = pulse;
+  const prevSync = useRef(syncState);
+  useEffect(() => {
+    const onNote = () => pulseRef.current(7);
+    const onVersion = () => pulseRef.current(12);
+    const onSync = () => pulseRef.current(9);
+    window.addEventListener("aswattha:note-changed", onNote);
+    window.addEventListener("aswattha:version-saved", onVersion);
+    window.addEventListener("aswattha:sync-pulse", onSync);
+    return () => {
+      window.removeEventListener("aswattha:note-changed", onNote);
+      window.removeEventListener("aswattha:version-saved", onVersion);
+      window.removeEventListener("aswattha:sync-pulse", onSync);
+    };
+  }, []);
+  useEffect(() => {
+    if (syncState === prevSync.current) return;
+    prevSync.current = syncState;
+    if (syncState === "syncing") pulseRef.current(16);
+    else if (syncState === "synced") pulseRef.current(9);
+  }, [syncState]);
+  useEffect(
+    () => () => {
+      if (clearTimer.current) window.clearTimeout(clearTimer.current);
+    },
+    [],
+  );
+  return (
+    <span className="dmatrix-wrap" title="Activity · edits, saves and sync rounds" aria-hidden="true">
+      <span className="dmatrix" data-level={level}>
+        {Array.from({ length: 25 }, (_, i) => (
+          <i key={i} className={(i * 7 + 3) % 25 < level ? "on" : ""} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export function StatusBar() {
   const app = useApp();
   const w12 = useW12();
@@ -21,6 +73,16 @@ export function StatusBar() {
   const boardStatus = useBoardStatus();
   const sync = w12.sync;
   const now = useTicker(15000);
+  const [stats, setStats] = useState<{ fps: number; mode: string; renderer: string } | null>(null);
+
+  useEffect(() => {
+    const onStats = (e: Event) => {
+      const d = (e as CustomEvent<{ fps: number; mode: string; renderer: string }>).detail;
+      if (d) setStats(d);
+    };
+    window.addEventListener("aswattha:graph-stats", onStats);
+    return () => window.removeEventListener("aswattha:graph-stats", onStats);
+  }, []);
 
   const nodes = graph?.nodes.length ?? 0;
   const edges = graph?.edges.length ?? 0;
@@ -50,18 +112,18 @@ export function StatusBar() {
   const branchItem = (
     <button
       className="sitem"
-      onClick={() => w12.openSettings("sync")}
-      title={sync?.github.connected ? `GitHub · ${sync.github.repo} · ${sync.github.branch}` : "GitHub bridge — connect in Settings → Sync & devices"}
+      onClick={() => w12.openSettings("github")}
+      title={sync?.github.connected ? `GitHub · ${sync.github.repo} · ${sync.github.branch}` : "GitHub bridge — connect in Settings → GitHub"}
     >
       <Icon name="branch" size={11} />
       {sync?.github.connected ? sync.github.branch : "main"}
     </button>
   );
   const indexedItem = (
-    <span className="sitem sink" title={vault?.index_path ?? ""}>
+    <button className="sitem sink" onClick={() => w12.openSettings("vault")} title={vault?.index_path ?? "Vault index"}>
       <Icon name="clock" size={11} />
       indexed {shortAgo(indexedAt, now)}
-    </span>
+    </button>
   );
 
   if (activeTab.kind === "home") {
@@ -80,11 +142,16 @@ export function StatusBar() {
   } else if (activeTab.kind === "explore") {
     left = (
       <span className="sitem">
-        Explore <span className="sink">·</span> {fmt(nodes)} nodes <span className="sink">·</span> {fmt(edges)} edges
+        Explore <span className="sink">·</span> Canopy <span className="sink">·</span> {fmt(nodes)} nodes <span className="sink">·</span> {fmt(edges)} bonds
       </span>
     );
     right = (
       <>
+        {stats && (
+          <span className="sitem" title="Live renderer readout">
+            {stats.fps} fps <span className="sink">·</span> {stats.mode === "3d" ? "3D" : "2D"}
+          </span>
+        )}
         {syncItem}
         {branchItem}
         {indexedItem}
@@ -134,7 +201,10 @@ export function StatusBar() {
   } else if (activeTab.kind === "settings") {
     left = (
       <span className="sitem">
-        Settings <span className="sink">·</span> {vault?.name ?? "vault"}
+        Settings <span className="sink">·</span> glance <span className="sink">·</span> vault <span className="sink">·</span> github{" "}
+        <span className="sink">·</span> sync <span className="sink">·</span> keys <span className="sink">·</span> appearance{" "}
+        <span className="sink">·</span> editor <span className="sink">·</span> publish <span className="sink">·</span> about{" "}
+        <span className="sink">·</span> advanced
       </span>
     );
     right = (
@@ -243,7 +313,10 @@ export function StatusBar() {
   return (
     <footer className="statusbar">
       <div className="sgroup">{left}</div>
-      <div className="sgroup">{right}</div>
+      <div className="sgroup">
+        <GlyphMatrix syncState={syncLabel} />
+        {right}
+      </div>
     </footer>
   );
 }

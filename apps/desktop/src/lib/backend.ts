@@ -97,6 +97,7 @@ function createTauriBackend(): Backend {
         },
       }),
     renameNote: (id: string, title: string) => call<NoteSummary>("note_rename", { query: id, title }),
+    moveNote: (id: string, path: string) => call<NoteSummary>("note_move", { query: id, path }),
     resolveNote: (query: string) => call<NoteSummary | null>("note_resolve", { query }),
     search: (query: string, limit = 20) => call<SearchHit[]>("search", { query, limit }),
     graph: () => call<Graph>("graph"),

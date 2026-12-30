@@ -27,7 +27,7 @@ export function TitleBar() {
   const { tabs, activeKey, theme, backend } = app;
   const tabsRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const [overflowing, setOverflowing] = useState(false);
+  const [overflowCount, setOverflowCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const selectTab = (key: string) => {
@@ -44,7 +44,18 @@ export function TitleBar() {
   const measure = () => {
     const el = tabsRef.current;
     if (!el) return;
-    setOverflowing(el.scrollWidth > el.clientWidth + 1);
+    const overflowing = el.scrollWidth > el.clientWidth + 2;
+    if (!overflowing) {
+      setOverflowCount(0);
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    let hidden = 0;
+    el.querySelectorAll<HTMLElement>(".tab").forEach((t) => {
+      const r = t.getBoundingClientRect();
+      if (r.right > box.right + 1 || r.left < box.left - 1) hidden++;
+    });
+    setOverflowCount(hidden || Math.max(1, tabs.length));
   };
 
   useLayoutEffect(() => {
@@ -59,8 +70,19 @@ export function TitleBar() {
     return () => ro.disconnect();
   }, []);
 
+  // Scroll the active tab into view by adjusting scrollLeft — never
+  // scrollIntoView, which drags ancestors along.
   useEffect(() => {
-    tabsRef.current?.querySelector<HTMLElement>(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const el = tabsRef.current;
+    if (!el) return;
+    const active = el.querySelector<HTMLElement>(".tab.active");
+    if (active) {
+      const left = active.offsetLeft;
+      const right = left + active.offsetWidth;
+      if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left - 6);
+      else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth + 6;
+    }
+    measure();
   }, [activeKey, tabs.length]);
 
   useEffect(() => {
@@ -95,6 +117,7 @@ export function TitleBar() {
           className="tabs"
           aria-label="Open tabs"
           ref={tabsRef}
+          onScroll={measure}
           onWheel={(e) => {
             if (tabsRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tabsRef.current.scrollLeft += e.deltaY;
           }}
@@ -129,19 +152,20 @@ export function TitleBar() {
             );
           })}
         </nav>
-        {overflowing && (
+        {overflowCount > 0 && (
           <button
             className={`tabs-more ${menuOpen ? "on" : ""}`}
             onClick={() => setMenuOpen((v) => !v)}
-            title="All open tabs"
-            aria-label="All open tabs"
+            title={`All open tabs · ${tabs.length}`}
+            aria-label={`All open tabs · ${overflowCount} more`}
             aria-expanded={menuOpen}
+            data-testid="tabs-more"
           >
-            <Icon name="more" size={14} />
+            +{overflowCount}
           </button>
         )}
         {menuOpen && (
-          <div className="tabs-menu" role="menu">
+          <div className="tabs-menu" role="menu" data-testid="tabs-menu">
             <div className="tabs-menu-eyebrow">Open tabs · {tabs.length}</div>
             {tabs.map((tab) => (
               <button
@@ -151,8 +175,8 @@ export function TitleBar() {
                 onClick={() => selectTab(tab.key)}
               >
                 <Icon name={TAB_ICON[tab.kind]} size={12} />
-                <span>{tab.title}</span>
-                {tab.closable && (
+                <span className="tabs-menu-label">{tab.title}</span>
+                {tab.closable ? (
                   <span
                     className="tm-close"
                     role="button"
@@ -164,6 +188,8 @@ export function TitleBar() {
                   >
                     <Icon name="close" size={9} />
                   </span>
+                ) : (
+                  <span className="tm-pin">pinned</span>
                 )}
               </button>
             ))}

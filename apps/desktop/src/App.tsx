@@ -88,6 +88,11 @@ export default function App() {
         window.dispatchEvent(new CustomEvent("aswattha:focus-sidebar", { detail: "search" }));
         return;
       }
+      if (mod && e.shiftKey && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        if (app.activeTab.kind === "note") window.dispatchEvent(new CustomEvent("aswattha:highlight-amber"));
+        return;
+      }
       if (mod && e.key.toLowerCase() === "h") {
         e.preventDefault();
         const noteId =
@@ -198,12 +203,24 @@ function Workspace() {
   const readerOpen = tabs.some((t) => t.kind === "reader");
   const noteTabs = tabs.filter((t) => t.kind === "note");
   const appStyle = { "--sidebar-w": `${app.sidebarWidth}px` } as CSSProperties;
+  useEffect(() => {
+    document.documentElement.dataset.view = activeTab.kind;
+    return () => {
+      delete document.documentElement.dataset.view;
+    };
+  }, [activeTab.kind]);
   const boardTabs = tabs.filter((t) => t.kind === "board");
   const historyTabs = tabs.filter((t) => t.kind === "history");
   const sourceTabs = tabs.filter((t) => t.kind === "source");
 
   return (
     <div className={`app ${sidebarCollapsed ? "sb-collapsed" : ""}`} style={appStyle}>
+      <div className="aurora" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
       <TitleBar />
       <div className="body">
         <Sidebar />

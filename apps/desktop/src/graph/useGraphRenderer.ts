@@ -49,6 +49,8 @@ export function useGraphRenderer(args: UseGraphRendererArgs) {
       callbacks: {
         onHover: (i, pos) => cbRef.current.onHover?.(i, pos),
         onClickNode: (i) => cbRef.current.onClickNode?.(i),
+        onEmptyClick: () => cbRef.current.onEmptyClick?.(),
+        onCameraMove: () => cbRef.current.onCameraMove?.(),
         onClearIsolation: () => cbRef.current.onClearIsolation?.(),
         onFlyIn: (i) => cbRef.current.onFlyIn?.(i),
         onReset: (silent) => cbRef.current.onReset?.(silent),

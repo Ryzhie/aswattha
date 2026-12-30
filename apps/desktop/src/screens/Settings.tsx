@@ -10,11 +10,14 @@ import "../styles/settings.css";
 const NAV: Array<{ id: SettingsSection; label: string }> = [
   { id: "glance", label: "At a glance" },
   { id: "vault", label: "Vault" },
+  { id: "github", label: "GitHub" },
   { id: "sync", label: "Sync & devices" },
+  { id: "keys", label: "Keys" },
   { id: "appearance", label: "Appearance" },
   { id: "editor", label: "Editor" },
-  { id: "publish", label: "Publish" },
+  { id: "publish", label: "Publishing" },
   { id: "about", label: "About" },
+  { id: "advanced", label: "Advanced" },
 ];
 
 const ACCENT_SWATCHES: Array<{ id: AccentName; color: string; label: string }> = [
@@ -30,8 +33,6 @@ const GLASS_OPTIONS: Array<{ id: GlassLevel; label: string }> = [
   { id: "regular", label: "Regular" },
   { id: "strong", label: "Strong" },
 ];
-
-const FONT_SIZES = [90, 100, 110, 125];
 
 const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["Ctrl", "K"], label: "Command palette" },
@@ -234,6 +235,13 @@ export function Settings() {
   const [rebuilding, setRebuilding] = useState(false);
   const [reindex, setReindex] = useState<{ notes: number; elapsed_ms: number } | null>(null);
   const [indexedAt, setIndexedAt] = useState<number>(app.indexedAt);
+  const [logLevel, setLogLevel] = useState<"info" | "debug">(() => {
+    try {
+      return localStorage.getItem("aswattha.logLevel") === "debug" ? "debug" : "info";
+    } catch {
+      return "info";
+    }
+  });
 
   useEffect(() => {
     setGhRepo(settings.github_repo);
@@ -345,7 +353,6 @@ export function Settings() {
   };
 
   const passphraseReady = vaultPassphrase.trim().length >= 8;
-  const zoomPct = Math.round(app.zoom * 100);
 
   return (
     <div className="settings" data-testid="settings-screen">
@@ -435,7 +442,7 @@ export function Settings() {
                       ? keys.recovery_saved_at_ms
                         ? `Recovery passphrase saved ${timeAgo(keys.recovery_saved_at_ms)} · vault key epoch ${keys.epoch}.`
                         : "No recovery passphrase saved. A fresh device cannot boot without one."
-                      : "Vault keys are not initialised yet — save a recovery passphrase under Sync & devices."}
+                      : "Vault keys are not initialised yet — save a recovery passphrase under Keys."}
                   </span>
                 </p>
                 <p>
@@ -565,128 +572,6 @@ export function Settings() {
                   Conflict handling · concurrent edits merge at character level in the Loro CRDT; a rejected push becomes a
                   CRDT merge and re-commit (no conflict files, no force-push). Every merge is a readable commit.
                 </div>
-              </div>
-
-              <div className="s-card">
-                <div className="gh-hero">
-                  <span className="gh-ico">
-                    <Icon name="branch" size={18} />
-                  </span>
-                  <div className="gh-meta">
-                    <div className="gh-repo">{gh?.connected ? gh.repo : settings.github_repo || "no repository yet"}</div>
-                    <div className="gh-sub">
-                      <span className={`gh-dot ${gh?.connected ? "on" : syncBusy === "github-connect" ? "busy" : ""}`} style={{ display: "inline-block", marginRight: 6 }} />
-                      {gh?.connected
-                        ? `Connected · branch ${gh.branch}`
-                        : syncBusy === "github-connect"
-                          ? "Connecting to GitHub…"
-                          : "Not connected · vault is local only"}
-                    </div>
-                  </div>
-                  <span className="state-chip" data-s={gh?.connected ? "green" : syncBusy === "github-connect" ? "accent" : ""} style={{ marginLeft: "auto" }}>
-                    <i />
-                    <span>{gh?.connected ? "Connected" : syncBusy === "github-connect" ? "Connecting…" : "Disconnected"}</span>
-                  </span>
-                </div>
-                <div className="s-fields">
-                  <label className="full">
-                    Repository
-                    <input
-                      className="s-input wide"
-                      data-testid="gh-repo"
-                      value={ghRepo}
-                      placeholder="owner/repo"
-                      spellCheck={false}
-                      disabled={!!gh?.connected || syncBusy === "github-connect"}
-                      onChange={(e) => setGhRepo(e.target.value)}
-                      onBlur={() => saveGhField("github_repo", ghRepo)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                      }}
-                    />
-                  </label>
-                  <label>
-                    Branch
-                    <input
-                      className="s-input wide"
-                      data-testid="gh-branch"
-                      value={ghBranch}
-                      placeholder="main"
-                      spellCheck={false}
-                      disabled={!!gh?.connected || syncBusy === "github-connect"}
-                      onChange={(e) => setGhBranch(e.target.value)}
-                      onBlur={() => saveGhField("github_branch", ghBranch)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                      }}
-                    />
-                  </label>
-                  <label>
-                    Remote
-                    <input className="s-input wide" value={gh?.remote_url || "origin"} spellCheck={false} disabled readOnly />
-                  </label>
-                </div>
-                <div className="srow-s">
-                  <div className="sl">
-                    <div className="st">{gh?.connected ? "Disconnect this repository" : "Connect repository"}</div>
-                    <div className="sd">
-                      {gh?.connected
-                        ? `Local git stays intact; Aswattha stops pushing commits.${gh.last_push_ms ? ` Last push ${shortAgo(gh.last_push_ms)}.` : ""}`
-                        : "Pushes the vault as plain Markdown commits plus encrypted sync bundles using your system git credentials."}
-                    </div>
-                  </div>
-                  <div className="sc">
-                    {gh?.connected ? (
-                      <button className="pill-ghost" data-testid="gh-disconnect" disabled={syncBusy !== null} onClick={() => void githubDisconnect()}>
-                        Disconnect
-                      </button>
-                    ) : (
-                      <button
-                        className="pill-ink"
-                        data-testid="gh-connect"
-                        disabled={syncBusy === "github-connect"}
-                        onClick={() => void githubConnect(ghRepo, ghBranch)}
-                      >
-                        {syncBusy === "github-connect" ? "Connecting…" : "Connect repository"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {gh?.connected && (
-                  <>
-                    <div className="srow-s">
-                      <div className="sl">
-                        <div className="st">Bridge actions</div>
-                        <div className="sd">
-                          {gh.last_action ? `${gh.last_action}${gh.last_push_ms ? ` · last push ${shortAgo(gh.last_push_ms)}` : ""}${gh.last_pull_ms ? ` · last pull ${shortAgo(gh.last_pull_ms)}` : ""}` : "Push commits the vault; pull imports remote bundles; sync does both."}
-                        </div>
-                      </div>
-                      <div className="sc">
-                        <button className="pill-ghost" data-testid="gh-pull" disabled={syncBusy !== null} onClick={() => void githubPull()}>
-                          {syncBusy === "github-pull" ? "Pulling…" : "Pull"}
-                        </button>
-                        <button className="pill-ghost" data-testid="gh-push" disabled={syncBusy !== null} onClick={() => void githubPush()}>
-                          {syncBusy === "github-push" ? "Pushing…" : "Push"}
-                        </button>
-                        <button className="pill-ghost" data-testid="gh-sync" disabled={syncBusy !== null} onClick={() => void githubSync()}>
-                          {syncBusy === "github-sync" ? "Syncing…" : "Sync"}
-                        </button>
-                      </div>
-                    </div>
-                    {gh.last_error && (
-                      <div className="s-notice bad" data-testid="gh-error">
-                        {gh.last_error}
-                      </div>
-                    )}
-                  </>
-                )}
-                <ToggleRow
-                  title="Push on save"
-                  desc="Commits are batched: one push after 2 minutes of quiet, or on Save version. Manual Push and Sync always work."
-                  checked={settings.github_auto_push}
-                  testId="gh-auto-push"
-                  onChange={(v) => void updateSettings({ github_auto_push: v })}
-                />
               </div>
 
               <div className="s-card">
@@ -855,6 +740,147 @@ export function Settings() {
                 )}
               </div>
 
+            </>
+          )}
+
+          {section === "github" && (
+            <>
+              <h2>GitHub</h2>
+              <p className="sdesc">
+                A private GitHub repository as the off-site copy. Git is the transport; the Loro CRDT is the merger — text
+                never conflicts and git never text-merges Markdown.
+              </p>
+              <div className="s-card">
+                <div className="gh-hero">
+                  <span className="gh-ico">
+                    <Icon name="branch" size={18} />
+                  </span>
+                  <div className="gh-meta">
+                    <div className="gh-repo">{gh?.connected ? gh.repo : settings.github_repo || "no repository yet"}</div>
+                    <div className="gh-sub">
+                      <span className={`gh-dot ${gh?.connected ? "on" : syncBusy === "github-connect" ? "busy" : ""}`} style={{ display: "inline-block", marginRight: 6 }} />
+                      {gh?.connected
+                        ? `Connected · branch ${gh.branch}`
+                        : syncBusy === "github-connect"
+                          ? "Connecting to GitHub…"
+                          : "Not connected · vault is local only"}
+                    </div>
+                  </div>
+                  <span className="state-chip" data-s={gh?.connected ? "green" : syncBusy === "github-connect" ? "accent" : ""} style={{ marginLeft: "auto" }}>
+                    <i />
+                    <span>{gh?.connected ? "Connected" : syncBusy === "github-connect" ? "Connecting…" : "Disconnected"}</span>
+                  </span>
+                </div>
+                <div className="s-fields">
+                  <label className="full">
+                    Repository
+                    <input
+                      className="s-input wide"
+                      data-testid="gh-repo"
+                      value={ghRepo}
+                      placeholder="owner/repo"
+                      spellCheck={false}
+                      disabled={!!gh?.connected || syncBusy === "github-connect"}
+                      onChange={(e) => setGhRepo(e.target.value)}
+                      onBlur={() => saveGhField("github_repo", ghRepo)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Branch
+                    <input
+                      className="s-input wide"
+                      data-testid="gh-branch"
+                      value={ghBranch}
+                      placeholder="main"
+                      spellCheck={false}
+                      disabled={!!gh?.connected || syncBusy === "github-connect"}
+                      onChange={(e) => setGhBranch(e.target.value)}
+                      onBlur={() => saveGhField("github_branch", ghBranch)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Remote
+                    <input className="s-input wide" value={gh?.remote_url || "origin"} spellCheck={false} disabled readOnly />
+                  </label>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">{gh?.connected ? "Disconnect this repository" : "Connect repository"}</div>
+                    <div className="sd">
+                      {gh?.connected
+                        ? `Local git stays intact; Aswattha stops pushing commits.${gh.last_push_ms ? ` Last push ${shortAgo(gh.last_push_ms)}.` : ""}`
+                        : "Pushes the vault as plain Markdown commits plus encrypted sync bundles using your system git credentials."}
+                    </div>
+                  </div>
+                  <div className="sc">
+                    {gh?.connected ? (
+                      <button className="pill-ghost" data-testid="gh-disconnect" disabled={syncBusy !== null} onClick={() => void githubDisconnect()}>
+                        Disconnect
+                      </button>
+                    ) : (
+                      <button
+                        className="pill-ink"
+                        data-testid="gh-connect"
+                        disabled={syncBusy === "github-connect"}
+                        onClick={() => void githubConnect(ghRepo, ghBranch)}
+                      >
+                        {syncBusy === "github-connect" ? "Connecting…" : "Connect repository"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {gh?.connected && (
+                  <>
+                    <div className="srow-s">
+                      <div className="sl">
+                        <div className="st">Bridge actions</div>
+                        <div className="sd">
+                          {gh.last_action ? `${gh.last_action}${gh.last_push_ms ? ` · last push ${shortAgo(gh.last_push_ms)}` : ""}${gh.last_pull_ms ? ` · last pull ${shortAgo(gh.last_pull_ms)}` : ""}` : "Push commits the vault; pull imports remote bundles; sync does both."}
+                        </div>
+                      </div>
+                      <div className="sc">
+                        <button className="pill-ghost" data-testid="gh-pull" disabled={syncBusy !== null} onClick={() => void githubPull()}>
+                          {syncBusy === "github-pull" ? "Pulling…" : "Pull"}
+                        </button>
+                        <button className="pill-ghost" data-testid="gh-push" disabled={syncBusy !== null} onClick={() => void githubPush()}>
+                          {syncBusy === "github-push" ? "Pushing…" : "Push"}
+                        </button>
+                        <button className="pill-ghost" data-testid="gh-sync" disabled={syncBusy !== null} onClick={() => void githubSync()}>
+                          {syncBusy === "github-sync" ? "Syncing…" : "Sync"}
+                        </button>
+                      </div>
+                    </div>
+                    {gh.last_error && (
+                      <div className="s-notice bad" data-testid="gh-error">
+                        {gh.last_error}
+                      </div>
+                    )}
+                  </>
+                )}
+                <ToggleRow
+                  title="Push on save"
+                  desc="Commits are batched: one push after 2 minutes of quiet, or on Save version. Manual Push and Sync always work."
+                  checked={settings.github_auto_push}
+                  testId="gh-auto-push"
+                  onChange={(v) => void updateSettings({ github_auto_push: v })}
+                />
+              </div>
+            </>
+          )}
+
+          {section === "keys" && (
+            <>
+              <h2>Keys</h2>
+              <p className="sdesc">
+                The vault key is wrapped per device with age. Rotating re-wraps it for every device; revoked devices stay
+                locked out. Keep the recovery bundle offline.
+              </p>
               <div className="s-card">
                 <div className="kv">
                   <span className="k">Vault key fingerprint</span>
@@ -946,8 +972,8 @@ export function Settings() {
             <>
               <h2>Appearance</h2>
               <p className="sdesc">
-                Night is the ZettelFlow dark; Day is the light atlas. Inter carries the interface, JetBrains Mono holds the
-                instruments, and one accent marks selection, focus and links.
+                Night is the ZettelFlow dark; Day is the light atlas. Basteleur sets the display voice, Inter carries the
+                interface, JetBrains Mono holds the instruments. One accent marks selection, focus and links.
               </p>
               <div className="s-card">
                 <div className="srow-s">
@@ -968,7 +994,10 @@ export function Settings() {
                         { id: "night", label: "Night" },
                         { id: "auto", label: "Auto" },
                       ]}
-                      onChange={(v) => void updateSettings({ theme_mode: v })}
+                      onChange={(v) => {
+                        void updateSettings({ theme_mode: v });
+                        app.toast(v === "auto" ? "Theme · auto" : v === "night" ? "Theme · night" : "Theme · day");
+                      }}
                     />
                   </div>
                 </div>
@@ -983,7 +1012,10 @@ export function Settings() {
                       testId="set-glass"
                       value={settings.glass}
                       options={GLASS_OPTIONS}
-                      onChange={(v) => void updateSettings({ glass: v })}
+                      onChange={(v) => {
+                        void updateSettings({ glass: v });
+                        app.toast(`Glass · ${v}`);
+                      }}
                     />
                   </div>
                 </div>
@@ -1003,7 +1035,10 @@ export function Settings() {
                           title={a.label}
                           aria-label={`Accent ${a.label}`}
                           data-accent={a.id}
-                          onClick={() => void updateSettings({ accent: a.id })}
+                          onClick={() => {
+                            void updateSettings({ accent: a.id });
+                            app.toast(`Accent · ${a.id}`);
+                          }}
                         />
                       ))}
                     </div>
@@ -1011,66 +1046,23 @@ export function Settings() {
                 </div>
                 <div className="srow-s">
                   <div className="sl">
-                    <div className="st">Font size</div>
-                    <div className="sd">Scales the reading and writing surface only. Title bar, sidebar and status bar stay put.</div>
+                    <div className="st">Content zoom</div>
+                    <div className="sd">
+                      Scales reading and writing surfaces only. The title bar, sidebar and status bar stay put. Shortcuts:
+                      Ctrl + = / − / 0.
+                    </div>
                   </div>
                   <div className="sc">
                     <Seg<number>
-                      label="Font size"
-                      testId="set-font-size"
-                      value={settings.font_size}
-                      options={FONT_SIZES.map((n) => ({ id: n, label: `${n}%` }))}
-                      onChange={(v) => void updateSettings({ font_size: v })}
+                      label="Content zoom"
+                      testId="set-content-zoom"
+                      value={Math.round(app.zoom * 100)}
+                      options={ZOOM_STEPS.map((z) => ({ id: Math.round(z * 100), label: `${Math.round(z * 100)}%` }))}
+                      onChange={(v) => {
+                        app.setZoom(v / 100);
+                        app.toast(`Content zoom · ${v}%`);
+                      }}
                     />
-                  </div>
-                </div>
-                <div className="srow-s">
-                  <div className="sl">
-                    <div className="st">Interface zoom</div>
-                    <div className="sd">Scales the note, Home and Settings panes — chrome and the window itself never zoom. Ctrl + / − / 0.</div>
-                  </div>
-                  <div className="sc">
-                    <div className="zoom-ctl" role="group" aria-label="Interface zoom">
-                      <button
-                        type="button"
-                        className="zoom-step"
-                        data-testid="zoom-out"
-                        aria-label="Zoom out"
-                        title="Zoom out (Ctrl+-)"
-                        onClick={app.zoomOut}
-                      >
-                        <Icon name="minimize" size={11} />
-                      </button>
-                      <input
-                        type="range"
-                        className="zoom-range"
-                        min={ZOOM_STEPS[0]}
-                        max={ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-                        step={0.05}
-                        value={app.zoom}
-                        aria-label="Interface zoom"
-                        onChange={(e) => app.setZoom(Number(e.target.value))}
-                      />
-                      <button
-                        type="button"
-                        className="zoom-step"
-                        data-testid="zoom-in"
-                        aria-label="Zoom in"
-                        title="Zoom in (Ctrl+=)"
-                        onClick={app.zoomIn}
-                      >
-                        <Icon name="plus" size={11} />
-                      </button>
-                      <button
-                        type="button"
-                        className="zoom-val"
-                        data-testid="zoom-reset"
-                        title="Reset zoom (Ctrl+0)"
-                        onClick={app.resetZoom}
-                      >
-                        {zoomPct}%
-                      </button>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -1083,8 +1075,8 @@ export function Settings() {
                   onChange={(v) => void updateSettings({ grain: v })}
                 />
                 <ToggleRow
-                  title="Serif reading face"
-                  desc="Note bodies switch to the serif reading face; the interface stays Inter."
+                  title="Basteleur reading face"
+                  desc="Note bodies switch to Basteleur Moonlight; the interface stays Inter."
                   checked={settings.serif_face}
                   testId="set-serif"
                   onChange={(v) => void updateSettings({ serif_face: v })}
@@ -1171,7 +1163,7 @@ export function Settings() {
 
           {section === "publish" && (
             <>
-              <h2>Publish</h2>
+              <h2>Publishing</h2>
               <p className="sdesc">
                 Manual publish always shows the diff first: NEW / CHANGED / UNCHANGED / REMOVED. Drafts and private notes
                 never auto-publish.
@@ -1275,6 +1267,73 @@ export function Settings() {
             </>
           )}
 
+          {section === "advanced" && (
+            <>
+              <h2>Advanced</h2>
+              <p className="sdesc">Paths, logs and diagnostics. Everything here stays on this machine.</p>
+              <div className="s-card">
+                <div className="kv">
+                  <span className="k">State directory</span>
+                  <span className="v">
+                    {vault?.state_dir ?? "—"}{" "}
+                    <button className="icon-btn sm" title="Copy state directory" aria-label="Copy state directory" onClick={() => copy(vault?.state_dir ?? "", "state directory")}>
+                      <Icon name="note" size={12} />
+                    </button>
+                  </span>
+                </div>
+                <div className="kv">
+                  <span className="k">Index path</span>
+                  <span className="v">
+                    {vault?.index_path ?? "—"}{" "}
+                    <button className="icon-btn sm" title="Copy index path" aria-label="Copy index path" onClick={() => copy(vault?.index_path ?? "", "index path")}>
+                      <Icon name="note" size={12} />
+                    </button>
+                  </span>
+                </div>
+                <div className="kv">
+                  <span className="k">Log file</span>
+                  <span className="v">
+                    {vault?.state_dir ? `${vault.state_dir}/aswattha.log` : "—"}{" "}
+                    <button
+                      className="icon-btn sm"
+                      title="Copy log path"
+                      aria-label="Copy log path"
+                      onClick={() => copy(vault?.state_dir ? `${vault.state_dir}/aswattha.log` : "", "log path")}
+                    >
+                      <Icon name="note" size={12} />
+                    </button>
+                  </span>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Log level</div>
+                    <div className="sd">Recorded locally, nothing sent. Debug writes more detail about index and sync rounds.</div>
+                  </div>
+                  <div className="sc">
+                    <Seg<"info" | "debug">
+                      label="Log level"
+                      testId="set-log-level"
+                      value={logLevel}
+                      options={[
+                        { id: "info", label: "info" },
+                        { id: "debug", label: "debug" },
+                      ]}
+                      onChange={(v) => {
+                        setLogLevel(v);
+                        try {
+                          localStorage.setItem("aswattha.logLevel", v);
+                        } catch {
+                          /* ignore */
+                        }
+                        app.toast(`Log level · ${v}`);
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
           {section === "about" && (
             <>
               <h2>About</h2>
@@ -1289,7 +1348,7 @@ export function Settings() {
                   </span>
                   <div>
                     <div className="about-name">Aswattha</div>
-                    <div className="about-tag">v0.2.0 · desktop · 30 Dec 2026</div>
+                    <div className="about-tag">v0.2.0 · UI rev 3 · 30 Dec 2026</div>
                   </div>
                 </div>
                 <div className="kv">
@@ -1310,7 +1369,7 @@ export function Settings() {
                 </div>
                 <div className="kv">
                   <span className="k">Type</span>
-                  <span className="v">Inter (SIL OFL) · JetBrains Mono (SIL OFL)</span>
+                  <span className="v">Basteleur (SIL OFL) · Inter (SIL OFL) · JetBrains Mono (SIL OFL)</span>
                 </div>
                 <div className="kv">
                   <span className="k">Repository</span>
@@ -1349,7 +1408,10 @@ export function Settings() {
                   </div>
                   <div className="sc">
                     <a className="link-ext" href="https://github.com/Ryzhie/aswattha" target="_blank" rel="noreferrer">
-                      Open repository ↗
+                      Open docs ↗
+                    </a>
+                    <a className="link-ext" href="https://github.com/Ryzhie/aswattha/releases" target="_blank" rel="noreferrer">
+                      Changelog ↗
                     </a>
                   </div>
                 </div>

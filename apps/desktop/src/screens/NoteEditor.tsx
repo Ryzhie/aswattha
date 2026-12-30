@@ -252,6 +252,8 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   });
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [fmtBubble, setFmtBubble] = useState<{ top: number; left: number; highlight: boolean } | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
+  const [streamStats, setStreamStats] = useState<{ blocks: number; branches: number } | null>(null);
 
   const editorHost = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -663,6 +665,49 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     return () => window.removeEventListener("aswattha:note-updated", handler);
   }, [noteId, applyExternal]);
 
+  // Focus mode (framework §16.2): dim everything outside the active chain.
+  useEffect(() => {
+    setFocusMode(false);
+  }, [noteId]);
+
+  useEffect(() => {
+    if (mode !== "stream") {
+      document.documentElement.dataset.focus = "off";
+      return;
+    }
+    document.documentElement.dataset.focus = focusMode ? "on" : "off";
+    return () => {
+      document.documentElement.dataset.focus = "off";
+    };
+  }, [focusMode, mode]);
+
+  useEffect(() => {
+    const onStats = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId?: string; blocks?: number; branches?: number }>).detail;
+      if (d && d.noteId === noteId) setStreamStats({ blocks: d.blocks ?? 0, branches: d.branches ?? 0 });
+    };
+    window.addEventListener("aswattha:stream-stats", onStats);
+    return () => window.removeEventListener("aswattha:stream-stats", onStats);
+  }, [noteId]);
+
+  useEffect(() => {
+    setStreamStats(null);
+  }, [noteId, mode]);
+
+  useEffect(() => {
+    const onHighlight = () => {
+      if (mode === "source" && viewRef.current) toggleHighlight(viewRef.current);
+    };
+    window.addEventListener("aswattha:highlight-amber", onHighlight);
+    return () => window.removeEventListener("aswattha:highlight-amber", onHighlight);
+  }, [mode]);
+
+  const toggleFocusMode = () => {
+    const next = !focusMode;
+    setFocusMode(next);
+    app.toast(next ? "Focus mode · only the active chain stays lit" : "Focus mode off");
+  };
+
   const commitTitle = async () => {
     if (!meta) return;
     const next = title.trim();
@@ -737,6 +782,15 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 #{t}
               </span>
             ))}
+            {mode === "stream" && streamStats && (
+              <span
+                className="stream-chip"
+                data-testid="stream-chip"
+                title="Every sentence is a block; branches are children of a block"
+              >
+                {streamStats.blocks} blocks · {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
+              </span>
+            )}
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
             <span className="prop-right">
               <span className="editor-mode" role="group" aria-label="Editor mode">
@@ -765,6 +819,16 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 <Icon name="sprout" size={13} />
                 Cultivate
               </button>
+              <button
+                className={`pill-ghost ${focusMode ? "on" : ""}`}
+                data-testid="note-focus-btn"
+                aria-pressed={focusMode}
+                onClick={toggleFocusMode}
+                title="Focus mode — dim everything but the active chain"
+              >
+                <Icon name="spark" size={13} />
+                Focus
+              </button>
               <button className="pill-ghost" data-testid="open-history" onClick={() => app.openHistory(noteId)} title="History (Ctrl+H)">
                 <Icon name="history" size={13} />
                 History
@@ -787,6 +851,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 noteId={noteId}
                 active={active}
                 history={history}
+                focusMode={focusMode}
                 onChanged={refreshFromThought}
                 onShowMoment={(blockId, moment, x, y) => setPopover({ blockId, moment, x, y })}
               />

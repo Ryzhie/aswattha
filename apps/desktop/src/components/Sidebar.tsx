@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type DragEvent as ReactDragEvent } from "react";
 import {
   buildTree,
   clockTime,
   dayLabel,
   escapeHtml,
   fmt,
+  folderOf,
   noteState,
   STATE_COLOR,
   type FolderNode,
 } from "../lib/format";
 import { Icon } from "../lib/icons";
-import { SIDEBAR_DEFAULT, useApp } from "../state/store";
+import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useApp } from "../state/store";
 import type { SearchHit } from "../lib/types";
+import { blockBody, blockKind, type BlockKind } from "../editor/sigils";
+import { stripMarks } from "../editor/marks";
+import type { BlockTreeNode, BlockTreeView } from "../editor/types";
 import { VaultPulse } from "./VaultPulse";
 
 function highlight(text: string, query: string): string {
@@ -26,14 +30,46 @@ function highlight(text: string, query: string): string {
   return safe.replace(re, "<mark>$1</mark>");
 }
 
-function Guides({ count }: { count: number }) {
-  return (
-    <>
-      {Array.from({ length: count }, (_, i) => (
-        <span key={i} className="tguide" style={{ left: 11 + i * 14 }} aria-hidden="true" />
-      ))}
-    </>
-  );
+interface OutlineRow {
+  id: string;
+  depth: number;
+  kind: BlockKind;
+  text: string;
+  hasKids: boolean;
+  folded: boolean;
+}
+
+function visibleOutline(tree: BlockTreeView): OutlineRow[] {
+  const out: OutlineRow[] = [];
+  const walk = (nodes: BlockTreeNode[], depth: number) => {
+    for (const n of nodes) {
+      const b = n.block;
+      const kind = blockKind(b);
+      const text = stripMarks(blockBody(b)).replace(/\s+/g, " ").trim();
+      out.push({ id: b.id, depth, kind, text: text || "(empty)", hasKids: n.children.length > 0, folded: !!n.folded });
+      if (!n.folded) walk(n.children, depth + 1);
+    }
+  };
+  walk(tree.roots, 0);
+  return out;
+}
+
+interface TreeFolderProps {
+  node: FolderNode;
+  depth: number;
+  collapsed: Set<string>;
+  toggle: (path: string) => void;
+  activeNoteId: string | null;
+  onOpen: (id: string) => void;
+  onPath: Set<string>;
+  tabbableKey: string | null;
+  dragNote: string | null;
+  dropFolder: string | null;
+  onNoteDragStart: (e: ReactDragEvent, id: string) => void;
+  onNoteDragEnd: () => void;
+  onFolderDragOver: (e: ReactDragEvent, path: string) => void;
+  onFolderDragLeave: (path: string) => void;
+  onFolderDrop: (e: ReactDragEvent, path: string) => void;
 }
 
 function TreeFolder({
@@ -43,28 +79,36 @@ function TreeFolder({
   toggle,
   activeNoteId,
   onOpen,
-}: {
-  node: FolderNode;
-  depth: number;
-  collapsed: Set<string>;
-  toggle: (path: string) => void;
-  activeNoteId: string | null;
-  onOpen: (id: string) => void;
-}) {
+  onPath,
+  tabbableKey,
+  dragNote,
+  dropFolder,
+  onNoteDragStart,
+  onNoteDragEnd,
+  onFolderDragOver,
+  onFolderDragLeave,
+  onFolderDrop,
+}: TreeFolderProps) {
   const open = !collapsed.has(node.path);
   const fkey = `folder:${node.path}`;
+  const pathActive = onPath.has(node.path);
   return (
     <div className="tree-group">
       <button
-        className={`folder-row ${open ? "open" : ""}`}
+        className={`folder-row ${open ? "open" : ""} ${pathActive ? "on-path" : ""} ${dropFolder === node.path ? "drop-target" : ""}`}
         data-row={fkey}
-        tabIndex={-1}
+        data-folder={node.path}
+        tabIndex={tabbableKey === fkey ? 0 : -1}
         aria-expanded={open}
         onClick={() => toggle(node.path)}
-        style={{ paddingLeft: 6 + depth * 14 }}
+        style={{ ["--depth" as string]: depth }}
+        onDragOver={(e) => onFolderDragOver(e, node.path)}
+        onDragLeave={() => onFolderDragLeave(node.path)}
+        onDrop={(e) => onFolderDrop(e, node.path)}
       >
-        <Guides count={depth} />
-        <Icon name="chevronRight" size={10} className="chev" />
+        <span className="tw">
+          <Icon name="chevronRight" size={10} className="chev" />
+        </span>
         <span className="fname">{node.name}</span>
         <span className="fcount">{fmt(node.count)}</span>
       </button>
@@ -79,6 +123,15 @@ function TreeFolder({
               toggle={toggle}
               activeNoteId={activeNoteId}
               onOpen={onOpen}
+              onPath={onPath}
+              tabbableKey={tabbableKey}
+              dragNote={dragNote}
+              dropFolder={dropFolder}
+              onNoteDragStart={onNoteDragStart}
+              onNoteDragEnd={onNoteDragEnd}
+              onFolderDragOver={onFolderDragOver}
+              onFolderDragLeave={onFolderDragLeave}
+              onFolderDrop={onFolderDrop}
             />
           ))}
           {node.notes.map((n) => {
@@ -87,14 +140,18 @@ function TreeFolder({
             return (
               <button
                 key={n.id}
-                className={`note-row ${activeNoteId === n.id ? "active" : ""}`}
+                className={`note-row ${activeNoteId === n.id ? "active" : ""} ${dragNote === n.id ? "dragging" : ""}`}
                 data-row={nkey}
-                tabIndex={-1}
-                style={{ paddingLeft: 24 + depth * 14 }}
+                data-note-id={n.id}
+                tabIndex={tabbableKey === nkey ? 0 : -1}
+                draggable
+                style={{ ["--depth" as string]: depth + 1 }}
                 onClick={() => onOpen(n.id)}
+                onDragStart={(e) => onNoteDragStart(e, n.id)}
+                onDragEnd={onNoteDragEnd}
                 title={`${n.path} · ${state}`}
               >
-                <Guides count={depth + 1} />
+                <span className="tw leaf" aria-hidden="true" />
                 <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
                 <span className="ntitle">{n.title}</span>
               </button>
@@ -148,6 +205,10 @@ export function Sidebar() {
   const searchSeq = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [dragNote, setDragNote] = useState<string | null>(null);
+  const [dropFolder, setDropFolder] = useState<string | null>(null);
+  const [outline, setOutline] = useState<{ noteId: string; title: string; rows: OutlineRow[] } | null>(null);
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   const tree = useMemo(() => buildTree(notes), [notes]);
@@ -156,6 +217,65 @@ export function Sidebar() {
     if (!q) return null;
     return notes.filter((n) => n.title.toLowerCase().includes(q) || n.path.toLowerCase().includes(q) || n.tags.some((t) => t.toLowerCase().includes(q)));
   }, [filter, notes]);
+
+  const activeNote = activeNoteId ? notesById.get(activeNoteId) : undefined;
+  const activePathFolders = useMemo(() => {
+    const out = new Set<string>();
+    if (!activeNote) return out;
+    const parts = folderOf(activeNote.path).split("/").filter(Boolean);
+    let acc = "";
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part;
+      out.add(acc);
+    }
+    return out;
+  }, [activeNote]);
+
+  // Opening a note reveals its folder path in the tree.
+  useEffect(() => {
+    if (!activePathFolders.size) return;
+    setCollapsed((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const p of activePathFolders) {
+        if (next.delete(p)) changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [activePathFolders]);
+
+  // Outline panel mirrors the active note's visible block tree.
+  useEffect(() => {
+    setActiveBlockId(null);
+    if (!activeNoteId) {
+      setOutline(null);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const t = await app.backend.thought.tree(activeNoteId);
+        if (!cancelled) setOutline({ noteId: activeNoteId, title: t.title, rows: visibleOutline(t) });
+      } catch {
+        if (!cancelled) setOutline(null);
+      }
+    };
+    void load();
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === activeNoteId) void load();
+    };
+    const onActive = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; blockId: string | null }>).detail;
+      if (d && d.noteId === activeNoteId) setActiveBlockId(d.blockId);
+    };
+    window.addEventListener("aswattha:note-changed", onChanged);
+    window.addEventListener("aswattha:active-block", onActive);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("aswattha:note-changed", onChanged);
+      window.removeEventListener("aswattha:active-block", onActive);
+    };
+  }, [activeNoteId, activeNote?.updated_ms, app.backend.thought]);
 
   useEffect(() => {
     if (sidebarMode === "search") {
@@ -213,6 +333,13 @@ export function Sidebar() {
     return flattenTree(tree, collapsed);
   }, [filtered, tree, collapsed]);
 
+  const tabbableKey = useMemo(() => {
+    if (focusKey && rows.some((r) => r.key === focusKey)) return focusKey;
+    const activeRow = rows.find((r) => r.kind === "note" && r.id === activeNoteId);
+    if (activeRow) return activeRow.key;
+    return rows[0]?.key ?? null;
+  }, [focusKey, rows, activeNoteId]);
+
   const toggleFolder = (path: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -261,9 +388,16 @@ export function Sidebar() {
       else app.openNote(row.id);
       return;
     }
-    if (e.key === "ArrowRight" && row.kind === "folder") {
+    if (e.key === "ArrowRight") {
       e.preventDefault();
-      if (collapsed.has(row.id)) toggleFolder(row.id);
+      if (row.kind === "folder") {
+        if (collapsed.has(row.id)) {
+          toggleFolder(row.id);
+          return;
+        }
+        const child = rows.find((r) => r.parent === row.key);
+        if (child) focusRow(child.key);
+      }
       return;
     }
     if (e.key === "ArrowLeft") {
@@ -295,6 +429,78 @@ export function Sidebar() {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
+
+  const onResizeKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      app.setSidebarWidth(app.sidebarWidth - 8);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      app.setSidebarWidth(app.sidebarWidth + 8);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      app.setSidebarWidth(SIDEBAR_MIN);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      app.setSidebarWidth(SIDEBAR_MAX);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      app.setSidebarWidth(SIDEBAR_DEFAULT);
+    }
+  };
+
+  const onNoteDragStart = useCallback((e: ReactDragEvent, id: string) => {
+    try {
+      e.dataTransfer.setData("application/x-aswattha-note", id);
+      e.dataTransfer.setData("text/plain", id);
+      e.dataTransfer.effectAllowed = "move";
+    } catch {
+      /* ignore */
+    }
+    setDragNote(id);
+  }, []);
+  const onNoteDragEnd = useCallback(() => {
+    setDragNote(null);
+    setDropFolder(null);
+  }, []);
+  const onFolderDragOver = useCallback(
+    (e: ReactDragEvent, path: string) => {
+      if (!dragNote) return;
+      e.preventDefault();
+      try {
+        e.dataTransfer.dropEffect = "move";
+      } catch {
+        /* ignore */
+      }
+      if (dropFolder !== path) setDropFolder(path);
+    },
+    [dragNote, dropFolder],
+  );
+  const onFolderDragLeave = useCallback((path: string) => {
+    setDropFolder((cur) => (cur === path ? null : cur));
+  }, []);
+  const onFolderDrop = useCallback(
+    (e: ReactDragEvent, path: string) => {
+      e.preventDefault();
+      let id = dragNote;
+      try {
+        id = e.dataTransfer.getData("application/x-aswattha-note") || id;
+      } catch {
+        /* ignore */
+      }
+      setDragNote(null);
+      setDropFolder(null);
+      if (id) void app.moveNote(id, path);
+    },
+    [app, dragNote],
+  );
+
+  const jumpToBlock = (noteId: string, blockId: string) => {
+    setActiveBlockId(blockId);
+    window.dispatchEvent(new CustomEvent("aswattha:jump-block", { detail: { noteId, blockId } }));
+  };
+
+  const outlineOpen = sidebarMode === "files" && outline && outline.noteId === activeNoteId;
 
   return (
     <aside className="sidebar" aria-label="Vault">
@@ -402,6 +608,15 @@ export function Sidebar() {
                 toggle={toggleFolder}
                 activeNoteId={activeNoteId}
                 onOpen={(id) => app.openNote(id)}
+                onPath={activePathFolders}
+                tabbableKey={tabbableKey}
+                dragNote={dragNote}
+                dropFolder={dropFolder}
+                onNoteDragStart={onNoteDragStart}
+                onNoteDragEnd={onNoteDragEnd}
+                onFolderDragOver={onFolderDragOver}
+                onFolderDragLeave={onFolderDragLeave}
+                onFolderDrop={onFolderDrop}
               />
             ))
           ))}
@@ -450,16 +665,53 @@ export function Sidebar() {
           ))}
       </div>
 
+      {outlineOpen && outline && (
+        <div className="sb-outline show" data-testid="sb-outline" aria-label="Note outline">
+          <div className="ol-head">
+            <span>OUTLINE</span>
+            <b>
+              {outline.title.toUpperCase()} · {outline.rows.length} {outline.rows.length === 1 ? "block" : "blocks"}
+            </b>
+          </div>
+          {outline.rows.length === 0 ? (
+            <div className="ol-empty">No blocks yet.</div>
+          ) : (
+            outline.rows.map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                className={`ol-row ${row.kind === "heading" ? "h" : ""} ${activeBlockId === row.id ? "cur" : ""}`}
+                data-outline-block={row.id}
+                style={{ ["--depth" as string]: row.depth }}
+                title={row.text}
+                onClick={() => jumpToBlock(outline.noteId, row.id)}
+              >
+                <span className={`oldot k-${row.kind}`} />
+                <span className="olt">{row.text}</span>
+                {row.folded && <span className="olfold">folded</span>}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+
       <VaultPulse />
       <div
         className={`sb-resize ${dragging ? "dragging" : ""}`}
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize sidebar"
+        aria-valuenow={app.sidebarWidth}
+        aria-valuemin={SIDEBAR_MIN}
+        aria-valuemax={SIDEBAR_MAX}
+        tabIndex={0}
         title="Drag to resize · double-click to reset"
         onPointerDown={startResize}
         onDoubleClick={() => app.setSidebarWidth(SIDEBAR_DEFAULT)}
-      />
+        onKeyDown={onResizeKey}
+      >
+        <span className="rz-grip" aria-hidden="true" />
+      </div>
     </aside>
   );
 }
