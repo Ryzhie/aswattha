@@ -6,7 +6,8 @@
 //! plain CI and can be reused by the CLI or an HTTP surface.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use aswattha_core::markdown::slugify;
 use aswattha_core::model::*;
@@ -17,10 +18,20 @@ use thiserror::Error;
 
 pub mod boards;
 pub mod home;
+pub mod publish;
+pub mod settings;
+pub mod sync;
 pub mod thoughts;
 
 pub use boards::{BoardFile, BoardSummary};
 pub use home::{HomeSummary, LastNote, TendIdea};
+pub use publish::{
+    PublishCounts, PublishNoteView, PublishOverview, PublishResponse, UnpublishResponse,
+};
+pub use settings::{AppSettings, SettingsStore};
+pub use sync::{
+    DeviceView, GithubView, KeyView, PairingView, SyncConflictView, SyncService, SyncView,
+};
 pub use thoughts::Thought;
 
 #[derive(Debug, Error)]
@@ -31,8 +42,14 @@ pub enum AppError {
     NotAVault(String),
     #[error("a vault path is required")]
     EmptyPath,
+    #[error("{0}")]
+    Invalid(String),
     #[error(transparent)]
     Core(#[from] aswattha_core::AswatthaError),
+    #[error(transparent)]
+    Publish(#[from] aswattha_publish::PublishError),
+    #[error(transparent)]
+    Sync(#[from] aswattha_sync::SyncError),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -84,8 +101,16 @@ pub struct NoteWriteResult {
     pub outcome: ImportOutcome,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReindexReport {
+    pub notes: usize,
+    pub elapsed_ms: u64,
+    pub indexed_at_ms: i64,
+}
+
+#[derive(Clone)]
 pub struct AppState {
-    session: Mutex<Option<Vault>>,
+    session: Arc<Mutex<Option<Vault>>>,
 }
 
 impl Default for AppState {
@@ -97,7 +122,7 @@ impl Default for AppState {
 impl AppState {
     pub fn new() -> Self {
         Self {
-            session: Mutex::new(None),
+            session: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -323,6 +348,176 @@ impl AppState {
             let kept = thoughts::list(v.root())?;
             home::summary(v, &kept)
         })
+    }
+
+    /// Root directory of the open vault (for sync/publish services).
+    pub fn vault_root(&self) -> AppResult<PathBuf> {
+        self.with_vault(|v| Ok(v.root().to_path_buf()))
+    }
+
+    /// Rebuild the derived FTS/graph index from the vault documents and
+    /// report how long it took.
+    pub fn rebuild_index(&self) -> AppResult<ReindexReport> {
+        self.with_vault(|v| {
+            let started = Instant::now();
+            let notes = v.rebuild_index()?;
+            Ok(ReindexReport {
+                notes,
+                elapsed_ms: started.elapsed().as_millis() as u64,
+                indexed_at_ms: aswattha_core::ulid::now_ms(),
+            })
+        })
+    }
+
+    // ----- publish -------------------------------------------------------
+
+    pub fn publish_overview(&self, settings: &SettingsStore) -> AppResult<PublishOverview> {
+        self.with_vault(|v| publish::overview(v, settings))
+    }
+
+    pub fn publish_note_detail(
+        &self,
+        settings: &SettingsStore,
+        query: &str,
+    ) -> AppResult<PublishNoteView> {
+        self.with_vault(|v| publish::note_detail(v, settings, query))
+    }
+
+    pub fn publish_note(
+        &self,
+        settings: &SettingsStore,
+        slug: &str,
+        visibility: Option<&str>,
+        status: Option<&str>,
+        force: bool,
+        expected_rev: Option<i64>,
+    ) -> AppResult<PublishResponse> {
+        self.with_vault(|v| {
+            publish::publish_note(v, settings, slug, visibility, status, force, expected_rev)
+        })
+    }
+
+    pub fn publish_preview(
+        &self,
+        settings: &SettingsStore,
+        slug: &str,
+        visibility: Option<&str>,
+    ) -> AppResult<PublishResponse> {
+        self.with_vault(|v| publish::preview_note(v, settings, slug, visibility))
+    }
+
+    pub fn publish_unpublish(
+        &self,
+        settings: &SettingsStore,
+        slug: &str,
+    ) -> AppResult<UnpublishResponse> {
+        publish::unpublish_note(settings, slug)
+    }
+
+    pub fn publish_rollback(
+        &self,
+        settings: &SettingsStore,
+        slug: &str,
+        rev: i64,
+    ) -> AppResult<PublishResponse> {
+        publish::rollback_note(settings, slug, rev)
+    }
+
+    // ----- sync ----------------------------------------------------------
+
+    pub fn sync_status(
+        &self,
+        sync: &SyncService,
+        settings: &SettingsStore,
+    ) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.status(&root, settings)
+    }
+
+    pub fn sync_now(&self, sync: &SyncService, settings: &SettingsStore) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.sync_now(&root, settings)
+    }
+
+    pub fn github_connect(
+        &self,
+        sync: &SyncService,
+        settings: &SettingsStore,
+        repo: &str,
+        branch: &str,
+    ) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.github_connect(&root, settings, repo, branch)
+    }
+
+    pub fn github_disconnect(
+        &self,
+        sync: &SyncService,
+        settings: &SettingsStore,
+    ) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.github_disconnect(&root, settings)
+    }
+
+    pub fn github_push(&self, sync: &SyncService, settings: &SettingsStore) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.github_push(&root, settings)
+    }
+
+    pub fn github_pull(&self, sync: &SyncService, settings: &SettingsStore) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.github_pull(&root, settings)
+    }
+
+    pub fn github_sync(&self, sync: &SyncService, settings: &SettingsStore) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.github_sync(&root, settings)
+    }
+
+    pub fn sync_init_keys(
+        &self,
+        sync: &SyncService,
+        settings: &SettingsStore,
+        passphrase: &str,
+    ) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.init_keys(&root, settings, passphrase)
+    }
+
+    pub fn sync_revoke_device(
+        &self,
+        sync: &SyncService,
+        settings: &SettingsStore,
+        device_id: &str,
+        passphrase: Option<&str>,
+    ) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.revoke_device(&root, settings, device_id, passphrase)
+    }
+
+    pub fn sync_rotate_key(
+        &self,
+        sync: &SyncService,
+        settings: &SettingsStore,
+        passphrase: &str,
+    ) -> AppResult<SyncView> {
+        let root = self.vault_root()?;
+        sync.rotate_key(&root, settings, passphrase)
+    }
+
+    pub fn sync_recovery_bundle(&self, sync: &SyncService) -> AppResult<Vec<u8>> {
+        let root = self.vault_root()?;
+        sync.recovery_bundle(&root)
+    }
+
+    pub fn sync_pair_start(&self, sync: &SyncService) -> AppResult<PairingView> {
+        let root = self.vault_root()?;
+        sync.pair_start(&root)
+    }
+
+    pub fn sync_pair_join(&self, sync: &SyncService, ticket: &str) -> AppResult<PairingView> {
+        let root = self.vault_root()?;
+        sync.pair_join(&root, ticket)
     }
 }
 

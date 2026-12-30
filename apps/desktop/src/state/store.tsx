@@ -22,18 +22,8 @@ import type {
 } from "../lib/types";
 
 export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board";
-export type AccentName = "indigo" | "violet" | "sky" | "emerald" | "amber" | "rose";
-
-export interface AppSettings {
-  accent: AccentName;
-  glass: number;
-  serif: boolean;
-  githubRepo: string;
-  githubBranch: string;
-  publishVisibility: "public" | "unlisted";
-  autoPublish: boolean;
-}
 export type Theme = "night" | "day";
+export type ThemeMode = "night" | "day" | "auto";
 export type SidebarMode = "files" | "search" | "thoughts";
 
 export interface Tab {
@@ -87,9 +77,9 @@ interface AppStore {
   activeKey: string;
   activeTab: Tab;
   theme: Theme;
+  themeMode: ThemeMode;
   zoom: number;
   sidebarWidth: number;
-  settings: AppSettings;
   paletteOpen: boolean;
   sidebarCollapsed: boolean;
   sidebarMode: SidebarMode;
@@ -105,13 +95,13 @@ interface AppStore {
   toggleSidebar(): void;
   setSidebarMode(mode: SidebarMode): void;
   setTheme(theme: Theme): void;
+  setThemeMode(mode: ThemeMode): void;
   toggleTheme(): void;
   setZoom(z: number): void;
   zoomIn(): void;
   zoomOut(): void;
   resetZoom(): void;
   setSidebarWidth(width: number): void;
-  updateSettings(patch: Partial<AppSettings>): void;
   openSurface(kind: "home" | "explore" | "think" | "settings", prefill?: string): void;
   openBoard(boardId?: string, title?: string): Promise<void>;
   setTabTitle(key: string, title: string): void;
@@ -143,10 +133,10 @@ interface AppStore {
 const Ctx = createContext<AppStore | null>(null);
 
 const THEME_KEY = "aswattha.theme";
+const THEME_MODE_KEY = "aswattha.themeMode";
 const RECENT_KEY = "aswattha.recentNotes";
 const ZOOM_KEY = "aswattha.zoom";
 const SIDEBAR_KEY = "aswattha.sidebarW";
-const SETTINGS_KEY = "aswattha.settings.v1";
 
 export const ZOOM_STEPS = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5];
 export const SIDEBAR_MIN = 180;
@@ -187,41 +177,21 @@ function loadSidebarWidth(): number {
   return SIDEBAR_DEFAULT;
 }
 
-const DEFAULT_SETTINGS: AppSettings = {
-  accent: "indigo",
-  glass: 1,
-  serif: false,
-  githubRepo: "",
-  githubBranch: "main",
-  publishVisibility: "public",
-  autoPublish: false,
-};
-
-function loadSettings(): AppSettings {
+function systemTheme(): Theme {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<AppSettings>;
-      return {
-        accent: (["indigo", "violet", "sky", "emerald", "amber", "rose"] as AccentName[]).includes(parsed.accent as AccentName)
-          ? (parsed.accent as AccentName)
-          : DEFAULT_SETTINGS.accent,
-        glass: typeof parsed.glass === "number" && Number.isFinite(parsed.glass) ? Math.min(1.4, Math.max(0.4, parsed.glass)) : 1,
-        serif: parsed.serif === true,
-        githubRepo: typeof parsed.githubRepo === "string" ? parsed.githubRepo : "",
-        githubBranch: typeof parsed.githubBranch === "string" && parsed.githubBranch.trim() ? parsed.githubBranch : "main",
-        publishVisibility: parsed.publishVisibility === "unlisted" ? "unlisted" : "public",
-        autoPublish: parsed.autoPublish === true,
-      };
+    if (typeof window !== "undefined" && window.matchMedia) {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day";
     }
   } catch {
     /* ignore */
   }
-  return DEFAULT_SETTINGS;
+  return "night";
 }
 
-function loadTheme(): Theme {
+function loadThemeMode(): ThemeMode {
   try {
+    const m = localStorage.getItem(THEME_MODE_KEY);
+    if (m === "night" || m === "day" || m === "auto") return m;
     const t = localStorage.getItem(THEME_KEY);
     if (t === "day" || t === "night") return t;
   } catch {
@@ -260,10 +230,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [thoughts, setThoughts] = useState<Thought[]>([]);
   const [tabs, setTabs] = useState<Tab[]>(BASE_TABS);
   const [activeKey, setActiveKey] = useState("home");
-  const [theme, setThemeState] = useState<Theme>(loadTheme);
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(loadThemeMode);
+  const [systemDark, setSystemDark] = useState<boolean>(() => systemTheme() === "night");
   const [zoom, setZoomState] = useState<number>(loadZoom);
   const [sidebarWidth, setSidebarWidthState] = useState<number>(loadSidebarWidth);
-  const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("files");
@@ -290,14 +260,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const theme: Theme = themeMode === "auto" ? (systemDark ? "night" : "day") : themeMode;
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => setSystemDark(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem(THEME_KEY, theme);
+      localStorage.setItem(THEME_MODE_KEY, themeMode);
     } catch {
       /* ignore */
     }
-  }, [theme]);
+  }, [theme, themeMode]);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--content-zoom", String(zoom));
@@ -307,18 +288,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       /* ignore */
     }
   }, [zoom]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.accent = settings.accent;
-    root.dataset.serif = settings.serif ? "on" : "off";
-    root.style.setProperty("--glass", String(settings.glass));
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    } catch {
-      /* ignore */
-    }
-  }, [settings]);
 
   useEffect(() => {
     try {
@@ -681,8 +650,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleSidebar = useCallback(() => setSidebarCollapsed((v) => !v), []);
-  const setTheme = useCallback((t: Theme) => setThemeState(t), []);
-  const toggleTheme = useCallback(() => setThemeState((t) => (t === "night" ? "day" : "night")), []);
+  const setTheme = useCallback((t: Theme) => setThemeModeState(t), []);
+  const setThemeMode = useCallback((m: ThemeMode) => setThemeModeState(m), []);
+  const toggleTheme = useCallback(
+    () =>
+      setThemeModeState((m) => {
+        const resolved = m === "auto" ? systemTheme() : m;
+        return resolved === "night" ? "day" : "night";
+      }),
+    [],
+  );
   const setZoom = useCallback((z: number) => setZoomState(clampZoom(z)), []);
   const zoomIn = useCallback(() => {
     setZoomState((cur) => {
@@ -703,9 +680,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast("Zoom 100%");
   }, [toast]);
   const setSidebarWidth = useCallback((w: number) => setSidebarWidthState(clampSidebarWidth(w)), []);
-  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
 
   const openVault = useCallback(
     async (path: string): Promise<string | null> => {
@@ -777,9 +751,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activeKey,
     activeTab,
     theme,
+    themeMode,
     zoom,
     sidebarWidth,
-    settings,
     paletteOpen,
     sidebarCollapsed,
     sidebarMode,
@@ -794,13 +768,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toggleSidebar,
     setSidebarMode,
     setTheme,
+    setThemeMode,
     toggleTheme,
     setZoom,
     zoomIn,
     zoomOut,
     resetZoom,
     setSidebarWidth,
-    updateSettings,
     openSurface,
     openBoard,
     setTabTitle,

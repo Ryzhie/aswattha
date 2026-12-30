@@ -8,17 +8,22 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use aswattha_app::{
-    AppState, BoardFile, BoardSummary, HomeSummary, NewNoteInput, NoteRead, NoteWriteResult,
-    Thought, VaultInfo,
+    AppError, AppSettings, AppState, BoardFile, BoardSummary, HomeSummary, NewNoteInput, NoteRead,
+    NoteWriteResult, PairingView, PublishNoteView, PublishOverview, PublishResponse, ReindexReport,
+    SettingsStore, SyncService, SyncView, Thought, UnpublishResponse, VaultInfo,
 };
 use aswattha_core::model::{
     Backlink, Graph, HistoryView, LinkRef, NoteAtView, NoteMoment, NoteSummary, SearchHit,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
+
+struct PrefsState {
+    store: Arc<SettingsStore>,
+}
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Settings {
@@ -80,6 +85,296 @@ struct Bootstrap {
 
 fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
+}
+
+async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, AppError> + Send + 'static,
+{
+    match tauri::async_runtime::spawn_blocking(f).await {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(e)) => Err(err(e)),
+        Err(e) => Err(format!("background task failed: {e}")),
+    }
+}
+
+// ----- settings / vault index ---------------------------------------------
+
+#[tauri::command]
+async fn settings_get(prefs: State<'_, PrefsState>) -> Result<AppSettings, String> {
+    Ok(prefs.store.snapshot())
+}
+
+#[tauri::command]
+async fn settings_update(
+    prefs: State<'_, PrefsState>,
+    patch: serde_json::Value,
+) -> Result<AppSettings, String> {
+    let store = prefs.store.clone();
+    blocking(move || store.update(&patch).map_err(AppError::from)).await
+}
+
+#[tauri::command]
+async fn vault_reindex(state: State<'_, AppState>) -> Result<ReindexReport, String> {
+    let state = state.inner().clone();
+    blocking(move || state.rebuild_index()).await
+}
+
+// ----- publish -------------------------------------------------------------
+
+#[tauri::command]
+async fn publish_overview(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+) -> Result<PublishOverview, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    blocking(move || state.publish_overview(&store)).await
+}
+
+#[tauri::command]
+async fn publish_note_detail(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    query: String,
+) -> Result<PublishNoteView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    blocking(move || state.publish_note_detail(&store, &query)).await
+}
+
+#[tauri::command]
+async fn publish_note(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    slug: String,
+    visibility: Option<String>,
+    status: Option<String>,
+    force: Option<bool>,
+    expected_rev: Option<i64>,
+) -> Result<PublishResponse, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    blocking(move || {
+        state.publish_note(
+            &store,
+            &slug,
+            visibility.as_deref(),
+            status.as_deref(),
+            force.unwrap_or(false),
+            expected_rev,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn publish_preview(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    slug: String,
+    visibility: Option<String>,
+) -> Result<PublishResponse, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    blocking(move || state.publish_preview(&store, &slug, visibility.as_deref())).await
+}
+
+#[tauri::command]
+async fn publish_unpublish(
+    prefs: State<'_, PrefsState>,
+    slug: String,
+) -> Result<UnpublishResponse, String> {
+    let store = prefs.store.clone();
+    blocking(move || aswattha_app::publish::unpublish_note(&store, &slug)).await
+}
+
+#[tauri::command]
+async fn publish_rollback(
+    prefs: State<'_, PrefsState>,
+    slug: String,
+    rev: i64,
+) -> Result<PublishResponse, String> {
+    let store = prefs.store.clone();
+    blocking(move || aswattha_app::publish::rollback_note(&store, &slug, rev)).await
+}
+
+// ----- sync / GitHub / pairing --------------------------------------------
+
+#[tauri::command]
+async fn sync_status(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.sync_status(&sync, &store)).await
+}
+
+#[tauri::command]
+async fn sync_now(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.sync_now(&sync, &store)).await
+}
+
+#[tauri::command]
+async fn github_connect(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+    repo: String,
+    branch: String,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.github_connect(&sync, &store, &repo, &branch)).await
+}
+
+#[tauri::command]
+async fn github_disconnect(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.github_disconnect(&sync, &store)).await
+}
+
+#[tauri::command]
+async fn github_push(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.github_push(&sync, &store)).await
+}
+
+#[tauri::command]
+async fn github_pull(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.github_pull(&sync, &store)).await
+}
+
+#[tauri::command]
+async fn github_sync(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.github_sync(&sync, &store)).await
+}
+
+#[tauri::command]
+async fn sync_init_keys(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+    passphrase: String,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.sync_init_keys(&sync, &store, &passphrase)).await
+}
+
+#[tauri::command]
+async fn sync_revoke_device(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+    device_id: String,
+    passphrase: Option<String>,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || {
+        state.sync_revoke_device(&sync, &store, &device_id, passphrase.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sync_rotate_key(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    sync: State<'_, Arc<SyncService>>,
+    passphrase: String,
+) -> Result<SyncView, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.sync_rotate_key(&sync, &store, &passphrase)).await
+}
+
+#[tauri::command]
+async fn sync_export_recovery(
+    state: State<'_, AppState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<Vec<u8>, String> {
+    let state = state.inner().clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.sync_recovery_bundle(&sync)).await
+}
+
+#[tauri::command]
+async fn sync_pair_start(
+    state: State<'_, AppState>,
+    sync: State<'_, Arc<SyncService>>,
+) -> Result<PairingView, String> {
+    let state = state.inner().clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.sync_pair_start(&sync)).await
+}
+
+#[tauri::command]
+async fn sync_pair_join(
+    state: State<'_, AppState>,
+    sync: State<'_, Arc<SyncService>>,
+    ticket: String,
+) -> Result<PairingView, String> {
+    let state = state.inner().clone();
+    let sync = Arc::clone(sync.inner());
+    blocking(move || state.sync_pair_join(&sync, &ticket)).await
+}
+
+#[tauri::command]
+fn sync_pair_confirm(sync: State<'_, Arc<SyncService>>, accept: bool) -> PairingView {
+    sync.pair_confirm(accept)
+}
+
+#[tauri::command]
+fn sync_pair_cancel(sync: State<'_, Arc<SyncService>>) -> PairingView {
+    sync.pair_cancel()
+}
+
+#[tauri::command]
+fn sync_pairing_status(sync: State<'_, Arc<SyncService>>) -> PairingView {
+    sync.pairing_view()
 }
 
 #[tauri::command]
@@ -351,6 +646,10 @@ fn main() {
                 .unwrap_or_else(|_| PathBuf::from("."));
             app.manage(AppState::new());
             app.manage(SettingsState::load(config_dir.join("settings.json")));
+            app.manage(PrefsState {
+                store: Arc::new(SettingsStore::load(config_dir.join("app-settings.json"))),
+            });
+            app.manage(Arc::new(SyncService::new()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -385,6 +684,31 @@ fn main() {
             board_create,
             board_delete,
             window_action,
+            settings_get,
+            settings_update,
+            vault_reindex,
+            publish_overview,
+            publish_note_detail,
+            publish_note,
+            publish_preview,
+            publish_unpublish,
+            publish_rollback,
+            sync_status,
+            sync_now,
+            github_connect,
+            github_disconnect,
+            github_push,
+            github_pull,
+            github_sync,
+            sync_init_keys,
+            sync_revoke_device,
+            sync_rotate_key,
+            sync_pair_start,
+            sync_pair_join,
+            sync_pair_confirm,
+            sync_pair_cancel,
+            sync_pairing_status,
+            sync_export_recovery,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Aswattha");

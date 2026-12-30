@@ -28,6 +28,7 @@ import {
 import { Icon } from "../lib/icons";
 import { parseBlockSpans, stripMarkdown } from "../lib/markdown";
 import { useApp } from "../state/store";
+import { useW12 } from "../sync/SyncProvider";
 import type {
   Backlink,
   HistoryView,
@@ -260,6 +261,7 @@ function NoteRail({
 
 export function NoteEditor({ noteId, active }: { noteId: string; active: boolean }) {
   const app = useApp();
+  const w12 = useW12();
   const appRef = useRef(app);
   appRef.current = app;
   const notesRef = useRef(app.notes);
@@ -765,7 +767,8 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               </button>
               <button
                 className="pill-ink"
-                onClick={() => app.toast("Publishing lands in W7 — the diff dialog is specced in §C.7 of the UI plan")}
+                data-testid="note-publish-btn"
+                onClick={() => w12.openPublish(noteId)}
               >
                 <Icon name="publish" size={13} />
                 Publish

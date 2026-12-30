@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
 import { useApp, type TabKind } from "../state/store";
+import { SyncPill } from "../sync/SyncPill";
+import { useW12 } from "../sync/SyncProvider";
 
 const TAB_ICON: Record<TabKind, IconName> = {
   home: "home",
@@ -13,6 +15,7 @@ const TAB_ICON: Record<TabKind, IconName> = {
 
 export function TitleBar() {
   const app = useApp();
+  const w12 = useW12();
   const { tabs, activeKey, theme, backend } = app;
   const tabsRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -158,21 +161,23 @@ export function TitleBar() {
         )}
       </div>
       <div className="tb-right">
-        <button
-          className="sync-pill"
-          data-state="local"
-          title="Local vault — encrypted P2P and GitHub sync land in W6"
-          onClick={() => app.toast("Local vault only — sync lands in W6")}
-        >
-          <span className="dot" />
-          <span>local</span>
-        </button>
+        <SyncPill />
         <button className="palette-btn" onClick={() => app.setPaletteOpen(true)} title="Command palette (Ctrl+K)">
           <Icon name="search" size={12} />
           <kbd>Ctrl</kbd>
           <kbd>K</kbd>
         </button>
-        <button className="icon-btn" onClick={app.toggleTheme} title={theme === "night" ? "Switch to day" : "Switch to night"} aria-label="Toggle day or night">
+        <button
+          className="icon-btn"
+          data-testid="theme-toggle"
+          onClick={() => {
+            const next = theme === "night" ? "day" : "night";
+            app.toggleTheme();
+            void w12.updateSettings({ theme_mode: next });
+          }}
+          title={theme === "night" ? "Switch to day" : "Switch to night"}
+          aria-label="Toggle day or night"
+        >
           <Icon name={theme === "night" ? "moon" : "sun"} />
         </button>
         <div className="win-ctrl">

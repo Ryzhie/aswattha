@@ -6,6 +6,7 @@ import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { BrandMark } from "./lib/icons";
+import { PublishDialog } from "./publish/PublishDialog";
 import { Board } from "./screens/Board";
 import { Explore } from "./screens/Explore";
 import { Home } from "./screens/Home";
@@ -14,6 +15,7 @@ import { Settings } from "./screens/Settings";
 import { Think } from "./screens/Think";
 import { Welcome } from "./screens/Welcome";
 import { useApp } from "./state/store";
+import { SyncProvider } from "./sync/SyncProvider";
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -23,7 +25,7 @@ function isTyping(target: EventTarget | null): boolean {
 
 export default function App() {
   const app = useApp();
-  const { booting, vault, activeTab, tabs, paletteOpen, sidebarCollapsed } = app;
+  const { booting, vault, paletteOpen } = app;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -160,6 +162,16 @@ export default function App() {
     );
   }
 
+  return (
+    <SyncProvider>
+      <Workspace />
+    </SyncProvider>
+  );
+}
+
+function Workspace() {
+  const app = useApp();
+  const { activeTab, tabs, sidebarCollapsed } = app;
   const thinkOpen = tabs.some((t) => t.kind === "think");
   const settingsOpen = tabs.some((t) => t.kind === "settings");
   const noteTabs = tabs.filter((t) => t.kind === "note");
@@ -184,7 +196,11 @@ export default function App() {
             </section>
           )}
           {settingsOpen && (
-            <section className={`view view-settings ${activeTab.kind === "settings" ? "active" : ""}`} aria-label="Settings" aria-hidden={activeTab.kind !== "settings"}>
+            <section
+              className={`view view-settings ${activeTab.kind === "settings" ? "active" : ""}`}
+              aria-label="Settings"
+              aria-hidden={activeTab.kind !== "settings"}
+            >
               <Settings />
             </section>
           )}
@@ -212,6 +228,7 @@ export default function App() {
       </div>
       <StatusBar />
       <Palette />
+      <PublishDialog />
       <Toasts />
       <Grain />
     </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { noteState, STATE_COLOR } from "../lib/format";
 import { Icon, type IconName } from "../lib/icons";
 import { useApp } from "../state/store";
+import { useW12 } from "../sync/SyncProvider";
 import type { SearchHit } from "../lib/types";
 
 interface Item {
@@ -22,6 +23,7 @@ function matches(label: string, tokens: string[]): boolean {
 
 export function Palette() {
   const app = useApp();
+  const w12 = useW12();
   const open = app.paletteOpen;
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
@@ -133,18 +135,28 @@ export function Palette() {
           }
         },
       },
-      { id: "a:theme", label: app.theme === "night" ? "Switch to day" : "Switch to night", icon: app.theme === "night" ? "sun" : "moon", run: app.toggleTheme },
+      {
+        id: "a:theme",
+        label: app.theme === "night" ? "Switch to day" : "Switch to night",
+        icon: app.theme === "night" ? "sun" : "moon",
+        run: () => {
+          const next = app.theme === "night" ? "day" : "night";
+          app.toggleTheme();
+          void w12.updateSettings({ theme_mode: next });
+        },
+      },
       { id: "a:sidebar", label: "Toggle sidebar", icon: "sidebar", keys: ["Ctrl", "\\"], run: app.toggleSidebar },
       { id: "a:zin", label: "Zoom in", icon: "plus", keys: ["Ctrl", "="], run: app.zoomIn },
       { id: "a:zout", label: "Zoom out", icon: "minimize", keys: ["Ctrl", "−"], run: app.zoomOut },
       { id: "a:zreset", label: "Reset zoom", icon: "frame", keys: ["Ctrl", "0"], run: app.resetZoom },
+      { id: "a:sync", label: "Sync now", icon: "sync", run: () => void w12.syncNow() },
     ];
     for (const a of actions) {
       if (tokens.length && !matches(a.label, tokens)) continue;
       out.push({ id: a.id, group: "Actions", label: a.label, icon: a.icon, keys: a.keys, run: a.run });
     }
     return out;
-  }, [app, query, hits]);
+  }, [app, w12, query, hits]);
 
   useEffect(() => {
     setSel((s) => Math.min(Math.max(0, s), Math.max(0, items.length - 1)));

@@ -3,6 +3,7 @@ import { folderOf, fmt, readingMinutes, shortAgo, STATE_COLOR, noteState, timeAg
 import { Icon } from "../lib/icons";
 import { boardStatusText, useBoardStatus } from "../canvas/boardStatus";
 import { useApp } from "../state/store";
+import { useW12 } from "../sync/SyncProvider";
 
 function useTicker(ms: number) {
   const [now, setNow] = useState(Date.now());
@@ -15,8 +16,10 @@ function useTicker(ms: number) {
 
 export function StatusBar() {
   const app = useApp();
+  const w12 = useW12();
   const { activeTab, notes, graph, home, thoughts, noteStatus, indexedAt, backend, vault } = app;
   const boardStatus = useBoardStatus();
+  const sync = w12.sync;
   const now = useTicker(15000);
 
   const nodes = graph?.nodes.length ?? 0;
@@ -26,16 +29,32 @@ export function StatusBar() {
   let left: ReactNode;
   let right: ReactNode;
 
+  const syncLabel = !sync
+    ? "local"
+    : sync.state === "synced"
+      ? "synced"
+      : sync.state === "syncing"
+        ? "syncing"
+        : sync.state === "error"
+          ? "error"
+          : sync.configured
+            ? "offline"
+            : "local";
   const syncItem = (
-    <span className="sitem" title={backend.kind === "demo" ? "Demo vault (in-memory)" : "Local vault — sync lands in W6"}>
-      <span className="sdot" data-state="local" />
-      {backend.kind === "demo" ? "demo" : "local"}
-    </span>
+    <button className="sitem" onClick={() => w12.openSettings("sync")} title="Sync status — open Settings → Sync & devices">
+      <span className="sdot" data-state={syncLabel === "local" ? "local" : (sync?.state ?? "offline")} />
+      {syncLabel}
+      {backend.kind === "demo" ? <span className="sink">· demo</span> : null}
+    </button>
   );
   const branchItem = (
-    <button className="sitem" onClick={() => app.toast("GitHub sync lands in W6")} title="GitHub sync lands in W6">
+    <button
+      className="sitem"
+      onClick={() => w12.openSettings("sync")}
+      title={sync?.github.connected ? `GitHub · ${sync.github.repo} · ${sync.github.branch}` : "GitHub bridge — connect in Settings → Sync & devices"}
+    >
       <Icon name="branch" size={11} />
-      main
+      {sync?.github.connected ? sync.github.branch : "main"}
     </button>
   );
   const indexedItem = (
@@ -90,6 +109,19 @@ export function StatusBar() {
         <span className="sitem">{fmt(thoughts.length)} thoughts kept</span>
         {syncItem}
         {branchItem}
+      </>
+    );
+  } else if (activeTab.kind === "settings") {
+    left = (
+      <span className="sitem">
+        Settings <span className="sink">·</span> {vault?.name ?? "vault"}
+      </span>
+    );
+    right = (
+      <>
+        {syncItem}
+        {branchItem}
+        {indexedItem}
       </>
     );
   } else {

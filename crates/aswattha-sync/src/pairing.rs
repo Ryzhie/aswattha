@@ -301,7 +301,15 @@ pub async fn pair_as_joiner(
     }
     let _ = host_recipient;
     let sas = derive_sas(&node.identity().device_id, &my_nonce, &host_id, &host_nonce);
-    if !confirm(&sas) {
+    // The confirmation callback blocks on human input (condvar / UI). Run it
+    // on the blocking pool so a tokio worker is never parked while the QUIC
+    // driver still needs to flush frames on this connection.
+    let confirm_task = Arc::clone(&confirm);
+    let sas_task = sas.clone();
+    let accepted = tokio::task::spawn_blocking(move || confirm_task(&sas_task))
+        .await
+        .unwrap_or(false);
+    if !accepted {
         send_pair_and_drain(
             &mut send,
             &mut recv,
@@ -503,7 +511,13 @@ pub async fn handle_pair_responder(
         &host_nonce,
     );
     let accepted = match node.pairing_confirm() {
-        Some(cb) => cb(&sas),
+        Some(cb) => {
+            let cb = Arc::clone(cb);
+            let sas_task = sas.clone();
+            tokio::task::spawn_blocking(move || cb(&sas_task))
+                .await
+                .unwrap_or(false)
+        }
         None => false,
     };
     if !accepted {

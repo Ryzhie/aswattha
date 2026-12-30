@@ -1,15 +1,37 @@
-import { useState } from "react";
-import { Icon } from "../lib/icons";
-import { useApp, ZOOM_STEPS, type AccentName, type AppSettings } from "../state/store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { dayLabel, fmt, shortAgo, timeAgo } from "../lib/format";
+import { BrandMark, Icon } from "../lib/icons";
+import { useApp, ZOOM_STEPS } from "../state/store";
+import { siteDisplay } from "../sync/defaults";
+import { useW12, type SettingsSection } from "../sync/SyncProvider";
+import type { AccentName, GlassLevel, ThemeMode, Visibility } from "../sync/types";
+import "../styles/settings.css";
 
-const ACCENTS: Array<{ id: AccentName; label: string; swatch: string }> = [
-  { id: "indigo", label: "Indigo", swatch: "#7c83ff" },
-  { id: "violet", label: "Violet", swatch: "#b78cff" },
-  { id: "sky", label: "Sky", swatch: "#5cc8ff" },
-  { id: "emerald", label: "Emerald", swatch: "#58e08c" },
-  { id: "amber", label: "Amber", swatch: "#ffc857" },
-  { id: "rose", label: "Rose", swatch: "#ff7ab8" },
+const NAV: Array<{ id: SettingsSection; label: string }> = [
+  { id: "glance", label: "At a glance" },
+  { id: "vault", label: "Vault" },
+  { id: "sync", label: "Sync & devices" },
+  { id: "appearance", label: "Appearance" },
+  { id: "editor", label: "Editor" },
+  { id: "publish", label: "Publish" },
+  { id: "about", label: "About" },
 ];
+
+const ACCENT_SWATCHES: Array<{ id: AccentName; color: string; label: string }> = [
+  { id: "indigo", color: "#7c83ff", label: "Indigo" },
+  { id: "sky", color: "#5cc8ff", label: "Sky" },
+  { id: "violet", color: "#b78cff", label: "Violet" },
+  { id: "amber", color: "#ffc857", label: "Amber" },
+];
+
+const GLASS_OPTIONS: Array<{ id: GlassLevel; label: string }> = [
+  { id: "off", label: "Off" },
+  { id: "subtle", label: "Subtle" },
+  { id: "regular", label: "Regular" },
+  { id: "strong", label: "Strong" },
+];
+
+const FONT_SIZES = [90, 100, 110, 125];
 
 const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["Ctrl", "K"], label: "Command palette" },
@@ -27,271 +49,1326 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["/"], label: "Filter files" },
 ];
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+const VIS_LABEL: Record<Visibility, string> = {
+  private: "Private",
+  unlisted: "Unlisted",
+  public: "Garden",
+};
+
+function Switch({
+  checked,
+  onChange,
+  label,
+  testId,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  testId?: string;
+  disabled?: boolean;
+}) {
   return (
-    <div className="set-row">
-      <div className="set-row-label">
-        <span>{label}</span>
-        {hint && <small>{hint}</small>}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      data-testid={testId}
+      className="switch"
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+    />
+  );
+}
+
+function HoldAction({
+  label,
+  holdingLabel,
+  onComplete,
+  disabled,
+  testId,
+}: {
+  label: string;
+  holdingLabel: string;
+  onComplete: () => unknown;
+  disabled?: boolean;
+  testId?: string;
+}) {
+  const [holding, setHolding] = useState(false);
+  const timer = useRef<number | null>(null);
+  const cancel = () => {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
+    setHolding(false);
+  };
+  const start = () => {
+    if (disabled || holding) return;
+    setHolding(true);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      setHolding(false);
+      void onComplete();
+    }, 600);
+  };
+  useEffect(
+    () => () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  return (
+    <button
+      type="button"
+      className={`hold-btn rose ${holding ? "holding" : ""}`}
+      disabled={disabled}
+      data-testid={testId}
+      onPointerDown={start}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerCancel={cancel}
+    >
+      <span className="hold-fill" />
+      <span>{holding ? holdingLabel : label}</span>
+    </button>
+  );
+}
+
+function ToggleRow({
+  title,
+  desc,
+  checked,
+  onChange,
+  testId,
+  disabled,
+}: {
+  title: string;
+  desc: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  testId?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="srow-s">
+      <div className="sl">
+        <div className="st">{title}</div>
+        <div className="sd">{desc}</div>
       </div>
-      <div className="set-row-ctl">{children}</div>
+      <div className="sc">
+        <Switch checked={checked} onChange={onChange} label={title} testId={testId} disabled={disabled} />
+      </div>
     </div>
   );
 }
 
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+function Seg<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  testId,
+  disabled,
+}: {
+  options: Array<{ id: T; label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+  label: string;
+  testId?: string;
+  disabled?: boolean;
+}) {
   return (
-    <button className={`set-toggle ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}>
-      <span className="knob" />
-    </button>
+    <div className="seg" role="group" aria-label={label} data-testid={testId}>
+      {options.map((o) => (
+        <button
+          key={String(o.id)}
+          type="button"
+          className={value === o.id ? "on" : ""}
+          data-value={String(o.id)}
+          disabled={disabled}
+          onClick={() => onChange(o.id)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
 export function Settings() {
   const app = useApp();
-  const { settings, vault, backend, notes, zoom } = app;
-  const [repo, setRepo] = useState(settings.githubRepo);
-  const [branch, setBranch] = useState(settings.githubBranch);
-  const [repoError, setRepoError] = useState<string | null>(null);
+  const w12 = useW12();
+  const {
+    settings,
+    updateSettings,
+    sync,
+    syncBusy,
+    syncNow,
+    githubConnect,
+    githubDisconnect,
+    githubPush,
+    githubPull,
+    githubSync,
+    initKeys,
+    revokeDevice,
+    rotateKey,
+    exportRecovery,
+    pairing,
+    pairStart,
+    pairJoin,
+    pairConfirm,
+    pairCancel,
+    settingsSection,
+    setSettingsSection,
+    vaultPassphrase,
+    setVaultPassphrase,
+  } = w12;
 
-  const patch = (p: Partial<AppSettings>) => app.updateSettings(p);
-  const repoValid = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo.trim());
-  const connected = settings.githubRepo.length > 0;
+  const section = settingsSection;
+  const [ghRepo, setGhRepo] = useState(settings.github_repo);
+  const [ghBranch, setGhBranch] = useState(settings.github_branch);
+  const [pubSite, setPubSite] = useState(siteDisplay(settings.publish_site));
+  const [pubToken, setPubToken] = useState(settings.publish_token);
+  const [pairOpen, setPairOpen] = useState(false);
+  const [pairTicket, setPairTicket] = useState("");
+  const [rebuilding, setRebuilding] = useState(false);
+  const [reindex, setReindex] = useState<{ notes: number; elapsed_ms: number } | null>(null);
+  const [indexedAt, setIndexedAt] = useState<number>(app.indexedAt);
 
-  const connectGithub = () => {
-    const r = repo.trim();
-    if (!repoValid) {
-      setRepoError("Use owner/repo — for example Ryzhie/aswattha-vault");
+  useEffect(() => {
+    setGhRepo(settings.github_repo);
+    setGhBranch(settings.github_branch);
+  }, [settings.github_repo, settings.github_branch]);
+  useEffect(() => {
+    setPubSite(siteDisplay(settings.publish_site));
+    setPubToken(settings.publish_token);
+  }, [settings.publish_site, settings.publish_token]);
+  useEffect(() => {
+    setIndexedAt(app.indexedAt);
+  }, [app.indexedAt]);
+  useEffect(() => {
+    if (pairing && pairing.state === "idle") setPairOpen(false);
+  }, [pairing]);
+
+  const vault = app.vault;
+  const notes = app.notes;
+  const graph = app.graph;
+  const site = siteDisplay(settings.publish_site);
+  const gh = sync?.github;
+  const keys = sync?.keys;
+  const activeDevices = useMemo(
+    () => (sync?.devices ?? []).filter((d) => d.revoked_at_ms === null),
+    [sync],
+  );
+  const revokedDevices = useMemo(
+    () => (sync?.devices ?? []).filter((d) => d.revoked_at_ms !== null),
+    [sync],
+  );
+  const otherActive = activeDevices.filter((d) => !d.is_current);
+
+  const syncStateLabel =
+    sync?.state === "synced"
+      ? "Synced"
+      : sync?.state === "syncing"
+        ? "Syncing…"
+        : sync?.state === "error"
+          ? "Error"
+          : sync?.configured
+            ? "Offline"
+            : "Local only";
+  const syncChip =
+    sync?.state === "synced" ? "green" : sync?.state === "syncing" ? "accent" : sync?.state === "error" ? "rose" : "amber";
+
+  const copy = (text: string, label: string) => {
+    try {
+      void navigator.clipboard?.writeText(text).then(
+        () => app.toast(`Copied ${label}`),
+        () => app.toast(`Copied ${label}`),
+      );
+    } catch {
+      app.toast(`Copied ${label}`);
+    }
+  };
+
+  const saveGhField = (field: "github_repo" | "github_branch", value: string) => {
+    const next = value.trim();
+    if (field === "github_repo" && next === settings.github_repo) return;
+    if (field === "github_branch" && (next || "main") === settings.github_branch) return;
+    void updateSettings({ [field]: next } as Partial<typeof settings>);
+  };
+
+  const savePublishField = (field: "publish_site" | "publish_token", value: string) => {
+    if (field === "publish_site") {
+      const normalized = value.trim();
+      if (normalized === settings.publish_site || siteDisplay(normalized) === siteDisplay(settings.publish_site)) return;
+      void updateSettings({ publish_site: normalized });
+    } else if (value.trim() !== settings.publish_token) {
+      void updateSettings({ publish_token: value.trim() });
+    }
+  };
+
+  const rebuild = async () => {
+    if (rebuilding) return;
+    setRebuilding(true);
+    setReindex(null);
+    try {
+      const report = await w12.backend.vaultReindex();
+      setReindex({ notes: report.notes, elapsed_ms: report.elapsed_ms });
+      setIndexedAt(report.indexed_at_ms);
+      app.toast(`Indexed ${fmt(report.notes)} notes in ${report.elapsed_ms} ms`, "ok");
+      void app.refreshAll();
+    } catch (e) {
+      app.toast(String(e instanceof Error ? e.message : e), "error");
+    } finally {
+      setRebuilding(false);
+    }
+  };
+
+  const startPairHost = async () => {
+    setPairOpen(true);
+    await pairStart();
+  };
+
+  const joinPair = async () => {
+    if (!pairTicket.trim()) {
+      app.toast("Paste the pairing ticket from the other device first", "error");
       return;
     }
-    const b = branch.trim() || "main";
-    setRepoError(null);
-    patch({ githubRepo: r, githubBranch: b });
-    app.toast("GitHub repo saved — sync engine lands in W6", "ok");
+    setPairOpen(true);
+    const ok = await pairJoin(pairTicket.trim());
+    if (ok) setPairTicket("");
   };
 
-  const disconnectGithub = () => {
-    patch({ githubRepo: "" });
-    setRepo("");
-    setRepoError(null);
-    app.toast("GitHub repo disconnected", "info");
+  const closePair = () => {
+    if (pairing?.active) void pairCancel();
+    setPairOpen(false);
   };
 
-  const zoomPct = Math.round(zoom * 100);
+  const passphraseReady = vaultPassphrase.trim().length >= 8;
+  const zoomPct = Math.round(app.zoom * 100);
 
   return (
-    <div className="settings">
-      <header className="set-head">
-        <div className="set-eyebrow">
-          <Icon name="settings" size={12} />
-          Preferences
+    <div className="settings" data-testid="settings-screen">
+      <div className="settings-head">
+        <div className="t-micro" style={{ color: "var(--accent-hi)" }}>
+          SETTINGS
         </div>
         <h1>Settings</h1>
-        <p>Appearance, GitHub sync, publishing and the vault this window has open.</p>
-      </header>
-
-      <section className="set-card">
-        <div className="set-card-head">
-          <Icon name="sun" size={14} />
-          <h2>Appearance</h2>
-        </div>
-
-        <Row label="Theme" hint="Night is the default; day is the paper counterpart.">
-          <div className="seg" role="group" aria-label="Theme">
-            <button className={`seg-btn ${app.theme === "night" ? "on" : ""}`} onClick={() => app.setTheme("night")}>
-              <Icon name="moon" size={12} /> Night
+      </div>
+      <div className="settings-grid">
+        <nav className="snav" aria-label="Settings sections">
+          {NAV.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={section === item.id ? "on" : ""}
+              data-sec={item.id}
+              onClick={() => setSettingsSection(item.id)}
+            >
+              {item.label}
             </button>
-            <button className={`seg-btn ${app.theme === "day" ? "on" : ""}`} onClick={() => app.setTheme("day")}>
-              <Icon name="sun" size={12} /> Day
-            </button>
-          </div>
-        </Row>
-
-        <Row label="Accent" hint="One accent across links, selection and focus rings.">
-          <div className="swatches" role="radiogroup" aria-label="Accent">
-            {ACCENTS.map((a) => (
-              <button
-                key={a.id}
-                role="radio"
-                aria-checked={settings.accent === a.id}
-                aria-label={a.label}
-                title={a.label}
-                className={`swatch ${settings.accent === a.id ? "on" : ""}`}
-                style={{ ["--sw" as string]: a.swatch }}
-                onClick={() => patch({ accent: a.id })}
-              >
-                {settings.accent === a.id && <Icon name="check" size={10} />}
-              </button>
-            ))}
-          </div>
-        </Row>
-
-        <Row label="Glass intensity" hint="Backdrop blur on the chrome, panels and popovers.">
-          <div className="set-slider">
-            <input
-              type="range"
-              min={0.4}
-              max={1.4}
-              step={0.05}
-              value={settings.glass}
-              aria-label="Glass intensity"
-              onChange={(e) => patch({ glass: Number(e.target.value) })}
-            />
-            <span className="set-val">{Math.round(settings.glass * 100)}%</span>
-          </div>
-        </Row>
-
-        <Row label="Interface zoom" hint="Scales the note, Home and Settings panes — chrome and the window itself never zoom.">
-          <div className="set-zoom">
-            <button className="set-step" onClick={app.zoomOut} aria-label="Zoom out" title="Zoom out (Ctrl+-)">
-              <Icon name="minimize" size={11} />
-            </button>
-            <input
-              type="range"
-              min={ZOOM_STEPS[0]}
-              max={ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-              step={0.05}
-              value={zoom}
-              aria-label="Interface zoom"
-              onChange={(e) => app.setZoom(Number(e.target.value))}
-            />
-            <button className="set-step" onClick={app.zoomIn} aria-label="Zoom in" title="Zoom in (Ctrl+=)">
-              <Icon name="plus" size={11} />
-            </button>
-            <button className="set-val set-reset" onClick={app.resetZoom} title="Reset zoom (Ctrl+0)">
-              {zoomPct}%
-            </button>
-          </div>
-        </Row>
-
-        <Row label="Serif body text" hint="Sets note prose in the serif face; headings stay in Inter Display.">
-          <Toggle on={settings.serif} onChange={(v) => patch({ serif: v })} label="Serif body text" />
-        </Row>
-      </section>
-
-      <section className="set-card">
-        <div className="set-card-head">
-          <Icon name="sync" size={14} />
-          <h2>GitHub sync</h2>
-          {connected ? <span className="set-chip ok">configured</span> : <span className="set-chip">not connected</span>}
-        </div>
-        <p className="set-card-note">
-          Point this vault at a private GitHub repository. The sync engine (W6) is not wired into this build yet — the repo and branch are saved in
-          this app's settings and will be picked up when sync lands.
-        </p>
-        <Row label="Repository" hint="owner/repo">
-          <input
-            className="set-input"
-            type="text"
-            placeholder="Ryzhie/aswattha-vault"
-            spellCheck={false}
-            autoComplete="off"
-            value={repo}
-            onChange={(e) => {
-              setRepo(e.target.value);
-              setRepoError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") connectGithub();
-            }}
-            aria-label="GitHub repository"
-          />
-        </Row>
-        <Row label="Branch" hint="Usually main">
-          <input
-            className="set-input"
-            type="text"
-            placeholder="main"
-            spellCheck={false}
-            autoComplete="off"
-            value={branch}
-            onChange={(e) => setBranch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") connectGithub();
-            }}
-            aria-label="GitHub branch"
-          />
-        </Row>
-        {repoError && <div className="set-err">{repoError}</div>}
-        <div className="set-actions">
-          <button className="btn-ink" onClick={connectGithub} disabled={!repo.trim()}>
-            <Icon name="sync" size={12} />
-            {connected ? "Update connection" : "Connect repository"}
-          </button>
-          {connected && (
-            <button className="btn-ghost" onClick={disconnectGithub}>
-              Disconnect
-            </button>
-          )}
-          {connected && (
-            <span className="set-status">
-              <i />
-              {settings.githubRepo}@{settings.githubBranch} · saved locally · sync pending W6
-            </span>
-          )}
-        </div>
-      </section>
-
-      <section className="set-card">
-        <div className="set-card-head">
-          <Icon name="publish" size={14} />
-          <h2>Publishing</h2>
-          <span className="set-chip">W7</span>
-        </div>
-        <Row label="Default visibility" hint="Garden pages show on your site; unlisted are link-only.">
-          <div className="seg" role="group" aria-label="Default visibility">
-            <button className={`seg-btn ${settings.publishVisibility === "public" ? "on" : ""}`} onClick={() => patch({ publishVisibility: "public" })}>
-              Garden
-            </button>
-            <button className={`seg-btn ${settings.publishVisibility === "unlisted" ? "on" : ""}`} onClick={() => patch({ publishVisibility: "unlisted" })}>
-              Unlisted
-            </button>
-          </div>
-        </Row>
-        <Row label="Auto-publish" hint="Publish edits automatically once a note is public.">
-          <Toggle on={settings.autoPublish} onChange={(v) => patch({ autoPublish: v })} label="Auto-publish" />
-        </Row>
-      </section>
-
-      <section className="set-card">
-        <div className="set-card-head">
-          <Icon name="vault" size={14} />
-          <h2>Vault &amp; about</h2>
-        </div>
-        <div className="set-kv">
-          <span>Vault</span>
-          <b>{vault?.name ?? "—"}</b>
-          <span>Path</span>
-          <b className="mono">{vault?.path ?? "—"}</b>
-          <span>Backend</span>
-          <b>{backend.kind === "tauri" ? "Tauri (local files)" : "Browser demo vault"}</b>
-          <span>Notes</span>
-          <b>{notes.length}</b>
-          <span>Version</span>
-          <b>Aswattha 0.1.0 · W2 desktop shell · fix round</b>
-          <span>Stack</span>
-          <b>Tauri 2.11 · React 19 · CodeMirror 6</b>
-        </div>
-      </section>
-
-      <section className="set-card">
-        <div className="set-card-head">
-          <Icon name="spark" size={14} />
-          <h2>Keyboard</h2>
-        </div>
-        <div className="set-keys">
-          {SHORTCUTS.map((s) => (
-            <div className="set-key" key={s.label}>
-              <span>{s.label}</span>
-              <span className="kbds">
-                {s.keys.map((k) => (
-                  <kbd key={k}>{k}</kbd>
-                ))}
-              </span>
-            </div>
           ))}
+        </nav>
+
+        <div className="spane active" data-testid={`settings-pane-${section}`}>
+          {section === "glance" && (
+            <>
+              <h2>At a glance</h2>
+              <p className="sdesc">The system's state in plain sentences — no gauges to decode.</p>
+              <div className="glance">
+                <p>
+                  <i />
+                  <span>
+                    Vault at <b>{vault?.path ?? "—"}</b> — <b>{fmt(notes.length)} notes</b>, indexed {shortAgo(indexedAt)}.
+                  </span>
+                </p>
+                <p>
+                  <i className={sync?.state === "synced" ? "" : sync?.state === "error" ? "rose" : "amber"} />
+                  <span>
+                    {sync?.state === "synced" ? (
+                      sync.configured ? (
+                        <>
+                          Synced with <b>{activeDevices.length} devices</b> over iroh; last round{" "}
+                          {sync.last_synced_ms ? shortAgo(sync.last_synced_ms) : "just now"}.
+                        </>
+                      ) : (
+                        <>Synced locally — no peer or GitHub repository connected yet.</>
+                      )
+                    ) : sync?.state === "syncing" ? (
+                      <>Syncing… {sync.pending_docs ? `${sync.pending_docs} documents pending.` : ""}</>
+                    ) : sync?.state === "error" ? (
+                      <>Sync error — {sync.last_error ?? "check Settings → Sync & devices"}.</>
+                    ) : (
+                      <>{sync?.configured ? "Offline" : "Local only"} — {sync?.last_error ?? "pair a device or connect GitHub to sync."}</>
+                    )}
+                  </span>
+                </p>
+                <p>
+                  <i className={gh?.connected ? "" : "amber"} />
+                  <span>
+                    GitHub:{" "}
+                    {gh?.connected ? (
+                      <>
+                        <b>connected to {gh.repo} on {gh.branch}</b> — local git stays authoritative.
+                      </>
+                    ) : (
+                      <>
+                        <b>not connected</b> — the vault stays local only.
+                      </>
+                    )}
+                  </span>
+                </p>
+                <p>
+                  <i className="accent" />
+                  <span>
+                    Publishing to <b>{site}/garden</b>; default visibility{" "}
+                    <b>{VIS_LABEL[settings.default_visibility]}</b>.{" "}
+                    {settings.publish_token.trim()
+                      ? "Publish token is set."
+                      : "No token in settings — the environment token is used when present."}
+                  </span>
+                </p>
+                <p>
+                  <i className={keys?.has_keys && keys.recovery_saved_at_ms ? "" : "amber"} />
+                  <span>
+                    {keys?.has_keys
+                      ? keys.recovery_saved_at_ms
+                        ? `Recovery passphrase saved ${timeAgo(keys.recovery_saved_at_ms)} · vault key epoch ${keys.epoch}.`
+                        : "No recovery passphrase saved. A fresh device cannot boot without one."
+                      : "Vault keys are not initialised yet — save a recovery passphrase under Sync & devices."}
+                  </span>
+                </p>
+                <p>
+                  <i className="amber" />
+                  <span>AI is off — every surface works without it.</span>
+                </p>
+              </div>
+            </>
+          )}
+
+          {section === "vault" && (
+            <>
+              <h2>Vault</h2>
+              <p className="sdesc">
+                Plain Markdown on disk. The <code className="inline-code">.aswattha/</code> folder holds documents and
+                metadata; the index lives in the state directory and can be rebuilt at any time.
+              </p>
+              <div className="s-card">
+                <div className="kv">
+                  <span className="k">Vault path</span>
+                  <span className="v">
+                    {vault?.path ?? "—"}{" "}
+                    <button className="icon-btn sm" title="Copy path" aria-label="Copy vault path" onClick={() => copy(vault?.path ?? "", "vault path")}>
+                      <Icon name="note" size={12} />
+                    </button>
+                  </span>
+                </div>
+                <div className="kv">
+                  <span className="k">Size</span>
+                  <span className="v">
+                    {fmt(notes.length)} notes · {fmt(graph?.nodes.length ?? 0)} nodes · {fmt(graph?.edges.length ?? 0)} edges
+                  </span>
+                </div>
+                <div className="kv">
+                  <span className="k">Index</span>
+                  <span className="v">
+                    {fmt(notes.length)} notes · indexed {shortAgo(indexedAt)}
+                  </span>
+                </div>
+                <div className="kv">
+                  <span className="k">State directory</span>
+                  <span className="v">{vault?.state_dir ?? "—"}</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Vault id</span>
+                  <span className="v">{sync?.vault_id ?? "—"}</span>
+                </div>
+              </div>
+              <div className="s-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Rebuild index</div>
+                    <div className="sd">SQLite FTS5 + graph, rebuilt from the Markdown projection. Budget: 3 s per 1,000 notes.</div>
+                    <div className="meter" aria-hidden="true">
+                      <i style={{ width: rebuilding ? "65%" : reindex ? "100%" : "0%" }} className={rebuilding ? "busy" : ""} />
+                    </div>
+                    {reindex && (
+                      <div className="sd" style={{ marginTop: 6 }} data-testid="reindex-result">
+                        {fmt(reindex.notes)} notes · {reindex.elapsed_ms} ms · indexed just now
+                      </div>
+                    )}
+                  </div>
+                  <div className="sc">
+                    <button className="pill-ghost" data-testid="rebuild-btn" disabled={rebuilding} onClick={() => void rebuild()}>
+                      {rebuilding ? "Rebuilding…" : "Rebuild index"}
+                    </button>
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Projection</div>
+                    <div className="sd">
+                      Markdown is the readable projection; the Loro document is the source of truth. Re-import of equal
+                      content is a no-op.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === "sync" && (
+            <>
+              <h2>Sync &amp; devices</h2>
+              <p className="sdesc">
+                Encrypted peer-to-peer sync over iroh, plus a private GitHub repository as the off-site copy. Git is the
+                transport; the Loro CRDT is the merger — text never conflicts and git never text-merges Markdown.
+              </p>
+
+              <div className="s-card">
+                <div className="sync-state-row">
+                  <span className="state-chip" data-s={syncChip}>
+                    <i />
+                    <span data-testid="sync-state-label">{syncStateLabel}</span>
+                  </span>
+                  <span className="mono sync-transport">{sync?.transport ?? "iroh · ALPN aswattha/sync/1"}</span>
+                  <button className="pill-ink" data-testid="sync-now-btn" disabled={syncBusy === "sync" || sync?.state === "syncing"} onClick={() => void syncNow()}>
+                    {syncBusy === "sync" || sync?.state === "syncing" ? "Syncing…" : "Sync now"}
+                  </button>
+                </div>
+                <div className="kv">
+                  <span className="k">Last round</span>
+                  <span className="v">
+                    {sync?.last_synced_ms ? `${shortAgo(sync.last_synced_ms)} · ${new Date(sync.last_synced_ms).toLocaleString("en-GB")}` : "never"}
+                  </span>
+                </div>
+                <div className="kv">
+                  <span className="k">Pending documents</span>
+                  <span className="v">{sync?.pending_docs ?? 0}</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Peer</span>
+                  <span className="v">{sync?.peer ?? "none yet"}</span>
+                </div>
+                {sync?.conflict && (
+                  <div className={`s-notice ${sync.conflict.kind === "merged" ? "info" : "bad"}`} data-testid="settings-conflict">
+                    <b>{sync.conflict.kind === "merged" ? "Merged" : sync.conflict.kind === "skipped" ? "Key epoch" : "Rejected"}:</b>{" "}
+                    {sync.conflict.message}
+                  </div>
+                )}
+                {sync?.last_error && (
+                  <div className="s-notice bad" data-testid="settings-sync-error">
+                    {sync.last_error}
+                  </div>
+                )}
+                <div className="s-notice neutral">
+                  Conflict handling · concurrent edits merge at character level in the Loro CRDT; a rejected push becomes a
+                  CRDT merge and re-commit (no conflict files, no force-push). Every merge is a readable commit.
+                </div>
+              </div>
+
+              <div className="s-card">
+                <div className="gh-hero">
+                  <span className="gh-ico">
+                    <Icon name="branch" size={18} />
+                  </span>
+                  <div className="gh-meta">
+                    <div className="gh-repo">{gh?.connected ? gh.repo : settings.github_repo || "no repository yet"}</div>
+                    <div className="gh-sub">
+                      <span className={`gh-dot ${gh?.connected ? "on" : syncBusy === "github-connect" ? "busy" : ""}`} style={{ display: "inline-block", marginRight: 6 }} />
+                      {gh?.connected
+                        ? `Connected · branch ${gh.branch}`
+                        : syncBusy === "github-connect"
+                          ? "Connecting to GitHub…"
+                          : "Not connected · vault is local only"}
+                    </div>
+                  </div>
+                  <span className="state-chip" data-s={gh?.connected ? "green" : syncBusy === "github-connect" ? "accent" : ""} style={{ marginLeft: "auto" }}>
+                    <i />
+                    <span>{gh?.connected ? "Connected" : syncBusy === "github-connect" ? "Connecting…" : "Disconnected"}</span>
+                  </span>
+                </div>
+                <div className="s-fields">
+                  <label className="full">
+                    Repository
+                    <input
+                      className="s-input wide"
+                      data-testid="gh-repo"
+                      value={ghRepo}
+                      placeholder="owner/repo"
+                      spellCheck={false}
+                      disabled={!!gh?.connected || syncBusy === "github-connect"}
+                      onChange={(e) => setGhRepo(e.target.value)}
+                      onBlur={() => saveGhField("github_repo", ghRepo)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Branch
+                    <input
+                      className="s-input wide"
+                      data-testid="gh-branch"
+                      value={ghBranch}
+                      placeholder="main"
+                      spellCheck={false}
+                      disabled={!!gh?.connected || syncBusy === "github-connect"}
+                      onChange={(e) => setGhBranch(e.target.value)}
+                      onBlur={() => saveGhField("github_branch", ghBranch)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Remote
+                    <input className="s-input wide" value={gh?.remote_url || "origin"} spellCheck={false} disabled readOnly />
+                  </label>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">{gh?.connected ? "Disconnect this repository" : "Connect repository"}</div>
+                    <div className="sd">
+                      {gh?.connected
+                        ? `Local git stays intact; Aswattha stops pushing commits.${gh.last_push_ms ? ` Last push ${shortAgo(gh.last_push_ms)}.` : ""}`
+                        : "Pushes the vault as plain Markdown commits plus encrypted sync bundles using your system git credentials."}
+                    </div>
+                  </div>
+                  <div className="sc">
+                    {gh?.connected ? (
+                      <button className="pill-ghost" data-testid="gh-disconnect" disabled={syncBusy !== null} onClick={() => void githubDisconnect()}>
+                        Disconnect
+                      </button>
+                    ) : (
+                      <button
+                        className="pill-ink"
+                        data-testid="gh-connect"
+                        disabled={syncBusy === "github-connect"}
+                        onClick={() => void githubConnect(ghRepo, ghBranch)}
+                      >
+                        {syncBusy === "github-connect" ? "Connecting…" : "Connect repository"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {gh?.connected && (
+                  <>
+                    <div className="srow-s">
+                      <div className="sl">
+                        <div className="st">Bridge actions</div>
+                        <div className="sd">
+                          {gh.last_action ? `${gh.last_action}${gh.last_push_ms ? ` · last push ${shortAgo(gh.last_push_ms)}` : ""}${gh.last_pull_ms ? ` · last pull ${shortAgo(gh.last_pull_ms)}` : ""}` : "Push commits the vault; pull imports remote bundles; sync does both."}
+                        </div>
+                      </div>
+                      <div className="sc">
+                        <button className="pill-ghost" data-testid="gh-pull" disabled={syncBusy !== null} onClick={() => void githubPull()}>
+                          {syncBusy === "github-pull" ? "Pulling…" : "Pull"}
+                        </button>
+                        <button className="pill-ghost" data-testid="gh-push" disabled={syncBusy !== null} onClick={() => void githubPush()}>
+                          {syncBusy === "github-push" ? "Pushing…" : "Push"}
+                        </button>
+                        <button className="pill-ghost" data-testid="gh-sync" disabled={syncBusy !== null} onClick={() => void githubSync()}>
+                          {syncBusy === "github-sync" ? "Syncing…" : "Sync"}
+                        </button>
+                      </div>
+                    </div>
+                    {gh.last_error && (
+                      <div className="s-notice bad" data-testid="gh-error">
+                        {gh.last_error}
+                      </div>
+                    )}
+                  </>
+                )}
+                <ToggleRow
+                  title="Push on save"
+                  desc="Commits are batched: one push after 2 minutes of quiet, or on Save version. Manual Push and Sync always work."
+                  checked={settings.github_auto_push}
+                  testId="gh-auto-push"
+                  onChange={(v) => void updateSettings({ github_auto_push: v })}
+                />
+              </div>
+
+              <div className="s-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Devices</div>
+                    <div className="sd">
+                      {otherActive.length === 0
+                        ? "Only this device holds the vault key. Pair another to sync."
+                        : `${activeDevices.length} devices hold the vault key. Revoking rotates the vault key for future bundles.`}
+                    </div>
+                  </div>
+                  <div className="sc">
+                    <button
+                      className="pill-ink"
+                      data-testid="pair-btn"
+                      onClick={() => {
+                        if (pairOpen && pairing?.active) {
+                          closePair();
+                        } else {
+                          setPairOpen(true);
+                        }
+                      }}
+                    >
+                      Pair a device
+                    </button>
+                  </div>
+                </div>
+                <div className="dev-list" data-testid="device-list">
+                  {[...activeDevices, ...revokedDevices].map((d) => (
+                    <div className={`dev-row ${d.revoked_at_ms ? "revoked" : ""}`} key={d.device_id} data-device={d.name}>
+                      <span className="dev-ico">
+                        <Icon name="vault" size={15} />
+                      </span>
+                      <div className="dev-body">
+                        <div className="dev-name">
+                          {d.name}
+                          {d.is_current && <span className="this">this device</span>}
+                          {d.revoked_at_ms && <span className="revoked-chip">revoked</span>}
+                        </div>
+                        <div className="dev-meta">
+                          {d.revoked_at_ms
+                            ? `revoked ${timeAgo(d.revoked_at_ms)}`
+                            : `added ${timeAgo(d.added_at_ms)}`}{" "}
+                          · {d.short_id} · epoch {d.key_epoch}
+                        </div>
+                      </div>
+                      {!d.is_current && !d.revoked_at_ms && (
+                        <HoldAction
+                          label="Hold to revoke"
+                          holdingLabel="Revoking…"
+                          disabled={syncBusy === "revoke"}
+                          testId={`revoke-${d.name}`}
+                          onComplete={() => revokeDevice(d.device_id, vaultPassphrase || undefined)}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {pairOpen && (
+                  <div className="pair-sheet show" data-testid="pair-sheet">
+                    {!pairing || pairing.state === "idle" || pairing.state === "cancelled" ? (
+                      <>
+                        <div className="ps-label">PAIR A DEVICE · SAS KEY HANDOFF</div>
+                        <div className="ps-hint">
+                          Both devices show the same short code. Only after both confirm does the vault key get wrapped for
+                          the new device. No third party ever sees it.
+                        </div>
+                        <div className="ps-actions" style={{ flexWrap: "wrap", alignItems: "center" }}>
+                          <button className="pill-ink" data-testid="pair-host" onClick={() => void startPairHost()}>
+                            Host this vault
+                          </button>
+                          <span className="ps-or">or</span>
+                          <input
+                            className="s-input"
+                            style={{ flex: "1 1 240px" }}
+                            data-testid="pair-ticket-input"
+                            placeholder="Paste pairing ticket (aswattha-pair-v1:…)"
+                            value={pairTicket}
+                            spellCheck={false}
+                            onChange={(e) => setPairTicket(e.target.value)}
+                          />
+                          <button className="pill-ghost" data-testid="pair-join" onClick={() => void joinPair()}>
+                            Join a vault
+                          </button>
+                          <button className="pill-ghost" onClick={() => setPairOpen(false)}>
+                            Close
+                          </button>
+                        </div>
+                        {pairing?.state === "cancelled" && pairing.error && (
+                          <div className="ps-error" data-testid="pair-error">{pairing.error}</div>
+                        )}
+                      </>
+                    ) : pairing.state === "error" ? (
+                      <>
+                        <div className="ps-label">PAIRING FAILED</div>
+                        <div className="ps-error" data-testid="pair-error">{pairing.error ?? "Pairing failed"}</div>
+                        <div className="ps-actions">
+                          <button className="pill-ink" onClick={() => void startPairHost()}>
+                            Try again
+                          </button>
+                          <button className="pill-ghost" onClick={closePair}>
+                            Close
+                          </button>
+                        </div>
+                      </>
+                    ) : pairing.state === "paired" ? (
+                      <>
+                        <div className="ps-label">PAIRED · KEY HANDED OVER</div>
+                        <div className="ps-hint">
+                          {pairing.peer_name ? `Paired with ${pairing.peer_name}.` : "Pairing complete."} The new device holds
+                          the vault key for epoch {keys?.epoch ?? 1}.
+                        </div>
+                        <div className="ps-actions">
+                          <button className="pill-ink" data-testid="pair-done" onClick={closePair}>
+                            Done
+                          </button>
+                        </div>
+                      </>
+                    ) : pairing.state === "confirm" ? (
+                      <>
+                        <div className="ps-label">PAIRING CODE · COMPARE ON BOTH SCREENS</div>
+                        <div className="ps-code" data-testid="pair-sas">{pairing.sas ?? "····-····"}</div>
+                        <div className="ps-hint">
+                          Compare this code on the other device. Only confirm when both screens show the same code — a
+                          different code means the connection is being intercepted.
+                        </div>
+                        <div className="ps-actions">
+                          <button className="pill-ink" data-testid="pair-confirm" onClick={() => void pairConfirm(true)}>
+                            Codes match · Pair
+                          </button>
+                          <button className="pill-ghost" data-testid="pair-reject" onClick={() => void pairConfirm(false)}>
+                            Reject
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="ps-label">{pairing.role === "host" ? "WAITING FOR THE OTHER DEVICE" : "CONNECTING TO HOST"}</div>
+                        {pairing.role === "host" && pairing.ticket && (
+                          <>
+                            <div className="ps-ticket" data-testid="pair-ticket">{pairing.ticket}</div>
+                            <div className="ps-hint">
+                              On the other device: Settings → Sync &amp; devices → Pair a device → paste this ticket → Join a
+                              vault. The pairing code appears here as soon as it connects.
+                            </div>
+                            <div className="ps-actions" style={{ marginBottom: 10 }}>
+                              <button className="pill-ghost" onClick={() => copy(pairing.ticket ?? "", "pairing ticket")}>
+                                Copy ticket
+                              </button>
+                            </div>
+                          </>
+                        )}
+                        {pairing.role === "joiner" && (
+                          <div className="ps-hint">Waiting for the host to reply with the pairing code…</div>
+                        )}
+                        <div className="ps-actions">
+                          <button className="pill-ghost" data-testid="pair-cancel" onClick={closePair}>
+                            Cancel
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="s-card">
+                <div className="kv">
+                  <span className="k">Vault key fingerprint</span>
+                  <span className="v" data-testid="key-fingerprint">
+                    {keys?.has_keys ? `${keys.fingerprint} · epoch ${keys.epoch}` : "not initialised"}
+                  </span>
+                </div>
+                <div className="kv">
+                  <span className="k">Recovery passphrase</span>
+                  <span className="v" style={{ color: keys?.recovery_saved_at_ms ? "var(--green)" : "var(--amber)" }} data-testid="recovery-state">
+                    {keys?.recovery_saved_at_ms ? `Saved · ${dayLabel(keys.recovery_saved_at_ms)}` : "Not saved"}
+                  </span>
+                </div>
+                {!keys?.recovery_saved_at_ms && (
+                  <div className="srow-s">
+                    <div className="sl">
+                      <div className="st">Save a recovery passphrase</div>
+                      <div className="sd">
+                        No recovery passphrase saved. A fresh device cannot boot from the repo without one. The passphrase is
+                        kept in memory for this session; the vault file only stores the age-encrypted recovery copy.
+                      </div>
+                    </div>
+                    <div className="sc">
+                      <input
+                        className="s-input"
+                        type="password"
+                        data-testid="keys-passphrase"
+                        placeholder="At least 8 characters"
+                        value={vaultPassphrase}
+                        autoComplete="new-password"
+                        onChange={(e) => setVaultPassphrase(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && passphraseReady) void initKeys(vaultPassphrase);
+                        }}
+                      />
+                      <button
+                        className="pill-ink"
+                        data-testid="keys-save"
+                        disabled={!passphraseReady || syncBusy === "keys"}
+                        onClick={() => void initKeys(vaultPassphrase)}
+                      >
+                        {syncBusy === "keys" ? "Saving…" : "Save passphrase"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Export recovery bundle</div>
+                    <div className="sd">
+                      The age-encrypted recovery envelope (<code className="inline-code">recovery.age</code>). Keep it offline;
+                      it is useless without the passphrase.
+                    </div>
+                  </div>
+                  <div className="sc">
+                    <button className="pill-ghost" data-testid="export-recovery" disabled={!keys?.has_keys} onClick={() => void exportRecovery()}>
+                      Export bundle
+                    </button>
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Rotate vault key</div>
+                    <div className="sd">
+                      Rotating re-wraps the vault key for every device. Revoked devices stay locked out; existing bundles are
+                      not re-encrypted. Uses the recovery passphrase above.
+                    </div>
+                    {!passphraseReady && (
+                      <div className="sd" style={{ color: "var(--amber)" }}>
+                        Enter the recovery passphrase above (8+ characters) to enable rotation.
+                      </div>
+                    )}
+                  </div>
+                  <div className="sc">
+                    <HoldAction
+                      label="Hold to rotate"
+                      holdingLabel="Rotating…"
+                      disabled={!passphraseReady || syncBusy === "rotate" || !keys?.has_keys}
+                      testId="rotate-key"
+                      onComplete={() => rotateKey(vaultPassphrase)}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === "appearance" && (
+            <>
+              <h2>Appearance</h2>
+              <p className="sdesc">
+                Night is the ZettelFlow dark; Day is the light atlas. Inter carries the interface, JetBrains Mono holds the
+                instruments, and one accent marks selection, focus and links.
+              </p>
+              <div className="s-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Theme</div>
+                    <div className="sd">Auto follows the system light / dark preference.</div>
+                  </div>
+                  <div className="sc">
+                    <span className="theme-glyph" aria-hidden="true">
+                      <Icon name={app.theme === "night" ? "moon" : "sun"} size={14} />
+                    </span>
+                    <Seg<ThemeMode>
+                      label="Theme"
+                      testId="set-theme"
+                      value={settings.theme_mode}
+                      options={[
+                        { id: "day", label: "Day" },
+                        { id: "night", label: "Night" },
+                        { id: "auto", label: "Auto" },
+                      ]}
+                      onChange={(v) => void updateSettings({ theme_mode: v })}
+                    />
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Glass intensity</div>
+                    <div className="sd">How much the chrome refracts the light behind it: blur, saturation and rim strength. Off is flat and opaque.</div>
+                  </div>
+                  <div className="sc">
+                    <Seg<GlassLevel>
+                      label="Glass intensity"
+                      testId="set-glass"
+                      value={settings.glass}
+                      options={GLASS_OPTIONS}
+                      onChange={(v) => void updateSettings({ glass: v })}
+                    />
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Accent</div>
+                    <div className="sd">One accent for selection, focus and links. Indigo is the house colour; the others stay in the same saturation family.</div>
+                  </div>
+                  <div className="sc">
+                    <div className="swatches" role="group" aria-label="Accent">
+                      {ACCENT_SWATCHES.map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          className={`swatch ${settings.accent === a.id ? "on" : ""}`}
+                          style={{ background: a.color }}
+                          title={a.label}
+                          aria-label={`Accent ${a.label}`}
+                          data-accent={a.id}
+                          onClick={() => void updateSettings({ accent: a.id })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Font size</div>
+                    <div className="sd">Scales the reading and writing surface only. Title bar, sidebar and status bar stay put.</div>
+                  </div>
+                  <div className="sc">
+                    <Seg<number>
+                      label="Font size"
+                      testId="set-font-size"
+                      value={settings.font_size}
+                      options={FONT_SIZES.map((n) => ({ id: n, label: `${n}%` }))}
+                      onChange={(v) => void updateSettings({ font_size: v })}
+                    />
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Interface zoom</div>
+                    <div className="sd">Scales the note, Home and Settings panes — chrome and the window itself never zoom. Ctrl + / − / 0.</div>
+                  </div>
+                  <div className="sc">
+                    <div className="zoom-ctl" role="group" aria-label="Interface zoom">
+                      <button
+                        type="button"
+                        className="zoom-step"
+                        data-testid="zoom-out"
+                        aria-label="Zoom out"
+                        title="Zoom out (Ctrl+-)"
+                        onClick={app.zoomOut}
+                      >
+                        <Icon name="minimize" size={11} />
+                      </button>
+                      <input
+                        type="range"
+                        className="zoom-range"
+                        min={ZOOM_STEPS[0]}
+                        max={ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                        step={0.05}
+                        value={app.zoom}
+                        aria-label="Interface zoom"
+                        onChange={(e) => app.setZoom(Number(e.target.value))}
+                      />
+                      <button
+                        type="button"
+                        className="zoom-step"
+                        data-testid="zoom-in"
+                        aria-label="Zoom in"
+                        title="Zoom in (Ctrl+=)"
+                        onClick={app.zoomIn}
+                      >
+                        <Icon name="plus" size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        className="zoom-val"
+                        data-testid="zoom-reset"
+                        title="Reset zoom (Ctrl+0)"
+                        onClick={app.resetZoom}
+                      >
+                        {zoomPct}%
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="s-card">
+                <ToggleRow
+                  title="Film grain"
+                  desc="One static grain overlay over the whole window."
+                  checked={settings.grain}
+                  testId="set-grain"
+                  onChange={(v) => void updateSettings({ grain: v })}
+                />
+                <ToggleRow
+                  title="Serif reading face"
+                  desc="Note bodies switch to the serif reading face; the interface stays Inter."
+                  checked={settings.serif_face}
+                  testId="set-serif"
+                  onChange={(v) => void updateSettings({ serif_face: v })}
+                />
+                <ToggleRow
+                  title="Reduce motion"
+                  desc="Freezes graph time and removes entrance motion. Mirrors the OS setting when off."
+                  checked={settings.reduced_motion}
+                  testId="set-reduced"
+                  onChange={(v) => void updateSettings({ reduced_motion: v })}
+                />
+              </div>
+            </>
+          )}
+
+          {section === "editor" && (
+            <>
+              <h2>Editor</h2>
+              <p className="sdesc">
+                Every sentence is a block. A block can own children — branch deeper with Tab or the branch button — and
+                folded branches keep their depth behind a chip.
+              </p>
+              <div className="s-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Editor model</div>
+                    <div className="sd">Sentence stream shows branches, indent guides and the outline. Document flattens the same blocks into paragraphs.</div>
+                  </div>
+                  <div className="sc">
+                    <Seg<"stream" | "document">
+                      label="Editor model"
+                      testId="set-editor-mode"
+                      value={settings.editor_mode}
+                      options={[
+                        { id: "stream", label: "Stream" },
+                        { id: "document", label: "Document" },
+                      ]}
+                      onChange={(v) => void updateSettings({ editor_mode: v })}
+                    />
+                  </div>
+                </div>
+                <ToggleRow
+                  title="Indent guides"
+                  desc="A hairline per ancestor beside a nested block."
+                  checked={settings.indent_guides}
+                  testId="set-indent-guides"
+                  onChange={(v) => void updateSettings({ indent_guides: v })}
+                />
+                <ToggleRow
+                  title="History rail"
+                  desc="Manual saves in accent, quiet saves folded, deleted takes at the foot of each block."
+                  checked={settings.show_rail}
+                  testId="set-show-rail"
+                  onChange={(v) => void updateSettings({ show_rail: v })}
+                />
+              </div>
+              <div className="s-card">
+                <ToggleRow
+                  title="Link autocomplete"
+                  desc="Typing [[ lists every note; ![[ embeds a block. Plain titles become links when you finish the word."
+                  checked={settings.link_autocomplete}
+                  testId="set-link-autocomplete"
+                  onChange={(v) => void updateSettings({ link_autocomplete: v })}
+                />
+                <ToggleRow
+                  title="Live embeds"
+                  desc="An embedded block re-renders when its source block changes."
+                  checked={settings.embeds_live}
+                  testId="set-embeds-live"
+                  onChange={(v) => void updateSettings({ embeds_live: v })}
+                />
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Marks</div>
+                    <div className="sd">Select text for the floating toolbar: five highlight colours, five text colours, clear.</div>
+                  </div>
+                  <div className="sc">
+                    <span className="mono">5 + 5</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === "publish" && (
+            <>
+              <h2>Publish</h2>
+              <p className="sdesc">
+                Manual publish always shows the diff first: NEW / CHANGED / UNCHANGED / REMOVED. Drafts and private notes
+                never auto-publish.
+              </p>
+              <div className="s-card">
+                <div className="s-fields">
+                  <label className="full">
+                    Site
+                    <input
+                      className="s-input wide"
+                      data-testid="pub-site"
+                      value={pubSite}
+                      placeholder="study.ryzhe.me"
+                      spellCheck={false}
+                      onChange={(e) => setPubSite(e.target.value)}
+                      onBlur={() => savePublishField("publish_site", pubSite)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  </label>
+                  <label className="full">
+                    Publish token
+                    <input
+                      className="s-input wide tok-mask"
+                      data-testid="pub-token"
+                      type="password"
+                      value={pubToken}
+                      placeholder="Bearer token (or leave empty to use ASWATTHA_PUBLISH_TOKEN)"
+                      spellCheck={false}
+                      autoComplete="off"
+                      onChange={(e) => setPubToken(e.target.value)}
+                      onBlur={() => savePublishField("publish_token", pubToken)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="kv">
+                  <span className="k">Endpoint</span>
+                  <span className="v">{settings.publish_site} · /api/publish</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Token state</span>
+                  <span className="v" style={{ color: settings.publish_token.trim() ? "var(--green)" : "var(--amber)" }} data-testid="token-state">
+                    {settings.publish_token.trim()
+                      ? "set · from settings · bearer"
+                      : "not in settings — uses ASWATTHA_PUBLISH_TOKEN / token file when present"}
+                  </span>
+                </div>
+              </div>
+              <div className="s-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Default visibility</div>
+                    <div className="sd">Applied to notes the first time you publish them (Private notes stay local; Unlisted is hidden behind the study-site login; Garden is public).</div>
+                  </div>
+                  <div className="sc">
+                    <Seg<Visibility>
+                      label="Default visibility"
+                      testId="set-visibility"
+                      value={settings.default_visibility}
+                      options={[
+                        { id: "private", label: "Private" },
+                        { id: "unlisted", label: "Unlisted" },
+                        { id: "public", label: "Garden" },
+                      ]}
+                      onChange={(v) => void updateSettings({ default_visibility: v })}
+                    />
+                  </div>
+                </div>
+                <ToggleRow
+                  title="Auto-publish notes marked publish: true"
+                  desc="Off. Only Garden/Unlisted notes with the flag update when saved; drafts and private notes never auto-publish."
+                  checked={settings.auto_publish}
+                  testId="set-auto-publish"
+                  onChange={(v) => void updateSettings({ auto_publish: v })}
+                />
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Publish dialog</div>
+                    <div className="sd">Open a note and press Publish. The dialog shows the vault diff, the note's paragraph diff, a reader preview, rollback and unpublish.</div>
+                  </div>
+                  <div className="sc">
+                    <button
+                      className="pill-ghost"
+                      onClick={() => {
+                        if (app.activeTab.kind === "note" && app.activeTab.noteId) {
+                          w12.openPublish(app.activeTab.noteId);
+                        } else {
+                          app.toast("Open a note first, then press Publish");
+                        }
+                      }}
+                    >
+                      Open publish for current note
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === "about" && (
+            <>
+              <h2>About</h2>
+              <p className="sdesc">
+                Aswattha is a thinking system: notes that argue, a graph that shows the shape of them, and a stream of
+                thought that can branch.
+              </p>
+              <div className="s-card">
+                <div className="about-hero">
+                  <span className="brand-mark" style={{ width: 46, height: 46, borderRadius: 14 }}>
+                    <BrandMark size={24} />
+                  </span>
+                  <div>
+                    <div className="about-name">Aswattha</div>
+                    <div className="about-tag">v0.2.0 · desktop · 30 Dec 2026</div>
+                  </div>
+                </div>
+                <div className="kv">
+                  <span className="k">Application</span>
+                  <span className="v">Aswattha desktop · Tauri 2.11 · React 19 · CodeMirror 6</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Vault format</span>
+                  <span className="v">Markdown projection + Loro document + SQLite index</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Sync</span>
+                  <span className="v">iroh 1.x · age post-quantum envelopes · Loro CRDT · GitHub bridge</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Publish</span>
+                  <span className="v">{site} · /api/publish · bearer token</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Type</span>
+                  <span className="v">Inter (SIL OFL) · JetBrains Mono (SIL OFL)</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Repository</span>
+                  <span className="v">github.com/Ryzhie/aswattha · private</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Data</span>
+                  <span className="v">Local-first · no telemetry · AI off by default</span>
+                </div>
+              </div>
+              <div className="s-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Keyboard</div>
+                    <div className="sd">Every surface has a shortcut; the palette (Ctrl+K) lists them all with their keys.</div>
+                  </div>
+                </div>
+                <div className="s-keys">
+                  {SHORTCUTS.map((sc) => (
+                    <div className="s-key" key={sc.label}>
+                      <span>{sc.label}</span>
+                      <span className="kbds">
+                        {sc.keys.map((k) => (
+                          <kbd key={k}>{k}</kbd>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="s-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Documentation</div>
+                    <div className="sd">The design system, keyboard map and vault model live in the repository docs.</div>
+                  </div>
+                  <div className="sc">
+                    <a className="link-ext" href="https://github.com/Ryzhie/aswattha" target="_blank" rel="noreferrer">
+                      Open repository ↗
+                    </a>
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Report an issue</div>
+                    <div className="sd">Bugs and rough edges go to the private repository.</div>
+                  </div>
+                  <div className="sc">
+                    <a className="link-ext" href="https://github.com/Ryzhie/aswattha/issues" target="_blank" rel="noreferrer">
+                      Report an issue ↗
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
-      </section>
+      </div>
     </div>
   );
 }
