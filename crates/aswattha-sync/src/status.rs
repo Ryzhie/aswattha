@@ -51,6 +51,18 @@ struct Inner {
     docs: BTreeMap<String, SyncStatus>,
 }
 
+impl Inner {
+    fn fail_in_flight(&mut self, state: SyncState, error: &str) {
+        for entry in self.docs.values_mut() {
+            if entry.state == SyncState::Syncing {
+                entry.state = state;
+                entry.last_error = Some(error.to_string());
+                entry.pending_docs = 0;
+            }
+        }
+    }
+}
+
 /// Thread-safe holder for vault and per-doc sync statuses.
 #[derive(Debug)]
 pub struct StatusBoard {
@@ -137,18 +149,26 @@ impl StatusBoard {
         }
     }
 
-    /// Connection-level failure: we could not reach any peer.
+    /// Connection-level failure: we could not reach any peer. In-flight docs
+    /// fail with the vault, so a doc is never left `Syncing` under an
+    /// `Offline` vault.
     pub fn set_offline(&self, error: &str) {
         let mut inner = self.inner.lock().expect("status lock");
         inner.vault.state = SyncState::Offline;
         inner.vault.last_error = Some(error.to_string());
+        inner.vault.pending_docs = 0;
+        inner.fail_in_flight(SyncState::Offline, error);
     }
 
-    /// Protocol / apply failure while a peer was connected.
+    /// Protocol / apply failure while a peer was connected. In-flight docs
+    /// fail with the vault, so a doc is never left `Syncing` under an
+    /// `Error` vault.
     pub fn set_error(&self, error: &str) {
         let mut inner = self.inner.lock().expect("status lock");
         inner.vault.state = SyncState::Error;
         inner.vault.last_error = Some(error.to_string());
+        inner.vault.pending_docs = 0;
+        inner.fail_in_flight(SyncState::Error, error);
     }
 
     pub fn mark_doc_error(&self, id: &DocId, error: &str) {
@@ -202,5 +222,61 @@ mod tests {
         let snap = board.snapshot_json();
         assert_eq!(snap["vault"]["state"], "error");
         assert_eq!(snap["docs"]["note:n1"]["state"], "error");
+    }
+
+    #[test]
+    fn begin_sync_then_set_offline_clears_in_flight_docs() {
+        let board = StatusBoard::new();
+        let synced = DocId::Note("synced".into());
+        let in_flight = vec![DocId::Vault, DocId::Note("n1".into())];
+
+        board.begin_sync(std::slice::from_ref(&synced), Some("peer-a"));
+        board.finish_synced(std::slice::from_ref(&synced), 1000, Some("peer-a"));
+        board.begin_sync(&in_flight, Some("peer-a"));
+        assert_eq!(board.vault_status().pending_docs, 2);
+        assert_eq!(board.doc_status(&in_flight[1]).state, SyncState::Syncing);
+
+        board.set_offline("no route");
+
+        let vault = board.vault_status();
+        assert_eq!(vault.state, SyncState::Offline);
+        assert_eq!(vault.last_error.as_deref(), Some("no route"));
+        assert_eq!(vault.pending_docs, 0);
+        for id in &in_flight {
+            let doc = board.doc_status(id);
+            assert_eq!(doc.state, SyncState::Offline, "in-flight doc {id:?}");
+            assert_eq!(doc.last_error.as_deref(), Some("no route"));
+            assert_eq!(doc.pending_docs, 0);
+        }
+        // Docs that were not in flight keep their last status.
+        let kept = board.doc_status(&synced);
+        assert_eq!(kept.state, SyncState::Synced);
+        assert_eq!(kept.last_synced_ms, Some(1000));
+    }
+
+    #[test]
+    fn begin_sync_then_set_error_clears_in_flight_docs() {
+        let board = StatusBoard::new();
+        let docs = vec![
+            DocId::Vault,
+            DocId::Note("n1".into()),
+            DocId::Note("n2".into()),
+        ];
+        board.begin_sync(&docs, Some("peer-a"));
+        assert_eq!(board.vault_status().state, SyncState::Syncing);
+        assert_eq!(board.vault_status().pending_docs, 3);
+
+        board.set_error("bad vault id");
+
+        let vault = board.vault_status();
+        assert_eq!(vault.state, SyncState::Error);
+        assert_eq!(vault.last_error.as_deref(), Some("bad vault id"));
+        assert_eq!(vault.pending_docs, 0);
+        for id in &docs {
+            let doc = board.doc_status(id);
+            assert_eq!(doc.state, SyncState::Error, "in-flight doc {id:?}");
+            assert_eq!(doc.last_error.as_deref(), Some("bad vault id"));
+            assert_eq!(doc.pending_docs, 0);
+        }
     }
 }

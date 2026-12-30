@@ -456,7 +456,7 @@ async fn catchup_loop_heals_automatically() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     let note_id = create_note(&dir_a, "Loop Note", "arrives via the catch-up loop");
     let mut received = false;
-    for _ in 0..80 {
+    for _ in 0..200 {
         if SyncStore::open(&dir_b)
             .ok()
             .and_then(|s| s.load_note_doc(&note_id).ok())
@@ -475,12 +475,18 @@ async fn catchup_loop_heals_automatically() {
         render_note_on_disk(&dir_b, &note_id),
         render_note_on_disk(&dir_a, &note_id)
     );
-    assert_eq!(node_a.status().vault_status().state, SyncState::Synced);
 
+    // Stop the loop before reading the vault status: the loop only breaks
+    // between rounds, so any round in flight (which leaves the vault Syncing)
+    // finishes and marks the vault Synced before the handle returns.
     shutdown.notify_one();
-    let _ = tokio::time::timeout(Duration::from_secs(2), loop_handle)
+    tokio::time::timeout(Duration::from_secs(10), loop_handle)
         .await
-        .unwrap();
+        .expect("catch-up loop should stop")
+        .expect("catch-up loop task should not panic");
+    let status = node_a.status().vault_status();
+    assert_eq!(status.state, SyncState::Synced);
+    assert!(status.last_synced_ms.is_some());
     ep_a.close().await;
     ep_b.close().await;
     server_b.abort();

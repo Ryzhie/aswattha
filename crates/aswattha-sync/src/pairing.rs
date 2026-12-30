@@ -47,6 +47,15 @@ use crate::vaultdoc::DeviceRecord;
 /// accept the pairing.
 pub type ConfirmFn = Arc<dyn Fn(&SasCode) -> bool + Send + Sync>;
 
+/// Bound on a rejection drain where we wait for the peer to read our final
+/// frame and close the connection: long enough under load, short enough that
+/// a dead peer cannot hang the handler.
+const PAIRING_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Bound on the joiner's brief drain after its final frame; once the joiner
+/// has already rejected, the peer's reply is advisory.
+const PAIRING_REPLY_TIMEOUT: Duration = Duration::from_millis(400);
+
 /// Outcome of a successful pairing (joiner side).
 #[derive(Clone, Debug)]
 pub struct PairOutcome {
@@ -396,7 +405,7 @@ pub async fn pair_as_joiner(
     .await?;
     let _ = send.finish();
     // Wait for the host's final Done so it knows we accepted before we close.
-    let _ = tokio::time::timeout(Duration::from_millis(800), read_pair_frame(&mut recv)).await;
+    let _ = tokio::time::timeout(PAIRING_CLOSE_TIMEOUT, read_pair_frame(&mut recv)).await;
     conn.close(0u32.into(), b"paired");
     Ok(PairOutcome {
         vault_id,
@@ -412,7 +421,20 @@ pub async fn pair_as_joiner(
 async fn send_pair_and_drain(send: &mut SendStream, recv: &mut RecvStream, msg: PairMessage) {
     let _ = write_frame(send, &FrameHeader::Pair(msg), &[]).await;
     let _ = send.finish();
-    let _ = tokio::time::timeout(Duration::from_millis(400), read_frame(recv)).await;
+    let _ = tokio::time::timeout(PAIRING_REPLY_TIMEOUT, read_frame(recv)).await;
+}
+
+/// Send a terminal pairing frame (Abort or Done) and keep the connection open
+/// until the peer closes it (or the timeout elapses). Dropping the connection
+/// as soon as one peer frame arrives can discard the terminal frame before the
+/// peer reads it; waiting for the peer's close guarantees it was delivered.
+async fn send_pair_and_wait_close(send: &mut SendStream, recv: &mut RecvStream, msg: PairMessage) {
+    let _ = write_frame(send, &FrameHeader::Pair(msg), &[]).await;
+    let _ = send.finish();
+    let _ = tokio::time::timeout(PAIRING_CLOSE_TIMEOUT, async {
+        while let Ok(Some(_)) = read_frame(recv).await {}
+    })
+    .await;
 }
 
 async fn read_pair_frame(recv: &mut RecvStream) -> Result<PairMessage> {
@@ -444,7 +466,7 @@ pub async fn handle_pair_responder(
             nonce,
         } => (endpoint_id, wrap_recipient, nonce),
         other => {
-            send_pair_and_drain(
+            send_pair_and_wait_close(
                 &mut send,
                 &mut recv,
                 PairMessage::Abort {
@@ -458,7 +480,7 @@ pub async fn handle_pair_responder(
         }
     };
     if joiner_id != conn.remote_id().to_string() {
-        send_pair_and_drain(
+        send_pair_and_wait_close(
             &mut send,
             &mut recv,
             PairMessage::Abort {
@@ -471,7 +493,7 @@ pub async fn handle_pair_responder(
         ));
     }
     if joiner_recipient.parse::<age::pq::Recipient>().is_err() {
-        send_pair_and_drain(
+        send_pair_and_wait_close(
             &mut send,
             &mut recv,
             PairMessage::Abort {
@@ -482,7 +504,7 @@ pub async fn handle_pair_responder(
         return Err(SyncError::Protocol("invalid joiner wrap recipient".into()));
     }
     let Some(ring) = KeyRing::load(&node.store().local_dir().join("keyring.json"))? else {
-        send_pair_and_drain(
+        send_pair_and_wait_close(
             &mut send,
             &mut recv,
             PairMessage::Abort {
@@ -521,7 +543,7 @@ pub async fn handle_pair_responder(
         None => false,
     };
     if !accepted {
-        send_pair_and_drain(
+        send_pair_and_wait_close(
             &mut send,
             &mut recv,
             PairMessage::Abort {
@@ -536,7 +558,7 @@ pub async fn handle_pair_responder(
     match confirm {
         PairMessage::Confirm { accepted: true } => {}
         PairMessage::Confirm { accepted: false } => {
-            send_pair_and_drain(
+            send_pair_and_wait_close(
                 &mut send,
                 &mut recv,
                 PairMessage::Abort {
@@ -616,17 +638,15 @@ pub async fn handle_pair_responder(
             .join(device_envelope_rel_path(&joiner_id)),
         &wrapped_key,
     )?;
-    let _ = write_frame(
+    send_pair_and_wait_close(
         &mut send,
-        &FrameHeader::Pair(PairMessage::Done {
+        &mut recv,
+        PairMessage::Done {
             ok: true,
             detail: None,
-        }),
-        &[],
+        },
     )
     .await;
-    let _ = send.finish();
-    let _ = tokio::time::timeout(Duration::from_millis(400), read_frame(&mut recv)).await;
     conn.close(0u32.into(), b"paired");
     Ok(())
 }
