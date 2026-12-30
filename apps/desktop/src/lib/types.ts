@@ -491,4 +491,581 @@ export interface Backend {
   saveBoard(file: BoardFile): Promise<BoardSummary>;
   createBoard(title?: string): Promise<BoardFile>;
   deleteBoard(id: string): Promise<boolean>;
+  libraryOverview(): Promise<LibraryView>;
+  sourceCreate(input: NewSource): Promise<SourceDetail>;
+  sourceImportFile(input: ImportSourceInput): Promise<SourceDetail>;
+  sourceGet(id: string): Promise<SourceDetail>;
+  sourceUpdate(id: string, patch: SourcePatch): Promise<SourceDetail>;
+  sourceSetReading(input: SourceReadingInput): Promise<SourceDetail>;
+  sourceDelete(id: string): Promise<boolean>;
+  sourceAnnotate(input: NewAnnotation): Promise<Annotation>;
+  sourceUpdateAnnotation(input: UpdateAnnotationInput): Promise<Annotation>;
+  sourceDeleteAnnotation(input: AnnotationRef): Promise<boolean>;
+  sourceQuoteToNote(input: QuoteToNoteInput): Promise<NoteSummary>;
+  sourceMirror(id: string): Promise<MirrorView>;
+  sourceDna(id: string): Promise<SourceDNA>;
+  sourceRebuildDna(id: string): Promise<SourceDetail>;
+  shelfCreate(name: string): Promise<Shelf>;
+  shelfDelete(id: string): Promise<boolean>;
+  vocabularyGrowth(): Promise<GrowthPoint[]>;
+  lexiconOverview(): Promise<LexiconOverview>;
+  lexiconWord(query: string): Promise<WordCard>;
+  lexiconLookup(input: LexiconLookupInput): Promise<WordCard>;
+  lexiconAdd(input: LexiconAddInput): Promise<WordCard>;
+  lexiconSetGloss(input: LexiconGlossInput): Promise<WordCard>;
+  lexiconReview(input: LexiconReviewInput): Promise<WordCard>;
+  sheetTemplate(paper: SheetPaper): Promise<string>;
+  captureOcr(input: CaptureOcrInput): Promise<CaptureSheet>;
+  captureCommit(input: CaptureCommitInput): Promise<CaptureCommitResult>;
+  captureDiscard(id: string): Promise<boolean>;
+  captureList(): Promise<CaptureSheet[]>;
+  captureGet(id: string): Promise<CaptureSheet | null>;
+  captureUpdateBlocks(input: CaptureUpdateInput): Promise<CaptureSheet>;
+}
+
+// ----- W15: Library, linguistic mirror, lexicon, field sheets --------------
+
+export type SourceKind = "book" | "essay" | "article" | "video" | "talk" | "paper" | "lecture" | "podcast" | "spec" | "url" | "pdf" | "epub" | "other";
+export type ReadingState = "unread" | "reading" | "finished" | "abandoned";
+export type Mastery = "seen" | "looked_up" | "recognised" | "used" | "owned";
+export type Pos = "noun" | "verb" | "adjective" | "adverb" | "other";
+export type SheetPaper = "a6" | "a5" | "a4";
+export type CaptureTarget = "new_note" | "note" | "think";
+export type CaptureStatus = "preview" | "committed" | "discarded";
+
+export interface Shelf {
+  id: string;
+  name: string;
+  created_at: number;
+}
+
+export interface Source {
+  id: string;
+  note_id: string;
+  title: string;
+  author?: string | null;
+  kind: SourceKind;
+  url?: string | null;
+  year?: number | null;
+  hash: string;
+  added_at: number;
+  updated_at: number;
+  chunks: number;
+  words: number;
+  reading_state: ReadingState;
+  progress: number;
+  shelf_id?: string | null;
+  admitted_by?: string | null;
+  cut_reason?: string | null;
+  tags: string[];
+  path: string;
+  coverage: number;
+}
+
+export interface LibraryCounts {
+  total: number;
+  unread: number;
+  reading: number;
+  finished: number;
+  abandoned: number;
+  by_kind: Record<string, number>;
+}
+
+export interface LibraryView {
+  sources: Source[];
+  shelves: Shelf[];
+  counts: LibraryCounts;
+}
+
+export interface NewSource {
+  title: string;
+  author?: string | null;
+  kind?: SourceKind | null;
+  url?: string | null;
+  year?: number | null;
+  text: string;
+  shelf_id?: string | null;
+  tags?: string[];
+  admitted_by?: string | null;
+  reading_state?: ReadingState | null;
+}
+
+export interface ImportSourceInput {
+  filename: string;
+  data_base64?: string | null;
+  text?: string | null;
+  title?: string | null;
+  author?: string | null;
+  kind?: SourceKind | null;
+  url?: string | null;
+  year?: number | null;
+  shelf_id?: string | null;
+  tags?: string[];
+  admitted_by?: string | null;
+}
+
+export interface SourcePatch {
+  title?: string | null;
+  author?: string | null;
+  kind?: SourceKind | null;
+  url?: string | null;
+  year?: number | null;
+  shelf_id?: string | null;
+  clear_shelf?: boolean;
+  reading_state?: ReadingState | null;
+  progress?: number | null;
+  tags?: string[] | null;
+  cut_reason?: string | null;
+}
+
+export interface SourceReadingInput {
+  id: string;
+  reading_state?: ReadingState | null;
+  progress?: number | null;
+}
+
+export interface Annotation {
+  id: string;
+  source_id: string;
+  block_id: string;
+  start: number;
+  end: number;
+  quote: string;
+  kind: "highlight" | "note";
+  note?: string | null;
+  color?: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface NewAnnotation {
+  source_id: string;
+  block_id: string;
+  start: number;
+  end: number;
+  quote?: string | null;
+  kind?: "highlight" | "note" | null;
+  note?: string | null;
+  color?: string | null;
+}
+
+export interface AnnotationRef {
+  source_id: string;
+  annotation_id: string;
+}
+
+export interface UpdateAnnotationInput {
+  source_id: string;
+  annotation_id: string;
+  note?: string | null;
+  color?: string | null;
+}
+
+export interface QuoteToNoteInput {
+  source_id: string;
+  block_id: string;
+  start: number;
+  end: number;
+  note?: string | null;
+}
+
+export interface SourceBlock {
+  id: string;
+  position: number;
+  text: string;
+  kind: string;
+  depth: number;
+}
+
+export interface SourceChunk {
+  id: string;
+  block_id: string;
+  paragraph: number;
+  sentence: number;
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface PhrasePosition {
+  block_id: string;
+  paragraph: number;
+  sentence: number;
+  chunk_id: string;
+  start: number;
+  end: number;
+}
+
+export interface KeyPhrase {
+  term: string;
+  words: string[];
+  score: number;
+  tfidf: number;
+  count: number;
+  positions: PhrasePosition[];
+}
+
+export interface RareWord {
+  word: string;
+  count: number;
+}
+
+export interface ConnectiveCount {
+  term: string;
+  count: number;
+}
+
+export interface PersonProfile {
+  first: number;
+  second: number;
+  third: number;
+}
+
+export interface TenseProfile {
+  past: number;
+  present: number;
+  future: number;
+}
+
+export interface PunctuationProfile {
+  exclamation: number;
+  question: number;
+  semicolon: number;
+  colon: number;
+  em_dash: number;
+  parenthesis: number;
+  comma: number;
+}
+
+export interface VocabularyFingerprint {
+  total_words: number;
+  unique_words: number;
+  type_token_ratio: number;
+  avg_sentence_length: number;
+  avg_word_length: number;
+  hapax_count: number;
+  rare_count: number;
+  common_count: number;
+  rare_words: RareWord[];
+  connectives: ConnectiveCount[];
+  person: PersonProfile;
+  tense: TenseProfile;
+  punctuation: PunctuationProfile;
+}
+
+export interface SourceCluster {
+  id: string;
+  label: string;
+  terms: string[];
+  paragraphs: number[];
+  chunks: string[];
+  size: number;
+}
+
+export interface ChainStep {
+  role: string;
+  sentence_id: string;
+  chunk_id: string;
+  text: string;
+  paragraph: number;
+  sentence: number;
+}
+
+export interface SourceChain {
+  section: string;
+  steps: ChainStep[];
+}
+
+export interface SourceSection {
+  name: string;
+  paragraphs: number[];
+}
+
+export interface SourceStats {
+  paragraphs: number;
+  sentences: number;
+  words: number;
+  unique_words: number;
+  key_phrases: number;
+  clusters: number;
+  chains: number;
+}
+
+export interface SourceDNA {
+  schema: number;
+  source_id: string;
+  computed_at: number;
+  stats: SourceStats;
+  chunks: SourceChunk[];
+  sections: SourceSection[];
+  key_phrases: KeyPhrase[];
+  fingerprint: VocabularyFingerprint;
+  clusters: SourceCluster[];
+  chains: SourceChain[];
+}
+
+export interface SourceDetail {
+  source: Source;
+  blocks: SourceBlock[];
+  annotations: Annotation[];
+  dna: SourceDNA;
+  shelves: Shelf[];
+}
+
+export interface MirrorContext {
+  note_id: string;
+  note_title: string;
+  block_id: string;
+  snippet: string;
+  kind: "own" | "literature" | "quote";
+}
+
+export interface MirrorTerm {
+  term: string;
+  kind: "phrase" | "word";
+  status: "metabolised" | "encountered" | "unmetabolised";
+  source_count: number;
+  own_count: number;
+  encountered_count: number;
+  words: string[];
+  first_own_note_id?: string | null;
+  first_own_note_title?: string | null;
+  first_own_block_id?: string | null;
+  first_own_at?: number | null;
+  contexts: MirrorContext[];
+}
+
+export interface MirrorSection {
+  section: string;
+  phrase_total: number;
+  phrase_metabolised: number;
+  coverage: number;
+}
+
+export interface MirrorView {
+  source_id: string;
+  source_title: string;
+  coverage: number;
+  word_coverage: number;
+  overall_coverage: number;
+  phrase_total: number;
+  phrase_metabolised: number;
+  word_total: number;
+  word_metabolised: number;
+  terms: MirrorTerm[];
+  sections: MirrorSection[];
+  nudge: MirrorTerm[];
+  vocabulary_growth: GrowthPoint[];
+}
+
+// ----- Lexicon -------------------------------------------------------------
+
+export interface WordForm {
+  form: string;
+  pos: Pos;
+  count: number;
+  observed: boolean;
+}
+
+export interface ReviewState {
+  enabled: boolean;
+  due_at: number;
+  interval_days: number;
+  ease: number;
+  reps: number;
+  lapses: number;
+  last_reviewed_at?: number | null;
+  last_grade?: string | null;
+}
+
+export interface WordSummary {
+  id: string;
+  lemma: string;
+  family_id: string;
+  family_root: string;
+  gloss?: string | null;
+  mastery: Mastery;
+  mastery_index: number;
+  use_count: number;
+  source_count: number;
+  use_notes: number;
+  use_blocks: number;
+  forms: WordForm[];
+  due: boolean;
+  due_at: number;
+  review_enabled: boolean;
+  looked_up: boolean;
+  recalled: boolean;
+  added_manually: boolean;
+  first_seen_at: number;
+  last_used_at?: number | null;
+}
+
+export interface FamilyView {
+  id: string;
+  root: string;
+  members: string[];
+  member_ids: string[];
+  size: number;
+}
+
+export interface LexiconStats {
+  total_words: number;
+  total_families: number;
+  due_count: number;
+  source_words: number;
+  own_words: number;
+  by_mastery: Record<string, number>;
+}
+
+export interface GrowthPoint {
+  week: string;
+  start_ms: number;
+  new_words: number;
+  total_words: number;
+  source_words: number;
+}
+
+export interface LexiconOverview {
+  words: WordSummary[];
+  families: FamilyView[];
+  stats: LexiconStats;
+  due: WordSummary[];
+  growth: GrowthPoint[];
+  updated_at: number;
+}
+
+export interface WordOccurrence {
+  note_id: string;
+  note_title: string;
+  note_path: string;
+  note_kind: "own" | "literature" | "source";
+  block_id: string;
+  count: number;
+  snippet: string;
+  at: number;
+}
+
+export interface Encounter {
+  id: string;
+  word_id: string;
+  ref_kind: string;
+  ref_id: string;
+  snippet: string;
+  at: number;
+}
+
+export interface WordCard {
+  word: WordSummary;
+  family: FamilyView;
+  family_members: WordSummary[];
+  occurrences: WordOccurrence[];
+  encounters: Encounter[];
+  review: ReviewState;
+}
+
+export interface LexiconLookupInput {
+  word: string;
+  source_id?: string | null;
+  block_id?: string | null;
+  snippet?: string | null;
+}
+
+export interface LexiconAddInput {
+  word: string;
+  gloss?: string | null;
+}
+
+export interface LexiconGlossInput {
+  word_id: string;
+  gloss?: string | null;
+}
+
+export interface LexiconReviewInput {
+  word_id: string;
+  grade: "again" | "hard" | "good" | "easy";
+  now_ms?: number | null;
+}
+
+// ----- Field sheets capture -------------------------------------------------
+
+export interface SheetLine {
+  text: string;
+  y: number;
+  x: number;
+  width: number;
+  confidence: number;
+  sigil?: string | null;
+  depth: number;
+}
+
+export interface SheetBlock {
+  kind: string;
+  step?: number | null;
+  depth: number;
+  text: string;
+  sigil?: string | null;
+  confidence: number;
+  low_confidence: boolean;
+  facsimile: boolean;
+  line_start: number;
+  line_end: number;
+}
+
+export interface ParsedSheet {
+  blocks: SheetBlock[];
+  lines: SheetLine[];
+  raw_text: string;
+  source_ref?: string | null;
+  sheet_code?: string | null;
+  date_text?: string | null;
+  confidence: number;
+  low_confidence_blocks: number;
+  warnings: string[];
+}
+
+export interface CaptureSheet {
+  id: string;
+  image_path?: string | null;
+  ocr_json?: string | null;
+  confidence: number;
+  status: CaptureStatus;
+  target_kind?: string | null;
+  target_note_id?: string | null;
+  target_thought_id?: string | null;
+  source_ref?: string | null;
+  created_at: number;
+  committed_at?: number | null;
+  blocks_added: number;
+  facsimile: boolean;
+  parsed?: ParsedSheet | null;
+}
+
+export interface CaptureOcrInput {
+  image_base64?: string | null;
+  filename?: string | null;
+  text?: string | null;
+  source_ref?: string | null;
+}
+
+export interface CaptureCommitInput {
+  capture_id: string;
+  target: CaptureTarget;
+  note_id?: string | null;
+  title?: string | null;
+  blocks?: SheetBlock[] | null;
+}
+
+export interface CaptureCommitResult {
+  capture_id: string;
+  target_kind: string;
+  note_id?: string | null;
+  note_title?: string | null;
+  thought_id?: string | null;
+  blocks_added: number;
+}
+
+export interface CaptureUpdateInput {
+  id: string;
+  blocks: SheetBlock[];
 }

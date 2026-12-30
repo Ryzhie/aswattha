@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148mm" height="210mm" viewBox="0 0 148 210">
+  <rect x="0" y="0" width="148" height="210" fill="#ffffff"/>
+  <g fill="none" stroke="#1b1c24" stroke-width="0.35" font-family="Inter, Helvetica, Arial, sans-serif">
+    <rect x="8" y="8" width="132" height="194" rx="1.2"/>
+    <rect x="8" y="8" width="44" height="12" rx="1.2"/>
+    <rect x="96" y="8" width="44" height="12" rx="1.2"/>
+    <text x="10.4" y="11.2" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">ID / ADDRESS</text>
+    <text x="98.4" y="11.2" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">DATE</text>
+    <text x="74" y="8" text-anchor="middle" font-size="2.6" fill="#1b1c24" stroke="none" letter-spacing=".9" font-weight="600">ASWATTHA · FIELD SHEET</text>
+    <text x="8" y="30.4" font-size="2.15" fill="#7b7f8c" stroke="none">> branch   ? question   ! claim   = definition   + evidence   / contrast   ~ fleeting   \ aside   1–9 step</text>
+    <line x1="8" y1="33" x2="8" y2="186"/>
+    <line x1="20" y1="33" x2="20" y2="186"/>
+    <line x1="140" y1="33" x2="140" y2="186"/>
+    <line x1="11" y1="33" x2="11" y2="186" stroke="#c9ccd6" stroke-width="0.18" stroke-dasharray="1.1 1.6"/>
+    <line x1="14" y1="33" x2="14" y2="186" stroke="#c9ccd6" stroke-width="0.18" stroke-dasharray="1.1 1.6"/>
+    <line x1="17" y1="33" x2="17" y2="186" stroke="#c9ccd6" stroke-width="0.18" stroke-dasharray="1.1 1.6"/>
+    <text x="10.2" y="36" font-size="1.8" fill="#a5a8b4" stroke="none" letter-spacing=".3">1 2 3</text>
+    <line x1="24" y1="37" x2="140" y2="37" stroke="#9ea2b0" stroke-width="0.22"/>
+    <line x1="24" y1="45" x2="140" y2="45" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="53" x2="140" y2="53" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="61" x2="140" y2="61" stroke="#9ea2b0" stroke-width="0.22"/>
+    <line x1="24" y1="69" x2="140" y2="69" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="77" x2="140" y2="77" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="85" x2="140" y2="85" stroke="#9ea2b0" stroke-width="0.22"/>
+    <line x1="24" y1="93" x2="140" y2="93" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="101" x2="140" y2="101" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="109" x2="140" y2="109" stroke="#9ea2b0" stroke-width="0.22"/>
+    <line x1="24" y1="117" x2="140" y2="117" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="125" x2="140" y2="125" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="133" x2="140" y2="133" stroke="#9ea2b0" stroke-width="0.22"/>
+    <line x1="24" y1="141" x2="140" y2="141" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="149" x2="140" y2="149" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="157" x2="140" y2="157" stroke="#9ea2b0" stroke-width="0.22"/>
+    <line x1="24" y1="165" x2="140" y2="165" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="173" x2="140" y2="173" stroke="#d9dce4" stroke-width="0.16"/>
+    <line x1="24" y1="181" x2="140" y2="181" stroke="#9ea2b0" stroke-width="0.22"/>
+    <line x1="30" y1="33" x2="30" y2="186" stroke="#e4e7ee" stroke-width="0.14" stroke-dasharray="0.5 1.8"/>
+    <line x1="36" y1="33" x2="36" y2="186" stroke="#e4e7ee" stroke-width="0.14" stroke-dasharray="0.5 1.8"/>
+    <line x1="42" y1="33" x2="42" y2="186" stroke="#e4e7ee" stroke-width="0.14" stroke-dasharray="0.5 1.8"/>
+    <rect x="8" y="188" width="132" height="14" rx="1.2"/>
+    <line x1="89.840004" y1="188" x2="89.840004" y2="202"/>
+    <text x="10.4" y="191.4" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">SOURCE · book / page / URL</text>
+    <text x="92.240005" y="191.4" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">THREAD →</text>
+    <line x1="10.4" y1="198.2" x2="87.44" y2="198.2" stroke="#c9ccd6" stroke-width="0.18"/>
+    <line x1="92.240005" y1="198.2" x2="137.6" y2="198.2" stroke="#c9ccd6" stroke-width="0.18"/>
+  </g>
+</svg>

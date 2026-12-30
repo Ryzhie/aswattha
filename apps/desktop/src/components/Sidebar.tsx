@@ -131,7 +131,11 @@ function flattenTree(tree: FolderNode[], collapsed: Set<string>): TreeRow[] {
 
 export function Sidebar() {
   const app = useApp();
-  const { notes, sidebarMode, thoughts, activeTab } = app;
+  const { sidebarMode, thoughts, activeTab } = app;
+  const notes = useMemo(
+    () => app.notes.filter((n) => n.note_type !== "source" && !n.path.startsWith("notes/sources/")),
+    [app.notes],
+  );
   const activeNoteId = activeTab.kind === "note" ? activeTab.noteId ?? null : null;
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -294,6 +298,16 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar" aria-label="Vault">
+      <div className="sb-surfaces">
+        <button className={`sb-surface ${activeTab.kind === "library" ? "active" : ""}`} onClick={() => app.openSurface("library")} title="Library (L)">
+          <Icon name="library" size={12} />
+          Library
+        </button>
+        <button className={`sb-surface ${activeTab.kind === "lexicon" ? "active" : ""}`} onClick={() => app.openSurface("lexicon")} title="Lexicon">
+          <Icon name="lexicon" size={12} />
+          Lexicon
+        </button>
+      </div>
       <div className="sb-tabs" role="tablist">
         <button className={`sb-tab ${sidebarMode === "files" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
           <Icon name="folder" size={12} />

@@ -10,6 +10,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use aswattha_app::capture::{
+    CaptureCommitInput, CaptureCommitResult, CaptureOcrInput, CaptureUpdateInput,
+};
+use aswattha_app::lexicon_api::{LexiconAddInput, LexiconGlossInput};
+use aswattha_app::library::{
+    AnnotationRef, ImportSourceInput, SourceReadingInput, UpdateAnnotationInput,
+};
 use aswattha_app::{
     AppError, AppSettings, AppState, Attempt, AttemptInput, BoardFile, BoardSummary,
     CrystallizeOptions, CrystallizePreview, FlowCommitInput, FlowDraft, FlowRelationInput, Highlight,
@@ -18,9 +25,17 @@ use aswattha_app::{
     SyncService, SyncView, Thought, ThoughtPatch, UnpublishResponse, VaultInfo,
 };
 use aswattha_core::diff::DiffResult;
+use aswattha_core::fields::CaptureSheet;
+use aswattha_core::lexicon::{
+    GrowthPoint, LexiconLookupInput, LexiconOverview, LexiconReviewInput, WordCard,
+};
 use aswattha_core::model::{
     Backlink, BlockView, CommitResult, Fork, Graph, HistoryView, Lens, LinkRef, Moment, NoteAtView,
     NoteMoment, NoteSummary, SearchHit,
+};
+use aswattha_core::sources::{
+    Annotation, LibraryView, MirrorView, NewAnnotation, NewSource, QuoteToNoteInput, Shelf,
+    SourceDetail, SourceDNA, SourcePatch,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -116,7 +131,7 @@ async fn settings_update(
     patch: serde_json::Value,
 ) -> Result<AppSettings, String> {
     let store = prefs.store.clone();
-    blocking(move || store.update(&patch).map_err(AppError::from)).await
+    blocking(move || store.update(&patch)).await
 }
 
 #[tauri::command]
@@ -944,6 +959,209 @@ fn window_action(window: tauri::Window, action: String) -> Result<(), String> {
     }
 }
 
+// ----- W15: Library / Sources / mirror --------------------------------------
+
+#[tauri::command]
+async fn library_overview(state: State<'_, AppState>) -> Result<LibraryView, String> {
+    state.library_overview().map_err(err)
+}
+
+#[tauri::command]
+async fn source_create(state: State<'_, AppState>, input: NewSource) -> Result<SourceDetail, String> {
+    state.source_create(input).map_err(err)
+}
+
+#[tauri::command]
+async fn source_import_file(
+    state: State<'_, AppState>,
+    input: ImportSourceInput,
+) -> Result<SourceDetail, String> {
+    state.source_import_file(input).map_err(err)
+}
+
+#[tauri::command]
+async fn source_get(state: State<'_, AppState>, id: String) -> Result<SourceDetail, String> {
+    state.source_get(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn source_update(
+    state: State<'_, AppState>,
+    id: String,
+    patch: SourcePatch,
+) -> Result<SourceDetail, String> {
+    state.source_update(&id, patch).map_err(err)
+}
+
+#[tauri::command]
+async fn source_set_reading(
+    state: State<'_, AppState>,
+    input: SourceReadingInput,
+) -> Result<SourceDetail, String> {
+    state.source_set_reading(input).map_err(err)
+}
+
+#[tauri::command]
+async fn source_delete(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.source_delete(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn source_annotate(
+    state: State<'_, AppState>,
+    input: NewAnnotation,
+) -> Result<Annotation, String> {
+    state.source_annotate(input).map_err(err)
+}
+
+#[tauri::command]
+async fn source_update_annotation(
+    state: State<'_, AppState>,
+    input: UpdateAnnotationInput,
+) -> Result<Annotation, String> {
+    state
+        .source_update_annotation(&input.source_id, &input.annotation_id, input.note, input.color)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn source_delete_annotation(
+    state: State<'_, AppState>,
+    input: AnnotationRef,
+) -> Result<bool, String> {
+    state
+        .source_delete_annotation(&input.source_id, &input.annotation_id)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn source_quote_to_note(
+    state: State<'_, AppState>,
+    input: QuoteToNoteInput,
+) -> Result<NoteSummary, String> {
+    state.source_quote_to_note(input).map_err(err)
+}
+
+#[tauri::command]
+async fn source_mirror(state: State<'_, AppState>, id: String) -> Result<MirrorView, String> {
+    state.source_mirror(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn source_dna(state: State<'_, AppState>, id: String) -> Result<SourceDNA, String> {
+    state.source_dna(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn source_rebuild_dna(state: State<'_, AppState>, id: String) -> Result<SourceDetail, String> {
+    state.source_rebuild_dna(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn shelf_create(state: State<'_, AppState>, name: String) -> Result<Shelf, String> {
+    state.shelf_create(&name).map_err(err)
+}
+
+#[tauri::command]
+async fn shelf_delete(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.shelf_delete(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn vocabulary_growth(state: State<'_, AppState>) -> Result<Vec<GrowthPoint>, String> {
+    state.vocabulary_growth().map_err(err)
+}
+
+// ----- W15: Lexicon ---------------------------------------------------------
+
+#[tauri::command]
+async fn lexicon_overview(state: State<'_, AppState>) -> Result<LexiconOverview, String> {
+    state.lexicon_overview().map_err(err)
+}
+
+#[tauri::command]
+async fn lexicon_word(state: State<'_, AppState>, query: String) -> Result<WordCard, String> {
+    state.lexicon_word(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn lexicon_lookup(
+    state: State<'_, AppState>,
+    input: LexiconLookupInput,
+) -> Result<WordCard, String> {
+    state.lexicon_lookup(input).map_err(err)
+}
+
+#[tauri::command]
+async fn lexicon_add(state: State<'_, AppState>, input: LexiconAddInput) -> Result<WordCard, String> {
+    state.lexicon_add(input).map_err(err)
+}
+
+#[tauri::command]
+async fn lexicon_set_gloss(
+    state: State<'_, AppState>,
+    input: LexiconGlossInput,
+) -> Result<WordCard, String> {
+    state.lexicon_set_gloss(input).map_err(err)
+}
+
+#[tauri::command]
+async fn lexicon_review(
+    state: State<'_, AppState>,
+    input: LexiconReviewInput,
+) -> Result<WordCard, String> {
+    state.lexicon_review(input).map_err(err)
+}
+
+// ----- W15: Field Sheets capture -------------------------------------------
+
+#[tauri::command]
+fn sheet_template(state: State<'_, AppState>, paper: String) -> String {
+    state.sheet_template(&paper)
+}
+
+#[tauri::command]
+async fn capture_ocr(
+    state: State<'_, AppState>,
+    input: CaptureOcrInput,
+) -> Result<CaptureSheet, String> {
+    state.capture_ocr(input).map_err(err)
+}
+
+#[tauri::command]
+async fn capture_commit(
+    state: State<'_, AppState>,
+    input: CaptureCommitInput,
+) -> Result<CaptureCommitResult, String> {
+    state.capture_commit(input).map_err(err)
+}
+
+#[tauri::command]
+async fn capture_discard(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.capture_discard(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn capture_list(state: State<'_, AppState>) -> Result<Vec<CaptureSheet>, String> {
+    state.capture_list().map_err(err)
+}
+
+#[tauri::command]
+async fn capture_get(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<CaptureSheet>, String> {
+    state.capture_get(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn capture_update_blocks(
+    state: State<'_, AppState>,
+    input: CaptureUpdateInput,
+) -> Result<CaptureSheet, String> {
+    state.capture_update_blocks(input).map_err(err)
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -1048,6 +1266,36 @@ fn main() {
             sync_pair_cancel,
             sync_pairing_status,
             sync_export_recovery,
+            library_overview,
+            source_create,
+            source_import_file,
+            source_get,
+            source_update,
+            source_set_reading,
+            source_delete,
+            source_annotate,
+            source_update_annotation,
+            source_delete_annotation,
+            source_quote_to_note,
+            source_mirror,
+            source_dna,
+            source_rebuild_dna,
+            shelf_create,
+            shelf_delete,
+            vocabulary_growth,
+            lexicon_overview,
+            lexicon_word,
+            lexicon_lookup,
+            lexicon_add,
+            lexicon_set_gloss,
+            lexicon_review,
+            sheet_template,
+            capture_ocr,
+            capture_commit,
+            capture_discard,
+            capture_list,
+            capture_get,
+            capture_update_blocks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Aswattha");

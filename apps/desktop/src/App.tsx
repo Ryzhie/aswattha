@@ -13,10 +13,13 @@ import { Explore } from "./screens/Explore";
 import { FlowWizard } from "./screens/FlowWizard";
 import { History } from "./screens/History";
 import { Home } from "./screens/Home";
+import { Lexicon } from "./screens/Lexicon";
+import { Library } from "./screens/Library";
 import { NoteEditor } from "./screens/NoteEditor";
 import { Settings } from "./screens/Settings";
 import { Practice } from "./screens/Practice";
 import { Reader } from "./screens/Reader";
+import { SourceReader } from "./screens/SourceReader";
 import { Think } from "./screens/Think";
 import { Welcome } from "./screens/Welcome";
 import { useApp } from "./state/store";
@@ -197,6 +200,7 @@ function Workspace() {
   const appStyle = { "--sidebar-w": `${app.sidebarWidth}px` } as CSSProperties;
   const boardTabs = tabs.filter((t) => t.kind === "board");
   const historyTabs = tabs.filter((t) => t.kind === "history");
+  const sourceTabs = tabs.filter((t) => t.kind === "source");
 
   return (
     <div className={`app ${sidebarCollapsed ? "sb-collapsed" : ""}`} style={appStyle}>
@@ -209,6 +213,12 @@ function Workspace() {
           </section>
           <section className={`view view-explore ${activeTab.kind === "explore" ? "active" : ""}`} aria-label="Explore" aria-hidden={activeTab.kind !== "explore"}>
             <Explore active={activeTab.kind === "explore"} />
+          </section>
+          <section className={`view view-library ${activeTab.kind === "library" ? "active" : ""}`} aria-label="Library" aria-hidden={activeTab.kind !== "library"}>
+            <Library active={activeTab.kind === "library"} />
+          </section>
+          <section className={`view view-lexicon ${activeTab.kind === "lexicon" ? "active" : ""}`} aria-label="Lexicon" aria-hidden={activeTab.kind !== "lexicon"}>
+            <Lexicon active={activeTab.kind === "lexicon"} />
           </section>
           {thinkOpen && (
             <section className={`view view-think ${activeTab.kind === "think" ? "active" : ""}`} aria-label="Think" aria-hidden={activeTab.kind !== "think"}>
@@ -254,6 +264,16 @@ function Workspace() {
               <Reader />
             </section>
           )}
+          {sourceTabs.map((t) => (
+            <section
+              key={t.key}
+              className={`view view-source ${activeTab.key === t.key ? "active" : ""}`}
+              aria-label={t.title}
+              aria-hidden={activeTab.key !== t.key}
+            >
+              <SourceReader sourceId={t.sourceId!} active={activeTab.key === t.key} />
+            </section>
+          ))}
           {noteTabs.map((t) => (
             <section
               key={t.key}

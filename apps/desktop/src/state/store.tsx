@@ -23,8 +23,8 @@ import type {
   VaultInfo,
 } from "../lib/types";
 
-export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board" | "cultivate" | "practice" | "wizard" | "reader" | "history";
-export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history">;
+export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board" | "cultivate" | "practice" | "wizard" | "reader" | "history" | "library" | "lexicon" | "source";
+export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history" | "source">;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
 export type SidebarMode = "files" | "search" | "thoughts";
@@ -34,6 +34,7 @@ export interface Tab {
   kind: TabKind;
   noteId?: string;
   boardId?: string;
+  sourceId?: string;
   title: string;
   closable: boolean;
 }
@@ -112,6 +113,7 @@ interface AppStore {
   setTabTitle(key: string, title: string): void;
   openNote(id: string, titleHint?: string): void;
   openHistory(id: string): void;
+  openSource(id: string, title?: string): void;
   closeTab(key: string): void;
   cycleTab(dir: 1 | -1): void;
   newNote(input?: Partial<NewNoteInput>): Promise<NoteSummary | null>;
@@ -227,6 +229,8 @@ function loadRecent(): string[] {
 const BASE_TABS: Tab[] = [
   { key: "home", kind: "home", title: "Home", closable: false },
   { key: "explore", kind: "explore", title: "Explore", closable: false },
+  { key: "library", kind: "library", title: "Library", closable: false },
+  { key: "lexicon", kind: "lexicon", title: "Lexicon", closable: false },
 ];
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -422,10 +426,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         practice: "Practice",
         wizard: "Flow wizard",
         reader: "Reader",
+        library: "Library",
+        lexicon: "Lexicon",
       };
       return [...prev, { key, kind, title: titles[kind], closable: kind !== "home" && kind !== "explore" }];
     });
     setActiveKey(key);
+    setPaletteOpen(false);
     if (kind === "think") setThinkPrefill(prefill ?? null);
     if (kind === "cultivate") setCultivatePrefill(prefill ?? null);
     if (kind === "reader") setReaderPrefill(prefill ?? null);
@@ -536,6 +543,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [rememberRecent],
   );
+
+  const openSource = useCallback((id: string, title?: string) => {
+    const key = `source:${id}`;
+    setTabs((prev) => {
+      if (prev.some((t) => t.key === key)) {
+        return prev.map((t) => (t.key === key && title ? { ...t, title } : t));
+      }
+      return [...prev, { key, kind: "source", sourceId: id, title: title ?? "Source", closable: true }];
+    });
+    setActiveKey(key);
+    setPaletteOpen(false);
+  }, []);
 
   const closeTab = useCallback(
     (key: string) => {
@@ -884,6 +903,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTabTitle,
     openNote,
     openHistory,
+    openSource,
     closeTab,
     cycleTab,
     newNote,

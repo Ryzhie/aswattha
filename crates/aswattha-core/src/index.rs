@@ -88,6 +88,16 @@ pub struct NoteRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteInfoRow {
+    pub id: String,
+    pub title: String,
+    pub path: String,
+    pub note_type: Option<String>,
+    pub created_ms: i64,
+    pub updated_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkRow {
     pub from_id: String,
     pub target_key: String,
@@ -579,6 +589,81 @@ impl Index {
                 updated_ms: row.get(5)?,
             })
         })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn all_note_info(&self) -> Result<Vec<NoteInfoRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, title, path, note_type, created, updated_ms FROM notes ORDER BY id",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let created: String = row.get(4)?;
+            let updated_ms: i64 = row.get(5)?;
+            let created_ms = chrono::DateTime::parse_from_rfc3339(&created)
+                .map(|d| d.timestamp_millis())
+                .unwrap_or(updated_ms);
+            Ok(NoteInfoRow {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                path: row.get(2)?,
+                note_type: row.get(3)?,
+                created_ms,
+                updated_ms,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    fn token_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TokenRow> {
+        Ok(TokenRow {
+            note_id: row.get(0)?,
+            block_id: row.get(1)?,
+            take_id: row.get(2)?,
+            ordinal: row.get::<_, i64>(3)? as usize,
+            kind: row.get(4)?,
+            text: row.get(5)?,
+            norm: row.get(6)?,
+            start: row.get::<_, i64>(7)? as usize,
+            end: row.get::<_, i64>(8)? as usize,
+            embedded: row.get::<_, i64>(9)? != 0,
+        })
+    }
+
+    /// Every word token (`kind = 'word'`) in the derived token index.
+    pub fn word_tokens(&self) -> Result<Vec<TokenRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded
+             FROM tokens WHERE kind = 'word' ORDER BY note_id, block_id, ordinal, embedded",
+        )?;
+        let rows = stmt.query_map([], Self::token_row)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Word tokens whose normalised form is in `norms` (non-embedded).
+    pub fn word_tokens_for_norms(&self, norms: &[String]) -> Result<Vec<TokenRow>> {
+        if norms.is_empty() {
+            return Ok(Vec::new());
+        }
+        let placeholders = vec!["?"; norms.len()].join(",");
+        let sql = format!(
+            "SELECT note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded
+             FROM tokens WHERE kind = 'word' AND embedded = 0 AND norm IN ({placeholders})
+             ORDER BY note_id, block_id, ordinal"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(norms.iter()), Self::token_row)?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);

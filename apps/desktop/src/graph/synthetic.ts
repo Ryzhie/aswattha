@@ -4,6 +4,7 @@
 
 import { createBoardDoc, deserializeBoard, serializeBoard, type BoardFile, type BoardSummary } from "../canvas/model";
 import { mulberry32 } from "../lib/format";
+import { emptyLibraryBackend } from "../library/demoLibrary";
 import type {
   Attempt,
   Backend,
@@ -292,6 +293,7 @@ export function createSyntheticBackend(count: number): Backend {
     updated_at: 0,
   });
   return {
+    ...emptyLibraryBackend(),
     kind: "demo",
     async bootstrap(): Promise<Bootstrap> {
       return { vault, last_vault: null, recent_vaults: [], boot_error: null, config_path: "" };

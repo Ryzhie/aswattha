@@ -7,6 +7,7 @@ import { deserializeBoard, serializeBoard, type BoardDoc, type BoardFile, type B
 import { checkTransition, relationsFromExtra, relationsMapJson, STATES, type Relation, type StateEvidence } from "../zettel/states";
 import { wordDiff } from "../history/diff";
 import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
+import { createDemoLibrary } from "../library/demoLibrary";
 import type {
   Attempt,
   AttemptInput,
@@ -1886,6 +1887,7 @@ export function createDemoBackend(): Backend {
     const fleeting: { links: number; updated: number; note: DemoNote }[] = [];
     const hubs: { links: number; updated: number; note: DemoNote }[] = [];
     for (const note of notes) {
+      if (note.note_type === "source") continue;
       if (note.updated_ms >= weekAgo) written++;
       if (note.created_ms >= weekAgo) fresh++;
       versions += note.noteMoments.filter((m) => m.created_at >= weekAgo).length;
@@ -1919,7 +1921,7 @@ export function createDemoBackend(): Backend {
       ...hubs.slice(0, Math.max(0, 5 - fleeting.length)).map(({ links, note }) => ({ id: note.id, title: note.title, path: note.path, state: "permanent" as const, links })),
     ];
     return {
-      notes: notes.length,
+      notes: notes.filter((n) => n.note_type !== "source").length,
       written_this_week: written,
       new_this_week: fresh,
       thoughts_kept: thoughts.length,
@@ -2281,6 +2283,25 @@ export function createDemoBackend(): Backend {
     };
     savePractice(practice);
   }
+  const library = createDemoLibrary({
+    notes: () => notes,
+    nextId,
+    now,
+    createNote,
+    findNote,
+    writeNote,
+    removeNote: (id: string) => {
+      notes = notes.filter((n) => n.id !== id);
+    },
+    keepThought: (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) throw new Error("a thought needs some words");
+      const thought: Thought = { id: nextId("thg"), text: trimmed, at: now() };
+      thoughts = [thought, ...thoughts];
+      saveThoughts(thoughts);
+      return thought;
+    },
+  });
 
   const vault: VaultInfo = {
     path: "~/Aswattha (demo vault)",
@@ -2291,6 +2312,7 @@ export function createDemoBackend(): Backend {
   };
 
   const backend: Backend = {
+    ...library,
     kind: "demo",
     async bootstrap(): Promise<Bootstrap> {
       return {

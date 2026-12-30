@@ -112,6 +112,9 @@ pub fn summary(vault: &mut Vault, thoughts: &[Thought]) -> AppResult<HomeSummary
         let Ok(meta) = doc.meta() else {
             continue;
         };
+        if meta.note_type.as_deref() == Some("source") || meta.path.starts_with("notes/sources/") {
+            continue;
+        }
         let summary = NoteSummary::from_meta(&meta, doc.order().len());
         notes += 1;
         if meta.updated_ms >= week_ago {

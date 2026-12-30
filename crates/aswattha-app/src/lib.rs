@@ -18,8 +18,11 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub mod boards;
+pub mod capture;
 pub mod flow;
 pub mod home;
+pub mod lexicon_api;
+pub mod library;
 pub mod practice;
 pub mod publish;
 pub mod settings;
@@ -171,7 +174,7 @@ impl AppState {
         }
     }
 
-    fn with_vault<T>(&self, f: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T> {
+    pub(crate) fn with_vault<T>(&self, f: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T> {
         let mut guard = self.session.lock().unwrap_or_else(|e| e.into_inner());
         let vault = guard.as_mut().ok_or(AppError::NoVault)?;
         f(vault)

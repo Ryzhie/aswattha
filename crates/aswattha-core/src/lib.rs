@@ -18,19 +18,23 @@ pub mod doc;
 pub mod echo;
 pub mod embeds;
 pub mod error;
+pub mod fields;
 pub mod fractional;
 pub mod frontmatter;
 pub mod graph;
 pub mod growth;
 pub mod history;
 pub mod index;
+pub mod lexicon;
 pub mod markdown;
 pub mod marks;
 pub mod model;
+pub mod morphology;
 pub mod parser;
 pub mod projector;
 pub mod reference;
 pub mod sentences;
+pub mod sources;
 pub mod state;
 pub mod store;
 pub mod tokenize;
@@ -63,6 +67,20 @@ pub use parser::{
 pub use reference::{
     Anchor, EmbedBlock, EmbedView, Embedder, LinkSuggestion, Reference, ReferenceStatus,
     ResolvedReference,
+};
+pub use fields::{
+    blocks_to_outline, parse_ocr_tsv, parse_sheet_text, render_sheet_outline, render_template_svg,
+    CaptureSheet, ParsedSheet, SheetBlock, SheetLine, SheetPaper,
+};
+pub use lexicon::{
+    derive_mastery, Encounter, FamilyView, GrowthPoint, Lexicon, LexiconOverview, LexiconStats,
+    Mastery, ReviewState, WordCard, WordFamily, WordForm, WordOccurrence, WordSummary,
+};
+pub use morphology::WordPos;
+pub use sources::{
+    Annotation, AnnotationKind, KeyPhrase, LibraryView, MirrorTerm, MirrorView, NewSource, ReadingState,
+    Shelf, Source, SourceChain, SourceChunk, SourceCluster, SourceDNA, SourceDetail, SourceKind,
+    SourcePatch, SourceSection, VocabularyFingerprint,
 };
 pub use tokenize::{Token, TokenKind};
 pub use tree::{BlockMarks, BlockTokens, BlockTreeNode, BlockTreeView, WordUsage};

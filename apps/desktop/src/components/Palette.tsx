@@ -110,6 +110,8 @@ export function Palette() {
     const surfaces: Array<{ id: string; label: string; icon: IconName; run: () => void }> = [
       { id: "s:home", label: "Home", icon: "home", run: () => app.openSurface("home") },
       { id: "s:explore", label: "Explore", icon: "explore", run: () => app.openSurface("explore") },
+      { id: "s:library", label: "Library", icon: "library", run: () => app.openSurface("library") },
+      { id: "s:lexicon", label: "Lexicon", icon: "lexicon", run: () => app.openSurface("lexicon") },
       { id: "s:think", label: "Think", icon: "think", run: () => app.openSurface("think") },
       { id: "s:settings", label: "Settings", icon: "settings", run: () => app.openSurface("settings") },
       { id: "s:board", label: "Board", icon: "frame", run: () => void app.openBoard() },
@@ -125,6 +127,15 @@ export function Palette() {
 
     const actions: Array<{ id: string; label: string; icon: IconName; keys?: string[]; run: () => void; when?: boolean }> = [
       { id: "a:new", label: "New note", icon: "plus", keys: ["N"], run: () => void app.newNote() },
+      {
+        id: "a:capture",
+        label: "Capture a field sheet",
+        icon: "capture",
+        run: () => {
+          app.openSurface("library");
+          window.setTimeout(() => window.dispatchEvent(new CustomEvent("aswattha:open-capture")), 60);
+        },
+      },
       {
         id: "a:version",
         label: "Save version",
