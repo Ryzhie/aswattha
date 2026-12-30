@@ -24,9 +24,11 @@ export function Welcome() {
     if (err) setError(err);
   };
   const browse = async () => {
+    setError(null);
     const picked = await app.pickFolder();
     if (picked) setPath(picked);
   };
+  const shownError = error ?? app.bootError;
 
   return (
     <div className="welcome">
@@ -80,7 +82,7 @@ export function Welcome() {
               />
             </div>
           )}
-          {error && <div className="welcome-err">{error}</div>}
+          {shownError && <div className="welcome-err">{shownError}</div>}
           <div className="welcome-actions">
             <div className="left">
               <button className="pill-ink" onClick={() => void doOpen()} disabled={busy !== null}>

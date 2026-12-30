@@ -1,7 +1,7 @@
 /* Base reset, type scale, and shared primitives. */
 
 *, *::before, *::after { box-sizing: border-box; }
-html, body, #root { height: 100%; margin: 0; }
+html, body, #root { height: 100%; width: 100%; max-width: 100vw; margin: 0; overflow: hidden; }
 body {
   font-family: var(--font-sans);
   font-size: 14px;
@@ -109,8 +109,8 @@ html[data-theme="day"] .pill-ink:hover { background: #1e293b; }
 
 .glass {
   background: var(--panel);
-  backdrop-filter: blur(16px) saturate(1.25);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(calc(16px * var(--glass, 1))) saturate(1.25);
+  -webkit-backdrop-filter: blur(calc(16px * var(--glass, 1))) saturate(1.25);
   border: 1px solid var(--edge);
   box-shadow: inset 0 1px 0 var(--edge-hi);
 }
@@ -174,4 +174,13 @@ html[data-theme="night"] .toast { background: rgba(20, 21, 33, .95); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

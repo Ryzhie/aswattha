@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
 import { useApp, type TabKind } from "../state/store";
 
@@ -6,18 +7,62 @@ const TAB_ICON: Record<TabKind, IconName> = {
   explore: "explore",
   think: "think",
   note: "note",
+  settings: "settings",
 };
 
 export function TitleBar() {
   const app = useApp();
   const { tabs, activeKey, theme, backend } = app;
+  const tabsRef = useRef<HTMLElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const selectTab = (key: string) => {
     const tab = tabs.find((t) => t.key === key);
     if (!tab) return;
+    setMenuOpen(false);
     if (tab.kind === "note" && tab.noteId) app.openNote(tab.noteId);
-    else if (tab.kind === "home" || tab.kind === "explore" || tab.kind === "think") app.openSurface(tab.kind);
+    else if (tab.kind === "home" || tab.kind === "explore" || tab.kind === "think" || tab.kind === "settings") app.openSurface(tab.kind);
   };
+
+  const measure = () => {
+    const el = tabsRef.current;
+    if (!el) return;
+    setOverflowing(el.scrollWidth > el.clientWidth + 1);
+  };
+
+  useLayoutEffect(() => {
+    measure();
+  }, [tabs]);
+
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeKey, tabs.length]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   return (
     <header className="titlebar" data-tauri-drag-region>
@@ -30,37 +75,86 @@ export function TitleBar() {
           Aswattha
         </span>
       </div>
-      <nav className="tabs" aria-label="Open tabs">
-        {tabs.map((tab) => {
-          const isActive = tab.key === activeKey;
-          return (
-            <button
-              key={tab.key}
-              className={`tab ${isActive ? "active" : ""}`}
-              onClick={() => selectTab(tab.key)}
-              title={tab.title}
-              role="tab"
-              aria-selected={isActive}
-            >
-              <Icon name={TAB_ICON[tab.kind]} size={13} />
-              <span className="tab-label">{tab.title}</span>
-              {tab.closable && (
-                <span
-                  className="tx"
-                  role="button"
-                  aria-label={`Close ${tab.title}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    app.closeTab(tab.key);
-                  }}
-                >
-                  <Icon name="close" size={9} />
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <div className="tabs-wrap" ref={wrapRef}>
+        <nav
+          className="tabs"
+          aria-label="Open tabs"
+          ref={tabsRef}
+          onWheel={(e) => {
+            if (tabsRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tabsRef.current.scrollLeft += e.deltaY;
+          }}
+        >
+          {tabs.map((tab) => {
+            const isActive = tab.key === activeKey;
+            return (
+              <button
+                key={tab.key}
+                className={`tab ${isActive ? "active" : ""}`}
+                onClick={() => selectTab(tab.key)}
+                title={tab.title}
+                role="tab"
+                aria-selected={isActive}
+              >
+                <Icon name={TAB_ICON[tab.kind]} size={13} />
+                <span className="tab-label">{tab.title}</span>
+                {tab.closable && (
+                  <span
+                    className="tx"
+                    role="button"
+                    aria-label={`Close ${tab.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      app.closeTab(tab.key);
+                    }}
+                  >
+                    <Icon name="close" size={9} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        {overflowing && (
+          <button
+            className={`tabs-more ${menuOpen ? "on" : ""}`}
+            onClick={() => setMenuOpen((v) => !v)}
+            title="All open tabs"
+            aria-label="All open tabs"
+            aria-expanded={menuOpen}
+          >
+            <Icon name="more" size={14} />
+          </button>
+        )}
+        {menuOpen && (
+          <div className="tabs-menu" role="menu">
+            <div className="tabs-menu-eyebrow">Open tabs · {tabs.length}</div>
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                role="menuitem"
+                className={`tabs-menu-item ${tab.key === activeKey ? "on" : ""}`}
+                onClick={() => selectTab(tab.key)}
+              >
+                <Icon name={TAB_ICON[tab.kind]} size={12} />
+                <span>{tab.title}</span>
+                {tab.closable && (
+                  <span
+                    className="tm-close"
+                    role="button"
+                    aria-label={`Close ${tab.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      app.closeTab(tab.key);
+                    }}
+                  >
+                    <Icon name="close" size={9} />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="tb-right">
         <button
           className="sync-pill"

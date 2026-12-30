@@ -35,6 +35,8 @@
   --mark-bg: rgba(124, 131, 255, .22);
 
   /* 4px base, 8px rhythm */
+  --glass: 1; --content-zoom: 1;
+
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px; --s-16: 64px;
 }
 html[data-theme="day"] {
@@ -57,3 +59,16 @@ html[data-theme="day"] {
   --chrome: rgba(255, 255, 255, .82); --sb-bg: rgba(255, 255, 255, .55); --scrim: rgba(15, 23, 42, .28);
   --mark-bg: rgba(79, 85, 224, .14);
 }
+
+
+/* Accent variants (Settings → Appearance). Indigo is the default in :root. */
+html[data-accent="violet"] { --accent: #b78cff; --accent-hi: #d3b8ff; --accent-soft: rgba(183, 140, 255, .15); --accent-line: rgba(183, 140, 255, .42); --accent-glow: rgba(183, 140, 255, .45); --accent-bloom: rgba(183, 140, 255, .22); --aurora-1: rgba(183, 140, 255, .16); }
+html[data-accent="sky"] { --accent: #5cc8ff; --accent-hi: #93dcff; --accent-soft: rgba(92, 200, 255, .14); --accent-line: rgba(92, 200, 255, .42); --accent-glow: rgba(92, 200, 255, .42); --accent-bloom: rgba(92, 200, 255, .2); --aurora-1: rgba(92, 200, 255, .14); }
+html[data-accent="emerald"] { --accent: #58e08c; --accent-hi: #8fefb1; --accent-soft: rgba(88, 224, 140, .14); --accent-line: rgba(88, 224, 140, .4); --accent-glow: rgba(88, 224, 140, .4); --accent-bloom: rgba(88, 224, 140, .2); --aurora-1: rgba(88, 224, 140, .13); }
+html[data-accent="amber"] { --accent: #ffc857; --accent-hi: #ffdd93; --accent-soft: rgba(255, 200, 87, .14); --accent-line: rgba(255, 200, 87, .42); --accent-glow: rgba(255, 200, 87, .4); --accent-bloom: rgba(255, 200, 87, .2); --aurora-1: rgba(255, 200, 87, .12); }
+html[data-accent="rose"] { --accent: #ff7ab8; --accent-hi: #ffa8d0; --accent-soft: rgba(255, 122, 184, .14); --accent-line: rgba(255, 122, 184, .42); --accent-glow: rgba(255, 122, 184, .42); --accent-bloom: rgba(255, 122, 184, .2); --aurora-1: rgba(255, 122, 184, .13); }
+html[data-theme="day"][data-accent="violet"] { --accent: #7a4fd8; --accent-hi: #6237c4; --accent-soft: rgba(122, 79, 216, .09); --accent-line: rgba(122, 79, 216, .36); --accent-glow: rgba(122, 79, 216, .2); --accent-bloom: rgba(122, 79, 216, .14); }
+html[data-theme="day"][data-accent="sky"] { --accent: #0e8fd0; --accent-hi: #0a75ad; --accent-soft: rgba(14, 143, 208, .09); --accent-line: rgba(14, 143, 208, .36); --accent-glow: rgba(14, 143, 208, .2); --accent-bloom: rgba(14, 143, 208, .14); }
+html[data-theme="day"][data-accent="emerald"] { --accent: #0f9d58; --accent-hi: #0b7f46; --accent-soft: rgba(15, 157, 88, .09); --accent-line: rgba(15, 157, 88, .36); --accent-glow: rgba(15, 157, 88, .2); --accent-bloom: rgba(15, 157, 88, .14); }
+html[data-theme="day"][data-accent="amber"] { --accent: #b87500; --accent-hi: #945d00; --accent-soft: rgba(184, 117, 0, .09); --accent-line: rgba(184, 117, 0, .36); --accent-glow: rgba(184, 117, 0, .2); --accent-bloom: rgba(184, 117, 0, .14); }
+html[data-theme="day"][data-accent="rose"] { --accent: #c93b7e; --accent-hi: #a82c66; --accent-soft: rgba(201, 59, 126, .09); --accent-line: rgba(201, 59, 126, .36); --accent-glow: rgba(201, 59, 126, .2); --accent-bloom: rgba(201, 59, 126, .14); }

@@ -109,6 +109,7 @@ export function Palette() {
       { id: "s:home", label: "Home", icon: "home", run: () => app.openSurface("home") },
       { id: "s:explore", label: "Explore", icon: "explore", run: () => app.openSurface("explore") },
       { id: "s:think", label: "Think", icon: "think", run: () => app.openSurface("think") },
+      { id: "s:settings", label: "Settings", icon: "settings", run: () => app.openSurface("settings") },
     ];
     for (const s of surfaces) {
       if (tokens.length && !matches(s.label, tokens)) continue;
@@ -133,6 +134,9 @@ export function Palette() {
       },
       { id: "a:theme", label: app.theme === "night" ? "Switch to day" : "Switch to night", icon: app.theme === "night" ? "sun" : "moon", run: app.toggleTheme },
       { id: "a:sidebar", label: "Toggle sidebar", icon: "sidebar", keys: ["Ctrl", "\\"], run: app.toggleSidebar },
+      { id: "a:zin", label: "Zoom in", icon: "plus", keys: ["Ctrl", "="], run: app.zoomIn },
+      { id: "a:zout", label: "Zoom out", icon: "minimize", keys: ["Ctrl", "−"], run: app.zoomOut },
+      { id: "a:zreset", label: "Reset zoom", icon: "frame", keys: ["Ctrl", "0"], run: app.resetZoom },
     ];
     for (const a of actions) {
       if (tokens.length && !matches(a.label, tokens)) continue;

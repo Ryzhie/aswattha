@@ -88,7 +88,15 @@ export function StatusBar() {
     const backlinks = state?.backlinks ?? 0;
     const words = state?.words ?? 0;
     const folder = note ? folderOf(note.path) || "notes" : "note";
-    const saved = state ? (state.saving || state.dirty ? "saving…" : `saved ${shortAgo(state.savedAt, now)}`) : note ? `updated ${timeAgo(note.updated_ms, now)}` : "";
+    const saved = state
+      ? state.failed
+        ? "not saved — retrying"
+        : state.saving || state.dirty
+          ? "saving…"
+          : `saved ${shortAgo(state.savedAt, now)}`
+      : note
+        ? `updated ${timeAgo(note.updated_ms, now)}`
+        : "";
     left = (
       <>
         <button className="sitem" onClick={() => app.toggleRail("note")} title="Open “This note”">
@@ -108,7 +116,10 @@ export function StatusBar() {
         <span className="sitem">
           {fmt(words)} words <span className="sink">·</span> {readingMinutes(words)} min
         </span>
-        <span className="sitem" title={state?.dirty || state?.saving ? "Saving to the vault…" : "Saved to Markdown + Loro"}>
+        <span
+          className={`sitem ${state?.failed ? "sfail" : ""}`}
+          title={state?.failed ? "The write to disk failed — retrying automatically; your text is still here" : state?.dirty || state?.saving ? "Saving to the vault…" : "Saved to Markdown + Loro"}
+        >
           <Icon name="save" size={11} />
           {saved}
         </span>

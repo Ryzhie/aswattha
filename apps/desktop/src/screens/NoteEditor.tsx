@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { autocompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history as cmHistory, historyKeymap } from "@codemirror/commands";
 import { markdown as markdownLang, markdownLanguage } from "@codemirror/lang-markdown";
-import { EditorState } from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import {
   livePreview,
@@ -9,6 +11,9 @@ import {
   livePreviewHandlers,
   refreshPreview,
 } from "../lib/cm/livePreview";
+import { markdownKeymap } from "../lib/cm/markdownKeys";
+import { setTextColor, TEXT_COLORS, toggleEmphasis, toggleHighlight } from "../lib/cm/marks";
+import { wikilinkCompletionSource } from "../lib/cm/wikilinks";
 import {
   breadcrumbOf,
   clockTime,
@@ -189,7 +194,7 @@ function NoteRail({
                 <div className="rail-empty">No links yet. Type [[ to connect a note.</div>
               ) : (
                 links.map((l, i) => {
-                  const target = l.to_id ? app.notes.find((n) => n.id === l.to_id) : null;
+                  const target = (l.to_id ? app.notes.find((n) => n.id === l.to_id) : null) ?? resolveInNotes(l.target, app.notes);
                   if (target) {
                     return (
                       <button key={`${l.target}-${i}`} className="rail-link" onClick={() => app.openNote(target.id)}>
@@ -270,14 +275,17 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [markdown, setMarkdown] = useState("");
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [savedAt, setSavedAt] = useState(Date.now());
   const [popover, setPopover] = useState<PopoverState | null>(null);
+  const [fmtBubble, setFmtBubble] = useState<{ top: number; left: number; highlight: boolean } | null>(null);
   const [railTops, setRailTops] = useState<Record<number, number>>({});
 
   const editorHost = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
   const saveTimer = useRef<number | null>(null);
+  const retryTimer = useRef<number | null>(null);
   const latestBody = useRef("");
   const dirtyRef = useRef(false);
   const editSeq = useRef(0);
@@ -306,6 +314,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         dirtyRef.current = false;
         setDirty(false);
         setSaving(false);
+        setSaveFailed(false);
         setSavedAt(Date.now());
         setLoaded(true);
         if (read.note.title === "Untitled") {
@@ -330,21 +339,36 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     const body = latestBody.current;
     setSaving(true);
     const res = await appRef.current.saveNote(noteId, body);
+    setSaving(false);
+    if (!res) {
+      // Keep the note dirty and retry: never let a failed write look saved.
+      setSaveFailed(true);
+      if (retryTimer.current) window.clearTimeout(retryTimer.current);
+      retryTimer.current = window.setTimeout(() => {
+        retryTimer.current = null;
+        void saveNow();
+      }, 2500);
+      return false;
+    }
+    setSaveFailed(false);
     if (seq === editSeq.current) {
       dirtyRef.current = false;
       setDirty(false);
     }
-    if (res) {
-      setMeta((m) => (m ? { ...m, ...res.note } : m));
-      setSavedAt(Date.now());
-    }
-    setSaving(false);
+    setMeta((m) => (m ? { ...m, ...res.note } : m));
+    setSavedAt(Date.now());
     try {
-      setHistory(await appRef.current.backend.history(noteId));
+      const [hist, fresh] = await Promise.all([
+        appRef.current.backend.history(noteId),
+        appRef.current.backend.readNote(noteId),
+      ]);
+      setHistory(hist);
+      setLinks(fresh.links);
+      setBacklinks(fresh.backlinks);
     } catch {
-      /* history refresh is best-effort */
+      /* history / link refresh is best-effort */
     }
-    return !!res;
+    return true;
   }, [noteId]);
 
   const scheduleSave = useCallback(() => {
@@ -369,6 +393,30 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
+  const openWikilink = useCallback(async (target: string) => {
+    const t = target.trim();
+    if (!t) return;
+    const found = resolveInNotes(t, notesRef.current);
+    if (found) {
+      appRef.current.openNote(found.id);
+      return;
+    }
+    try {
+      const resolved = await appRef.current.backend.resolveNote(t);
+      if (resolved) {
+        appRef.current.upsertNote(resolved);
+        appRef.current.openNote(resolved.id, resolved.title);
+        return;
+      }
+    } catch {
+      /* fall through and create */
+    }
+    const created = await appRef.current.newNote({ title: t });
+    if (created) appRef.current.toast(`Created “${created.title}”`, "ok");
+  }, []);
+  const openWikilinkRef = useRef(openWikilink);
+  openWikilinkRef.current = openWikilink;
+
   // Create the CodeMirror view once the note has loaded.
   useEffect(() => {
     if (!loaded) return;
@@ -378,20 +426,21 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       doc: latestBody.current,
       extensions: [
         cmHistory(),
+        Prec.highest(keymap.of(markdownKeymap)),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdownLang({ base: markdownLanguage }),
         EditorView.lineWrapping,
+        autocompletion({
+          override: [wikilinkCompletionSource(() => notesRef.current)],
+          activateOnTyping: true,
+          icons: false,
+          maxRenderedOptions: 12,
+          closeOnBlur: true,
+        }),
         livePreviewConfig.of({
           isResolved: (target) => resolveInNotes(target, notesRef.current) !== null,
           openLink: (target) => {
-            const found = resolveInNotes(target, notesRef.current);
-            if (found) {
-              appRef.current.openNote(found.id);
-            } else {
-              void appRef.current.newNote({ title: target }).then((n) => {
-                if (n) appRef.current.toast(`Created “${target}”`, "ok");
-              });
-            }
+            void openWikilinkRef.current(target);
           },
         }),
         livePreview,
@@ -399,14 +448,40 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         placeholder("Start anywhere."),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !suppressRef.current) onChangeRef.current(u.state.doc.toString());
+          if (u.selectionSet || u.docChanged || u.focusChanged) {
+            const sel = u.state.selection.main;
+            const lineA = u.state.doc.lineAt(sel.from).number;
+            const lineB = u.state.doc.lineAt(sel.to).number;
+            if (!u.view.hasFocus || sel.empty || sel.to - sel.from > 500 || lineA !== lineB) {
+              setFmtBubble(null);
+            } else {
+              const a = u.view.coordsAtPos(sel.from);
+              const b = u.view.coordsAtPos(sel.to);
+              if (!a || !b) {
+                setFmtBubble(null);
+              } else {
+                const text = u.state.doc.sliceString(sel.from, sel.to);
+                const before = u.state.doc.sliceString(Math.max(0, sel.from - 2), sel.from);
+                const after = u.state.doc.sliceString(sel.to, Math.min(u.state.doc.length, sel.to + 2));
+                const highlight = (/^==[\s\S]+==$/.test(text) && text.length > 4) || (before === "==" && after === "==");
+                const left = Math.min(Math.max(170, (a.left + b.right) / 2), window.innerWidth - 170);
+                const top = Math.max(60, Math.min(a.top, b.top) - 10);
+                setFmtBubble({ top, left, highlight });
+              }
+            }
+          }
         }),
       ],
     });
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    if (import.meta.env.DEV) (window as unknown as { __cmView?: EditorView }).__cmView = view;
     return () => {
       view.destroy();
       viewRef.current = null;
+      if (import.meta.env.DEV && (window as unknown as { __cmView?: EditorView }).__cmView === view) {
+        delete (window as unknown as { __cmView?: EditorView }).__cmView;
+      }
     };
   }, [loaded]);
 
@@ -416,10 +491,19 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     viewRef.current?.dispatch({ effects: refreshPreview.of(null) });
   }, [app.notes, loaded]);
 
+  // Focus the editor when a note becomes the active tab so you can type at once.
+  useEffect(() => {
+    if (!active || !loaded || !meta) return;
+    if (meta.title === "Untitled") return;
+    const id = requestAnimationFrame(() => viewRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [active, loaded, meta?.id]);
+
   // Flush on unmount.
   useEffect(() => {
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      if (retryTimer.current) window.clearTimeout(retryTimer.current);
       if (dirtyRef.current) {
         void appRef.current.saveNote(noteId, latestBody.current);
       }
@@ -435,11 +519,12 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       words,
       saving,
       dirty,
+      failed: saveFailed,
       savedAt,
       backlinks: backlinks.length,
       versions: history?.note_moments.length ?? 0,
     });
-  }, [loaded, meta, noteId, words, saving, dirty, savedAt, backlinks.length, history]);
+  }, [loaded, meta, noteId, words, saving, dirty, saveFailed, savedAt, backlinks.length, history]);
   useEffect(() => {
     return () => {
       appRef.current.setNoteStatus(null);
@@ -530,6 +615,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     dirtyRef.current = false;
     setDirty(false);
     setSaving(false);
+    setSaveFailed(false);
     setSavedAt(Date.now());
     editSeq.current++;
   }, []);
@@ -766,6 +852,75 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         </div>
       )}
       {active && null}
+      {fmtBubble &&
+        createPortal(
+          <div
+            className="fmt-bubble"
+            style={{ left: fmtBubble.left, top: fmtBubble.top }}
+            onMouseDown={(e) => e.preventDefault()}
+            role="toolbar"
+            aria-label="Format selection"
+          >
+            <button
+              className="fb-btn"
+              title="Bold (Ctrl+B)"
+              aria-label="Bold"
+              onClick={() => {
+                const v = viewRef.current;
+                if (v) toggleEmphasis(v, "**");
+              }}
+            >
+              <b>B</b>
+            </button>
+            <button
+              className="fb-btn"
+              title="Italic (Ctrl+I)"
+              aria-label="Italic"
+              onClick={() => {
+                const v = viewRef.current;
+                if (v) toggleEmphasis(v, "*");
+              }}
+            >
+              <i>I</i>
+            </button>
+            <button
+              className={`fb-btn fb-hl ${fmtBubble.highlight ? "on" : ""}`}
+              title="Highlight (==text==)"
+              aria-label="Highlight"
+              aria-pressed={fmtBubble.highlight}
+              onClick={() => {
+                const v = viewRef.current;
+                if (v) toggleHighlight(v);
+              }}
+            >
+              H
+            </button>
+            <span className="fb-sep" />
+            {TEXT_COLORS.map((c) => (
+              <button
+                key={c.id}
+                className="fb-sw"
+                style={{ background: c.hex }}
+                title={`${c.label} text`}
+                aria-label={`${c.label} text colour`}
+                onClick={() => {
+                  const v = viewRef.current;
+                  if (v) setTextColor(v, c.hex);
+                }}
+              />
+            ))}
+            <button
+              className="fb-sw none"
+              title="Clear colour"
+              aria-label="Clear text colour"
+              onClick={() => {
+                const v = viewRef.current;
+                if (v) setTextColor(v, null);
+              }}
+            />
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -20,7 +20,8 @@
         "minHeight": 700,
         "decorations": false,
         "resizable": true,
-        "center": true
+        "center": true,
+        "zoomHotkeysEnabled": false
       }
     ],
     "security": {
@@ -29,10 +30,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["appimage"],
+    "targets": [
+      "appimage"
+    ],
     "publisher": "Rishi Patel",
     "homepage": "https://github.com/Ryzhie/aswattha",
-    "copyright": "© 2026 Rishi Patel",
+    "copyright": "\u00a9 2026 Rishi Patel",
     "license": "MIT",
     "category": "Productivity",
     "shortDescription": "A local-first personal thinking system",

@@ -1,7 +1,7 @@
 // CodeMirror 6 live preview: hides Markdown markers on non-active lines,
 // styles headings / emphasis / code / quotes, and renders [[wikilinks]] as
-// links (Ctrl/Cmd+click opens or creates the target; plain click reveals the
-// source on the cursor line, Obsidian Live Preview style).
+// links. Clicking a rendered link opens the note (or creates it when missing);
+// Alt+click puts the cursor into the link to edit its raw [[…]] source.
 
 import { syntaxTree } from "@codemirror/language";
 import { EditorState, Facet, Range, StateEffect } from "@codemirror/state";
@@ -203,14 +203,17 @@ function buildDecorations(view: EditorView): DecorationSet {
     const resolved = config.isResolved(target);
     const active = cursorTouches(state, start, end);
     const cls = resolved ? "cm-wl" : "cm-wl cm-wl-missing";
-    const title = resolved ? `Open “${target}” — Ctrl+click` : `Create “${target}” — Ctrl+click`;
+    const title = resolved
+      ? `Open “${target}” · Alt+click to edit the link`
+      : `Create “${target}” · Alt+click to edit the link`;
     const attrs = { "data-wl": target, title };
 
     if (active) {
-      // Show raw syntax; brackets dim, content link-coloured.
+      // Cursor is inside the link: show raw syntax and let the click place the
+      // cursor (no data-wl, so the open handler stays out of the way).
       const innerStart = start + m[1].length + 2;
       ctx.ranges.push(markDeco("cm-wl-bracket").range(start, innerStart));
-      ctx.ranges.push(markDeco(cls, attrs).range(innerStart, end - 2));
+      ctx.ranges.push(markDeco(`${cls} cm-wl-raw`).range(innerStart, end - 2));
       ctx.ranges.push(markDeco("cm-wl-bracket").range(end - 2, end));
     } else {
       // Hide brackets (and the target when a label is present).
@@ -230,6 +233,89 @@ function buildDecorations(view: EditorView): DecorationSet {
       } else if (labelPart !== null) {
         // label is empty — render nothing extra
       }
+    }
+  }
+
+  // Pass 4: highlight ==text== and inline colour spans <span style="color:#hex">…</span>.
+  const overlaps = (a: number, b: number) =>
+    ctx.replaced.some(([x, y]) => a < y && b > x) || ctx.codeRanges.some(([x, y]) => a < y && b > x);
+  const markSpan = (from: number, to: number, deco: Decoration) => {
+    let segs: [number, number][] = [[from, to]];
+    for (const [a, b] of ctx.replaced) {
+      const next: [number, number][] = [];
+      for (const [x, y] of segs) {
+        if (b <= x || a >= y) {
+          next.push([x, y]);
+          continue;
+        }
+        if (a > x) next.push([x, a]);
+        if (b < y) next.push([b, y]);
+      }
+      segs = next;
+    }
+    for (const [x, y] of segs) if (y > x) ctx.ranges.push(deco.range(x, y));
+  };
+  type Pending = { from: number; to: number; deco: Decoration; active: boolean; openFrom: number; openTo: number; closeFrom: number; closeTo: number };
+  const pending: Pending[] = [];
+
+  const sre = /<span style="color:(#[0-9a-fA-F]{3,8})">([^<\n]+?)<\/span>/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = sre.exec(text))) {
+    const start = vpFrom + sm.index;
+    const end = start + sm[0].length;
+    if (overlaps(start, end)) continue;
+    const hex = sm[1];
+    const openLen = sm[0].indexOf(">") + 1;
+    const innerFrom = start + openLen;
+    const innerTo = end - 7;
+    if (innerTo <= innerFrom) continue;
+    const active = cursorTouches(state, start, end);
+    if (!active) {
+      addReplace(ctx, start, innerFrom);
+      addReplace(ctx, innerTo, end);
+    }
+    pending.push({
+      from: innerFrom,
+      to: innerTo,
+      deco: Decoration.mark({ class: "cm-fg", attributes: { style: `color:${hex}` } }),
+      active,
+      openFrom: start,
+      openTo: innerFrom,
+      closeFrom: innerTo,
+      closeTo: end,
+    });
+  }
+  const hre = /==([^=\n]+?)==/g;
+  let hm: RegExpExecArray | null;
+  while ((hm = hre.exec(text))) {
+    const start = vpFrom + hm.index;
+    const end = start + hm[0].length;
+    if (overlaps(start, end)) continue;
+    const innerFrom = start + 2;
+    const innerTo = end - 2;
+    if (innerTo <= innerFrom) continue;
+    const active = cursorTouches(state, start, end);
+    if (!active) {
+      addReplace(ctx, start, innerFrom);
+      addReplace(ctx, innerTo, end);
+    }
+    pending.push({
+      from: innerFrom,
+      to: innerTo,
+      deco: markDeco("cm-hl"),
+      active,
+      openFrom: start,
+      openTo: innerFrom,
+      closeFrom: innerTo,
+      closeTo: end,
+    });
+  }
+  for (const p of pending) {
+    if (p.active) {
+      ctx.ranges.push(markDeco("cm-md-mark").range(p.openFrom, p.openTo));
+      ctx.ranges.push(markDeco("cm-md-mark").range(p.closeFrom, p.closeTo));
+    } else {
+      markSpan(p.from, p.to, p.deco);
     }
   }
 
@@ -258,16 +344,16 @@ export const livePreview = ViewPlugin.fromClass(
 
 export const livePreviewHandlers = EditorView.domEventHandlers({
   mousedown(event, view) {
+    if (event.button !== 0) return false;
     const target = event.target as HTMLElement | null;
     const el = target?.closest?.(".cm-wl") as HTMLElement | null;
     if (!el) return false;
     const wl = el.dataset.wl;
     if (!wl) return false;
-    if (event.metaKey || event.ctrlKey) {
-      event.preventDefault();
-      view.state.facet(livePreviewConfig).openLink(wl);
-      return true;
-    }
-    return false;
+    // Alt+click drops the cursor into the link so its raw [[…]] source can be edited.
+    if (event.altKey) return false;
+    event.preventDefault();
+    view.state.facet(livePreviewConfig).openLink(wl);
+    return true;
   },
 });

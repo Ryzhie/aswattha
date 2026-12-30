@@ -21,7 +21,18 @@ import type {
   VaultInfo,
 } from "../lib/types";
 
-export type TabKind = "home" | "explore" | "think" | "note";
+export type TabKind = "home" | "explore" | "think" | "note" | "settings";
+export type AccentName = "indigo" | "violet" | "sky" | "emerald" | "amber" | "rose";
+
+export interface AppSettings {
+  accent: AccentName;
+  glass: number;
+  serif: boolean;
+  githubRepo: string;
+  githubBranch: string;
+  publishVisibility: "public" | "unlisted";
+  autoPublish: boolean;
+}
 export type Theme = "night" | "day";
 export type SidebarMode = "files" | "search" | "thoughts";
 
@@ -49,6 +60,7 @@ export interface NoteStatus {
   words: number;
   saving: boolean;
   dirty: boolean;
+  failed?: boolean;
   savedAt: number;
   backlinks: number;
   versions: number;
@@ -58,6 +70,7 @@ interface AppStore {
   backend: Backend;
   booting: boolean;
   vault: VaultInfo | null;
+  bootError: string | null;
   recentVaults: string[];
   notes: NoteSummary[];
   graph: Graph | null;
@@ -67,6 +80,9 @@ interface AppStore {
   activeKey: string;
   activeTab: Tab;
   theme: Theme;
+  zoom: number;
+  sidebarWidth: number;
+  settings: AppSettings;
   paletteOpen: boolean;
   sidebarCollapsed: boolean;
   sidebarMode: SidebarMode;
@@ -83,8 +99,14 @@ interface AppStore {
   setSidebarMode(mode: SidebarMode): void;
   setTheme(theme: Theme): void;
   toggleTheme(): void;
-  openSurface(kind: "home" | "explore" | "think", prefill?: string): void;
-  openNote(id: string): void;
+  setZoom(z: number): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  resetZoom(): void;
+  setSidebarWidth(width: number): void;
+  updateSettings(patch: Partial<AppSettings>): void;
+  openSurface(kind: "home" | "explore" | "think" | "settings", prefill?: string): void;
+  openNote(id: string, titleHint?: string): void;
   closeTab(key: string): void;
   cycleTab(dir: 1 | -1): void;
   newNote(input?: Partial<NewNoteInput>): Promise<NoteSummary | null>;
@@ -113,6 +135,81 @@ const Ctx = createContext<AppStore | null>(null);
 
 const THEME_KEY = "aswattha.theme";
 const RECENT_KEY = "aswattha.recentNotes";
+const ZOOM_KEY = "aswattha.zoom";
+const SIDEBAR_KEY = "aswattha.sidebarW";
+const SETTINGS_KEY = "aswattha.settings.v1";
+
+export const ZOOM_STEPS = [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5];
+export const SIDEBAR_MIN = 180;
+export const SIDEBAR_MAX = 420;
+export const SIDEBAR_DEFAULT = 236;
+
+export function clampSidebarWidth(w: number): number {
+  return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
+}
+
+function clampZoom(z: number): number {
+  return Math.min(1.5, Math.max(0.8, Math.round(z * 100) / 100));
+}
+
+function loadZoom(): number {
+  try {
+    const raw = localStorage.getItem(ZOOM_KEY);
+    if (raw) {
+      const z = Number(raw);
+      if (Number.isFinite(z) && z >= 0.8 && z <= 1.5) return clampZoom(z);
+    }
+  } catch {
+    /* ignore */
+  }
+  return 1;
+}
+
+function loadSidebarWidth(): number {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_KEY);
+    if (raw) {
+      const w = Number(raw);
+      if (Number.isFinite(w)) return clampSidebarWidth(w);
+    }
+  } catch {
+    /* ignore */
+  }
+  return SIDEBAR_DEFAULT;
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  accent: "indigo",
+  glass: 1,
+  serif: false,
+  githubRepo: "",
+  githubBranch: "main",
+  publishVisibility: "public",
+  autoPublish: false,
+};
+
+function loadSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AppSettings>;
+      return {
+        accent: (["indigo", "violet", "sky", "emerald", "amber", "rose"] as AccentName[]).includes(parsed.accent as AccentName)
+          ? (parsed.accent as AccentName)
+          : DEFAULT_SETTINGS.accent,
+        glass: typeof parsed.glass === "number" && Number.isFinite(parsed.glass) ? Math.min(1.4, Math.max(0.4, parsed.glass)) : 1,
+        serif: parsed.serif === true,
+        githubRepo: typeof parsed.githubRepo === "string" ? parsed.githubRepo : "",
+        githubBranch: typeof parsed.githubBranch === "string" && parsed.githubBranch.trim() ? parsed.githubBranch : "main",
+        publishVisibility: parsed.publishVisibility === "unlisted" ? "unlisted" : "public",
+        autoPublish: parsed.autoPublish === true,
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_SETTINGS;
+}
 
 function loadTheme(): Theme {
   try {
@@ -146,6 +243,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const backend = useMemo(() => getBackend(), []);
   const [booting, setBooting] = useState(true);
   const [vault, setVault] = useState<VaultInfo | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
   const [recentVaults, setRecentVaults] = useState<string[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
@@ -154,6 +252,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [tabs, setTabs] = useState<Tab[]>(BASE_TABS);
   const [activeKey, setActiveKey] = useState("home");
   const [theme, setThemeState] = useState<Theme>(loadTheme);
+  const [zoom, setZoomState] = useState<number>(loadZoom);
+  const [sidebarWidth, setSidebarWidthState] = useState<number>(loadSidebarWidth);
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("files");
@@ -188,6 +289,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       /* ignore */
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty("--content-zoom", String(zoom));
+    try {
+      localStorage.setItem(ZOOM_KEY, String(zoom));
+    } catch {
+      /* ignore */
+    }
+  }, [zoom]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.accent = settings.accent;
+    root.dataset.serif = settings.serif ? "on" : "off";
+    root.style.setProperty("--glass", String(settings.glass));
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      /* ignore */
+    }
+  }, [settings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, String(sidebarWidth));
+    } catch {
+      /* ignore */
+    }
+  }, [sidebarWidth]);
 
   const upsertNote = useCallback((summary: NoteSummary) => {
     setNotes((prev) => {
@@ -268,10 +398,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const boot = await backend.bootstrap();
         if (cancelled) return;
         setRecentVaults(boot.recent_vaults ?? []);
-        if (boot.boot_error) toast(boot.boot_error, "error");
+        if (boot.boot_error) {
+          setBootError(boot.boot_error);
+          toast(boot.boot_error, "error");
+        }
         if (boot.vault) await loadVault(boot.vault);
       } catch (e) {
-        if (!cancelled) toast(`Could not start: ${String(e)}`, "error");
+        if (!cancelled) {
+          setBootError(`Could not start: ${String(e)}`);
+          toast(`Could not start: ${String(e)}`, "error");
+        }
       } finally {
         if (!cancelled) setBooting(false);
       }
@@ -282,12 +418,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openSurface = useCallback((kind: "home" | "explore" | "think", prefill?: string) => {
+  const openSurface = useCallback((kind: "home" | "explore" | "think" | "settings", prefill?: string) => {
     const key = kind;
     setTabs((prev) => {
       if (prev.some((t) => t.key === key)) return prev;
-      const titles = { home: "Home", explore: "Explore", think: "Think" };
-      return [...prev, { key, kind, title: titles[kind], closable: kind === "think" }];
+      const titles = { home: "Home", explore: "Explore", think: "Think", settings: "Settings" };
+      return [...prev, { key, kind, title: titles[kind], closable: kind === "think" || kind === "settings" }];
     });
     setActiveKey(key);
     if (kind === "think") setThinkPrefill(prefill ?? null);
@@ -306,14 +442,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const openNote = useCallback(
-    (id: string) => {
+    (id: string, titleHint?: string) => {
       const summary = notesRef.current.find((n) => n.id === id);
       const key = `note:${id}`;
       setTabs((prev) => {
         if (prev.some((t) => t.key === key)) {
-          return prev.map((t) => (t.key === key ? { ...t, title: summary?.title ?? t.title } : t));
+          return prev.map((t) => (t.key === key ? { ...t, title: summary?.title ?? titleHint ?? t.title } : t));
         }
-        return [...prev, { key, kind: "note", noteId: id, title: summary?.title ?? "Note", closable: true }];
+        return [...prev, { key, kind: "note", noteId: id, title: summary?.title ?? titleHint ?? "Note", closable: true }];
       });
       setActiveKey(key);
       setPaletteOpen(false);
@@ -364,7 +500,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           folder: input?.folder ?? null,
         });
         upsertNote(created);
-        openNote(created.id);
+        openNote(created.id, created.title);
         void refreshGraph();
         void refreshHome();
         return created;
@@ -465,7 +601,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const note = await backend.crystallizeThought(id);
         setThoughts((prev) => prev.filter((t) => t.id !== id));
         upsertNote(note);
-        openNote(note.id);
+        openNote(note.id, note.title);
         void refreshGraph();
         void refreshHome();
         toast(`Crystallized into “${note.title}”`, "ok");
@@ -485,11 +621,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toggleSidebar = useCallback(() => setSidebarCollapsed((v) => !v), []);
   const setTheme = useCallback((t: Theme) => setThemeState(t), []);
   const toggleTheme = useCallback(() => setThemeState((t) => (t === "night" ? "day" : "night")), []);
+  const setZoom = useCallback((z: number) => setZoomState(clampZoom(z)), []);
+  const zoomIn = useCallback(() => {
+    setZoomState((cur) => {
+      const next = ZOOM_STEPS.find((s) => s > cur + 0.001) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+      toast(`Zoom ${Math.round(next * 100)}%`);
+      return next;
+    });
+  }, [toast]);
+  const zoomOut = useCallback(() => {
+    setZoomState((cur) => {
+      const prev = [...ZOOM_STEPS].reverse().find((s) => s < cur - 0.001) ?? ZOOM_STEPS[0];
+      toast(`Zoom ${Math.round(prev * 100)}%`);
+      return prev;
+    });
+  }, [toast]);
+  const resetZoom = useCallback(() => {
+    setZoomState(1);
+    toast("Zoom 100%");
+  }, [toast]);
+  const setSidebarWidth = useCallback((w: number) => setSidebarWidthState(clampSidebarWidth(w)), []);
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   const openVault = useCallback(
     async (path: string): Promise<string | null> => {
       try {
         const info = await backend.openVault(path);
+        setBootError(null);
         await loadVault(info);
         toast(`Opened ${info.name}`, "ok");
         return null;
@@ -504,6 +664,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (path: string, name?: string): Promise<string | null> => {
       try {
         const info = await backend.createVault(path, name);
+        setBootError(null);
         await loadVault(info);
         toast(`Created ${info.name}`, "ok");
         return null;
@@ -514,7 +675,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [backend, loadVault, toast],
   );
 
-  const pickFolder = useCallback(async () => backend.pickFolder(), [backend]);
+  const pickFolder = useCallback(async (): Promise<string | null> => {
+    try {
+      return await backend.pickFolder();
+    } catch (e) {
+      toast(`Folder picker failed: ${String(e)}`, "error");
+      return null;
+    }
+  }, [backend, toast]);
 
   const windowAction = useCallback(
     async (action: "minimize" | "toggle_maximize" | "close") => {
@@ -537,6 +705,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     backend,
     booting,
     vault,
+    bootError,
     recentVaults,
     notes,
     graph,
@@ -546,6 +715,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activeKey,
     activeTab,
     theme,
+    zoom,
+    sidebarWidth,
+    settings,
     paletteOpen,
     sidebarCollapsed,
     sidebarMode,
@@ -561,6 +733,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSidebarMode,
     setTheme,
     toggleTheme,
+    setZoom,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    setSidebarWidth,
+    updateSettings,
     openSurface,
     openNote,
     closeTab,

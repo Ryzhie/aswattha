@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   buildTree,
   clockTime,
@@ -10,7 +10,7 @@ import {
   type FolderNode,
 } from "../lib/format";
 import { Icon } from "../lib/icons";
-import { useApp } from "../state/store";
+import { SIDEBAR_DEFAULT, useApp } from "../state/store";
 import type { SearchHit } from "../lib/types";
 import { VaultPulse } from "./VaultPulse";
 
@@ -24,6 +24,16 @@ function highlight(text: string, query: string): string {
   if (!tokens.length) return safe;
   const re = new RegExp(`(${tokens.join("|")})`, "gi");
   return safe.replace(re, "<mark>$1</mark>");
+}
+
+function Guides({ count }: { count: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className="tguide" style={{ left: 11 + i * 14 }} aria-hidden="true" />
+      ))}
+    </>
+  );
 }
 
 function TreeFolder({
@@ -42,9 +52,18 @@ function TreeFolder({
   onOpen: (id: string) => void;
 }) {
   const open = !collapsed.has(node.path);
+  const fkey = `folder:${node.path}`;
   return (
     <div className="tree-group">
-      <button className={`folder-row ${open ? "open" : ""}`} onClick={() => toggle(node.path)} style={{ paddingLeft: 6 + depth * 12 }}>
+      <button
+        className={`folder-row ${open ? "open" : ""}`}
+        data-row={fkey}
+        tabIndex={-1}
+        aria-expanded={open}
+        onClick={() => toggle(node.path)}
+        style={{ paddingLeft: 6 + depth * 14 }}
+      >
+        <Guides count={depth} />
         <Icon name="chevronRight" size={10} className="chev" />
         <span className="fname">{node.name}</span>
         <span className="fcount">{fmt(node.count)}</span>
@@ -64,14 +83,18 @@ function TreeFolder({
           ))}
           {node.notes.map((n) => {
             const state = noteState(n);
+            const nkey = `note:${n.id}`;
             return (
               <button
                 key={n.id}
                 className={`note-row ${activeNoteId === n.id ? "active" : ""}`}
-                style={{ paddingLeft: 24 + depth * 12 }}
+                data-row={nkey}
+                tabIndex={-1}
+                style={{ paddingLeft: 24 + depth * 14 }}
                 onClick={() => onOpen(n.id)}
                 title={`${n.path} · ${state}`}
               >
+                <Guides count={depth + 1} />
                 <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
                 <span className="ntitle">{n.title}</span>
               </button>
@@ -81,6 +104,29 @@ function TreeFolder({
       )}
     </div>
   );
+}
+
+interface TreeRow {
+  key: string;
+  kind: "folder" | "note";
+  id: string;
+  parent?: string;
+}
+
+function flattenTree(tree: FolderNode[], collapsed: Set<string>): TreeRow[] {
+  const out: TreeRow[] = [];
+  const walk = (folders: FolderNode[], parent?: string) => {
+    for (const f of folders) {
+      const fkey = `folder:${f.path}`;
+      out.push({ key: fkey, kind: "folder", id: f.path, parent });
+      if (!collapsed.has(f.path)) {
+        walk(f.folders, fkey);
+        for (const n of f.notes) out.push({ key: `note:${n.id}`, kind: "note", id: n.id, parent: fkey });
+      }
+    }
+  };
+  walk(tree);
+  return out;
 }
 
 export function Sidebar() {
@@ -94,7 +140,10 @@ export function Sidebar() {
   const [searching, setSearching] = useState(false);
   const filterRef = useRef<HTMLInputElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchSeq = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
   const tree = useMemo(() => buildTree(notes), [notes]);
@@ -155,6 +204,11 @@ export function Sidebar() {
     return () => window.clearTimeout(timer);
   }, [query, sidebarMode, app.backend]);
 
+  const rows = useMemo<TreeRow[]>(() => {
+    if (filtered) return filtered.map((n) => ({ key: `note:${n.id}`, kind: "note", id: n.id }));
+    return flattenTree(tree, collapsed);
+  }, [filtered, tree, collapsed]);
+
   const toggleFolder = (path: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -162,6 +216,80 @@ export function Sidebar() {
       else next.add(path);
       return next;
     });
+  };
+
+  const focusRow = (key: string) => {
+    setFocusKey(key);
+    requestAnimationFrame(() => {
+      const el = scrollRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  const onTreeKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (sidebarMode !== "files" || rows.length === 0) return;
+    const target = e.target as HTMLElement;
+    if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
+    const curKey = target.dataset?.row ?? focusKey;
+    const idx = rows.findIndex((r) => r.key === curKey);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = idx === -1 ? 0 : Math.min(rows.length - 1, Math.max(0, idx + (e.key === "ArrowDown" ? 1 : -1)));
+      focusRow(rows[next].key);
+      return;
+    }
+    if (e.key === "Home") {
+      e.preventDefault();
+      focusRow(rows[0].key);
+      return;
+    }
+    if (e.key === "End") {
+      e.preventDefault();
+      focusRow(rows[rows.length - 1].key);
+      return;
+    }
+    if (idx === -1) return;
+    const row = rows[idx];
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (row.kind === "folder") toggleFolder(row.id);
+      else app.openNote(row.id);
+      return;
+    }
+    if (e.key === "ArrowRight" && row.kind === "folder") {
+      e.preventDefault();
+      if (collapsed.has(row.id)) toggleFolder(row.id);
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (row.kind === "folder" && !collapsed.has(row.id)) {
+        toggleFolder(row.id);
+        return;
+      }
+      if (row.parent) focusRow(row.parent);
+    }
+  };
+
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = app.sidebarWidth;
+    setDragging(true);
+    document.body.classList.add("sb-resizing");
+    const move = (ev: PointerEvent) => app.setSidebarWidth(startW + (ev.clientX - startX));
+    const up = () => {
+      setDragging(false);
+      document.body.classList.remove("sb-resizing");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   return (
@@ -183,25 +311,30 @@ export function Sidebar() {
       </div>
 
       {sidebarMode === "files" && (
-        <div className="sb-filter">
-          <Icon name="search" size={13} className="fi" />
-          <input
-            ref={filterRef}
-            type="text"
-            placeholder="Filter files…"
-            autoComplete="off"
-            spellCheck={false}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setFilter("");
-                (e.target as HTMLInputElement).blur();
-              }
-              if (e.key === "Enter" && filtered && filtered.length) app.openNote(filtered[0].id);
-            }}
-          />
-          <kbd>/</kbd>
+        <div className="sb-filter-row">
+          <div className="sb-filter">
+            <Icon name="search" size={13} className="fi" />
+            <input
+              ref={filterRef}
+              type="text"
+              placeholder="Filter files…"
+              autoComplete="off"
+              spellCheck={false}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setFilter("");
+                  (e.target as HTMLInputElement).blur();
+                }
+                if (e.key === "Enter" && filtered && filtered.length) app.openNote(filtered[0].id);
+              }}
+            />
+            <kbd>/</kbd>
+          </div>
+          <button className="sb-new" onClick={() => void app.newNote()} title="New note (N)" aria-label="New note">
+            <Icon name="plus" size={12} />
+          </button>
         </div>
       )}
       {sidebarMode === "search" && (
@@ -227,7 +360,7 @@ export function Sidebar() {
         </div>
       )}
 
-      <div className="sb-scroll">
+      <div className="sb-scroll" ref={scrollRef} onKeyDown={onTreeKey}>
         {sidebarMode === "files" &&
           (notes.length === 0 ? (
             <div className="sb-empty">No notes yet. Press N to write the first one.</div>
@@ -304,6 +437,15 @@ export function Sidebar() {
       </div>
 
       <VaultPulse />
+      <div
+        className={`sb-resize ${dragging ? "dragging" : ""}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        title="Drag to resize · double-click to reset"
+        onPointerDown={startResize}
+        onDoubleClick={() => app.setSidebarWidth(SIDEBAR_DEFAULT)}
+      />
     </aside>
   );
 }
