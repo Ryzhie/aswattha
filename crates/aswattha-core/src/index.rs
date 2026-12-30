@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
@@ -133,16 +133,28 @@ pub struct Index {
     path: PathBuf,
 }
 
-impl Index {
-    pub fn open(path: &Path) -> Result<Self> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let conn = Connection::open(path)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+fn drop_derived_tables(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "DROP TABLE IF EXISTS notes_fts;
+         DROP TABLE IF EXISTS links;
+         DROP TABLE IF EXISTS blocks;
+         DROP TABLE IF EXISTS tokens;
+         DROP TABLE IF EXISTS notes;
+         DROP TABLE IF EXISTS block_texts;
+         DROP TABLE IF EXISTS block_analysis;
+         DROP TABLE IF EXISTS reasoning_chains;
+         DROP TABLE IF EXISTS bonds;
+         DROP TABLE IF EXISTS echo_ngrams;
+         DROP TABLE IF EXISTS echo_phrases;
+         DROP TABLE IF EXISTS echo_events;
+         DROP TABLE IF EXISTS events;",
+    )?;
+    Ok(())
+}
+
+fn create_schema(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS notes (
                id TEXT PRIMARY KEY,
                path TEXT NOT NULL,
@@ -297,7 +309,41 @@ impl Index {
              CREATE INDEX IF NOT EXISTS events_day_idx ON events(day, kind);
              CREATE INDEX IF NOT EXISTS events_note_idx ON events(note_id);
              CREATE INDEX IF NOT EXISTS events_at_idx ON events(at_ms);",
+    )?;
+    Ok(())
+}
+
+impl Index {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         )?;
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'schema_version'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if stored.as_deref() != Some(INDEX_SCHEMA) {
+            // Everything here is derived state: an older schema marker means
+            // the tables cannot be migrated in place, so drop and recreate.
+            drop_derived_tables(&conn)?;
+            create_schema(&conn)?;
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('schema_version', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![INDEX_SCHEMA],
+            )?;
+        } else {
+            create_schema(&conn)?;
+        }
         Ok(Index {
             conn,
             path: path.to_path_buf(),
@@ -327,22 +373,11 @@ impl Index {
         }
     }
 
-    /// Wipe derived tables (used before a full rebuild).
+    /// Drop and recreate the derived tables (used before a full rebuild).
     pub fn reset(&mut self) -> Result<()> {
         let tx = self.conn.transaction()?;
-        tx.execute("DELETE FROM notes", [])?;
-        tx.execute("DELETE FROM links", [])?;
-        tx.execute("DELETE FROM blocks", [])?;
-        tx.execute("DELETE FROM tokens", [])?;
-        tx.execute("DELETE FROM notes_fts", [])?;
-        tx.execute("DELETE FROM block_texts", [])?;
-        tx.execute("DELETE FROM block_analysis", [])?;
-        tx.execute("DELETE FROM reasoning_chains", [])?;
-        tx.execute("DELETE FROM bonds", [])?;
-        tx.execute("DELETE FROM echo_ngrams", [])?;
-        tx.execute("DELETE FROM echo_phrases", [])?;
-        tx.execute("DELETE FROM echo_events", [])?;
-        tx.execute("DELETE FROM events", [])?;
+        drop_derived_tables(&tx)?;
+        create_schema(&tx)?;
         tx.execute("DELETE FROM meta WHERE key LIKE 'bonds_%'", [])?;
         tx.commit()?;
         Ok(())
