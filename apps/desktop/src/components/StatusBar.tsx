@@ -98,6 +98,26 @@ export function StatusBar() {
         {branchItem}
       </>
     );
+  } else if (activeTab.kind === "history") {
+    const note = notes.find((n) => n.id === activeTab.noteId);
+    const versions = noteStatus && noteStatus.noteId === activeTab.noteId ? noteStatus.versions : null;
+    left = (
+      <span className="sitem">
+        History <span className="sink">·</span> {note ? note.title : "note"}
+        {versions !== null && (
+          <>
+            {" "}<span className="sink">·</span> {fmt(versions)} versions
+          </>
+        )}
+      </span>
+    );
+    right = (
+      <>
+        {syncItem}
+        {branchItem}
+        {indexedItem}
+      </>
+    );
   } else if (activeTab.kind === "think") {
     left = (
       <span className="sitem">

@@ -7,9 +7,13 @@ import { mulberry32 } from "../lib/format";
 import type {
   Attempt,
   Backend,
+  BlockView,
   Bootstrap,
+  CommitResult,
   CrystallizePreview,
+  DiffResult,
   FlowDraft,
+  Fork,
   Graph,
   GraphEdge,
   GraphNode,
@@ -17,6 +21,9 @@ import type {
   HistoryView,
   HomeSummary,
   Judgement,
+  Lens,
+  Moment,
+  NoteAtView,
   NoteMoment,
   NoteRead,
   NoteSummary,
@@ -274,6 +281,16 @@ export function createSyntheticBackend(count: number): Backend {
     };
   };
   const emptyHistory = (noteId: string): HistoryView => ({ note_id: noteId, blocks: [], note_moments: [] });
+  const emptyDiff = (): DiffResult => ({ change_count: 0, changes: [], old_runs: [], new_runs: [], unified_runs: [] });
+  const syntheticBlock = (blockId: string, takeId: string): BlockView => ({
+    id: blockId,
+    position: 0,
+    take_id: takeId,
+    text: "",
+    takes: [],
+    moment_count: 0,
+    updated_at: 0,
+  });
   return {
     kind: "demo",
     async bootstrap(): Promise<Bootstrap> {
@@ -333,6 +350,55 @@ export function createSyntheticBackend(count: number): Backend {
     },
     async restoreVersion(id: string) {
       return readNote(id);
+    },
+    async noteAt(id: string, versionId: string): Promise<NoteAtView> {
+      return {
+        note_id: id,
+        note_moment: { id: versionId, kind: "manual", label: null, created_at: 0, entries: [] },
+        blocks: [],
+      };
+    },
+    async compareVersions(): Promise<DiffResult> {
+      return emptyDiff();
+    },
+    async compareMoments(): Promise<DiffResult> {
+      return emptyDiff();
+    },
+    async blockCommit(id: string): Promise<CommitResult> {
+      return { note_id: id, moments: [], note_moment: null };
+    },
+    async quietCapture(): Promise<Moment[]> {
+      return [];
+    },
+    async branchTake(_id: string, blockId: string, fromTake?: string): Promise<BlockView> {
+      return syntheticBlock(blockId, fromTake ?? "");
+    },
+    async newBlankTake(_id: string, blockId: string): Promise<BlockView> {
+      return syntheticBlock(blockId, "");
+    },
+    async chooseTake(_id: string, blockId: string, takeId: string): Promise<BlockView> {
+      return syntheticBlock(blockId, takeId);
+    },
+    async labelTake(_id: string, blockId: string, takeId: string): Promise<BlockView> {
+      return syntheticBlock(blockId, takeId);
+    },
+    async listLenses(): Promise<Lens[]> {
+      return [];
+    },
+    async saveLens(_id: string, name: string): Promise<Lens> {
+      return { id: `lens_syn_${Date.now()}`, name, choices: {}, created_at: Date.now() };
+    },
+    async applyLens(id: string): Promise<NoteRead> {
+      return readNote(id);
+    },
+    async forkNote(): Promise<NoteSummary> {
+      return sorted[0];
+    },
+    async listForks(): Promise<Fork[]> {
+      return [];
+    },
+    async saveDiffNote(): Promise<NoteSummary> {
+      return sorted[0];
     },
     async listThoughts(): Promise<Thought[]> {
       return [];

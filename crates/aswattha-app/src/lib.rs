@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use aswattha_core::diff::DiffResult;
 use aswattha_core::markdown::slugify;
 use aswattha_core::model::*;
 use aswattha_core::projector;
@@ -312,6 +313,121 @@ impl AppState {
 
     pub fn note_at(&self, query: &str, version: &str) -> AppResult<NoteAtView> {
         self.with_vault(|v| Ok(v.note_at(query, version)?))
+    }
+
+    pub fn compare_versions(&self, query: &str, from: &str, to: &str) -> AppResult<DiffResult> {
+        self.with_vault(|v| Ok(v.compare_versions(query, from, to)?))
+    }
+
+    pub fn compare_moments(
+        &self,
+        query: &str,
+        block: &str,
+        from: &str,
+        to: &str,
+    ) -> AppResult<DiffResult> {
+        self.with_vault(|v| Ok(v.compare_moments(query, block, from, to)?))
+    }
+
+    pub fn block_commit(
+        &self,
+        query: &str,
+        block: &str,
+        label: Option<&str>,
+    ) -> AppResult<CommitResult> {
+        self.with_vault(|v| Ok(v.commit(query, Some(block), label, MomentKind::Manual)?))
+    }
+
+    pub fn quiet_capture(&self, query: &str) -> AppResult<Vec<Moment>> {
+        self.with_vault(|v| Ok(v.capture_quiet(query)?))
+    }
+
+    pub fn branch_take(
+        &self,
+        query: &str,
+        block: &str,
+        from_take: Option<&str>,
+        label: Option<&str>,
+    ) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.branch_take(query, block, from_take, label)?))
+    }
+
+    pub fn new_blank_take(
+        &self,
+        query: &str,
+        block: &str,
+        label: Option<&str>,
+    ) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.new_blank_take(query, block, label)?))
+    }
+
+    pub fn choose_take(&self, query: &str, block: &str, take: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.choose_take(query, block, take)?))
+    }
+
+    pub fn label_take(
+        &self,
+        query: &str,
+        block: &str,
+        take: &str,
+        label: Option<&str>,
+    ) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.label_take(query, block, take, label)?))
+    }
+
+    pub fn lenses(&self, query: &str) -> AppResult<Vec<Lens>> {
+        self.with_vault(|v| Ok(v.lenses(query)?))
+    }
+
+    pub fn save_lens(&self, query: &str, name: &str) -> AppResult<Lens> {
+        self.with_vault(|v| Ok(v.save_lens(query, name)?))
+    }
+
+    pub fn apply_lens(&self, query: &str, lens: &str) -> AppResult<NoteRead> {
+        self.with_vault(|v| {
+            v.apply_lens(query, lens)?;
+            read_note_inner(v, query)
+        })
+    }
+
+    pub fn fork_note(&self, query: &str, version: Option<&str>) -> AppResult<NoteSummary> {
+        self.with_vault(|v| Ok(v.fork_note(query, version)?))
+    }
+
+    pub fn forks(&self, query: &str) -> AppResult<Vec<Fork>> {
+        self.with_vault(|v| Ok(v.forks(query)?))
+    }
+
+    /// Mint a new note from the word diff between two versions (or a version
+    /// and `now`).
+    pub fn save_diff_note(
+        &self,
+        query: &str,
+        from: &str,
+        to: &str,
+        from_label: Option<&str>,
+        to_label: Option<&str>,
+    ) -> AppResult<NoteSummary> {
+        self.with_vault(|v| {
+            let diff = v.compare_versions(query, from, to)?;
+            let note = v.resolve_note(query)?;
+            let fl = from_label
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(from);
+            let tl = to_label
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(to);
+            let title = format!("Diff · {} · {} → {}", note.title, fl, tl);
+            let body = render_diff_markdown(&note.title, fl, tl, &diff);
+            Ok(v.create_note(NewNote {
+                title,
+                body,
+                tags: vec!["diff".to_string(), "variorum".to_string()],
+                ..Default::default()
+            })?)
+        })
     }
 
     // ----- thought layer -------------------------------------------------
@@ -836,6 +952,30 @@ pub(crate) fn note_path_for(v: &Vault, folder: Option<&str>, title: &str) -> Opt
 
 pub(crate) fn unique_note_path_for(v: &Vault, folder: Option<&str>, title: &str) -> Option<String> {
     note_path_for(v, folder, title)
+}
+
+fn render_diff_markdown(title: &str, from: &str, to: &str, diff: &DiffResult) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("# {title}\n\n"));
+    out.push_str(&format!(
+        "*{from}* → *{to}* · {} change{}.\n\n",
+        diff.change_count,
+        if diff.change_count == 1 { "" } else { "s" }
+    ));
+    if diff.changes.is_empty() {
+        out.push_str("No changes.\n");
+        return out;
+    }
+    for (i, change) in diff.changes.iter().enumerate() {
+        out.push_str(&format!("## {}\n\n", i + 1));
+        if !change.old.is_empty() {
+            out.push_str(&format!("~~{}~~\n\n", change.old.replace('\n', " ")));
+        }
+        if !change.new.is_empty() {
+            out.push_str(&format!("**→ {}**\n\n", change.new.replace('\n', " ")));
+        }
+    }
+    out
 }
 
 fn title_from_thought(text: &str) -> String {

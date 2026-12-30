@@ -5,17 +5,22 @@
 
 import { deserializeBoard, serializeBoard, type BoardDoc, type BoardFile, type BoardSummary } from "../canvas/model";
 import { checkTransition, relationsFromExtra, relationsMapJson, STATES, type Relation, type StateEvidence } from "../zettel/states";
+import { wordDiff } from "../history/diff";
 import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
 import type {
   Attempt,
   AttemptInput,
   Backlink,
   Backend,
+  BlockView,
   Bootstrap,
+  CommitResult,
   CrystallizeOptions,
   CrystallizePreview,
+  DiffResult,
   FlowCommitInput,
   FlowDraft,
+  Fork,
   Graph,
   GraphEdge,
   GraphNode,
@@ -24,9 +29,12 @@ import type {
   HomeSummary,
   Judgement,
   JudgementInput,
+  Lens,
   LinkRef,
   Moment,
   NewNoteInput,
+  NoteAtBlock,
+  NoteAtView,
   NoteMoment,
   NoteMomentEntry,
   NoteRead,
@@ -42,10 +50,25 @@ import type {
   VaultInfo,
 } from "./types";
 
+interface DemoTake {
+  id: string;
+  label: string | null;
+  status: string;
+  parent_take_id: string | null;
+  fan_position: number;
+  created_at: number;
+  updated_at: number;
+  text: string;
+}
+
 interface DemoBlock {
   id: string;
+  /** Text of the chosen take (cached for the existing single-take helpers). */
   text: string;
   updated_at: number;
+  takes: DemoTake[];
+  default_take: string;
+  chosen_take: string;
 }
 
 interface DemoNote {
@@ -61,6 +84,8 @@ interface DemoNote {
   moments: Moment[];
   noteMoments: NoteMoment[];
   extra: Record<string, unknown>;
+  lenses: Lens[];
+  forks: Fork[];
 }
 
 const HOUR = 3_600_000;
@@ -133,7 +158,7 @@ const SEEDS: SeedNote[] = [
     tags: ["spec", "mechanics"],
     updatedHoursAgo: 3,
     createdDaysAgo: 12,
-    versions: [{ label: "tighten the claim", daysAgo: 4 }],
+    versions: [],
     body: `A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong: a reader should be able to check it against the thing that gets built and say *this held* or *this did not*.
 
 Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent notes without a source]] problem wearing a calendar costume. It also shows up in [[Differentiating from first principles]], [[Integration as accumulation]], [[Why notes die in folders]], [[The ashvattha inversion]] and [[Questions I keep circling]].
@@ -152,7 +177,9 @@ fn holds(spec: &Spec, build: &Build) -> Verdict {
 }
 \`\`\`
 
-The rail beside each block is its whole history — manual saves in accent, quiet saves folded. Restore always saves now first.`,
+The rail beside each block is its whole history — manual saves in accent, quiet saves folded. Restore always saves now first.
+
+History is append-only: restore saves now first.`,
   },
   {
     title: "Rebuilding the planner",
@@ -504,11 +531,32 @@ function makeVault(): DemoNote[] {
       moments: [],
       noteMoments: [],
       extra: { ...(SEED_EXTRA[seed.title] ?? {}) },
+      lenses: [],
+      forks: [],
     };
     texts.forEach((text, i) => {
-      const block: DemoBlock = { id: nextId("blk"), text, updated_at: updated };
+      const blockId = nextId("blk");
+      const take = `tak_${blockId.slice(4)}`;
+      const block: DemoBlock = {
+        id: blockId,
+        text,
+        updated_at: updated,
+        takes: [
+          {
+            id: take,
+            label: null,
+            status: "active",
+            parent_take_id: null,
+            fan_position: 0,
+            created_at: updated,
+            updated_at: updated,
+            text,
+          },
+        ],
+        default_take: take,
+        chosen_take: take,
+      };
       note.blocks.push(block);
-      const take = `tak_${block.id.slice(4)}`;
       const firstMomentAt = i === 0 ? created : Math.min(updated, created + i * 60000);
       note.moments.push({
         id: nextId("mom"),
@@ -569,35 +617,241 @@ function makeVault(): DemoNote[] {
       created_at: created,
       entries: initialEntries,
     });
-    // spec.ma: a quiet save + a deleted take so the block rail has texture.
     if (seed.title === "spec.ma") {
-      const b0 = note.blocks[0];
-      const take = `tak_${b0.id.slice(4)}`;
-      const m0 = note.moments.find((m) => m.block_id === b0.id)!;
-      m0.text = "A specification is a claim about the future written in the present tense.";
-      m0.label = "initial";
-      note.moments.push({
-        id: nextId("mom"),
-        take_id: take,
-        block_id: b0.id,
-        text: "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong.",
-        kind: "manual",
-        label: "tighten the claim",
-        created_at: now - 4 * DAY,
-      });
-      note.moments.push({
-        id: nextId("mom"),
-        take_id: take,
-        block_id: b0.id,
-        text: b0.text,
-        kind: "auto",
-        label: "imported",
-        created_at: now - 1 * DAY,
-      });
+      seedSpecHistory(note, notes, now, nextId);
     }
     notes.push(note);
   }
   return notes;
+}
+
+function seedSpecHistory(
+  note: DemoNote,
+  notes: DemoNote[],
+  now: number,
+  nextId: (prefix: string) => string,
+) {
+  const at = (daysAgo: number, hours = 0) => now - daysAgo * DAY - hours * HOUR;
+  const texts = parseBlocks(note.blocks.map((b) => b.text).join("\n\n"));
+  const T0 = texts[0];
+  const T1 = texts[1];
+  const T2 = texts[2];
+  const T3 = texts[3];
+  const T4 = texts[4];
+  const T5 = texts[5];
+  const T6 = texts[6];
+  const T7 = texts[7] ?? "History is append-only: restore saves now first.";
+  const created = at(12);
+
+  const b0_12 = "A specification is a claim about the future written in the present tense.";
+  const b0_10 = "A specification is a claim about the future written in the present tense. It has to be checkable.";
+  const b0_9 = "A specification is a claim about the future written in the present tense. It has to be checkable by a reader.";
+  const b0_4 = "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong, and a wrong claim should be cheap to find.";
+  const b0_2 = "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong: a reader should be able to check it against the thing that gets built.";
+  const b1_12 = "Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent notes without a source]] problem wearing a calendar costume.";
+  const b6_12 = "The rail beside each block is its whole history — manual saves in accent, quiet saves folded.";
+
+  note.moments = [];
+  note.noteMoments = [];
+  note.lenses = [];
+  note.forks = [];
+
+  const mkTake = (id: string, text: string, created_at: number, extra: Partial<DemoTake> = {}): DemoTake => ({
+    id,
+    label: null,
+    status: "active",
+    parent_take_id: null,
+    fan_position: 0,
+    created_at,
+    updated_at: created_at,
+    text,
+    ...extra,
+  });
+
+  const defs: { takes: DemoTake[]; defaultTake: string; updatedAt: number }[] = [
+    {
+      takes: [
+        mkTake("tak_spec_0_a", T0, at(1), { fan_position: 0 }),
+        mkTake("tak_spec_0_b", "A specification is a claim about the future.", at(3), {
+          label: "short take",
+          parent_take_id: "tak_spec_0_a",
+          fan_position: 1,
+        }),
+      ],
+      defaultTake: "tak_spec_0_a",
+      updatedAt: at(1),
+    },
+    { takes: [mkTake("tak_spec_1_a", T1, at(4))], defaultTake: "tak_spec_1_a", updatedAt: at(4) },
+    { takes: [mkTake("tak_spec_2_a", T2, created)], defaultTake: "tak_spec_2_a", updatedAt: at(4) },
+    { takes: [mkTake("tak_spec_3_a", T3, created)], defaultTake: "tak_spec_3_a", updatedAt: at(4) },
+    { takes: [mkTake("tak_spec_4_a", T4, created)], defaultTake: "tak_spec_4_a", updatedAt: at(4) },
+    { takes: [mkTake("tak_spec_5_a", T5, created)], defaultTake: "tak_spec_5_a", updatedAt: at(4) },
+    { takes: [mkTake("tak_spec_6_a", T6, at(2))], defaultTake: "tak_spec_6_a", updatedAt: at(2) },
+    { takes: [mkTake("tak_spec_7_a", T7, at(2))], defaultTake: "tak_spec_7_a", updatedAt: at(2) },
+  ];
+
+  note.blocks = defs.map((d, i) => ({
+    id: `blk_spec_${i}`,
+    text: d.takes[0].text,
+    updated_at: d.updatedAt,
+    takes: d.takes,
+    default_take: d.defaultTake,
+    chosen_take: d.defaultTake,
+  }));
+
+  const addMoment = (
+    blockId: string,
+    takeId: string,
+    text: string,
+    kind: "manual" | "auto",
+    label: string | null,
+    created_at: number,
+  ) => {
+    const m: Moment = {
+      id: nextId("mom"),
+      take_id: takeId,
+      block_id: blockId,
+      text,
+      kind,
+      label,
+      created_at,
+    };
+    note.moments.push(m);
+    return m;
+  };
+
+  const m0_12 = addMoment("blk_spec_0", "tak_spec_0_a", b0_12, "auto", "initial", at(12));
+  const m0_10 = addMoment("blk_spec_0", "tak_spec_0_a", b0_10, "auto", "imported", at(10));
+  addMoment("blk_spec_0", "tak_spec_0_a", b0_9, "auto", "imported", at(9, 5));
+  const m0_4 = addMoment("blk_spec_0", "tak_spec_0_a", b0_4, "manual", "tighten the claim", at(4));
+  const m0_2 = addMoment("blk_spec_0", "tak_spec_0_a", b0_2, "auto", "imported", at(2));
+  addMoment("blk_spec_0", "tak_spec_0_a", T0, "auto", "imported", at(1));
+  addMoment("blk_spec_0", "tak_spec_0_b", "A specification is a claim about the future.", "manual", "shortened", at(3));
+
+  const m1_12 = addMoment("blk_spec_1", "tak_spec_1_a", b1_12, "auto", "initial", at(12));
+  const m1_4 = addMoment("blk_spec_1", "tak_spec_1_a", T1, "manual", "tighten the claim", at(4));
+  const m2_12 = addMoment("blk_spec_2", "tak_spec_2_a", T2, "auto", "initial", created);
+  const m3_12 = addMoment("blk_spec_3", "tak_spec_3_a", T3, "auto", "initial", created);
+  const m4_12 = addMoment("blk_spec_4", "tak_spec_4_a", T4, "auto", "initial", created);
+  const m5_12 = addMoment("blk_spec_5", "tak_spec_5_a", T5, "auto", "initial", created);
+  const m6_12 = addMoment("blk_spec_6", "tak_spec_6_a", b6_12, "auto", "initial", at(12));
+  const m6_2 = addMoment("blk_spec_6", "tak_spec_6_a", T6, "auto", "imported", at(2));
+  const m7_2 = addMoment("blk_spec_7", "tak_spec_7_a", T7, "auto", "imported", at(2));
+
+  const entry = (blockId: string, takeId: string, position: number, momentId: string): NoteMomentEntry => ({
+    block_id: blockId,
+    take_id: takeId,
+    position,
+    moment_id: momentId,
+  });
+
+  const addNoteMoment = (kind: "manual" | "auto", label: string, created_at: number, entries: NoteMomentEntry[]) => {
+    const nm: NoteMoment = { id: nextId("nmo"), kind, label, created_at, entries };
+    note.noteMoments.push(nm);
+    return nm;
+  };
+
+  const earlyEntries = (m0: string) => [
+    entry("blk_spec_0", "tak_spec_0_a", 0, m0),
+    entry("blk_spec_1", "tak_spec_1_a", 1, m1_12.id),
+    entry("blk_spec_2", "tak_spec_2_a", 2, m2_12.id),
+    entry("blk_spec_3", "tak_spec_3_a", 3, m3_12.id),
+    entry("blk_spec_4", "tak_spec_4_a", 4, m4_12.id),
+    entry("blk_spec_5", "tak_spec_5_a", 5, m5_12.id),
+    entry("blk_spec_6", "tak_spec_6_a", 6, m6_12.id),
+  ];
+
+  addNoteMoment("auto", "initial", at(12), earlyEntries(m0_12.id));
+  addNoteMoment("auto", "imported", at(10), earlyEntries(m0_10.id));
+  addNoteMoment("auto", "imported", at(10) + 5 * 60_000, earlyEntries(m0_10.id));
+
+  addNoteMoment("manual", "tighten the claim", at(4), [
+    entry("blk_spec_0", "tak_spec_0_a", 0, m0_4.id),
+    entry("blk_spec_1", "tak_spec_1_a", 1, m1_4.id),
+    entry("blk_spec_2", "tak_spec_2_a", 2, m2_12.id),
+    entry("blk_spec_3", "tak_spec_3_a", 3, m3_12.id),
+    entry("blk_spec_4", "tak_spec_4_a", 4, m4_12.id),
+    entry("blk_spec_5", "tak_spec_5_a", 5, m5_12.id),
+  ]);
+
+  const afterGraphEntries = [
+    entry("blk_spec_0", "tak_spec_0_a", 0, m0_2.id),
+    entry("blk_spec_1", "tak_spec_1_a", 1, m1_4.id),
+    entry("blk_spec_2", "tak_spec_2_a", 2, m2_12.id),
+    entry("blk_spec_3", "tak_spec_3_a", 3, m3_12.id),
+    entry("blk_spec_4", "tak_spec_4_a", 4, m4_12.id),
+    entry("blk_spec_5", "tak_spec_5_a", 5, m5_12.id),
+    entry("blk_spec_6", "tak_spec_6_a", 6, m6_2.id),
+    entry("blk_spec_7", "tak_spec_7_a", 7, m7_2.id),
+  ];
+  const afterGraph = addNoteMoment("manual", "after graph pass", at(1, 6), afterGraphEntries);
+  addNoteMoment("auto", "imported", at(1, 5), afterGraphEntries);
+  addNoteMoment("auto", "imported", at(1, 4), afterGraphEntries);
+
+  note.lenses.push({
+    id: "lens_spec_brief",
+    name: "Brief",
+    choices: { blk_spec_0: "tak_spec_0_b" },
+    created_at: at(2),
+  });
+
+  const forkTexts = afterGraphEntries.map((e) => note.moments.find((m) => m.id === e.moment_id)?.text ?? "");
+  const forkId = `01DEMOFORK${String(notes.length + 1).padStart(12, "0")}`;
+  const forkCreated = at(1, 6) + 60_000;
+  const forkBlocks: DemoBlock[] = forkTexts.map((text, i) => {
+    const bid = `blk_fork_${i}`;
+    const tid = `tak_fork_${i}`;
+    return {
+      id: bid,
+      text,
+      updated_at: forkCreated,
+      takes: [mkTake(tid, text, forkCreated)],
+      default_take: tid,
+      chosen_take: tid,
+    };
+  });
+  const forkMoments: Moment[] = forkBlocks.map((b, i) => ({
+    id: nextId("mom"),
+    take_id: b.chosen_take,
+    block_id: b.id,
+    text: b.text,
+    kind: "auto",
+    label: "initial",
+    created_at: forkCreated + i,
+  }));
+  const forkNote: DemoNote = {
+    id: forkId,
+    path: "notes/03 ANALYSIS/spec-ma-fork.md",
+    title: "spec.ma (fork)",
+    note_type: "fleeting",
+    tags: ["spec", "mechanics", "fork"],
+    aliases: [],
+    created_ms: forkCreated,
+    updated_ms: forkCreated,
+    blocks: forkBlocks,
+    moments: forkMoments,
+    extra: {},
+    noteMoments: [
+      {
+        id: nextId("nmo"),
+        kind: "auto",
+        label: "initial",
+        created_at: forkCreated,
+        entries: forkBlocks.map((b, i) => entry(b.id, b.chosen_take, i, forkMoments[i].id)),
+      },
+    ],
+    lenses: [],
+    forks: [],
+  };
+  notes.push(forkNote);
+  note.forks.push({
+    id: nextId("frk"),
+    note_id: forkId,
+    title: forkNote.title,
+    from_moment_id: afterGraph.id,
+    from_label: "after graph pass",
+    created_at: forkCreated,
+  });
 }
 
 function slugify(title: string): string {
@@ -921,12 +1175,97 @@ export function createDemoBackend(): Backend {
     };
   }
 
-  function takeOf(block: DemoBlock): string {
-    return `tak_${block.id.slice(4)}`;
+  function setChosen(block: DemoBlock, takeId: string) {
+    const t = block.takes.find((x) => x.id === takeId);
+    if (!t) return;
+    block.chosen_take = takeId;
+    block.text = t.text;
+  }
+
+  function setTakeText(block: DemoBlock, takeId: string, text: string, at: number) {
+    const t = block.takes.find((x) => x.id === takeId);
+    if (!t) return;
+    t.text = text;
+    t.updated_at = at;
+    if (block.chosen_take === takeId) block.text = text;
   }
 
   function momentsOf(note: DemoNote, blockId: string): Moment[] {
     return note.moments.filter((m) => m.block_id === blockId).sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id));
+  }
+
+  function takeMomentsOf(note: DemoNote, takeId: string): Moment[] {
+    return note.moments.filter((m) => m.take_id === takeId).sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id));
+  }
+
+  function mkTake(id: string, text: string, created_at: number, extra: Partial<DemoTake> = {}): DemoTake {
+    return {
+      id,
+      label: null,
+      status: "active",
+      parent_take_id: null,
+      fan_position: 0,
+      created_at,
+      updated_at: created_at,
+      text,
+      ...extra,
+    };
+  }
+
+  function blockView(note: DemoNote, block: DemoBlock): BlockView {
+    const moments = momentsOf(note, block.id);
+    return {
+      id: block.id,
+      position: note.blocks.indexOf(block),
+      take_id: block.chosen_take,
+      text: block.text,
+      takes: block.takes.map((t) => ({
+        id: t.id,
+        label: t.label,
+        status: t.status,
+        chosen: t.id === block.chosen_take,
+        text: t.text,
+        moment_count: note.moments.filter((m) => m.take_id === t.id).length,
+        updated_at: t.updated_at,
+      })),
+      moment_count: moments.length,
+      updated_at: block.updated_at,
+    };
+  }
+
+  function captureNoteMoment(note: DemoNote, kind: "manual" | "auto", label: string | null, at: number): NoteMoment {
+    const entries: NoteMomentEntry[] = [];
+    for (const block of note.blocks) {
+      const take = block.takes.find((t) => t.id === block.chosen_take) ?? block.takes[0];
+      if (!take) continue;
+      const latest = takeMomentsOf(note, take.id).slice(-1)[0];
+      let momentId: string;
+      if (!latest || latest.text !== take.text) {
+        const m: Moment = {
+          id: nextId("mom"),
+          take_id: take.id,
+          block_id: block.id,
+          text: take.text,
+          kind: "auto",
+          label: "snapshot",
+          created_at: at,
+        };
+        note.moments.push(m);
+        momentId = m.id;
+      } else {
+        momentId = latest.id;
+      }
+      entries.push({ block_id: block.id, take_id: take.id, position: entries.length, moment_id: momentId });
+    }
+    const nm: NoteMoment = {
+      id: nextId("nmo"),
+      kind,
+      label: label?.trim() || null,
+      created_at: at,
+      entries,
+    };
+    note.noteMoments.push(nm);
+    return nm;
   }
 
   function linkInfo(note: DemoNote): { links: LinkRef[]; backlinks: Backlink[] } {
@@ -963,19 +1302,17 @@ export function createDemoBackend(): Backend {
         return {
           id: b.id,
           position: i,
-          take_id: takeOf(b),
+          take_id: b.chosen_take,
           text: b.text,
-          takes: [
-            {
-              id: takeOf(b),
-              label: null,
-              status: "active",
-              chosen: true,
-              text: b.text,
-              moment_count: moments.length,
-              updated_at: b.updated_at,
-            },
-          ],
+          takes: b.takes.map((t) => ({
+            id: t.id,
+            label: t.label,
+            status: t.status,
+            chosen: t.id === b.chosen_take,
+            text: t.text,
+            moment_count: note.moments.filter((m) => m.take_id === t.id).length,
+            updated_at: t.updated_at,
+          })),
           moment_count: moments.length,
           updated_at: b.updated_at,
         };
@@ -1068,18 +1405,34 @@ export function createDemoBackend(): Backend {
       moments: [],
       noteMoments: [],
       extra: { ...(input.extra ?? {}) },
+      lenses: [],
+      forks: [],
     };
     for (const text of parseBlocks(input.body ?? "")) {
-      const block: DemoBlock = { id: nextId("blk"), text, updated_at: t };
+      const blockId = nextId("blk");
+      const takeId = `tak_${blockId.slice(4)}`;
+      const block: DemoBlock = {
+        id: blockId,
+        text,
+        updated_at: t,
+        takes: [mkTake(takeId, text, t)],
+        default_take: takeId,
+        chosen_take: takeId,
+      };
       note.blocks.push(block);
-      note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "initial", created_at: t });
+      note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text, kind: "auto", label: "initial", created_at: t });
     }
     note.noteMoments.push({
       id: nextId("nmo"),
       kind: "auto",
       label: "initial",
       created_at: t,
-      entries: note.blocks.map((b, i) => ({ block_id: b.id, take_id: takeOf(b), position: i, moment_id: momentsOf(note, b.id)[0].id })),
+      entries: note.blocks.map((b, i) => ({
+        block_id: b.id,
+        take_id: b.chosen_take,
+        position: i,
+        moment_id: takeMomentsOf(note, b.chosen_take)[0].id,
+      })),
     });
     notes = [note, ...notes];
     return summaryOf(note);
@@ -1103,16 +1456,26 @@ export function createDemoBackend(): Backend {
       if (match) {
         used.add(match.id);
         if (match.text !== text) {
-          match = { ...match, text, updated_at: t };
+          setTakeText(match, match.chosen_take, text, t);
+          match.updated_at = t;
           updated++;
-          note.moments.push({ id: nextId("mom"), take_id: takeOf(match), block_id: match.id, text, kind: "auto", label: "imported", created_at: t });
+          note.moments.push({ id: nextId("mom"), take_id: match.chosen_take, block_id: match.id, text, kind: "auto", label: "imported", created_at: t });
           momentsAdded++;
         }
         next.push(match);
       } else {
-        const block: DemoBlock = { id: nextId("blk"), text, updated_at: t };
+        const blockId = nextId("blk");
+        const takeId = `tak_${blockId.slice(4)}`;
+        const block: DemoBlock = {
+          id: blockId,
+          text,
+          updated_at: t,
+          takes: [mkTake(takeId, text, t)],
+          default_take: takeId,
+          chosen_take: takeId,
+        };
         added++;
-        note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
+        note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
         momentsAdded++;
         next.push(block);
       }
@@ -1158,45 +1521,22 @@ export function createDemoBackend(): Backend {
       blocks: note.blocks.map((b, i) => ({
         block_id: b.id,
         position: i,
-        chosen_take_id: takeOf(b),
-        takes: [
-          {
-            take_id: takeOf(b),
-            label: null,
-            chosen: true,
-            moments: momentsOf(note, b.id).sort((a, b2) => b2.created_at - a.created_at),
-          },
-        ],
+        chosen_take_id: b.chosen_take,
+        takes: b.takes.map((t) => ({
+          take_id: t.id,
+          label: t.label,
+          chosen: t.id === b.chosen_take,
+          moments: takeMomentsOf(note, t.id).slice().reverse(),
+        })),
       })),
-      note_moments: note.noteMoments.slice().sort((a, b) => b.created_at - a.created_at),
+      note_moments: note.noteMoments.slice().sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id)),
     };
   }
 
   function versionSave(id: string, label?: string): NoteMoment {
     const note = findNote(id);
     const t = now();
-    const entries: NoteMomentEntry[] = [];
-    for (const block of note.blocks) {
-      const moments = momentsOf(note, block.id);
-      const latest = moments[moments.length - 1];
-      let momentId: string;
-      if (!latest || latest.text !== block.text) {
-        const m: Moment = { id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text: block.text, kind: "auto", label: "snapshot", created_at: t };
-        note.moments.push(m);
-        momentId = m.id;
-      } else {
-        momentId = latest.id;
-      }
-      entries.push({ block_id: block.id, take_id: takeOf(block), position: entries.length, moment_id: momentId });
-    }
-    const nm: NoteMoment = {
-      id: nextId("nmo"),
-      kind: "manual",
-      label: label?.trim() || null,
-      created_at: t,
-      entries,
-    };
-    note.noteMoments.push(nm);
+    const nm = captureNoteMoment(note, "manual", label ?? null, t);
     note.updated_ms = t;
     return nm;
   }
@@ -1206,13 +1546,16 @@ export function createDemoBackend(): Backend {
     const block = note.blocks.find((b) => b.id === blockId);
     const moment = note.moments.find((m) => m.id === momentId);
     if (!block || !moment) throw new Error("moment not found");
+    const take = block.takes.find((t) => t.id === moment.take_id);
+    if (!take) throw new Error("take not found");
     const t = now();
-    if (block.text !== moment.text) {
-      note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text: block.text, kind: "auto", label: "before restore", created_at: t });
-      block.text = moment.text;
+    if (take.text !== moment.text) {
+      note.moments.push({ id: nextId("mom"), take_id: take.id, block_id: block.id, text: take.text, kind: "auto", label: "before restore", created_at: t });
+      setTakeText(block, take.id, moment.text, t);
       block.updated_at = t;
       note.updated_ms = t;
     }
+    setChosen(block, take.id);
     return readNote(id);
   }
 
@@ -1221,46 +1564,277 @@ export function createDemoBackend(): Backend {
     const nm = note.noteMoments.find((m) => m.id === versionId);
     if (!nm) throw new Error("version not found");
     const t = now();
-    const beforeEntries: NoteMomentEntry[] = [];
-    for (const block of note.blocks) {
-      const moments = momentsOf(note, block.id);
-      const latest = moments[moments.length - 1];
-      if (!latest || latest.text !== block.text) {
-        const m: Moment = { id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text: block.text, kind: "auto", label: "before restore", created_at: t };
-        note.moments.push(m);
-        beforeEntries.push({ block_id: block.id, take_id: takeOf(block), position: beforeEntries.length, moment_id: m.id });
-      }
-    }
+    captureNoteMoment(note, "auto", "before restore", t);
     const restoredBlocks: DemoBlock[] = [];
-    for (const entry of nm.entries.slice().sort((a, b) => a.position - b.position)) {
+    for (const entry of [...nm.entries].sort((a, b) => a.position - b.position)) {
       const moment = note.moments.find((m) => m.id === entry.moment_id);
-      const text = moment?.text ?? "";
+      if (!moment) throw new Error("moment not found");
       let block = note.blocks.find((b) => b.id === entry.block_id);
       if (!block) {
-        block = { id: entry.block_id, text, updated_at: t };
-        note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
-      } else if (block.text !== text) {
-        note.moments.push({ id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
-        block = { ...block, text, updated_at: t };
+        const takeId = entry.take_id;
+        block = {
+          id: entry.block_id,
+          text: moment.text,
+          updated_at: t,
+          takes: [mkTake(takeId, moment.text, t)],
+          default_take: takeId,
+          chosen_take: takeId,
+        };
+        note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text: moment.text, kind: "auto", label: "restored", created_at: t });
+      } else {
+        let take = block.takes.find((x) => x.id === entry.take_id);
+        if (!take) {
+          take = mkTake(entry.take_id, moment.text, t, { fan_position: block.takes.length });
+          block.takes.push(take);
+        }
+        if (take.text !== moment.text) {
+          note.moments.push({ id: nextId("mom"), take_id: take.id, block_id: block.id, text: take.text, kind: "auto", label: "before restore", created_at: t });
+          setTakeText(block, take.id, moment.text, t);
+        }
+        setChosen(block, take.id);
+        block.updated_at = t;
       }
       restoredBlocks.push(block);
     }
     note.blocks = restoredBlocks;
     note.updated_ms = t;
-    const restoredEntries: NoteMomentEntry[] = note.blocks.map((b, i) => ({
-      block_id: b.id,
-      take_id: takeOf(b),
-      position: i,
-      moment_id: momentsOf(note, b.id).slice(-1)[0].id,
-    }));
-    note.noteMoments.push({
-      id: nextId("nmo"),
-      kind: "manual",
-      label: nm.label ? `restored from ${nm.label}` : "restored version",
-      created_at: t,
-      entries: restoredEntries,
-    });
+    const label = nm.label ? `restored from ${nm.label}` : `restored from ${nm.id}`;
+    captureNoteMoment(note, "manual", label, t);
     return readNote(id);
+  }
+
+  function bodyAt(note: DemoNote, query: string): string {
+    const q = query.trim();
+    if (q.toLowerCase() === "now") return bodyOf(note);
+    const nm = note.noteMoments.find((m) => m.id === q) ?? note.noteMoments.find((m) => m.label === q);
+    if (!nm) throw new Error(`version not found: ${query}`);
+    const texts = [...nm.entries]
+      .sort((a, b) => a.position - b.position)
+      .map((e) => note.moments.find((m) => m.id === e.moment_id)?.text ?? "");
+    return renderBlocks(texts);
+  }
+
+  function noteAt(id: string, versionId: string): NoteAtView {
+    const note = findNote(id);
+    const nm = note.noteMoments.find((m) => m.id === versionId);
+    if (!nm) throw new Error("version not found");
+    const blocks: NoteAtBlock[] = [...nm.entries]
+      .sort((a, b) => a.position - b.position)
+      .map((e) => ({
+        block_id: e.block_id,
+        take_id: e.take_id,
+        position: e.position,
+        moment_id: e.moment_id,
+        text: note.moments.find((m) => m.id === e.moment_id)?.text ?? "",
+      }));
+    return { note_id: note.id, note_moment: nm, blocks };
+  }
+
+  function compareVersions(id: string, from: string, to: string): DiffResult {
+    const note = findNote(id);
+    return wordDiff(bodyAt(note, from), bodyAt(note, to));
+  }
+
+  function compareMoments(id: string, blockId: string, from: string, to: string): DiffResult {
+    const note = findNote(id);
+    const block = note.blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error("block not found");
+    const textFor = (q: string) => {
+      if (q.trim().toLowerCase() === "now") return block.text;
+      const m = note.moments.find((x) => x.id === q) ?? note.moments.find((x) => x.block_id === blockId && x.id.startsWith(q));
+      if (!m) throw new Error(`moment not found: ${q}`);
+      return m.text;
+    };
+    return wordDiff(textFor(from), textFor(to));
+  }
+
+  function blockCommit(id: string, blockId: string, label?: string): CommitResult {
+    const note = findNote(id);
+    const block = note.blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error("block not found");
+    const t = now();
+    const m: Moment = {
+      id: nextId("mom"),
+      take_id: block.chosen_take,
+      block_id: block.id,
+      text: block.text,
+      kind: "manual",
+      label: label?.trim() || null,
+      created_at: t,
+    };
+    note.moments.push(m);
+    block.updated_at = t;
+    note.updated_ms = t;
+    return { note_id: note.id, moments: [m], note_moment: null };
+  }
+
+  function quietCapture(id: string): Moment[] {
+    const note = findNote(id);
+    const t = now();
+    const out: Moment[] = [];
+    for (const block of note.blocks) {
+      const take = block.takes.find((x) => x.id === block.chosen_take);
+      if (!take) continue;
+      const latest = takeMomentsOf(note, take.id).slice(-1)[0];
+      if (latest && latest.text === take.text) continue;
+      if (!latest && !take.text) continue;
+      const m: Moment = { id: nextId("mom"), take_id: take.id, block_id: block.id, text: take.text, kind: "auto", label: "quiet", created_at: t };
+      note.moments.push(m);
+      out.push(m);
+    }
+    if (out.length) note.updated_ms = t;
+    return out;
+  }
+
+  function branchTake(id: string, blockId: string, fromTake?: string, label?: string): BlockView {
+    const note = findNote(id);
+    const block = note.blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error("block not found");
+    const source = fromTake
+      ? block.takes.find((t) => t.id === fromTake || t.id.startsWith(fromTake))
+      : block.takes.find((t) => t.id === block.chosen_take);
+    if (!source) throw new Error("take not found");
+    const t = now();
+    const takeId = nextId("tak");
+    const fanPosition = Math.max(0, ...block.takes.map((x) => x.fan_position + 1));
+    block.takes.push(
+      mkTake(takeId, source.text, t, {
+        label: label?.trim() || null,
+        parent_take_id: source.id,
+        fan_position: fanPosition,
+      }),
+    );
+    setChosen(block, takeId);
+    block.updated_at = t;
+    note.updated_ms = t;
+    note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text: source.text, kind: "auto", label: "branched", created_at: t });
+    return blockView(note, block);
+  }
+
+  function newBlankTake(id: string, blockId: string, label?: string): BlockView {
+    const note = findNote(id);
+    const block = note.blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error("block not found");
+    const t = now();
+    const takeId = nextId("tak");
+    const fanPosition = Math.max(0, ...block.takes.map((x) => x.fan_position + 1));
+    block.takes.push(mkTake(takeId, "", t, { label: label?.trim() || null, fan_position: fanPosition }));
+    setChosen(block, takeId);
+    block.updated_at = t;
+    note.updated_ms = t;
+    note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text: "", kind: "auto", label: "new blank take", created_at: t });
+    return blockView(note, block);
+  }
+
+  function chooseTake(id: string, blockId: string, takeId: string): BlockView {
+    const note = findNote(id);
+    const block = note.blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error("block not found");
+    if (!block.takes.some((t) => t.id === takeId)) throw new Error("take not found");
+    const t = now();
+    setChosen(block, takeId);
+    block.updated_at = t;
+    note.updated_ms = t;
+    return blockView(note, block);
+  }
+
+  function labelTake(id: string, blockId: string, takeId: string, label?: string): BlockView {
+    const note = findNote(id);
+    const block = note.blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error("block not found");
+    const take = block.takes.find((t) => t.id === takeId);
+    if (!take) throw new Error("take not found");
+    take.label = label?.trim() || null;
+    take.updated_at = now();
+    return blockView(note, block);
+  }
+
+  function listLenses(id: string): Lens[] {
+    return findNote(id).lenses.slice();
+  }
+
+  function saveLens(id: string, name: string): Lens {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error("a lens needs a name");
+    const note = findNote(id);
+    const choices: Record<string, string> = {};
+    for (const block of note.blocks) {
+      if (block.chosen_take !== block.default_take) choices[block.id] = block.chosen_take;
+    }
+    const lens: Lens = { id: nextId("lens"), name: trimmed, choices, created_at: now() };
+    note.lenses.push(lens);
+    return lens;
+  }
+
+  function applyLens(id: string, lensId: string): NoteRead {
+    const note = findNote(id);
+    const t = now();
+    if (lensId.trim().toLowerCase() === "default") {
+      for (const block of note.blocks) setChosen(block, block.default_take);
+    } else {
+      const lens =
+        note.lenses.find((l) => l.id === lensId) ??
+        note.lenses.find((l) => l.name.toLowerCase() === lensId.toLowerCase());
+      if (!lens) throw new Error(`lens not found: ${lensId}`);
+      for (const block of note.blocks) {
+        const override = lens.choices[block.id];
+        const target = override && block.takes.some((x) => x.id === override) ? override : block.default_take;
+        setChosen(block, target);
+      }
+    }
+    note.updated_ms = t;
+    return readNote(id);
+  }
+
+  function forkNote(id: string, versionId?: string): NoteSummary {
+    const note = findNote(id);
+    const t = now();
+    const version = versionId?.trim() && versionId.trim().toLowerCase() !== "now" ? versionId.trim() : null;
+    const body = version ? bodyAt(note, version) : bodyOf(note);
+    const nm = version ? note.noteMoments.find((m) => m.id === version) ?? null : null;
+    const rel = note.path.replace(/^notes\//, "");
+    const folder = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : null;
+    const created = createNote({
+      title: `${note.title} (fork)`,
+      body,
+      note_type: note.note_type,
+      tags: note.tags,
+      folder,
+    });
+    note.forks.push({
+      id: nextId("frk"),
+      note_id: created.id,
+      title: created.title,
+      from_moment_id: nm?.id ?? null,
+      from_label: nm?.label ?? null,
+      created_at: t,
+    });
+    return created;
+  }
+
+  function listForks(id: string): Fork[] {
+    return findNote(id).forks.slice();
+  }
+
+  function saveDiffNote(id: string, from: string, to: string, fromLabel?: string, toLabel?: string): NoteSummary {
+    const note = findNote(id);
+    const diff = compareVersions(id, from, to);
+    const fl = fromLabel?.trim() || from;
+    const tl = toLabel?.trim() || to;
+    const title = `Diff · ${note.title} · ${fl} → ${tl}`;
+    const lines: string[] = [];
+    lines.push(`# ${note.title}`, "");
+    lines.push(`*${fl}* → *${tl}* · ${diff.change_count} change${diff.change_count === 1 ? "" : "s"}.`, "");
+    if (diff.changes.length === 0) {
+      lines.push("No changes.");
+    } else {
+      diff.changes.forEach((c, i) => {
+        lines.push(`## ${i + 1}`, "");
+        if (c.old) lines.push(`~~${c.old.replace(/\n/g, " ")}~~`, "");
+        if (c.new) lines.push(`**→ ${c.new.replace(/\n/g, " ")}**`, "");
+      });
+    }
+    return createNote({ title, body: lines.join("\n"), tags: ["diff", "variorum"] });
   }
 
   function search(query: string, limit = 20): SearchHit[] {
@@ -1381,6 +1955,10 @@ export function createDemoBackend(): Backend {
   function contextsOf(noteId: string): number {
     const g = graph();
     return g.edges.filter((e) => e.from === noteId || e.to === noteId).length;
+  }
+
+  function takeOf(block: DemoBlock): string {
+    return block.chosen_take;
   }
 
   function addNoteMoment(note: DemoNote, label: string, at: number) {
@@ -1771,6 +2349,51 @@ export function createDemoBackend(): Backend {
     },
     async restoreVersion(id: string, versionId: string) {
       return restoreVersion(id, versionId);
+    },
+    async noteAt(id: string, versionId: string) {
+      return noteAt(id, versionId);
+    },
+    async compareVersions(id: string, from: string, to: string) {
+      return compareVersions(id, from, to);
+    },
+    async compareMoments(id: string, blockId: string, from: string, to: string) {
+      return compareMoments(id, blockId, from, to);
+    },
+    async blockCommit(id: string, blockId: string, label?: string) {
+      return blockCommit(id, blockId, label);
+    },
+    async quietCapture(id: string) {
+      return quietCapture(id);
+    },
+    async branchTake(id: string, blockId: string, fromTake?: string, label?: string) {
+      return branchTake(id, blockId, fromTake, label);
+    },
+    async newBlankTake(id: string, blockId: string, label?: string) {
+      return newBlankTake(id, blockId, label);
+    },
+    async chooseTake(id: string, blockId: string, takeId: string) {
+      return chooseTake(id, blockId, takeId);
+    },
+    async labelTake(id: string, blockId: string, takeId: string, label?: string) {
+      return labelTake(id, blockId, takeId, label);
+    },
+    async listLenses(id: string) {
+      return listLenses(id);
+    },
+    async saveLens(id: string, name: string) {
+      return saveLens(id, name);
+    },
+    async applyLens(id: string, lensId: string) {
+      return applyLens(id, lensId);
+    },
+    async forkNote(id: string, versionId?: string) {
+      return forkNote(id, versionId);
+    },
+    async listForks(id: string) {
+      return listForks(id);
+    },
+    async saveDiffNote(id: string, from: string, to: string, fromLabel?: string, toLabel?: string) {
+      return saveDiffNote(id, from, to, fromLabel, toLabel);
     },
     async listThoughts() {
       return thoughts.slice().sort((a, b) => b.at - a.at || b.id.localeCompare(a.id));

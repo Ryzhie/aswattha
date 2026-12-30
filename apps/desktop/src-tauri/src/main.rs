@@ -17,8 +17,10 @@ use aswattha_app::{
     PracticeStore, PublishNoteView, PublishOverview, PublishResponse, ReindexReport, SettingsStore,
     SyncService, SyncView, Thought, ThoughtPatch, UnpublishResponse, VaultInfo,
 };
+use aswattha_core::diff::DiffResult;
 use aswattha_core::model::{
-    Backlink, Graph, HistoryView, LinkRef, NoteAtView, NoteMoment, NoteSummary, SearchHit,
+    Backlink, BlockView, CommitResult, Fork, Graph, HistoryView, Lens, LinkRef, Moment, NoteAtView,
+    NoteMoment, NoteSummary, SearchHit,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -566,6 +568,147 @@ async fn note_at(
 }
 
 #[tauri::command]
+async fn compare_versions(
+    state: State<'_, AppState>,
+    query: String,
+    from: String,
+    to: String,
+) -> Result<DiffResult, String> {
+    state
+        .compare_versions(&query, &from, &to)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn compare_moments(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    from: String,
+    to: String,
+) -> Result<DiffResult, String> {
+    state
+        .compare_moments(&query, &block, &from, &to)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn block_commit(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    label: Option<String>,
+) -> Result<CommitResult, String> {
+    state
+        .block_commit(&query, &block, label.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn quiet_capture(state: State<'_, AppState>, query: String) -> Result<Vec<Moment>, String> {
+    state.quiet_capture(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn take_branch(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    from_take: Option<String>,
+    label: Option<String>,
+) -> Result<BlockView, String> {
+    state
+        .branch_take(&query, &block, from_take.as_deref(), label.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn take_new_blank(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    label: Option<String>,
+) -> Result<BlockView, String> {
+    state
+        .new_blank_take(&query, &block, label.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn take_choose(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    take: String,
+) -> Result<BlockView, String> {
+    state.choose_take(&query, &block, &take).map_err(err)
+}
+
+#[tauri::command]
+async fn take_label(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    take: String,
+    label: Option<String>,
+) -> Result<BlockView, String> {
+    state
+        .label_take(&query, &block, &take, label.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn lenses_list(state: State<'_, AppState>, query: String) -> Result<Vec<Lens>, String> {
+    state.lenses(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn lens_save(
+    state: State<'_, AppState>,
+    query: String,
+    name: String,
+) -> Result<Lens, String> {
+    state.save_lens(&query, &name).map_err(err)
+}
+
+#[tauri::command]
+async fn lens_apply(
+    state: State<'_, AppState>,
+    query: String,
+    lens: String,
+) -> Result<NoteRead, String> {
+    state.apply_lens(&query, &lens).map_err(err)
+}
+
+#[tauri::command]
+async fn note_fork(
+    state: State<'_, AppState>,
+    query: String,
+    version: Option<String>,
+) -> Result<NoteSummary, String> {
+    state.fork_note(&query, version.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn note_forks(state: State<'_, AppState>, query: String) -> Result<Vec<Fork>, String> {
+    state.forks(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn save_diff_note(
+    state: State<'_, AppState>,
+    query: String,
+    from: String,
+    to: String,
+    from_label: Option<String>,
+    to_label: Option<String>,
+) -> Result<NoteSummary, String> {
+    state
+        .save_diff_note(&query, &from, &to, from_label.as_deref(), to_label.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
 async fn thoughts_list(state: State<'_, AppState>) -> Result<Vec<Thought>, String> {
     state.list_thoughts().map_err(err)
 }
@@ -837,6 +980,20 @@ fn main() {
             restore_moment,
             restore_version,
             note_at,
+            compare_versions,
+            compare_moments,
+            block_commit,
+            quiet_capture,
+            take_branch,
+            take_new_blank,
+            take_choose,
+            take_label,
+            lenses_list,
+            lens_save,
+            lens_apply,
+            note_fork,
+            note_forks,
+            save_diff_note,
             thoughts_list,
             thought_keep,
             thought_delete,

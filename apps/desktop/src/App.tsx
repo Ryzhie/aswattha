@@ -11,6 +11,7 @@ import { Board } from "./screens/Board";
 import { Cultivate } from "./screens/Cultivate";
 import { Explore } from "./screens/Explore";
 import { FlowWizard } from "./screens/FlowWizard";
+import { History } from "./screens/History";
 import { Home } from "./screens/Home";
 import { NoteEditor } from "./screens/NoteEditor";
 import { Settings } from "./screens/Settings";
@@ -82,6 +83,16 @@ export default function App() {
       if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent("aswattha:focus-sidebar", { detail: "search" }));
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        const noteId =
+          app.activeTab.kind === "note" || app.activeTab.kind === "history"
+            ? app.activeTab.noteId
+            : app.recentNoteIds[0];
+        if (noteId) app.openHistory(noteId);
+        else app.toast("Open a note first to see its history");
         return;
       }
       if (mod && e.key.toLowerCase() === "s") {
@@ -185,6 +196,7 @@ function Workspace() {
   const noteTabs = tabs.filter((t) => t.kind === "note");
   const appStyle = { "--sidebar-w": `${app.sidebarWidth}px` } as CSSProperties;
   const boardTabs = tabs.filter((t) => t.kind === "board");
+  const historyTabs = tabs.filter((t) => t.kind === "history");
 
   return (
     <div className={`app ${sidebarCollapsed ? "sb-collapsed" : ""}`} style={appStyle}>
@@ -250,6 +262,16 @@ function Workspace() {
               aria-hidden={activeTab.key !== t.key}
             >
               <NoteEditor noteId={t.noteId!} active={activeTab.key === t.key} />
+            </section>
+          ))}
+          {historyTabs.map((t) => (
+            <section
+              key={t.key}
+              className={`view view-history ${activeTab.key === t.key ? "active" : ""}`}
+              aria-label={t.title}
+              aria-hidden={activeTab.key !== t.key}
+            >
+              <History noteId={t.noteId!} active={activeTab.key === t.key} />
             </section>
           ))}
         </main>

@@ -689,3 +689,28 @@ pub struct IdleCapture {
     pub note_id: String,
     pub moments: Vec<Moment>,
 }
+
+/// A named choice-set for a note: which take each block shows in this
+/// reading. Choices are sparse overrides keyed by block id; a block without
+/// an override follows the note's default take when the lens is applied.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lens {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub choices: BTreeMap<String, String>,
+    pub created_at: i64,
+}
+
+/// A fork (restore-as-copy): a new note minted from a moment of this note.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Fork {
+    pub id: String,
+    pub note_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub from_moment_id: Option<String>,
+    #[serde(default)]
+    pub from_label: Option<String>,
+    pub created_at: i64,
+}

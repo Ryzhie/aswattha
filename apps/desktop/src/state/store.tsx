@@ -23,8 +23,8 @@ import type {
   VaultInfo,
 } from "../lib/types";
 
-export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board" | "cultivate" | "practice" | "wizard" | "reader";
-export type SurfaceKind = Exclude<TabKind, "note" | "board">;
+export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board" | "cultivate" | "practice" | "wizard" | "reader" | "history";
+export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history">;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
 export type SidebarMode = "files" | "search" | "thoughts";
@@ -111,6 +111,7 @@ interface AppStore {
   openBoard(boardId?: string, title?: string): Promise<void>;
   setTabTitle(key: string, title: string): void;
   openNote(id: string, titleHint?: string): void;
+  openHistory(id: string): void;
   closeTab(key: string): void;
   cycleTab(dir: 1 | -1): void;
   newNote(input?: Partial<NewNoteInput>): Promise<NoteSummary | null>;
@@ -512,6 +513,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [rememberRecent],
   );
 
+  const openHistory = useCallback(
+    (id: string) => {
+      const summary = notesRef.current.find((n) => n.id === id);
+      const key = `history:${id}`;
+      setTabs((prev) => {
+        if (prev.some((t) => t.key === key)) return prev;
+        return [
+          ...prev,
+          {
+            key,
+            kind: "history",
+            noteId: id,
+            title: summary ? `History · ${summary.title}` : "History",
+            closable: true,
+          },
+        ];
+      });
+      setActiveKey(key);
+      setPaletteOpen(false);
+      rememberRecent(id);
+    },
+    [rememberRecent],
+  );
+
   const closeTab = useCallback(
     (key: string) => {
       setTabs((prev) => {
@@ -571,7 +596,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const updated = await backend.renameNote(id, title);
         upsertNote(updated);
-        setTabs((prev) => prev.map((t) => (t.key === `note:${id}` ? { ...t, title: updated.title } : t)));
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.key === `note:${id}`
+              ? { ...t, title: updated.title }
+              : t.key === `history:${id}`
+                ? { ...t, title: `History · ${updated.title}` }
+                : t,
+          ),
+        );
         void refreshGraph();
         return true;
       } catch (e) {
@@ -850,6 +883,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openBoard,
     setTabTitle,
     openNote,
+    openHistory,
     closeTab,
     cycleTab,
     newNote,

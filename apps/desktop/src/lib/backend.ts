@@ -10,20 +10,27 @@ import type {
   Attempt,
   AttemptInput,
   Backend,
+  BlockView,
   Bootstrap,
   CrystallizeOptions,
   CrystallizePreview,
+  CommitResult,
+  DiffResult,
   FlowCommitInput,
   FlowDraft,
+  Fork,
   Graph,
   Highlight,
   HistoryView,
   HomeSummary,
   Judgement,
   JudgementInput,
+  Lens,
   LinkRef,
   Backlink,
+  Moment,
   NewNoteInput,
+  NoteAtView,
   NoteMoment,
   NoteRead,
   NoteSummary,
@@ -71,6 +78,48 @@ function createTauriBackend(): Backend {
       call<NoteRead>("restore_moment", { query: id, block: blockId, moment: momentId }),
     restoreVersion: (id: string, versionId: string) =>
       call<NoteRead>("restore_version", { query: id, version: versionId }),
+    noteAt: (id: string, versionId: string) =>
+      call<NoteAtView>("note_at", { query: id, version: versionId }),
+    compareVersions: (id: string, from: string, to: string) =>
+      call<DiffResult>("compare_versions", { query: id, from, to }),
+    compareMoments: (id: string, blockId: string, from: string, to: string) =>
+      call<DiffResult>("compare_moments", { query: id, block: blockId, from, to }),
+    blockCommit: (id: string, blockId: string, label?: string) =>
+      call<CommitResult>("block_commit", { query: id, block: blockId, label: label ?? null }),
+    quietCapture: (id: string) => call<Moment[]>("quiet_capture", { query: id }),
+    branchTake: (id: string, blockId: string, fromTake?: string, label?: string) =>
+      call<BlockView>("take_branch", {
+        query: id,
+        block: blockId,
+        fromTake: fromTake ?? null,
+        label: label ?? null,
+      }),
+    newBlankTake: (id: string, blockId: string, label?: string) =>
+      call<BlockView>("take_new_blank", { query: id, block: blockId, label: label ?? null }),
+    chooseTake: (id: string, blockId: string, takeId: string) =>
+      call<BlockView>("take_choose", { query: id, block: blockId, take: takeId }),
+    labelTake: (id: string, blockId: string, takeId: string, label?: string) =>
+      call<BlockView>("take_label", {
+        query: id,
+        block: blockId,
+        take: takeId,
+        label: label ?? null,
+      }),
+    listLenses: (id: string) => call<Lens[]>("lenses_list", { query: id }),
+    saveLens: (id: string, name: string) => call<Lens>("lens_save", { query: id, name }),
+    applyLens: (id: string, lensId: string) =>
+      call<NoteRead>("lens_apply", { query: id, lens: lensId }),
+    forkNote: (id: string, versionId?: string) =>
+      call<NoteSummary>("note_fork", { query: id, version: versionId ?? null }),
+    listForks: (id: string) => call<Fork[]>("note_forks", { query: id }),
+    saveDiffNote: (id: string, from: string, to: string, fromLabel?: string, toLabel?: string) =>
+      call<NoteSummary>("save_diff_note", {
+        query: id,
+        from,
+        to,
+        fromLabel: fromLabel ?? null,
+        toLabel: toLabel ?? null,
+      }),
     listThoughts: () => call<Thought[]>("thoughts_list"),
     keepThought: (text: string) => call<Thought>("thought_keep", { text }),
     deleteThought: (id: string) => call<boolean>("thought_delete", { id }),

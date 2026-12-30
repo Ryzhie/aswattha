@@ -192,6 +192,62 @@ export interface HistoryView {
   note_moments: NoteMoment[];
 }
 
+export type DiffRunKind = "equal" | "delete" | "insert";
+
+export interface DiffRun {
+  kind: DiffRunKind;
+  text: string;
+}
+
+export interface DiffChange {
+  old: string;
+  new: string;
+}
+
+export interface DiffResult {
+  change_count: number;
+  changes: DiffChange[];
+  old_runs: DiffRun[];
+  new_runs: DiffRun[];
+  unified_runs: DiffRun[];
+}
+
+export interface Lens {
+  id: string;
+  name: string;
+  choices: Record<string, string>;
+  created_at: number;
+}
+
+export interface Fork {
+  id: string;
+  note_id: string;
+  title: string;
+  from_moment_id?: string | null;
+  from_label?: string | null;
+  created_at: number;
+}
+
+export interface CommitResult {
+  note_id: string;
+  moments: Moment[];
+  note_moment?: NoteMoment | null;
+}
+
+export interface NoteAtBlock {
+  block_id: string;
+  take_id: string;
+  position: number;
+  moment_id: string;
+  text: string;
+}
+
+export interface NoteAtView {
+  note_id: string;
+  note_moment: NoteMoment;
+  blocks: NoteAtBlock[];
+}
+
 export interface Thought {
   id: string;
   text: string;
@@ -390,6 +446,21 @@ export interface Backend {
   versionSave(id: string, label?: string): Promise<NoteMoment>;
   restoreMoment(id: string, blockId: string, momentId: string): Promise<NoteRead>;
   restoreVersion(id: string, versionId: string): Promise<NoteRead>;
+  noteAt(id: string, versionId: string): Promise<NoteAtView>;
+  compareVersions(id: string, from: string, to: string): Promise<DiffResult>;
+  compareMoments(id: string, blockId: string, from: string, to: string): Promise<DiffResult>;
+  blockCommit(id: string, blockId: string, label?: string): Promise<CommitResult>;
+  quietCapture(id: string): Promise<Moment[]>;
+  branchTake(id: string, blockId: string, fromTake?: string, label?: string): Promise<BlockView>;
+  newBlankTake(id: string, blockId: string, label?: string): Promise<BlockView>;
+  chooseTake(id: string, blockId: string, takeId: string): Promise<BlockView>;
+  labelTake(id: string, blockId: string, takeId: string, label?: string): Promise<BlockView>;
+  listLenses(id: string): Promise<Lens[]>;
+  saveLens(id: string, name: string): Promise<Lens>;
+  applyLens(id: string, lensId: string): Promise<NoteRead>;
+  forkNote(id: string, versionId?: string): Promise<NoteSummary>;
+  listForks(id: string): Promise<Fork[]>;
+  saveDiffNote(id: string, from: string, to: string, fromLabel?: string, toLabel?: string): Promise<NoteSummary>;
   listThoughts(): Promise<Thought[]>;
   keepThought(text: string): Promise<Thought>;
   deleteThought(id: string): Promise<boolean>;

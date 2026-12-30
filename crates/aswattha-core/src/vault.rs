@@ -2548,6 +2548,342 @@ impl Vault {
             block_texts,
         })
     }
+
+    // ----- takes & lenses (W5) ------------------------------------------
+
+    /// Branch a take: create a new take that inherits `from_take`'s text
+    /// (the chosen take when omitted), choose it, and record its origin
+    /// moment. The source take is untouched.
+    pub fn branch_take(
+        &mut self,
+        note_query: &str,
+        block_query: &str,
+        from_take: Option<&str>,
+        label: Option<&str>,
+    ) -> Result<BlockView> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let block_id = resolve_block_id(&doc, block_query)?;
+        let mut meta = doc
+            .blocks()
+            .get(&block_id)
+            .cloned()
+            .ok_or_else(|| AswatthaError::BlockNotFound(block_query.to_string()))?;
+        let chosen = history::chosen_take(&doc.blocks(), &doc.choices(), &block_id)
+            .unwrap_or_else(|| meta.default_take.clone());
+        let source_id = match from_take.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(q) => resolve_take_id(&meta, q)?,
+            None => chosen,
+        };
+        let text = doc.take_text(&source_id).unwrap_or_default();
+        let now = now_ms();
+        let take_id = new_prefixed("tak_");
+        let fan_position = meta
+            .takes
+            .iter()
+            .map(|t| t.fan_position + 1)
+            .max()
+            .unwrap_or(0);
+        let mut take = TakeMeta::new(&take_id, now, fan_position);
+        take.label = label
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        take.parent_take_id = Some(source_id);
+        meta.takes.push(take);
+        meta.updated_at = now;
+        doc.put_block_meta(&meta)?;
+        doc.set_take_text(&take_id, &text)?;
+        doc.set_choice(&block_id, &take_id)?;
+        history::append_take_moment(
+            &doc,
+            &block_id,
+            &take_id,
+            &text,
+            MomentKind::Auto,
+            Some("branched"),
+            now,
+        )?;
+        doc.touch(now)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        self.block_view_for(&doc, &block_id)
+    }
+
+    /// Create a new blank take for a block (a distinct gesture from
+    /// branching): empty text, no parent, chosen so typing lands in it.
+    pub fn new_blank_take(
+        &mut self,
+        note_query: &str,
+        block_query: &str,
+        label: Option<&str>,
+    ) -> Result<BlockView> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let block_id = resolve_block_id(&doc, block_query)?;
+        let mut meta = doc
+            .blocks()
+            .get(&block_id)
+            .cloned()
+            .ok_or_else(|| AswatthaError::BlockNotFound(block_query.to_string()))?;
+        let now = now_ms();
+        let take_id = new_prefixed("tak_");
+        let fan_position = meta
+            .takes
+            .iter()
+            .map(|t| t.fan_position + 1)
+            .max()
+            .unwrap_or(0);
+        let mut take = TakeMeta::new(&take_id, now, fan_position);
+        take.label = label
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        meta.takes.push(take);
+        meta.updated_at = now;
+        doc.put_block_meta(&meta)?;
+        doc.set_take_text(&take_id, "")?;
+        doc.set_choice(&block_id, &take_id)?;
+        history::append_take_moment(
+            &doc,
+            &block_id,
+            &take_id,
+            "",
+            MomentKind::Auto,
+            Some("new blank take"),
+            now,
+        )?;
+        doc.touch(now)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        self.block_view_for(&doc, &block_id)
+    }
+
+    /// Choose which take a block shows (the choice lives on the pointer;
+    /// choosing writes no history).
+    pub fn choose_take(
+        &mut self,
+        note_query: &str,
+        block_query: &str,
+        take_query: &str,
+    ) -> Result<BlockView> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let block_id = resolve_block_id(&doc, block_query)?;
+        let mut meta = doc
+            .blocks()
+            .get(&block_id)
+            .cloned()
+            .ok_or_else(|| AswatthaError::BlockNotFound(block_query.to_string()))?;
+        let take_id = resolve_take_id(&meta, take_query)?;
+        let now = now_ms();
+        doc.set_choice(&block_id, &take_id)?;
+        meta.updated_at = now;
+        if let Some(t) = meta.take_mut(&take_id) {
+            t.updated_at = now;
+        }
+        doc.put_block_meta(&meta)?;
+        doc.touch(now)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        self.block_view_for(&doc, &block_id)
+    }
+
+    /// Label or unlabel a take.
+    pub fn label_take(
+        &mut self,
+        note_query: &str,
+        block_query: &str,
+        take_query: &str,
+        label: Option<&str>,
+    ) -> Result<BlockView> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let block_id = resolve_block_id(&doc, block_query)?;
+        let mut meta = doc
+            .blocks()
+            .get(&block_id)
+            .cloned()
+            .ok_or_else(|| AswatthaError::BlockNotFound(block_query.to_string()))?;
+        let take_id = resolve_take_id(&meta, take_query)?;
+        let now = now_ms();
+        if let Some(t) = meta.take_mut(&take_id) {
+            t.label = label
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            t.updated_at = now;
+        }
+        doc.put_block_meta(&meta)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.block_view_for(&doc, &block_id)
+    }
+
+    /// Named choice-sets (lenses) saved on the note.
+    pub fn lenses(&mut self, note_query: &str) -> Result<Vec<Lens>> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        Ok(doc.lenses())
+    }
+
+    /// Save the note's current reading as a named lens. Overrides are the
+    /// blocks whose chosen take differs from the block's default take; a
+    /// block without an override follows the note's default take when the
+    /// lens is applied.
+    pub fn save_lens(&mut self, note_query: &str, name: &str) -> Result<Lens> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(AswatthaError::InvalidArgument(
+                "a lens needs a name".into(),
+            ));
+        }
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let order = doc.order();
+        let blocks = doc.blocks();
+        let choices = doc.choices();
+        let mut lens_choices = BTreeMap::new();
+        for block_id in &order {
+            let Some(meta) = blocks.get(block_id) else {
+                continue;
+            };
+            let chosen = history::chosen_take(&blocks, &choices, block_id)
+                .unwrap_or_else(|| meta.default_take.clone());
+            if chosen != meta.default_take {
+                lens_choices.insert(block_id.clone(), chosen);
+            }
+        }
+        let now = now_ms();
+        let lens = Lens {
+            id: new_prefixed("lens_"),
+            name: name.to_string(),
+            choices: lens_choices,
+            created_at: now,
+        };
+        doc.put_lens(&lens)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        Ok(lens)
+    }
+
+    /// Apply a saved lens: overridden blocks switch to the lens's take,
+    /// un-overridden blocks follow their default take. `"default"` resets
+    /// every block to its default take.
+    pub fn apply_lens(&mut self, note_query: &str, lens_query: &str) -> Result<NoteView> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let order = doc.order();
+        let blocks = doc.blocks();
+        let q = lens_query.trim();
+        if q.eq_ignore_ascii_case("default") {
+            for block_id in &order {
+                if let Some(meta) = blocks.get(block_id) {
+                    doc.set_choice(block_id, &meta.default_take)?;
+                }
+            }
+        } else {
+            let lenses = doc.lenses();
+            let lens = lenses
+                .iter()
+                .find(|l| l.id == q)
+                .or_else(|| lenses.iter().find(|l| !q.is_empty() && l.id.starts_with(q)))
+                .or_else(|| lenses.iter().find(|l| l.name.eq_ignore_ascii_case(q)))
+                .ok_or_else(|| AswatthaError::InvalidArgument(format!("lens not found: {lens_query}")))?;
+            for block_id in &order {
+                let Some(meta) = blocks.get(block_id) else {
+                    continue;
+                };
+                let target = lens
+                    .choices
+                    .get(block_id)
+                    .filter(|t| meta.take(t).is_some())
+                    .cloned()
+                    .unwrap_or_else(|| meta.default_take.clone());
+                doc.set_choice(block_id, &target)?;
+            }
+        }
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        self.read_note(&id)
+    }
+
+    /// Fork (restore-as-copy): mint a new note from a version (or `now`)
+    /// and record the fork on this note so the timeline can draw its branch.
+    pub fn fork_note(
+        &mut self,
+        note_query: &str,
+        version_query: Option<&str>,
+    ) -> Result<NoteSummary> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let meta = doc.meta()?;
+        let now = now_ms();
+        let version = version_query
+            .map(str::trim)
+            .filter(|q| !q.is_empty() && !q.eq_ignore_ascii_case("now"));
+        let (body, from_moment_id, from_label) = match version {
+            Some(q) => {
+                let nm = find_note_moment(&doc, q)?;
+                let moments: HashMap<String, Moment> = doc
+                    .moments()
+                    .into_iter()
+                    .map(|m| (m.id.clone(), m))
+                    .collect();
+                let texts: Vec<String> = nm
+                    .entries
+                    .iter()
+                    .map(|e| {
+                        moments
+                            .get(&e.moment_id)
+                            .map(|m| m.text.clone())
+                            .unwrap_or_default()
+                    })
+                    .collect();
+                (
+                    crate::markdown::render_blocks(&texts),
+                    Some(nm.id.clone()),
+                    nm.label.clone(),
+                )
+            }
+            None => (projector::render_body(&doc), None, None),
+        };
+        let title = format!("{} (fork)", meta.title);
+        let new = self.create_note(NewNote {
+            title,
+            body,
+            note_type: meta.note_type.clone(),
+            tags: meta.tags.clone(),
+            ..Default::default()
+        })?;
+        let fork = Fork {
+            id: new_prefixed("frk_"),
+            note_id: new.id.clone(),
+            title: new.title.clone(),
+            from_moment_id,
+            from_label,
+            created_at: now,
+        };
+        doc.add_fork(&fork)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        Ok(new)
+    }
+
+    /// Forks minted from this note.
+    pub fn forks(&mut self, note_query: &str) -> Result<Vec<Fork>> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        Ok(doc.forks())
+    }
 }
 
 // ----- free helpers -----------------------------------------------------
@@ -2718,6 +3054,24 @@ fn find_note_moment(doc: &NoteDoc, query: &str) -> Result<NoteMoment> {
         0 => Err(AswatthaError::NoteMomentNotFound(query.to_string())),
         _ => Err(AswatthaError::InvalidArgument(format!(
             "ambiguous note moment id prefix: {query}"
+        ))),
+    }
+}
+
+fn resolve_take_id(meta: &BlockMeta, query: &str) -> Result<String> {
+    let q = query.trim();
+    if meta.takes.iter().any(|t| t.id == q) {
+        return Ok(q.to_string());
+    }
+    if q.is_empty() {
+        return Err(AswatthaError::TakeNotFound(query.to_string()));
+    }
+    let matches: Vec<&TakeMeta> = meta.takes.iter().filter(|t| t.id.starts_with(q)).collect();
+    match matches.len() {
+        1 => Ok(matches[0].id.clone()),
+        0 => Err(AswatthaError::TakeNotFound(query.to_string())),
+        _ => Err(AswatthaError::InvalidArgument(format!(
+            "ambiguous take id prefix: {query}"
         ))),
     }
 }

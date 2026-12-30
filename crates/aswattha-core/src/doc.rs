@@ -23,7 +23,7 @@ use loro::{
 };
 
 use crate::error::{AswatthaError, Result};
-use crate::model::{BlockMeta, Edge, Moment, NoteMeta, NoteMoment, TakeMeta};
+use crate::model::{BlockMeta, Edge, Fork, Lens, Moment, NoteMeta, NoteMoment, TakeMeta};
 use crate::ulid::new_prefixed;
 
 const META: &str = "meta";
@@ -36,6 +36,8 @@ const NOTE_MOMENTS: &str = "note_moments";
 const EDGES: &str = "edges";
 const TOKENS: &str = "tokens";
 const MARKS: &str = "marks";
+const LENSES: &str = "lenses";
+const FORKS: &str = "forks";
 
 /// A note's CRDT document.
 #[derive(Clone)]
@@ -452,6 +454,58 @@ impl NoteDoc {
         let json = serde_json::to_string(edge)?;
         self.map(EDGES)
             .insert(edge.id.as_str(), json.as_str())
+            .map_err(AswatthaError::loro)?;
+        Ok(())
+    }
+
+    // ----- lenses / forks -----------------------------------------------
+
+    pub fn lenses(&self) -> Vec<Lens> {
+        let mut out = Vec::new();
+        self.map(LENSES).for_each(|_, v| {
+            if let Some(s) = value_as_str(&v) {
+                if let Ok(l) = serde_json::from_str::<Lens>(&s) {
+                    out.push(l);
+                }
+            }
+        });
+        out.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        out
+    }
+
+    pub fn put_lens(&self, lens: &Lens) -> Result<()> {
+        let json = serde_json::to_string(lens)?;
+        self.map(LENSES)
+            .insert(lens.id.as_str(), json.as_str())
+            .map_err(AswatthaError::loro)?;
+        Ok(())
+    }
+
+    pub fn forks(&self) -> Vec<Fork> {
+        let mut out = Vec::new();
+        self.map(FORKS).for_each(|_, v| {
+            if let Some(s) = value_as_str(&v) {
+                if let Ok(f) = serde_json::from_str::<Fork>(&s) {
+                    out.push(f);
+                }
+            }
+        });
+        out.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        out
+    }
+
+    pub fn add_fork(&self, fork: &Fork) -> Result<()> {
+        let json = serde_json::to_string(fork)?;
+        self.map(FORKS)
+            .insert(fork.id.as_str(), json.as_str())
             .map_err(AswatthaError::loro)?;
         Ok(())
     }

@@ -140,6 +140,20 @@ export function Palette() {
         },
       },
       {
+        id: "a:history",
+        label: "Open history",
+        icon: "history",
+        keys: ["Ctrl", "H"],
+        run: () => {
+          const noteId =
+            app.activeTab.kind === "note" || app.activeTab.kind === "history"
+              ? app.activeTab.noteId
+              : app.recentNoteIds[0];
+          if (noteId) app.openHistory(noteId);
+          else app.toast("Open a note first to see its history");
+        },
+      },
+      {
         id: "a:theme",
         label: app.theme === "night" ? "Switch to day" : "Switch to night",
         icon: app.theme === "night" ? "sun" : "moon",

@@ -15,6 +15,7 @@ const TAB_ICON: Record<TabKind, IconName> = {
   practice: "loop",
   wizard: "spark",
   reader: "frame",
+  history: "history",
 };
 
 export function TitleBar() {
@@ -32,7 +33,8 @@ export function TitleBar() {
     setMenuOpen(false);
     if (tab.kind === "note" && tab.noteId) app.openNote(tab.noteId);
     else if (tab.kind === "board" && tab.boardId) void app.openBoard(tab.boardId, tab.title);
-    else if (tab.kind !== "note" && tab.kind !== "board") app.openSurface(tab.kind);
+    else if (tab.kind === "history" && tab.noteId) app.openHistory(tab.noteId);
+    else if (tab.kind !== "note" && tab.kind !== "board" && tab.kind !== "history") app.openSurface(tab.kind);
   };
 
   const measure = () => {
