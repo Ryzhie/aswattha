@@ -6,6 +6,9 @@ pkgdesc="A local-first personal thinking system"
 arch=('x86_64')
 url="https://github.com/Ryzhie/aswattha"
 license=('MIT')
+# makepkg's default lto option compiles the bundled sqlite3.c to GCC LTO objects,
+# which rustc's lld cannot link (undefined sqlite3_* symbols).
+options=('!lto' '!debug')
 depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'pango' 'gdk-pixbuf2' 'hicolor-icon-theme' 'desktop-file-utils')
 makedepends=('rust' 'cargo' 'nodejs' 'pnpm' 'pkgconf' 'git')
 source=("git+https://github.com/Ryzhie/aswattha.git#tag=v${pkgver}"
