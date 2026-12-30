@@ -78,10 +78,11 @@ Launch **Aswattha** from your app launcher, or run `aswattha-desktop`.
 
 ### AppImage (x86_64 Linux)
 
-The AppImage is built on Debian 12 (glibc 2.36 baseline) and attaches to each
+The AppImage is built by the Release workflow on Ubuntu 22.04 (glibc 2.35
+baseline) from each release tag and attaches to each
 [release](https://github.com/Ryzhie/aswattha/releases). It bundles WebKitGTK
-4.1 (2.50.6) and GTK 3 from Debian 12; WebGL 2.0 was verified at 60 fps with
-this bundle on Arch Linux (Mesa 26.3.1, Wayland and XWayland).
+4.1 (2.50.4) and GTK 3 from Ubuntu 22.04; WebGL 2.0 was verified at 59.4 fps
+with this bundle on Arch Linux (Mesa 26.3.1).
 
 ```sh
 mkdir -p ~/Applications

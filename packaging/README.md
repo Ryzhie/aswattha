@@ -5,9 +5,12 @@ package.
 
 ## AppImage
 
-Built inside a Debian 12 container (glibc 2.36 baseline) because Tauri's
-AppImage bundler does not produce an AppImage when run on Arch — linuxdeploy
-fails and leaves only the AppDir.
+The published release asset is built by `.github/workflows/release.yml` on
+ubuntu-22.04 (glibc 2.35 baseline, WebKitGTK 4.1 2.50.4 and GTK 3 bundled).
+For local builds, `build-in-debian.sh` builds the same app inside a Debian 12
+container (glibc 2.36 baseline, WebKitGTK 4.1 2.50.6 and GTK 3 bundled)
+because Tauri's AppImage bundler does not produce an AppImage when run on Arch
+— linuxdeploy fails and leaves only the AppDir.
 
 ```sh
 packaging/scripts/build-in-debian.sh [git-ref] [output-dir]
@@ -18,9 +21,10 @@ The build uses Node 22, pnpm 12.25.1, stable Rust and
 `@tauri-apps/cli@2.12.6`; it archives the git ref so no local build artifacts
 leak in. `bundleMediaFramework` is false (no audio/video embedding in slice 1).
 
-The AppImage bundles WebKitGTK 4.1 (2.50.6) and GTK 3. Verified on Arch Linux
-(Mesa 26.3.1): WebGL 2.0 at 60 fps with 5,000 additive sprites under Wayland
-and XWayland, using the bundled WebKit with no environment workarounds.
+Both bundles were verified on Arch Linux (Mesa 26.3.1) using the bundled
+WebKit with no environment workarounds: the Debian 12 build rendered WebGL 2.0
+at 60 fps with 5,000 additive sprites under Wayland and XWayland; the
+ubuntu-22.04 release build rendered at 59.4 fps under headless weston.
 
 ## Arch (PKGBUILD)
 
