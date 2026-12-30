@@ -210,16 +210,17 @@ ASWATTHA_BLOOD=0 cargo run --release -p aswattha-core --example blood_bench
 Measured on pzyche (shared device; load average ~8 during the run, so
 absolute times vary ~2× between runs; ratios are from back-to-back runs).
 "steps" is the exact core path after tokenization/prefix-suffix trim;
-"end-to-end" is `aswattha_core::compare` with the active backend. Ratios are
-Blood/Rust.
+"end-to-end" is `aswattha_core::compare` with the active backend (the two
+e2e columns come from separate Blood-active and Rust-active processes, so
+small cases carry process noise). Ratios are Blood/Rust.
 
 | Case | in bytes | Blood steps µs | Rust steps µs | ratio | Blood e2e µs | Rust e2e µs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| para200_identical | 2,082 | 1.42 | 0.00 | 351× (overhead) | 47.49 | 46.87 |
-| para200_one_word | 2,082 | 16.49 | 0.10 | 157× | 69.55 | 45.94 |
-| para200_scattered | 2,093 | 437.58 | 10.78 | 40.6× | 521.23 | 184.10 |
-| para200_rewrite | 2,042 | 7,514.84 | 1,089.71 | 6.9× | 6,938.81 | 2,605.13 |
-| doc2000_scattered | 21,213 | 4,307.96 | 320.64 | 13.4× | 5,000.17 | 2,843.51 |
+| para200_identical | 2,082 | 1.42 | 0.00 | 351× (overhead) | 45.80 | 75.07 |
+| para200_one_word | 2,082 | 16.49 | 0.10 | 157× | 69.81 | 46.47 |
+| para200_scattered | 2,093 | 437.58 | 10.78 | 40.6× | 577.31 | 185.57 |
+| para200_rewrite | 2,042 | 7,514.84 | 1,089.71 | 6.9× | 7,467.92 | 2,608.37 |
+| doc2000_scattered | 21,213 | 4,307.96 | 320.64 | 13.4× | 5,012.67 | 2,777.99 |
 
 Link scan over a generated 10k-note corpus (1,546,829 bytes, 30,000 links):
 
@@ -230,7 +231,7 @@ Link scan over a generated 10k-note corpus (1,546,829 bytes, 30,000 links):
 
 Interpretation: the wasmi interpreter makes the Blood backend **slower than
 Rust** in relative terms (diff steps 7–40×, full-vault scan ~5–6×; end-to-end
-diff 1.0–2.8× because tokenization/rendering dominate smaller cases). In
+diff ~1–3× because tokenization/rendering dominate smaller cases). In
 absolute terms latency stays small: view-time diffs are 0.05–7 ms and a full
 10k-note link scan is ~42 ms. Rust remains available via
 `ASWATTHA_BLOOD=0` or `--no-default-features`.
