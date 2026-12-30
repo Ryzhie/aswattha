@@ -11,9 +11,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use aswattha_app::{
-    AppError, AppSettings, AppState, BoardFile, BoardSummary, HomeSummary, NewNoteInput, NoteRead,
-    NoteWriteResult, PairingView, PublishNoteView, PublishOverview, PublishResponse, ReindexReport,
-    SettingsStore, SyncService, SyncView, Thought, UnpublishResponse, VaultInfo,
+    AppError, AppSettings, AppState, Attempt, AttemptInput, BoardFile, BoardSummary,
+    CrystallizeOptions, CrystallizePreview, FlowCommitInput, FlowDraft, FlowRelationInput, Highlight,
+    HomeSummary, Judgement, JudgementInput, NewNoteInput, NoteRead, NoteWriteResult, PairingView,
+    PracticeStore, PublishNoteView, PublishOverview, PublishResponse, ReindexReport, SettingsStore,
+    SyncService, SyncView, Thought, ThoughtPatch, UnpublishResponse, VaultInfo,
 };
 use aswattha_core::model::{
     Backlink, Graph, HistoryView, LinkRef, NoteAtView, NoteMoment, NoteSummary, SearchHit,
@@ -583,8 +585,170 @@ async fn thought_crystallize(
     state: State<'_, AppState>,
     id: String,
     title: Option<String>,
+    note_state: Option<String>,
+    folder: Option<String>,
+    about: Option<String>,
 ) -> Result<NoteSummary, String> {
-    state.crystallize_thought(&id, title.as_deref()).map_err(err)
+    state
+        .crystallize_thought_with(
+            &id,
+            CrystallizeOptions {
+                title,
+                state: note_state,
+                folder,
+                tags: Vec::new(),
+                about,
+            },
+        )
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_crystallize_preview(
+    state: State<'_, AppState>,
+    id: String,
+    title: Option<String>,
+    note_state: Option<String>,
+    folder: Option<String>,
+    about: Option<String>,
+) -> Result<CrystallizePreview, String> {
+    state
+        .crystallize_preview(
+            &id,
+            CrystallizeOptions {
+                title,
+                state: note_state,
+                folder,
+                tags: Vec::new(),
+                about,
+            },
+        )
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_update(
+    state: State<'_, AppState>,
+    id: String,
+    patch: ThoughtPatch,
+) -> Result<Thought, String> {
+    state.update_thought(&id, patch).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_fork(
+    state: State<'_, AppState>,
+    id: String,
+    text: Option<String>,
+) -> Result<Thought, String> {
+    state.fork_thought(&id, text.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_restore(state: State<'_, AppState>, thought: Thought) -> Result<Thought, String> {
+    state.restore_thought(thought).map_err(err)
+}
+
+#[tauri::command]
+async fn note_set_state(
+    state: State<'_, AppState>,
+    query: String,
+    to: String,
+    reason: Option<String>,
+) -> Result<NoteSummary, String> {
+    state.set_note_state(&query, &to, reason.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn note_set_relations(
+    state: State<'_, AppState>,
+    query: String,
+    relations: Vec<FlowRelationInput>,
+) -> Result<NoteSummary, String> {
+    state.set_note_relations(&query, relations).map_err(err)
+}
+
+#[tauri::command]
+async fn note_set_extra(
+    state: State<'_, AppState>,
+    query: String,
+    key: String,
+    value: Option<serde_json::Value>,
+) -> Result<NoteSummary, String> {
+    state.set_note_extra(&query, &key, value).map_err(err)
+}
+
+#[tauri::command]
+async fn flow_drafts_list(state: State<'_, AppState>) -> Result<Vec<FlowDraft>, String> {
+    state.flow_drafts().map_err(err)
+}
+
+#[tauri::command]
+async fn flow_draft_save(state: State<'_, AppState>, draft: FlowDraft) -> Result<FlowDraft, String> {
+    state.flow_draft_save(draft).map_err(err)
+}
+
+#[tauri::command]
+async fn flow_draft_delete(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.flow_draft_delete(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn flow_commit(state: State<'_, AppState>, input: FlowCommitInput) -> Result<NoteSummary, String> {
+    state.flow_commit(input).map_err(err)
+}
+
+#[tauri::command]
+async fn practice_state(state: State<'_, AppState>) -> Result<PracticeStore, String> {
+    state.practice_state().map_err(err)
+}
+
+#[tauri::command]
+async fn practice_add_highlight(
+    state: State<'_, AppState>,
+    note: String,
+    quote: String,
+) -> Result<Highlight, String> {
+    state.practice_add_highlight(&note, &quote).map_err(err)
+}
+
+#[tauri::command]
+async fn practice_remove_highlight(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.practice_remove_highlight(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn practice_record_attempt(
+    state: State<'_, AppState>,
+    input: AttemptInput,
+) -> Result<Attempt, String> {
+    state.practice_record_attempt(input).map_err(err)
+}
+
+#[tauri::command]
+async fn practice_record_judgement(
+    state: State<'_, AppState>,
+    input: JudgementInput,
+) -> Result<Judgement, String> {
+    state.practice_record_judgement(input).map_err(err)
+}
+
+#[tauri::command]
+async fn practice_set_highlight_verdict(
+    state: State<'_, AppState>,
+    id: String,
+    verdict: String,
+) -> Result<Option<Highlight>, String> {
+    state.practice_set_highlight_verdict(&id, &verdict).map_err(err)
+}
+
+#[tauri::command]
+async fn practice_dismiss_collision(
+    state: State<'_, AppState>,
+    a: String,
+    b: String,
+) -> Result<(), String> {
+    state.practice_dismiss_collision(&a, &b).map_err(err)
 }
 
 #[tauri::command]
@@ -677,6 +841,24 @@ fn main() {
             thought_keep,
             thought_delete,
             thought_crystallize,
+            thought_crystallize_preview,
+            thought_update,
+            thought_fork,
+            thought_restore,
+            note_set_state,
+            note_set_relations,
+            note_set_extra,
+            flow_drafts_list,
+            flow_draft_save,
+            flow_draft_delete,
+            flow_commit,
+            practice_state,
+            practice_add_highlight,
+            practice_remove_highlight,
+            practice_record_attempt,
+            practice_record_judgement,
+            practice_set_highlight_verdict,
+            practice_dismiss_collision,
             home_summary,
             boards_list,
             board_read,

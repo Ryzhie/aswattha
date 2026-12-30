@@ -104,8 +104,14 @@ export function Home() {
     <div className="home">
       <nav className="subnav" aria-label="Home views">
         <button className="subnav-tab active">Home</button>
-        <button className="subnav-tab" onClick={() => app.toast("Cultivate — the five-minute session lands with the ZettelFlow-native flows in W8")}>
+        <button className="subnav-tab" onClick={() => app.openSurface("cultivate")}>
           Cultivate
+        </button>
+        <button className="subnav-tab" onClick={() => app.openSurface("practice")}>
+          Practice
+        </button>
+        <button className="subnav-tab" onClick={() => app.openSurface("wizard")}>
+          Flow
         </button>
         <button className="subnav-tab" onClick={() => app.openSurface("think")}>
           Think

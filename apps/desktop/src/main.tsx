@@ -6,6 +6,7 @@ import "./styles/base.css";
 import "./styles/shell.css";
 import "./styles/surfaces.css";
 import "./styles/editor.css";
+import "./styles/zettel.css";
 import App from "./App";
 import { AppProvider } from "./state/store";
 

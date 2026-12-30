@@ -113,6 +113,10 @@ export function Palette() {
       { id: "s:think", label: "Think", icon: "think", run: () => app.openSurface("think") },
       { id: "s:settings", label: "Settings", icon: "settings", run: () => app.openSurface("settings") },
       { id: "s:board", label: "Board", icon: "frame", run: () => void app.openBoard() },
+      { id: "s:cultivate", label: "Cultivate", icon: "sprout", run: () => app.openSurface("cultivate") },
+      { id: "s:practice", label: "Practice", icon: "loop", run: () => app.openSurface("practice") },
+      { id: "s:wizard", label: "Guided flow wizard", icon: "spark", run: () => app.openSurface("wizard") },
+      { id: "s:reader", label: "Reader — ways through notes", icon: "frame", run: () => app.openSurface("reader") },
     ];
     for (const s of surfaces) {
       if (tokens.length && !matches(s.label, tokens)) continue;

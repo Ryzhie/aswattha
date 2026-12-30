@@ -436,6 +436,7 @@ pub struct NoteView {
     pub edges: Vec<Edge>,
     #[serde(default)]
     pub embeds: Vec<crate::reference::EmbedView>,
+    pub extra: BTreeMap<String, JsonValue>,
 }
 
 /// Input for creating a note.

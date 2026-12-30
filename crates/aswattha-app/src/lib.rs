@@ -17,14 +17,20 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub mod boards;
+pub mod flow;
 pub mod home;
+pub mod practice;
 pub mod publish;
 pub mod settings;
 pub mod sync;
 pub mod thoughts;
 
 pub use boards::{BoardFile, BoardSummary};
+pub use flow::{FlowCommitInput, FlowDraft, FlowRelationInput};
 pub use home::{HomeSummary, LastNote, TendIdea};
+pub use practice::{
+    Attempt, AttemptInput, Highlight, Judgement, JudgementInput, PracticeStore,
+};
 pub use publish::{
     PublishCounts, PublishNoteView, PublishOverview, PublishResponse, UnpublishResponse,
 };
@@ -32,7 +38,7 @@ pub use settings::{AppSettings, SettingsStore};
 pub use sync::{
     DeviceView, GithubView, KeyView, PairingView, SyncConflictView, SyncService, SyncView,
 };
-pub use thoughts::Thought;
+pub use thoughts::{Thought, ThoughtPatch};
 
 #[derive(Debug, Error)]
 pub enum AppError {
@@ -92,6 +98,44 @@ pub struct NewNoteInput {
     pub tags: Vec<String>,
     #[serde(default)]
     pub folder: Option<String>,
+    #[serde(default)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// Options for turning a thought into a note (crystallize).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CrystallizeOptions {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub state: Option<String>,
+    #[serde(default)]
+    pub folder: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub about: Option<String>,
+}
+
+/// A note linked by a thought's `about` spine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AboutNote {
+    pub id: String,
+    pub title: String,
+}
+
+/// Dry-run preview of what crystallizing a thought will create. Nothing is
+/// written until `crystallize_thought_with` runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CrystallizePreview {
+    pub thought_id: String,
+    pub title: String,
+    pub state: String,
+    pub path: String,
+    pub blocks: Vec<String>,
+    pub tags: Vec<String>,
+    pub about_note: Option<AboutNote>,
+    pub links_to_add: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -203,30 +247,19 @@ impl AppState {
     pub fn create_note(&self, input: NewNoteInput) -> AppResult<NoteSummary> {
         self.with_vault(|v| {
             let title = input.title.trim();
-            let path = match input.folder.as_deref().map(clean_folder) {
-                Some(folder) if !folder.is_empty() => {
-                    let slug = slugify(if title.is_empty() { "untitled" } else { title });
-                    let mut candidate = format!("notes/{folder}/{slug}.md");
-                    let mut n = 2;
-                    while v.root().join(&candidate).exists() {
-                        candidate = format!("notes/{folder}/{slug}-{n}.md");
-                        n += 1;
-                    }
-                    Some(candidate)
-                }
-                _ => None,
+            let title = if title.is_empty() {
+                "Untitled".to_string()
+            } else {
+                title.to_string()
             };
+            let path = note_path_for(v, input.folder.as_deref(), &title);
             let new = NewNote {
-                title: if title.is_empty() {
-                    "Untitled".to_string()
-                } else {
-                    title.to_string()
-                },
+                title,
                 body: input.body,
                 note_type: input.note_type,
                 tags: input.tags,
                 aliases: Vec::new(),
-                extra: Default::default(),
+                extra: input.extra,
                 path,
             };
             Ok(v.create_note(new)?)
@@ -295,25 +328,76 @@ impl AppState {
         self.with_vault(|v| Ok(thoughts::delete(v.root(), id)?))
     }
 
-    /// Turn a thought into a note (the only path from Think to the graph),
-    /// then remove it from the thought stream.
-    pub fn crystallize_thought(&self, id: &str, title: Option<&str>) -> AppResult<NoteSummary> {
+    pub fn update_thought(&self, id: &str, patch: ThoughtPatch) -> AppResult<Thought> {
         self.with_vault(|v| {
-            let root = v.root().to_path_buf();
-            let thought = thoughts::get(&root, id)?.ok_or_else(|| {
+            thoughts::update(v.root(), id, &patch)?.ok_or_else(|| {
                 AppError::Core(aswattha_core::AswatthaError::Other(format!(
                     "thought not found: {id}"
                 )))
-            })?;
-            let derived = title
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-                .map(str::to_string)
-                .unwrap_or_else(|| title_from_thought(&thought.text));
-            let new = NewNote {
-                title: derived,
-                body: thought.text,
+            })
+        })
+    }
+
+    pub fn fork_thought(&self, id: &str, text: Option<&str>) -> AppResult<Thought> {
+        self.with_vault(|v| {
+            thoughts::fork(v.root(), id, text)?.ok_or_else(|| {
+                AppError::Core(aswattha_core::AswatthaError::Other(format!(
+                    "thought not found: {id}"
+                )))
+            })
+        })
+    }
+
+    pub fn restore_thought(&self, thought: Thought) -> AppResult<Thought> {
+        self.with_vault(|v| Ok(thoughts::restore(v.root(), thought)?))
+    }
+
+    /// Dry-run preview of what crystallizing a thought will create. Writes
+    /// nothing; the sheet shown before the user confirms.
+    pub fn crystallize_preview(
+        &self,
+        id: &str,
+        opts: CrystallizeOptions,
+    ) -> AppResult<CrystallizePreview> {
+        self.with_vault(|v| crystallize_plan(v, id, &opts))
+    }
+
+    /// Turn a thought into a note (the only path from Think to the graph),
+    /// then remove it from the thought stream.
+    pub fn crystallize_thought(&self, id: &str, title: Option<&str>) -> AppResult<NoteSummary> {
+        self.crystallize_thought_with(
+            id,
+            CrystallizeOptions {
+                title: title.map(str::to_string),
                 ..Default::default()
+            },
+        )
+    }
+
+    pub fn crystallize_thought_with(
+        &self,
+        id: &str,
+        opts: CrystallizeOptions,
+    ) -> AppResult<NoteSummary> {
+        self.with_vault(|v| {
+            let plan = crystallize_plan(v, id, &opts)?;
+            let root = v.root().to_path_buf();
+            let mut extra = std::collections::BTreeMap::new();
+            if let Some(about) = &plan.about_note {
+                extra.insert(
+                    "about".to_string(),
+                    serde_json::Value::String(about.title.clone()),
+                );
+            }
+            let path = note_path_for(v, opts.folder.as_deref(), &plan.title);
+            let new = NewNote {
+                title: plan.title,
+                body: plan.blocks.join("\n\n"),
+                note_type: Some(plan.state),
+                tags: plan.tags,
+                aliases: Vec::new(),
+                extra,
+                path,
             };
             let summary = v.create_note(new)?;
             thoughts::delete(&root, id)?;
@@ -519,6 +603,156 @@ impl AppState {
         let root = self.vault_root()?;
         sync.pair_join(&root, ticket)
     }
+    // ----- lifecycle states, relations, extra metadata -------------------
+
+    pub fn set_note_state(
+        &self,
+        query: &str,
+        to: &str,
+        reason: Option<&str>,
+    ) -> AppResult<NoteSummary> {
+        self.with_vault(|v| {
+            let id = v.resolve_note_id(query)?;
+            let store = practice::load(v.root())?;
+            let returns_passed = practice::return_passed(&store, &id);
+            let contexts = v.backlinks(&id)?.len() + v.links(&id)?.len();
+            let evidence = aswattha_core::state::StateEvidence {
+                returns_passed,
+                contexts,
+            };
+            Ok(v.set_state(query, to, reason, &evidence)?)
+        })
+    }
+
+    pub fn set_note_relations(
+        &self,
+        query: &str,
+        relations: Vec<FlowRelationInput>,
+    ) -> AppResult<NoteSummary> {
+        let pairs: Vec<(String, String)> = relations
+            .into_iter()
+            .map(|r| (r.kind, r.target))
+            .collect();
+        self.with_vault(|v| Ok(v.set_relations(query, &pairs)?))
+    }
+
+    pub fn set_note_extra(
+        &self,
+        query: &str,
+        key: &str,
+        value: Option<serde_json::Value>,
+    ) -> AppResult<NoteSummary> {
+        self.with_vault(|v| Ok(v.set_extra(query, key, value)?))
+    }
+
+    // ----- guided flow drafts -------------------------------------------
+
+    pub fn flow_drafts(&self) -> AppResult<Vec<FlowDraft>> {
+        self.with_vault(|v| Ok(flow::list_drafts(v.root())?))
+    }
+
+    pub fn flow_draft_save(&self, draft: FlowDraft) -> AppResult<FlowDraft> {
+        self.with_vault(|v| Ok(flow::save_draft(v.root(), draft)?))
+    }
+
+    pub fn flow_draft_delete(&self, id: &str) -> AppResult<bool> {
+        self.with_vault(|v| Ok(flow::delete_draft(v.root(), id)?))
+    }
+
+    pub fn flow_commit(&self, input: FlowCommitInput) -> AppResult<NoteSummary> {
+        self.with_vault(|v| flow::commit(v, input))
+    }
+
+    // ----- practice loops -----------------------------------------------
+
+    pub fn practice_state(&self) -> AppResult<PracticeStore> {
+        self.with_vault(|v| Ok(practice::load(v.root())?))
+    }
+
+    pub fn practice_add_highlight(&self, note_query: &str, quote: &str) -> AppResult<Highlight> {
+        self.with_vault(|v| {
+            let id = v.resolve_note_id(note_query)?;
+            let title = v.read_note(&id)?.note.title;
+            Ok(practice::add_highlight(v.root(), &id, &title, quote)?)
+        })
+    }
+
+    pub fn practice_remove_highlight(&self, id: &str) -> AppResult<bool> {
+        self.with_vault(|v| Ok(practice::remove_highlight(v.root(), id)?))
+    }
+
+    pub fn practice_record_attempt(&self, input: practice::AttemptInput) -> AppResult<Attempt> {
+        self.with_vault(|v| Ok(practice::record_attempt(v.root(), input)?))
+    }
+
+    pub fn practice_record_judgement(&self, input: practice::JudgementInput) -> AppResult<Judgement> {
+        self.with_vault(|v| Ok(practice::record_judgement(v.root(), input)?))
+    }
+
+    pub fn practice_set_highlight_verdict(
+        &self,
+        id: &str,
+        verdict: &str,
+    ) -> AppResult<Option<Highlight>> {
+        self.with_vault(|v| Ok(practice::set_highlight_verdict(v.root(), id, verdict)?))
+    }
+
+    pub fn practice_dismiss_collision(&self, a: &str, b: &str) -> AppResult<()> {
+        self.with_vault(|v| Ok(practice::dismiss_collision(v.root(), a, b)?))
+    }
+}
+
+fn crystallize_plan(
+    v: &mut Vault,
+    id: &str,
+    opts: &CrystallizeOptions,
+) -> AppResult<CrystallizePreview> {
+    let thought = thoughts::get(v.root(), id)?.ok_or_else(|| {
+        AppError::Core(aswattha_core::AswatthaError::Other(format!(
+            "thought not found: {id}"
+        )))
+    })?;
+    let title = opts
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| title_from_thought(&thought.text));
+    let state = aswattha_core::state::normalize_state(opts.state.as_deref())
+        .unwrap_or("fleeting")
+        .to_string();
+    let about_note = opts
+        .about
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .and_then(|a| v.resolve_note(a).ok())
+        .map(|n| AboutNote {
+            id: n.id,
+            title: n.title,
+        });
+    let mut blocks = aswattha_core::markdown::parse_blocks(&thought.text);
+    let mut links_to_add = Vec::new();
+    if let Some(about) = &about_note {
+        let link = format!("[[{}]]", about.title);
+        links_to_add.push(about.title.clone());
+        if !thought.text.contains(&link) {
+            blocks.push(format!("About: {link}"));
+        }
+    }
+    let path = note_path_for(v, opts.folder.as_deref(), &title)
+        .unwrap_or_else(|| format!("notes/{}.md", slugify(&title)));
+    Ok(CrystallizePreview {
+        thought_id: id.to_string(),
+        title,
+        state,
+        path,
+        blocks,
+        tags: opts.tags.clone(),
+        about_note,
+        links_to_add,
+    })
 }
 
 fn vault_info(v: &mut Vault) -> AppResult<VaultInfo> {
@@ -565,7 +799,7 @@ fn expand_home(path: &str) -> AppResult<PathBuf> {
     Ok(PathBuf::from(trimmed))
 }
 
-fn clean_folder(folder: &str) -> String {
+pub(crate) fn clean_folder(folder: &str) -> String {
     folder
         .replace('\\', "/")
         .split('/')
@@ -573,6 +807,35 @@ fn clean_folder(folder: &str) -> String {
         .filter(|seg| !seg.is_empty() && *seg != "." && *seg != "..")
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Allocate a unique `notes/[folder/]<slug>.md` path without creating it.
+pub(crate) fn note_path_for(v: &Vault, folder: Option<&str>, title: &str) -> Option<String> {
+    let slug = slugify(if title.trim().is_empty() {
+        "untitled"
+    } else {
+        title.trim()
+    });
+    let clean = folder.map(clean_folder).filter(|f| !f.is_empty());
+    let base = match &clean {
+        Some(f) => format!("notes/{f}/{slug}"),
+        None => format!("notes/{slug}"),
+    };
+    for n in 1..10_000 {
+        let candidate = if n == 1 {
+            format!("{base}.md")
+        } else {
+            format!("{base}-{n}.md")
+        };
+        if !v.root().join(&candidate).exists() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+pub(crate) fn unique_note_path_for(v: &Vault, folder: Option<&str>, title: &str) -> Option<String> {
+    note_path_for(v, folder, title)
 }
 
 fn title_from_thought(text: &str) -> String {

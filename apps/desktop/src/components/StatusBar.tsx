@@ -124,6 +124,55 @@ export function StatusBar() {
         {indexedItem}
       </>
     );
+  } else if (activeTab.kind === "cultivate") {
+    left = (
+      <span className="sitem">
+        Cultivate <span className="sink">·</span> five moves <span className="sink">·</span> proposal → verdict → record
+      </span>
+    );
+    right = (
+      <>
+        {syncItem}
+        {indexedItem}
+      </>
+    );
+  } else if (activeTab.kind === "practice") {
+    left = (
+      <span className="sitem">
+        Practice <span className="sink">·</span> local <span className="sink">·</span> no AI required
+      </span>
+    );
+    right = (
+      <>
+        <span className="sitem">claims · wagers · highlights · recall · collisions</span>
+        {syncItem}
+      </>
+    );
+  } else if (activeTab.kind === "wizard") {
+    left = (
+      <span className="sitem">
+        Flow wizard <span className="sink">·</span> nothing written until the end
+      </span>
+    );
+    right = (
+      <>
+        <span className="sitem">drafts resumable</span>
+        {syncItem}
+      </>
+    );
+  } else if (activeTab.kind === "reader") {
+    left = (
+      <span className="sitem">
+        Reader <span className="sink">·</span> read-only <span className="sink">·</span> resume kept locally
+      </span>
+    );
+    right = (
+      <>
+        {syncItem}
+        {branchItem}
+        {indexedItem}
+      </>
+    );
   } else {
     const note = notes.find((n) => n.id === activeTab.noteId);
     const state = noteStatus && noteStatus.noteId === activeTab.noteId ? noteStatus : null;

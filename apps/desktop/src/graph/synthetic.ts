@@ -5,16 +5,22 @@
 import { createBoardDoc, deserializeBoard, serializeBoard, type BoardFile, type BoardSummary } from "../canvas/model";
 import { mulberry32 } from "../lib/format";
 import type {
+  Attempt,
   Backend,
   Bootstrap,
+  CrystallizePreview,
+  FlowDraft,
   Graph,
   GraphEdge,
   GraphNode,
+  Highlight,
   HistoryView,
   HomeSummary,
+  Judgement,
   NoteMoment,
   NoteRead,
   NoteSummary,
+  PracticeStore,
   SearchHit,
   Thought,
   VaultInfo,
@@ -339,6 +345,60 @@ export function createSyntheticBackend(count: number): Backend {
     },
     async crystallizeThought() {
       return sorted[0];
+    },
+    async updateThought(id: string): Promise<Thought> {
+      return { id, text: "", at: Date.now() };
+    },
+    async forkThought(): Promise<Thought> {
+      return { id: `thg_syn_${Date.now()}`, text: "", at: Date.now() };
+    },
+    async restoreThought(): Promise<Thought> {
+      return { id: `thg_syn_${Date.now()}`, text: "", at: Date.now() };
+    },
+    async crystallizePreview(id: string): Promise<CrystallizePreview> {
+      return { thought_id: id, title: "Synthetic", state: "fleeting", path: "notes/synthetic.md", blocks: [], tags: [], about_note: null, links_to_add: [] };
+    },
+    async setNoteState() {
+      return sorted[0];
+    },
+    async setNoteRelations() {
+      return sorted[0];
+    },
+    async setNoteExtra() {
+      return sorted[0];
+    },
+    async flowDrafts(): Promise<FlowDraft[]> {
+      return [];
+    },
+    async flowDraftSave(draft: FlowDraft): Promise<FlowDraft> {
+      return { ...draft, id: draft.id || `dft_syn_${Date.now()}` };
+    },
+    async flowDraftDelete() {
+      return false;
+    },
+    async flowCommit() {
+      return sorted[0];
+    },
+    async practiceState(): Promise<PracticeStore> {
+      return { version: 1, highlights: [], attempts: [], judgements: [], dismissed_collisions: [] };
+    },
+    async practiceAddHighlight(): Promise<Highlight> {
+      return { id: `hlt_syn_${Date.now()}`, note_id: sorted[0].id, note_title: sorted[0].title, quote: "", created_at: Date.now() };
+    },
+    async practiceRemoveHighlight() {
+      return false;
+    },
+    async practiceRecordAttempt(): Promise<Attempt> {
+      return { id: `att_syn_${Date.now()}`, kind: "blind_recall", created_at: Date.now() };
+    },
+    async practiceRecordJudgement(): Promise<Judgement> {
+      return { id: `jdg_syn_${Date.now()}`, kind: "connect", proposal: "", verdict: "not_now", created_at: Date.now() };
+    },
+    async practiceSetHighlightVerdict(): Promise<Highlight | null> {
+      return null;
+    },
+    async practiceDismissCollision() {
+      return;
     },
     async homeSummary(): Promise<HomeSummary> {
       return {

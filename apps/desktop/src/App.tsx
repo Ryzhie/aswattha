@@ -8,10 +8,14 @@ import { Toasts } from "./components/Toasts";
 import { BrandMark } from "./lib/icons";
 import { PublishDialog } from "./publish/PublishDialog";
 import { Board } from "./screens/Board";
+import { Cultivate } from "./screens/Cultivate";
 import { Explore } from "./screens/Explore";
+import { FlowWizard } from "./screens/FlowWizard";
 import { Home } from "./screens/Home";
 import { NoteEditor } from "./screens/NoteEditor";
 import { Settings } from "./screens/Settings";
+import { Practice } from "./screens/Practice";
+import { Reader } from "./screens/Reader";
 import { Think } from "./screens/Think";
 import { Welcome } from "./screens/Welcome";
 import { useApp } from "./state/store";
@@ -174,6 +178,10 @@ function Workspace() {
   const { activeTab, tabs, sidebarCollapsed } = app;
   const thinkOpen = tabs.some((t) => t.kind === "think");
   const settingsOpen = tabs.some((t) => t.kind === "settings");
+  const cultivateOpen = tabs.some((t) => t.kind === "cultivate");
+  const practiceOpen = tabs.some((t) => t.kind === "practice");
+  const wizardOpen = tabs.some((t) => t.kind === "wizard");
+  const readerOpen = tabs.some((t) => t.kind === "reader");
   const noteTabs = tabs.filter((t) => t.kind === "note");
   const appStyle = { "--sidebar-w": `${app.sidebarWidth}px` } as CSSProperties;
   const boardTabs = tabs.filter((t) => t.kind === "board");
@@ -214,6 +222,26 @@ function Workspace() {
               <Board boardId={t.boardId!} active={activeTab.key === t.key} />
             </section>
           ))}
+          {cultivateOpen && (
+            <section className={`view view-cultivate ${activeTab.kind === "cultivate" ? "active" : ""}`} aria-label="Cultivate" aria-hidden={activeTab.kind !== "cultivate"}>
+              <Cultivate />
+            </section>
+          )}
+          {practiceOpen && (
+            <section className={`view view-practice ${activeTab.kind === "practice" ? "active" : ""}`} aria-label="Practice" aria-hidden={activeTab.kind !== "practice"}>
+              <Practice />
+            </section>
+          )}
+          {wizardOpen && (
+            <section className={`view view-wizard ${activeTab.kind === "wizard" ? "active" : ""}`} aria-label="Flow wizard" aria-hidden={activeTab.kind !== "wizard"}>
+              <FlowWizard />
+            </section>
+          )}
+          {readerOpen && (
+            <section className={`view view-reader ${activeTab.kind === "reader" ? "active" : ""}`} aria-label="Reader" aria-hidden={activeTab.kind !== "reader"}>
+              <Reader />
+            </section>
+          )}
           {noteTabs.map((t) => (
             <section
               key={t.key}

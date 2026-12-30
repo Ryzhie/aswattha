@@ -4,27 +4,41 @@
 // on disk. The status bar labels it "demo vault".
 
 import { deserializeBoard, serializeBoard, type BoardDoc, type BoardFile, type BoardSummary } from "../canvas/model";
+import { checkTransition, relationsFromExtra, relationsMapJson, STATES, type Relation, type StateEvidence } from "../zettel/states";
 import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
 import type {
+  Attempt,
+  AttemptInput,
   Backlink,
   Backend,
   Bootstrap,
+  CrystallizeOptions,
+  CrystallizePreview,
+  FlowCommitInput,
+  FlowDraft,
   Graph,
   GraphEdge,
   GraphNode,
+  Highlight,
   HistoryView,
   HomeSummary,
+  Judgement,
+  JudgementInput,
   LinkRef,
   Moment,
   NewNoteInput,
   NoteMoment,
   NoteMomentEntry,
   NoteRead,
+  NoteState,
   NoteSummary,
   NoteView,
   NoteWriteResult,
+  PracticeStore,
+  RelationInput,
   SearchHit,
   Thought,
+  ThoughtPatch,
   VaultInfo,
 } from "./types";
 
@@ -46,11 +60,59 @@ interface DemoNote {
   blocks: DemoBlock[];
   moments: Moment[];
   noteMoments: NoteMoment[];
+  extra: Record<string, unknown>;
 }
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const THOUGHTS_KEY = "aswattha.demo.thoughts.v1";
+const DRAFTS_KEY = "aswattha.demo.flowDrafts.v1";
+const PRACTICE_KEY = "aswattha.demo.practice.v1";
+
+/** Frontmatter extras seeded onto the demo notes so states, claims, wagers
+ * and typed relations have real material to work with. */
+const SEED_EXTRA: Record<string, Record<string, unknown>> = {
+  "spec.ma": {
+    claim: "A specification is a claim about the future written in the present tense.",
+    kernel: "A spec only earns its keep if it can be wrong.",
+    relations: {
+      supports: ["Differentiating from first principles"],
+      contrasts: ["Why notes die in folders"],
+    },
+  },
+  "Rebuilding the planner": {
+    kernel: "The planner should answer one question on open: what is the next thing worth doing?",
+    relations: { contrasts: ["Why notes die in folders"] },
+  },
+  "Differentiating from first principles": {
+    claim: "A derivative is the limit of a chord's gradient as the two points collapse into one.",
+    kernel: "A tangent is the chord you get when the second point stops being somewhere else.",
+    source: "NCERT Calculus Ch. 13",
+    relations: { "prerequisite-of": ["Chain rule, geometrically"] },
+  },
+  "Chain rule, geometrically": {
+    claim: "The chain rule is just rates multiplying.",
+    relations: { supports: ["Differentiating from first principles"] },
+  },
+  "Integration as accumulation": {
+    source: "NCERT Calculus Ch. 7",
+    relations: { supports: ["By parts without the table"] },
+  },
+  "By parts without the table": {
+    relations: { extends: ["Integration as accumulation"] },
+  },
+  "Current electricity — field notes": { source: "A-level Physics spec 3.5" },
+  "Progressive waves — definitions": {
+    claim: "A progressive wave transfers energy without transferring matter.",
+    relations: { "prerequisite-of": ["Phase difference, two sources"] },
+  },
+  "Stationary waves on a string": {
+    claim: "Two identical waves travelling in opposite directions superpose into a standing pattern.",
+    expect: "The nodes will stay fixed when the frequency doubles.",
+    by: "2027-01-15",
+    relations: { contrasts: ["Progressive waves — definitions"] },
+  },
+};
 
 interface SeedNote {
   title: string;
@@ -441,6 +503,7 @@ function makeVault(): DemoNote[] {
       blocks: [],
       moments: [],
       noteMoments: [],
+      extra: { ...(SEED_EXTRA[seed.title] ?? {}) },
     };
     texts.forEach((text, i) => {
       const block: DemoBlock = { id: nextId("blk"), text, updated_at: updated };
@@ -668,6 +731,151 @@ export function createDemoBackend(): Backend {
     }
   }
 
+  function loadDrafts(): FlowDraft[] {
+    try {
+      const raw = localStorage.getItem(DRAFTS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as FlowDraft[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      /* ignore */
+    }
+    const seeded: FlowDraft[] = [
+      {
+        id: "dft_seed01",
+        template_id: "literature",
+        title: "Integration as accumulation — NCERT",
+        step: 1,
+        answers: {
+          source: "NCERT Calculus Ch. 7",
+          gloss: "An integral adds up thin slices to get a running total.",
+        },
+        created_at: now() - 3 * HOUR,
+        updated_at: now() - 25 * 60_000,
+      },
+    ];
+    saveDrafts(seeded);
+    return seeded;
+  }
+
+  function saveDrafts(list: FlowDraft[]) {
+    try {
+      localStorage.setItem(DRAFTS_KEY, JSON.stringify(list));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function noteByTitle(title: string): DemoNote | undefined {
+    return notes.find((n) => n.title === title);
+  }
+
+  function loadPractice(): PracticeStore {
+    try {
+      const raw = localStorage.getItem(PRACTICE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as PracticeStore;
+        if (parsed && Array.isArray(parsed.attempts)) return parsed;
+      }
+    } catch {
+      /* ignore */
+    }
+    const t = now();
+    const chain = noteByTitle("Chain rule, geometrically");
+    const integration = noteByTitle("Integration as accumulation");
+    const byParts = noteByTitle("By parts without the table");
+    const planner = noteByTitle("Rebuilding the planner");
+    const spec = noteByTitle("spec.ma");
+    const seeded: PracticeStore = {
+      version: 1,
+      highlights: integration
+        ? [
+            {
+              id: "hlt_seed01",
+              note_id: integration.id,
+              note_title: integration.title,
+              quote: "An integral is a running total of tiny contributions.",
+              created_at: t - 2 * DAY,
+            },
+          ]
+        : [],
+      attempts: [
+        ...(chain
+          ? [
+              {
+                id: "att_seed01",
+                kind: "claim_return",
+                note_id: chain.id,
+                note_title: chain.title,
+                prompt: "Return the claim: The chain rule is just rates multiplying.",
+                answer: "If y changes three times as fast as u and u twice as fast as x, y changes six times as fast as x.",
+                grade: "confirmed",
+                confidence: 4,
+                created_at: t - 3 * DAY,
+              } satisfies Attempt,
+            ]
+          : []),
+        ...(integration
+          ? [
+              {
+                id: "att_seed02",
+                kind: "blind_recall",
+                note_id: integration.id,
+                note_title: integration.title,
+                grade: "partial",
+                coverage: 0.62,
+                confidence: 3,
+                answer: "An integral is the area under a curve.",
+                created_at: t - DAY,
+              } satisfies Attempt,
+            ]
+          : []),
+        ...(byParts
+          ? [
+              {
+                id: "att_seed03",
+                kind: "which_arrow",
+                note_id: byParts.id,
+                note_title: byParts.title,
+                arrow: "anchor",
+                answer: "I could not picture the product rule behind it.",
+                created_at: t - 12 * HOUR,
+              } satisfies Attempt,
+            ]
+          : []),
+      ],
+      judgements: [
+        ...(planner && spec
+          ? [
+              {
+                id: "jdg_seed01",
+                kind: "connect",
+                target: planner.id,
+                proposal: "Connect “Rebuilding the planner” to “spec.ma” (contrasts)",
+                verdict: "accepted",
+                created_at: t - 2 * DAY,
+              } satisfies Judgement,
+            ]
+          : []),
+      ],
+      dismissed_collisions: [],
+    };
+    savePractice(seeded);
+    return seeded;
+  }
+
+  function savePractice(store: PracticeStore) {
+    try {
+      localStorage.setItem(PRACTICE_KEY, JSON.stringify(store));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  let drafts: FlowDraft[] = loadDrafts();
+  let practice: PracticeStore = loadPractice();
+
   function findNote(query: string): DemoNote {
     const q = query.trim().toLowerCase();
     const found =
@@ -773,6 +981,7 @@ export function createDemoBackend(): Backend {
         };
       }),
       edges: [],
+      extra: { ...(note.extra ?? {}) },
     };
   }
 
@@ -788,6 +997,14 @@ export function createDemoBackend(): Backend {
     const unresolved: Graph["unresolved"] = [];
     const outCount = new Map<string, number>();
     const inCount = new Map<string, number>();
+    const addEdge = (from: string, to: string, kind: string) => {
+      if (from === to) return;
+      const existing = edges.find((e) => e.from === from && e.to === to && e.kind === kind);
+      if (existing) existing.count += 1;
+      else edges.push({ from, to, kind, count: 1 });
+      outCount.set(from, (outCount.get(from) ?? 0) + 1);
+      inCount.set(to, (inCount.get(to) ?? 0) + 1);
+    };
     for (const note of notes) {
       for (const wl of extractWikilinks(bodyOf(note))) {
         const target = resolveTarget(wl.target);
@@ -795,12 +1012,11 @@ export function createDemoBackend(): Backend {
           unresolved.push({ from: note.id, target: wl.target, kind: "link", count: 1 });
           continue;
         }
-        if (target.id === note.id) continue;
-        const existing = edges.find((e) => e.from === note.id && e.to === target.id && e.kind === "link");
-        if (existing) existing.count += 1;
-        else edges.push({ from: note.id, to: target.id, kind: "link", count: 1 });
-        outCount.set(note.id, (outCount.get(note.id) ?? 0) + 1);
-        inCount.set(target.id, (inCount.get(target.id) ?? 0) + 1);
+        addEdge(note.id, target.id, "link");
+      }
+      for (const rel of relationsFromExtra(note.extra)) {
+        const target = resolveTarget(rel.target);
+        if (target) addEdge(note.id, target.id, rel.kind);
       }
     }
     for (const note of notes) {
@@ -851,6 +1067,7 @@ export function createDemoBackend(): Backend {
       blocks: [],
       moments: [],
       noteMoments: [],
+      extra: { ...(input.extra ?? {}) },
     };
     for (const text of parseBlocks(input.body ?? "")) {
       const block: DemoBlock = { id: nextId("blk"), text, updated_at: t };
@@ -1148,6 +1365,345 @@ export function createDemoBackend(): Backend {
     };
   }
 
+  // ----- ZettelFlow-native layer: states, relations, wizard, practice -----
+
+  const RESERVED_KEYS = new Set(["id", "title", "type", "tags", "aliases", "created", "updated"]);
+
+  function practiceReturnPassed(noteId: string): boolean {
+    return practice.attempts.some(
+      (a) =>
+        a.note_id === noteId &&
+        ((a.kind === "claim_return" || a.kind === "wager_return") && (a.grade === "confirmed" || a.grade === "modified")) ||
+        (a.kind === "blind_recall" && a.grade === "unchanged"),
+    );
+  }
+
+  function contextsOf(noteId: string): number {
+    const g = graph();
+    return g.edges.filter((e) => e.from === noteId || e.to === noteId).length;
+  }
+
+  function addNoteMoment(note: DemoNote, label: string, at: number) {
+    const entries: NoteMomentEntry[] = [];
+    for (const block of note.blocks) {
+      const moments = momentsOf(note, block.id);
+      const latest = moments[moments.length - 1];
+      let momentId: string;
+      if (!latest || latest.text !== block.text) {
+        const m: Moment = { id: nextId("mom"), take_id: takeOf(block), block_id: block.id, text: block.text, kind: "auto", label: "snapshot", created_at: at };
+        note.moments.push(m);
+        momentId = m.id;
+      } else {
+        momentId = latest.id;
+      }
+      entries.push({ block_id: block.id, take_id: takeOf(block), position: entries.length, moment_id: momentId });
+    }
+    note.noteMoments.push({ id: nextId("nmo"), kind: "manual", label, created_at: at, entries });
+  }
+
+  function noteStateOf(note: DemoNote): NoteState {
+    const t = (note.note_type ?? "").trim().toLowerCase();
+    return (STATES as string[]).includes(t) ? (t as NoteState) : "permanent";
+  }
+
+  function setNoteState(id: string, to: string, reason?: string): NoteSummary {
+    const note = findNote(id);
+    if (!(STATES as string[]).includes(to)) throw new Error(`unknown note state: ${to}`);
+    const from = noteStateOf(note);
+    const target = to as NoteState;
+    if (from === target) return summaryOf(note);
+    const evidence: StateEvidence = { returnsPassed: practiceReturnPassed(note.id), contexts: contextsOf(note.id) };
+    const check = checkTransition({ from, to: target, extra: note.extra, tags: note.tags, body: bodyOf(note), evidence });
+    if (!check.allowed) throw new Error(check.rule);
+    const t = now();
+    const trimmed = reason?.trim();
+    const history = Array.isArray(note.extra.state_history) ? [...(note.extra.state_history as unknown[])] : [];
+    history.push({ from, to: target, at: t, verdict: "accepted", ...(trimmed ? { reason: trimmed } : {}) });
+    note.extra = { ...note.extra, state_history: history };
+    note.note_type = target;
+    note.updated_ms = t;
+    addNoteMoment(note, `state: ${from} → ${target}${trimmed ? ` · ${trimmed}` : ""}`, t);
+    return summaryOf(note);
+  }
+
+  function setNoteRelations(id: string, relations: RelationInput[]): NoteSummary {
+    for (const r of relations) {
+      if (!r.kind?.trim() || !r.target?.trim()) throw new Error("a relation needs a type and a target");
+    }
+    const note = findNote(id);
+    const map = relationsMapJson(relations);
+    const extra = { ...note.extra };
+    if (Object.keys(map).length === 0) delete extra.relations;
+    else extra.relations = map;
+    note.extra = extra;
+    note.updated_ms = now();
+    return summaryOf(note);
+  }
+
+  function setNoteExtra(id: string, key: string, value: unknown): NoteSummary {
+    const k = key.trim();
+    if (!k) throw new Error("extra key is empty");
+    if (RESERVED_KEYS.has(k)) throw new Error(`${k} is a reserved frontmatter key`);
+    const note = findNote(id);
+    const extra = { ...note.extra };
+    if (value === null || value === undefined) delete extra[k];
+    else extra[k] = value;
+    note.extra = extra;
+    note.updated_ms = now();
+    return summaryOf(note);
+  }
+
+  function thoughtTitle(text: string): string {
+    const firstLine = text.split("\n")[0].trim();
+    const words = firstLine.split(/\s+/).slice(0, 7);
+    let title = words.join(" ").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    if (!title) title = "Untitled thought";
+    else if ([...title].length > 56) title = [...title].slice(0, 53).join("").trimEnd() + "…";
+    return title;
+  }
+
+  function crystallizePreview(id: string, opts?: CrystallizeOptions): CrystallizePreview {
+    const thought = thoughts.find((t) => t.id === id);
+    if (!thought) throw new Error("thought not found");
+    const title = opts?.title?.trim() || thoughtTitle(thought.text);
+    const rawState = (opts?.state ?? "fleeting").trim().toLowerCase();
+    const state = (STATES as string[]).includes(rawState) ? rawState : "fleeting";
+    const aboutNote = opts?.about ? resolveTarget(opts.about) : undefined;
+    const blocks = parseBlocks(thought.text);
+    const linksToAdd: string[] = [];
+    if (aboutNote) {
+      linksToAdd.push(aboutNote.title);
+      if (!thought.text.includes(`[[${aboutNote.title}]]`)) blocks.push(`About: [[${aboutNote.title}]]`);
+    }
+    return {
+      thought_id: id,
+      title,
+      state,
+      path: uniquePath(opts?.folder, title),
+      blocks,
+      tags: opts?.tags ?? [],
+      about_note: aboutNote ? { id: aboutNote.id, title: aboutNote.title } : null,
+      links_to_add: linksToAdd,
+    };
+  }
+
+  function crystallizeThought(id: string, opts?: CrystallizeOptions): NoteSummary {
+    const plan = crystallizePreview(id, opts);
+    const note = createNote({
+      title: plan.title,
+      body: renderBlocks(plan.blocks),
+      note_type: plan.state,
+      tags: plan.tags,
+      folder: opts?.folder ?? null,
+      extra: plan.about_note ? { about: plan.about_note.title } : {},
+    });
+    thoughts = thoughts.filter((t) => t.id !== id);
+    saveThoughts(thoughts);
+    return note;
+  }
+
+  function updateThought(id: string, patch: ThoughtPatch): Thought {
+    const idx = thoughts.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error("thought not found");
+    if (patch.status != null && !["kept", "set_aside", "decided_against"].includes(patch.status)) {
+      throw new Error(`unknown thought status: ${patch.status}`);
+    }
+    if (patch.text != null && !patch.text.trim()) throw new Error("a thought needs some words");
+    const prev = thoughts[idx];
+    const next: Thought = { ...prev };
+    if (patch.text != null) next.text = patch.text.trim();
+    if (patch.status != null) next.status = patch.status === "kept" ? null : patch.status;
+    if (patch.about != null) next.about = patch.about.trim() || null;
+    if (patch.add_challenge != null && patch.add_challenge.trim()) {
+      next.challenges = [...(prev.challenges ?? []), patch.add_challenge.trim()];
+    }
+    if (patch.add_link != null && patch.add_link.trim()) {
+      const links = prev.links ?? [];
+      next.links = links.includes(patch.add_link.trim()) ? links : [...links, patch.add_link.trim()];
+    }
+    if (patch.quote != null) next.quote = patch.quote.trim() || null;
+    next.updated_at = now();
+    thoughts = thoughts.map((t, i) => (i === idx ? next : t));
+    saveThoughts(thoughts);
+    return next;
+  }
+
+  function forkThought(id: string, text?: string): Thought {
+    const original = thoughts.find((t) => t.id === id);
+    if (!original) throw new Error("thought not found");
+    const variant: Thought = {
+      id: nextId("thg"),
+      text: text?.trim() || original.text,
+      at: now(),
+      about: original.about ?? null,
+      quote: original.quote ?? null,
+      fork_of: original.id,
+    };
+    thoughts = [variant, ...thoughts];
+    saveThoughts(thoughts);
+    return variant;
+  }
+
+  function restoreThought(thought: Thought): Thought {
+    if (!thought.text?.trim()) throw new Error("a thought needs some words");
+    if (!thoughts.some((t) => t.id === thought.id)) {
+      thoughts = [thought, ...thoughts];
+      saveThoughts(thoughts);
+    }
+    return thought;
+  }
+
+  function flowDraftSave(draft: FlowDraft): FlowDraft {
+    if (!draft.template_id?.trim()) throw new Error("a flow draft needs a template");
+    const t = now();
+    const next: FlowDraft = {
+      ...draft,
+      id: draft.id?.trim() ? draft.id : nextId("dft"),
+      created_at: draft.created_at || t,
+      updated_at: t,
+      answers: { ...(draft.answers ?? {}) },
+    };
+    const idx = drafts.findIndex((d) => d.id === next.id);
+    drafts = idx === -1 ? [next, ...drafts] : drafts.map((d, i) => (i === idx ? next : d));
+    saveDrafts(drafts);
+    return next;
+  }
+
+  function flowDraftDelete(id: string): boolean {
+    const before = drafts.length;
+    drafts = drafts.filter((d) => d.id !== id);
+    saveDrafts(drafts);
+    return drafts.length !== before;
+  }
+
+  function flowCommit(input: FlowCommitInput): NoteSummary {
+    const title = input.title?.trim();
+    if (!title) throw new Error("a flow needs a title before it can create a note");
+    const rawState = (input.state ?? "fleeting").trim().toLowerCase();
+    if (!(STATES as string[]).includes(rawState)) throw new Error(`unknown note state: ${rawState}`);
+    const extra: Record<string, unknown> = { ...(input.extra ?? {}) };
+    const rels: Relation[] = (input.relations ?? []).filter((r) => r.kind.trim() && r.target.trim());
+    if (rels.length) extra.relations = relationsMapJson(rels);
+    const blocks = (input.blocks ?? []).map((b) => b.trim()).filter(Boolean);
+    const note = createNote({
+      title,
+      body: blocks.join("\n\n"),
+      note_type: rawState,
+      tags: input.tags ?? [],
+      folder: input.folder ?? null,
+      extra,
+    });
+    if (input.draft_id) flowDraftDelete(input.draft_id);
+    return note;
+  }
+
+  function practiceAddHighlight(noteQuery: string, quote: string): Highlight {
+    const note = findNote(noteQuery);
+    const q = quote.trim();
+    if (!q) throw new Error("a highlight needs a passage");
+    const existing = practice.highlights.find((h) => h.note_id === note.id && h.quote === q);
+    if (existing) return existing;
+    const h: Highlight = {
+      id: nextId("hlt"),
+      note_id: note.id,
+      note_title: note.title,
+      quote: q,
+      created_at: now(),
+    };
+    practice = { ...practice, highlights: [...practice.highlights, h] };
+    savePractice(practice);
+    return h;
+  }
+
+  function practiceRemoveHighlight(id: string): boolean {
+    const before = practice.highlights.length;
+    practice = { ...practice, highlights: practice.highlights.filter((h) => h.id !== id) };
+    savePractice(practice);
+    return practice.highlights.length !== before;
+  }
+
+  function practiceRecordAttempt(input: AttemptInput): Attempt {
+    const kinds = ["claim_return", "wager_return", "highlight_return", "blind_recall", "collision", "which_arrow"];
+    if (!kinds.includes(input.kind)) throw new Error(`unknown practice loop: ${input.kind}`);
+    if (input.confidence != null && (input.confidence < 1 || input.confidence > 5)) throw new Error("confidence is 1 to 5");
+    const attempt: Attempt = {
+      id: nextId("att"),
+      kind: input.kind,
+      note_id: input.note_id || null,
+      note_title: input.note_title || null,
+      prompt: input.prompt || null,
+      answer: input.answer || null,
+      grade: input.grade || null,
+      arrow: input.arrow || null,
+      coverage: input.coverage ?? null,
+      confidence: input.confidence ?? null,
+      highlight_id: input.highlight_id || null,
+      target_id: input.target_id || null,
+      created_at: now(),
+    };
+    let highlights = practice.highlights;
+    if (attempt.highlight_id) {
+      highlights = highlights.map((h) =>
+        h.id === attempt.highlight_id
+          ? {
+              ...h,
+              last_return_at: attempt.created_at,
+              verdict: attempt.grade === "still_true" || attempt.grade === "changed_mind" ? attempt.grade : h.verdict ?? null,
+            }
+          : h,
+      );
+    }
+    practice = { ...practice, highlights, attempts: [...practice.attempts, attempt] };
+    savePractice(practice);
+    return attempt;
+  }
+
+  function practiceRecordJudgement(input: JudgementInput): Judgement {
+    if (!input.kind?.trim()) throw new Error("a judgement needs a kind");
+    if (!input.proposal?.trim()) throw new Error("a judgement needs a proposal");
+    if (!["accepted", "modified", "rejected", "not_now"].includes(input.verdict)) {
+      throw new Error(`unknown verdict: ${input.verdict}`);
+    }
+    const judgement: Judgement = {
+      id: nextId("jdg"),
+      kind: input.kind.trim(),
+      target: input.target || null,
+      proposal: input.proposal.trim(),
+      verdict: input.verdict,
+      note: input.note || null,
+      created_at: now(),
+    };
+    practice = { ...practice, judgements: [...practice.judgements, judgement] };
+    savePractice(practice);
+    return judgement;
+  }
+
+  function practiceSetHighlightVerdict(id: string, verdict: string): Highlight | null {
+    if (!["still_true", "changed_mind"].includes(verdict)) throw new Error(`unknown highlight verdict: ${verdict}`);
+    let updated: Highlight | null = null;
+    const highlights = practice.highlights.map((h) => {
+      if (h.id !== id) return h;
+      updated = { ...h, verdict, last_return_at: now() };
+      return updated;
+    });
+    if (updated) {
+      practice = { ...practice, highlights };
+      savePractice(practice);
+    }
+    return updated;
+  }
+
+  function practiceDismissCollision(a: string, b: string): void {
+    if (!a || !b || a === b) throw new Error("a collision needs two different notes");
+    const [x, y] = a <= b ? [a, b] : [b, a];
+    if (practice.dismissed_collisions.some((d) => d.a === x && d.b === y)) return;
+    practice = {
+      ...practice,
+      dismissed_collisions: [...practice.dismissed_collisions, { a: x, b: y, at: now() }],
+    };
+    savePractice(practice);
+  }
+
   const vault: VaultInfo = {
     path: "~/Aswattha (demo vault)",
     name: "Aswattha",
@@ -1233,14 +1789,68 @@ export function createDemoBackend(): Backend {
       saveThoughts(thoughts);
       return thoughts.length !== before;
     },
-    async crystallizeThought(id: string, title?: string) {
-      const thought = thoughts.find((t) => t.id === id);
-      if (!thought) throw new Error("thought not found");
-      const derived = title?.trim() || thought.text.split(/\s+/).slice(0, 7).join(" ").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") || "Untitled thought";
-      const note = createNote({ title: derived, body: thought.text });
-      thoughts = thoughts.filter((t) => t.id !== id);
-      saveThoughts(thoughts);
-      return note;
+    async updateThought(id: string, patch: ThoughtPatch) {
+      return updateThought(id, patch);
+    },
+    async forkThought(id: string, text?: string) {
+      return forkThought(id, text);
+    },
+    async restoreThought(thought: Thought) {
+      return restoreThought(thought);
+    },
+    async crystallizePreview(id: string, opts?: CrystallizeOptions) {
+      return crystallizePreview(id, opts);
+    },
+    async crystallizeThought(id: string, opts?: CrystallizeOptions) {
+      return crystallizeThought(id, opts);
+    },
+    async setNoteState(id: string, to: string, reason?: string) {
+      return setNoteState(id, to, reason);
+    },
+    async setNoteRelations(id: string, relations: RelationInput[]) {
+      return setNoteRelations(id, relations);
+    },
+    async setNoteExtra(id: string, key: string, value: unknown) {
+      return setNoteExtra(id, key, value);
+    },
+    async flowDrafts() {
+      return drafts.slice().sort((a, b) => b.updated_at - a.updated_at);
+    },
+    async flowDraftSave(draft: FlowDraft) {
+      return flowDraftSave(draft);
+    },
+    async flowDraftDelete(id: string) {
+      return flowDraftDelete(id);
+    },
+    async flowCommit(input: FlowCommitInput) {
+      return flowCommit(input);
+    },
+    async practiceState() {
+      return {
+        ...practice,
+        highlights: practice.highlights.slice(),
+        attempts: practice.attempts.slice(),
+        judgements: practice.judgements.slice(),
+        dismissed_collisions: practice.dismissed_collisions.slice(),
+      };
+    },
+    async practiceAddHighlight(note: string, quote: string) {
+      return practiceAddHighlight(note, quote);
+    },
+    async practiceRemoveHighlight(id: string) {
+      return practiceRemoveHighlight(id);
+    },
+    async practiceRecordAttempt(input: AttemptInput) {
+      return practiceRecordAttempt(input);
+    },
+    async practiceRecordJudgement(input: JudgementInput) {
+      return practiceRecordJudgement(input);
+    },
+    async practiceSetHighlightVerdict(id: string, verdict: string) {
+      return practiceSetHighlightVerdict(id, verdict);
+    },
+    async practiceDismissCollision(a: string, b: string) {
+      practiceDismissCollision(a, b);
     },
     async homeSummary() {
       return homeSummary();

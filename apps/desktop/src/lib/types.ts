@@ -57,6 +57,7 @@ export interface Edge {
 export interface NoteView extends NoteSummary {
   blocks: BlockView[];
   edges: Edge[];
+  extra?: Record<string, unknown>;
 }
 
 export interface Backlink {
@@ -104,6 +105,7 @@ export interface NewNoteInput {
   note_type?: string | null;
   tags?: string[];
   folder?: string | null;
+  extra?: Record<string, unknown>;
 }
 
 export interface SearchHit {
@@ -194,6 +196,144 @@ export interface Thought {
   id: string;
   text: string;
   at: number;
+  status?: string | null;
+  about?: string | null;
+  challenges?: string[];
+  links?: string[];
+  fork_of?: string | null;
+  quote?: string | null;
+  updated_at?: number | null;
+}
+
+export interface ThoughtPatch {
+  text?: string | null;
+  status?: string | null;
+  about?: string | null;
+  add_challenge?: string | null;
+  add_link?: string | null;
+  quote?: string | null;
+}
+
+export interface AboutNote {
+  id: string;
+  title: string;
+}
+
+export interface CrystallizeOptions {
+  title?: string | null;
+  state?: string | null;
+  folder?: string | null;
+  tags?: string[];
+  about?: string | null;
+}
+
+export interface CrystallizePreview {
+  thought_id: string;
+  title: string;
+  state: string;
+  path: string;
+  blocks: string[];
+  tags: string[];
+  about_note: AboutNote | null;
+  links_to_add: string[];
+}
+
+export interface RelationInput {
+  kind: string;
+  target: string;
+}
+
+export interface FlowDraft {
+  id: string;
+  template_id: string;
+  title: string;
+  step: number;
+  answers: Record<string, string>;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface FlowCommitInput {
+  title: string;
+  state?: string | null;
+  tags?: string[];
+  blocks?: string[];
+  relations?: RelationInput[];
+  folder?: string | null;
+  extra?: Record<string, unknown>;
+  draft_id?: string | null;
+}
+
+export interface Highlight {
+  id: string;
+  note_id: string;
+  note_title: string;
+  quote: string;
+  created_at: number;
+  verdict?: string | null;
+  last_return_at?: number | null;
+}
+
+export interface Attempt {
+  id: string;
+  kind: string;
+  note_id?: string | null;
+  note_title?: string | null;
+  prompt?: string | null;
+  answer?: string | null;
+  grade?: string | null;
+  arrow?: string | null;
+  coverage?: number | null;
+  confidence?: number | null;
+  highlight_id?: string | null;
+  target_id?: string | null;
+  created_at: number;
+}
+
+export interface AttemptInput {
+  kind: string;
+  note_id?: string | null;
+  note_title?: string | null;
+  prompt?: string | null;
+  answer?: string | null;
+  grade?: string | null;
+  arrow?: string | null;
+  coverage?: number | null;
+  confidence?: number | null;
+  highlight_id?: string | null;
+  target_id?: string | null;
+}
+
+export interface Judgement {
+  id: string;
+  kind: string;
+  target?: string | null;
+  proposal: string;
+  verdict: string;
+  note?: string | null;
+  created_at: number;
+}
+
+export interface JudgementInput {
+  kind: string;
+  target?: string | null;
+  proposal: string;
+  verdict: string;
+  note?: string | null;
+}
+
+export interface CollisionDismissal {
+  a: string;
+  b: string;
+  at: number;
+}
+
+export interface PracticeStore {
+  version: number;
+  highlights: Highlight[];
+  attempts: Attempt[];
+  judgements: Judgement[];
+  dismissed_collisions: CollisionDismissal[];
 }
 
 export interface LastNote {
@@ -253,7 +393,25 @@ export interface Backend {
   listThoughts(): Promise<Thought[]>;
   keepThought(text: string): Promise<Thought>;
   deleteThought(id: string): Promise<boolean>;
-  crystallizeThought(id: string, title?: string): Promise<NoteSummary>;
+  updateThought(id: string, patch: ThoughtPatch): Promise<Thought>;
+  forkThought(id: string, text?: string): Promise<Thought>;
+  restoreThought(thought: Thought): Promise<Thought>;
+  crystallizePreview(id: string, opts?: CrystallizeOptions): Promise<CrystallizePreview>;
+  crystallizeThought(id: string, opts?: CrystallizeOptions): Promise<NoteSummary>;
+  setNoteState(id: string, to: string, reason?: string): Promise<NoteSummary>;
+  setNoteRelations(id: string, relations: RelationInput[]): Promise<NoteSummary>;
+  setNoteExtra(id: string, key: string, value: unknown): Promise<NoteSummary>;
+  flowDrafts(): Promise<FlowDraft[]>;
+  flowDraftSave(draft: FlowDraft): Promise<FlowDraft>;
+  flowDraftDelete(id: string): Promise<boolean>;
+  flowCommit(input: FlowCommitInput): Promise<NoteSummary>;
+  practiceState(): Promise<PracticeStore>;
+  practiceAddHighlight(note: string, quote: string): Promise<Highlight>;
+  practiceRemoveHighlight(id: string): Promise<boolean>;
+  practiceRecordAttempt(input: AttemptInput): Promise<Attempt>;
+  practiceRecordJudgement(input: JudgementInput): Promise<Judgement>;
+  practiceSetHighlightVerdict(id: string, verdict: string): Promise<Highlight | null>;
+  practiceDismissCollision(a: string, b: string): Promise<void>;
   homeSummary(): Promise<HomeSummary>;
   windowAction(action: "minimize" | "toggle_maximize" | "close"): Promise<void>;
   // boards (edgeless canvas) — boards/<id>.json + BoardDoc Loro doc

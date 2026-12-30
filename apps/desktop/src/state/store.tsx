@@ -11,6 +11,7 @@ import {
 import { getBackend } from "../lib/backend";
 import type {
   Backend,
+  CrystallizeOptions,
   Graph,
   HomeSummary,
   NewNoteInput,
@@ -18,10 +19,12 @@ import type {
   NoteSummary,
   NoteWriteResult,
   Thought,
+  ThoughtPatch,
   VaultInfo,
 } from "../lib/types";
 
-export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board";
+export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board" | "cultivate" | "practice" | "wizard" | "reader";
+export type SurfaceKind = Exclude<TabKind, "note" | "board">;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
 export type SidebarMode = "files" | "search" | "thoughts";
@@ -85,6 +88,8 @@ interface AppStore {
   sidebarMode: SidebarMode;
   rail: RailState;
   thinkPrefill: string | null;
+  cultivatePrefill: string | null;
+  readerPrefill: string | null;
   toasts: ToastMsg[];
   recentNoteIds: string[];
   indexedAt: number;
@@ -102,7 +107,7 @@ interface AppStore {
   zoomOut(): void;
   resetZoom(): void;
   setSidebarWidth(width: number): void;
-  openSurface(kind: "home" | "explore" | "think" | "settings", prefill?: string): void;
+  openSurface(kind: SurfaceKind, prefill?: string): void;
   openBoard(boardId?: string, title?: string): Promise<void>;
   setTabTitle(key: string, title: string): void;
   openNote(id: string, titleHint?: string): void;
@@ -114,8 +119,13 @@ interface AppStore {
   saveVersion(id: string, label?: string): Promise<NoteMoment | null>;
   keepThought(text: string): Promise<Thought | null>;
   deleteThought(id: string): Promise<void>;
-  crystallizeThought(id: string): Promise<void>;
+  updateThought(id: string, patch: ThoughtPatch): Promise<Thought | null>;
+  forkThought(id: string, text?: string): Promise<Thought | null>;
+  restoreThought(thought: Thought): Promise<Thought | null>;
+  crystallizeThought(id: string, opts?: CrystallizeOptions): Promise<void>;
   clearThinkPrefill(): void;
+  clearCultivatePrefill(): void;
+  clearReaderPrefill(): void;
   upsertNote(summary: NoteSummary): void;
   refreshAll(): Promise<void>;
   refreshHome(): Promise<void>;
@@ -239,6 +249,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("files");
   const [rail, setRail] = useState<RailState>({ open: false, tab: "note" });
   const [thinkPrefill, setThinkPrefill] = useState<string | null>(null);
+  const [cultivatePrefill, setCultivatePrefill] = useState<string | null>(null);
+  const [readerPrefill, setReaderPrefill] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [recentNoteIds, setRecentNoteIds] = useState<string[]>(loadRecent);
   const [indexedAt, setIndexedAt] = useState(Date.now());
@@ -396,15 +408,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openSurface = useCallback((kind: "home" | "explore" | "think" | "settings", prefill?: string) => {
+  const openSurface = useCallback((kind: SurfaceKind, prefill?: string) => {
     const key = kind;
     setTabs((prev) => {
       if (prev.some((t) => t.key === key)) return prev;
-      const titles = { home: "Home", explore: "Explore", think: "Think", settings: "Settings" };
-      return [...prev, { key, kind, title: titles[kind], closable: kind === "think" || kind === "settings" }];
+      const titles: Record<SurfaceKind, string> = {
+        home: "Home",
+        explore: "Explore",
+        think: "Think",
+        settings: "Settings",
+        cultivate: "Cultivate",
+        practice: "Practice",
+        wizard: "Flow wizard",
+        reader: "Reader",
+      };
+      return [...prev, { key, kind, title: titles[kind], closable: kind !== "home" && kind !== "explore" }];
     });
     setActiveKey(key);
     if (kind === "think") setThinkPrefill(prefill ?? null);
+    if (kind === "cultivate") setCultivatePrefill(prefill ?? null);
+    if (kind === "reader") setReaderPrefill(prefill ?? null);
   }, []);
 
   const setTabTitle = useCallback((key: string, title: string) => {
@@ -626,10 +649,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [backend, refreshHome, toast],
   );
 
-  const crystallizeThought = useCallback(
-    async (id: string) => {
+  const updateThought = useCallback(
+    async (id: string, patch: ThoughtPatch): Promise<Thought | null> => {
       try {
-        const note = await backend.crystallizeThought(id);
+        const updated = await backend.updateThought(id, patch);
+        setThoughts((prev) => prev.map((t) => (t.id === id ? updated : t)));
+        void refreshHome();
+        return updated;
+      } catch (e) {
+        toast(String(e instanceof Error ? e.message : e), "error");
+        return null;
+      }
+    },
+    [backend, refreshHome, toast],
+  );
+
+  const forkThought = useCallback(
+    async (id: string, text?: string): Promise<Thought | null> => {
+      try {
+        const forked = await backend.forkThought(id, text);
+        setThoughts((prev) => [forked, ...prev]);
+        return forked;
+      } catch (e) {
+        toast(String(e instanceof Error ? e.message : e), "error");
+        return null;
+      }
+    },
+    [backend, toast],
+  );
+
+  const restoreThought = useCallback(
+    async (thought: Thought): Promise<Thought | null> => {
+      try {
+        const restored = await backend.restoreThought(thought);
+        setThoughts((prev) => (prev.some((t) => t.id === restored.id) ? prev : [restored, ...prev]));
+        void refreshHome();
+        return restored;
+      } catch (e) {
+        toast(String(e instanceof Error ? e.message : e), "error");
+        return null;
+      }
+    },
+    [backend, refreshHome, toast],
+  );
+
+  const crystallizeThought = useCallback(
+    async (id: string, opts?: CrystallizeOptions) => {
+      try {
+        const note = await backend.crystallizeThought(id, opts);
         setThoughts((prev) => prev.filter((t) => t.id !== id));
         upsertNote(note);
         openNote(note.id, note.title);
@@ -644,6 +711,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const clearThinkPrefill = useCallback(() => setThinkPrefill(null), []);
+  const clearCultivatePrefill = useCallback(() => setCultivatePrefill(null), []);
+  const clearReaderPrefill = useCallback(() => setReaderPrefill(null), []);
 
   const toggleRail = useCallback((tab: "note" | "history") => {
     setRail((prev) => (prev.open && prev.tab === tab ? { open: false, tab } : { open: true, tab }));
@@ -759,6 +828,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sidebarMode,
     rail,
     thinkPrefill,
+    cultivatePrefill,
+    readerPrefill,
     toasts,
     recentNoteIds,
     indexedAt,
@@ -787,8 +858,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveVersion,
     keepThought,
     deleteThought,
+    updateThought,
+    forkThought,
+    restoreThought,
     crystallizeThought,
     clearThinkPrefill,
+    clearCultivatePrefill,
+    clearReaderPrefill,
     upsertNote,
     refreshAll,
     refreshHome,

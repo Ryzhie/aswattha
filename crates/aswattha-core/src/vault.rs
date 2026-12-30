@@ -672,6 +672,7 @@ impl Vault {
             blocks: views,
             edges: doc.edges(),
             embeds,
+            extra: meta.extra.clone(),
         })
     }
 
@@ -2104,6 +2105,144 @@ impl Vault {
         doc.commit();
         self.save_doc(&doc)?;
         Ok(edge)
+    }
+
+    // ----- lifecycle states, relations, extra metadata ------------------
+
+    /// Persist metadata changes (state, relations, extra) through the same
+    /// save → project → index path every note write takes.
+    fn write_meta_checked(&mut self, doc: &NoteDoc, meta: &NoteMeta) -> Result<NoteSummary> {
+        doc.write_meta(meta)?;
+        doc.commit();
+        self.save_doc(doc)?;
+        self.project_doc_checked(doc)?;
+        self.index_doc(doc)?;
+        Ok(NoteSummary::from_meta(meta, doc.order().len()))
+    }
+
+    /// Move a note to another lifecycle state, enforcing the entry rules.
+    /// Every transition appends to `extra.state_history` and captures a
+    /// manual note moment (`state: from → to`) so it shows in History.
+    pub fn set_state(
+        &mut self,
+        note_query: &str,
+        to: &str,
+        reason: Option<&str>,
+        evidence: &crate::state::StateEvidence,
+    ) -> Result<NoteSummary> {
+        let to_norm = crate::state::normalize_state(Some(to))
+            .ok_or_else(|| AswatthaError::InvalidArgument(format!("unknown note state: {to}")))?;
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let mut meta = doc.meta()?;
+        let from = crate::state::note_state(&meta);
+        if from == to_norm {
+            return Ok(NoteSummary::from_meta(&meta, doc.order().len()));
+        }
+        let body = projector::render_body(&doc);
+        crate::state::check_transition(&meta, &body, to_norm, evidence)
+            .map_err(AswatthaError::InvalidArgument)?;
+        let now = now_ms();
+        let reason = reason.map(str::trim).filter(|r| !r.is_empty());
+        let mut history_entries = meta
+            .extra
+            .get("state_history")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let mut entry = serde_json::Map::new();
+        entry.insert("from".into(), serde_json::json!(from));
+        entry.insert("to".into(), serde_json::json!(to_norm));
+        entry.insert("at".into(), serde_json::json!(now));
+        entry.insert("verdict".into(), serde_json::json!("accepted"));
+        if let Some(r) = reason {
+            entry.insert("reason".into(), serde_json::json!(r));
+        }
+        history_entries.push(serde_json::Value::Object(entry));
+        meta.extra
+            .insert("state_history".into(), serde_json::Value::Array(history_entries));
+        meta.note_type = Some(to_norm.to_string());
+        meta.updated = format_rfc3339(now);
+        meta.updated_ms = now;
+        doc.write_meta(&meta)?;
+        let label = match reason {
+            Some(r) => format!("state: {from} → {to_norm} · {r}"),
+            None => format!("state: {from} → {to_norm}"),
+        };
+        history::capture_note_moment(&doc, MomentKind::Manual, Some(&label), now)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        Ok(NoteSummary::from_meta(&meta, doc.order().len()))
+    }
+
+    /// Replace a note's typed relations, written to frontmatter `relations`
+    /// as `kind → [target, ...]`. The graph index picks them up as typed
+    /// edges on the next `index_doc`.
+    pub fn set_relations(
+        &mut self,
+        note_query: &str,
+        relations: &[(String, String)],
+    ) -> Result<NoteSummary> {
+        for (kind, target) in relations {
+            if kind.trim().is_empty() || target.trim().is_empty() {
+                return Err(AswatthaError::InvalidArgument(
+                    "a relation needs a type and a target".into(),
+                ));
+            }
+        }
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let mut meta = doc.meta()?;
+        let value = crate::state::relations_to_json(relations);
+        let empty = value.as_object().is_none_or(|o| o.is_empty());
+        if empty {
+            meta.extra.remove("relations");
+        } else {
+            meta.extra.insert("relations".into(), value);
+        }
+        let now = now_ms();
+        meta.updated = format_rfc3339(now);
+        meta.updated_ms = now;
+        self.write_meta_checked(&doc, &meta)
+    }
+
+    /// Set or remove one non-reserved frontmatter extra field (`claim`,
+    /// `kernel`, `source`, `expect`, `by`, …). `None` removes the key.
+    pub fn set_extra(
+        &mut self,
+        note_query: &str,
+        key: &str,
+        value: Option<serde_json::Value>,
+    ) -> Result<NoteSummary> {
+        let key = key.trim();
+        if key.is_empty() {
+            return Err(AswatthaError::InvalidArgument("extra key is empty".into()));
+        }
+        if matches!(
+            key,
+            "id" | "title" | "type" | "tags" | "aliases" | "created" | "updated"
+        ) {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "{key} is a reserved frontmatter key"
+            )));
+        }
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let mut meta = doc.meta()?;
+        match value {
+            Some(v) if !v.is_null() => {
+                meta.extra.insert(key.to_string(), v);
+            }
+            _ => {
+                meta.extra.remove(key);
+            }
+        }
+        let now = now_ms();
+        meta.updated = format_rfc3339(now);
+        meta.updated_ms = now;
+        self.write_meta_checked(&doc, &meta)
     }
 
     // ----- search / graph -----------------------------------------------

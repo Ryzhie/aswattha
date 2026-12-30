@@ -453,3 +453,454 @@ fn board_docs_interop_with_aswattha_sync_boarddoc() {
     assert_eq!(again.title(), "Synced board v2");
     assert_eq!(again.item("txt_s").unwrap()["payload"]["text"], "from sync");
 }
+
+#[test]
+fn thought_layer_operations_update_fork_restore_and_crystallize_preview() {
+    use aswattha_app::{CrystallizeOptions, ThoughtPatch};
+
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+    let target = state
+        .create_note(NewNoteInput {
+            title: "Rebuilding the planner".into(),
+            body: "The planner should answer one question on open.".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let t = state.keep_thought("Maybe the list is the problem.").unwrap();
+
+    // Tending operations: challenge, connect, about, set aside.
+    let patched = state
+        .update_thought(
+            &t.id,
+            ThoughtPatch {
+                status: Some("set_aside".into()),
+                about: Some(target.title.clone()),
+                add_challenge: Some("Lists are cheap; trust is the scarce thing.".into()),
+                add_link: Some(target.id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(patched.status(), "set_aside");
+    assert_eq!(patched.about.as_deref(), Some("Rebuilding the planner"));
+    assert_eq!(patched.challenges.len(), 1);
+    assert_eq!(patched.links.len(), 1);
+
+    // Fork keeps a variant alongside the original.
+    let fork = state.fork_thought(&t.id, Some("Maybe the list is the symptom.")).unwrap();
+    assert_eq!(fork.fork_of.as_deref(), Some(t.id.as_str()));
+    assert_eq!(fork.about.as_deref(), Some("Rebuilding the planner"));
+    assert_eq!(state.list_thoughts().unwrap().len(), 2);
+
+    // Throw away then put back.
+    let before = state.list_thoughts().unwrap();
+    assert!(state.delete_thought(&t.id).unwrap());
+    assert_eq!(state.list_thoughts().unwrap().len(), 1);
+    let restored = state.restore_thought(patched.clone()).unwrap();
+    assert_eq!(restored.id, patched.id);
+    assert_eq!(state.list_thoughts().unwrap().len(), 2);
+    assert!(before.iter().any(|x| x.id == t.id));
+
+    // Preview writes nothing, shows blocks + about link + state.
+    let preview = state
+        .crystallize_preview(
+            &t.id,
+            CrystallizeOptions {
+                title: Some("The list is the problem".into()),
+                state: Some("developing".into()),
+                about: Some(target.id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(preview.title, "The list is the problem");
+    assert_eq!(preview.state, "developing");
+    assert!(preview.blocks.iter().any(|b| b.contains("[[Rebuilding the planner]]")));
+    assert_eq!(preview.links_to_add, vec!["Rebuilding the planner".to_string()]);
+    assert_eq!(state.list_notes().unwrap().len(), 1);
+
+    // Crystallize creates the note with blocks, state and about spine.
+    let note = state
+        .crystallize_thought_with(
+            &t.id,
+            CrystallizeOptions {
+                title: Some("The list is the problem".into()),
+                state: Some("developing".into()),
+                about: Some(target.id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(note.note_type.as_deref(), Some("developing"));
+    let read = state.read_note(&note.id).unwrap();
+    assert!(read.markdown.contains("Maybe the list is the problem."));
+    assert!(read.markdown.contains("[[Rebuilding the planner]]"));
+    assert_eq!(
+        read.note.extra.get("about").and_then(|v| v.as_str()),
+        Some("Rebuilding the planner")
+    );
+    assert_eq!(state.list_thoughts().unwrap().len(), 1);
+}
+
+#[test]
+fn note_state_transitions_follow_rules_and_record_history() {
+    use aswattha_app::FlowRelationInput;
+
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+    let loose = state
+        .create_note(NewNoteInput {
+            title: "Loose note".into(),
+            body: "A few words in my own hand.".into(),
+            note_type: Some("fleeting".into()),
+            ..Default::default()
+        })
+        .unwrap();
+
+    // Literature requires a source and own words.
+    let err = state
+        .set_note_state(&loose.id, "literature", None)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("source"), "{err}");
+    state
+        .set_note_extra(&loose.id, "source", Some(serde_json::json!("NCERT Calculus Ch. 13")))
+        .unwrap();
+    let lit = state.set_note_state(&loose.id, "literature", Some("read the chapter")).unwrap();
+    assert_eq!(lit.note_type.as_deref(), Some("literature"));
+    let read = state.read_note(&loose.id).unwrap();
+    assert_eq!(read.note.extra["state_history"].as_array().unwrap().len(), 1);
+    let hist = state.history(&loose.id).unwrap();
+    assert!(hist
+        .note_moments
+        .iter()
+        .any(|m| m.kind == MomentKind::Manual
+            && m.label.as_deref().is_some_and(|l| l.contains("state: fleeting → literature"))));
+    let disk = std::fs::read_to_string(root.join(&loose.path)).unwrap();
+    assert!(disk.contains("type: literature"));
+    assert!(disk.contains("state_history"));
+
+    // Permanent requires a claim and a relation.
+    let second = state
+        .create_note(NewNoteInput {
+            title: "Second note".into(),
+            body: "Second body.".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let claim = state
+        .create_note(NewNoteInput {
+            title: "A claim".into(),
+            body: "A derivative is the limit of a chord's gradient.".into(),
+            note_type: Some("developing".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let err = state
+        .set_note_state(&claim.id, "permanent", None)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("claim"), "{err}");
+    state
+        .set_note_extra(
+            &claim.id,
+            "claim",
+            Some(serde_json::json!("A derivative is the limit of a chord's gradient.")),
+        )
+        .unwrap();
+    let err = state
+        .set_note_state(&claim.id, "permanent", None)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("relation"), "{err}");
+    state
+        .set_note_relations(
+            &claim.id,
+            vec![
+                FlowRelationInput { kind: "prerequisite-of".into(), target: loose.title.clone() },
+                FlowRelationInput { kind: "contrasts".into(), target: second.title.clone() },
+            ],
+        )
+        .unwrap();
+    let perm = state.set_note_state(&claim.id, "permanent", Some("cold test passed")).unwrap();
+    assert_eq!(perm.note_type.as_deref(), Some("permanent"));
+
+    // Evergreen requires a Return pass and reuse in two contexts.
+    let err = state
+        .set_note_state(&claim.id, "evergreen", None)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("Return"), "{err}");
+    state
+        .practice_record_attempt(aswattha_app::AttemptInput {
+            kind: "claim_return".into(),
+            note_id: Some(claim.id.clone()),
+            note_title: Some(claim.title.clone()),
+            grade: Some("confirmed".into()),
+            answer: Some("A derivative is the limit of a chord.".into()),
+            confidence: Some(4),
+            ..Default::default()
+        })
+        .unwrap();
+    let ever = state.set_note_state(&claim.id, "evergreen", Some("return passed")).unwrap();
+    assert_eq!(ever.note_type.as_deref(), Some("evergreen"));
+
+    // Demotion is always allowed; archived is not deletion.
+    let demoted = state.set_note_state(&claim.id, "developing", Some("evidence withdrawn")).unwrap();
+    assert_eq!(demoted.note_type.as_deref(), Some("developing"));
+    let archived = state.set_note_state(&claim.id, "archived", None).unwrap();
+    assert_eq!(archived.note_type.as_deref(), Some("archived"));
+    assert!(state.read_note(&claim.id).unwrap().markdown.contains("derivative"));
+
+    // Unknown state is rejected.
+    assert!(state.set_note_state(&claim.id, "glowing", None).is_err());
+}
+
+#[test]
+fn relations_written_to_frontmatter_and_graph() {
+    use aswattha_app::FlowRelationInput;
+
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+    let a = state
+        .create_note(NewNoteInput { title: "Alpha".into(), body: "Alpha body.".into(), ..Default::default() })
+        .unwrap();
+    let b = state
+        .create_note(NewNoteInput { title: "Beta".into(), body: "Beta body.".into(), ..Default::default() })
+        .unwrap();
+    let updated = state
+        .set_note_relations(
+            &a.id,
+            vec![
+                FlowRelationInput { kind: "supports".into(), target: b.title.clone() },
+                FlowRelationInput { kind: "contrasts".into(), target: b.title.clone() },
+            ],
+        )
+        .unwrap();
+    assert_eq!(updated.id, a.id);
+    let read = state.read_note(&a.id).unwrap();
+    assert_eq!(read.note.extra["relations"]["supports"][0], serde_json::json!("Beta"));
+    let disk = std::fs::read_to_string(root.join(&a.path)).unwrap();
+    assert!(disk.contains("relations:"));
+    assert!(disk.contains("supports:"));
+    assert!(disk.contains("- Beta"));
+    let graph = state.graph().unwrap();
+    assert!(graph
+        .edges
+        .iter()
+        .any(|e| e.from == a.id && e.to == b.id && e.kind == "supports"));
+    assert!(graph
+        .edges
+        .iter()
+        .any(|e| e.from == a.id && e.to == b.id && e.kind == "contrasts"));
+
+    // Clearing removes the frontmatter key.
+    state.set_note_relations(&a.id, vec![]).unwrap();
+    let disk = std::fs::read_to_string(root.join(&a.path)).unwrap();
+    assert!(!disk.contains("relations:"));
+    assert!(!state.read_note(&a.id).unwrap().note.extra.contains_key("relations"));
+}
+
+#[test]
+fn flow_drafts_are_resumable_and_commit_writes_note_with_state_and_relations() {
+    use std::collections::BTreeMap;
+    use aswattha_app::{FlowCommitInput, FlowDraft, FlowRelationInput};
+
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+    let target = state
+        .create_note(NewNoteInput { title: "Target note".into(), body: "Target body.".into(), ..Default::default() })
+        .unwrap();
+
+    // Drafts never touch notes/.
+    let mut answers = BTreeMap::new();
+    answers.insert("gloss".to_string(), "My own words about the chapter.".to_string());
+    let saved = state
+        .flow_draft_save(FlowDraft {
+            id: String::new(),
+            template_id: "literature".into(),
+            title: "Integration as accumulation".into(),
+            step: 1,
+            answers: answers.clone(),
+            created_at: 0,
+            updated_at: 0,
+        })
+        .unwrap();
+    assert!(saved.id.starts_with("dft_"));
+    assert_eq!(state.list_notes().unwrap().len(), 1);
+    assert_eq!(state.flow_drafts().unwrap().len(), 1);
+
+    // Resume: same id updates in place.
+    let resumed = state
+        .flow_draft_save(FlowDraft {
+            id: saved.id.clone(),
+            template_id: "literature".into(),
+            title: "Integration as accumulation".into(),
+            step: 2,
+            answers,
+            created_at: saved.created_at,
+            updated_at: saved.updated_at,
+        })
+        .unwrap();
+    assert_eq!(resumed.id, saved.id);
+    assert_eq!(state.flow_drafts().unwrap().len(), 1);
+    assert_eq!(state.flow_drafts().unwrap()[0].step, 2);
+
+    // Commit creates the note with blocks, state and relations, removes the draft.
+    let mut extra = BTreeMap::new();
+    extra.insert("source".to_string(), serde_json::json!("NCERT Calculus Ch. 7"));
+    let note = state
+        .flow_commit(FlowCommitInput {
+            title: "Integration as accumulation".into(),
+            state: Some("literature".into()),
+            tags: vec!["calculus".into()],
+            blocks: vec![
+                "Source: NCERT Calculus Ch. 7".into(),
+                "An integral is a running total of tiny contributions.".into(),
+            ],
+            relations: vec![FlowRelationInput { kind: "supports".into(), target: target.title.clone() }],
+            folder: Some("03 ANALYSIS".into()),
+            extra,
+            draft_id: Some(saved.id.clone()),
+        })
+        .unwrap();
+    assert_eq!(note.note_type.as_deref(), Some("literature"));
+    assert!(note.path.starts_with("notes/03 ANALYSIS/"), "{}", note.path);
+    assert!(state.flow_drafts().unwrap().is_empty());
+    let read = state.read_note(&note.id).unwrap();
+    assert_eq!(read.note.blocks.len(), 2);
+    assert_eq!(read.note.extra["source"], serde_json::json!("NCERT Calculus Ch. 7"));
+    assert_eq!(read.note.extra["relations"]["supports"][0], serde_json::json!("Target note"));
+    let disk = std::fs::read_to_string(root.join(&note.path)).unwrap();
+    assert!(disk.contains("type: literature"));
+    assert!(disk.contains("source: NCERT Calculus Ch. 7"));
+    assert!(disk.contains("supports:"));
+
+    // Draft delete works; empty title is rejected.
+    let d2 = state
+        .flow_draft_save(FlowDraft {
+            id: String::new(),
+            template_id: "fleeting".into(),
+            title: String::new(),
+            step: 0,
+            answers: BTreeMap::new(),
+            created_at: 0,
+            updated_at: 0,
+        })
+        .unwrap();
+    assert!(state.flow_draft_delete(&d2.id).unwrap());
+    assert!(!state.flow_draft_delete(&d2.id).unwrap());
+    let err = state
+        .flow_commit(FlowCommitInput { title: "  ".into(), ..Default::default() })
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("title"), "{err}");
+}
+
+#[test]
+fn practice_loops_record_attempts_judgements_highlights_and_collisions() {
+    use aswattha_app::{AttemptInput, JudgementInput};
+
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+    let note = state
+        .create_note(NewNoteInput { title: "Integration".into(), body: "An integral is a running total.".into(), ..Default::default() })
+        .unwrap();
+    let other = state
+        .create_note(NewNoteInput { title: "Vectors".into(), body: "Adding displacements.".into(), ..Default::default() })
+        .unwrap();
+
+    let empty = state.practice_state().unwrap();
+    assert!(empty.attempts.is_empty() && empty.highlights.is_empty());
+
+    // Highlights: add, dedupe, return verdict.
+    let h = state.practice_add_highlight(&note.id, "An integral is a running total.").unwrap();
+    assert!(h.id.starts_with("hlt_"));
+    let again = state.practice_add_highlight(&note.id, "An integral is a running total.").unwrap();
+    assert_eq!(again.id, h.id);
+    let att = state
+        .practice_record_attempt(AttemptInput {
+            kind: "highlight_return".into(),
+            note_id: Some(note.id.clone()),
+            highlight_id: Some(h.id.clone()),
+            grade: Some("changed_mind".into()),
+            answer: Some("It is also a limit of sums.".into()),
+            confidence: Some(3),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(att.id.starts_with("att_"));
+    let store = state.practice_state().unwrap();
+    assert_eq!(store.highlights[0].verdict.as_deref(), Some("changed_mind"));
+    assert!(store.highlights[0].last_return_at.is_some());
+    assert!(state.practice_remove_highlight(&h.id).unwrap());
+    assert!(!state.practice_remove_highlight(&h.id).unwrap());
+
+    // Blind recall + which arrow attempts.
+    state
+        .practice_record_attempt(AttemptInput {
+            kind: "blind_recall".into(),
+            note_id: Some(note.id.clone()),
+            note_title: Some(note.title.clone()),
+            grade: Some("partial".into()),
+            coverage: Some(0.6),
+            confidence: Some(4),
+            ..Default::default()
+        })
+        .unwrap();
+    let arrow = state
+        .practice_record_attempt(AttemptInput {
+            kind: "which_arrow".into(),
+            note_id: Some(note.id.clone()),
+            arrow: Some("anchor".into()),
+            answer: Some("I could not picture the area under the curve.".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(arrow.arrow.as_deref(), Some("anchor"));
+    assert!(state
+        .practice_record_attempt(AttemptInput { kind: "telepathy".into(), ..Default::default() })
+        .is_err());
+
+    // Judgements: proposal → verdict → record.
+    let j = state
+        .practice_record_judgement(JudgementInput {
+            kind: "connect".into(),
+            target: Some(note.id.clone()),
+            proposal: "Connect Integration to Vectors (supports)".into(),
+            verdict: "accepted".into(),
+            note: Some("they share the accumulation idea".into()),
+        })
+        .unwrap();
+    assert!(j.id.starts_with("jdg_"));
+    assert!(state
+        .practice_record_judgement(JudgementInput {
+            kind: "connect".into(),
+            proposal: "x".into(),
+            verdict: "maybe".into(),
+            ..Default::default()
+        })
+        .is_err());
+
+    // Collisions dismissed once, order-independent.
+    state.practice_dismiss_collision(&note.id, &other.id).unwrap();
+    state.practice_dismiss_collision(&other.id, &note.id).unwrap();
+    let store = state.practice_state().unwrap();
+    assert_eq!(store.dismissed_collisions.len(), 1);
+    assert_eq!(store.attempts.len(), 3);
+    assert_eq!(store.judgements.len(), 1);
+
+    // Persists across reopen.
+    let state2 = AppState::new();
+    state2.open(root.to_str().unwrap()).unwrap();
+    let store2 = state2.practice_state().unwrap();
+    assert_eq!(store2.attempts.len(), 3);
+    assert_eq!(store2.judgements.len(), 1);
+    assert_eq!(store2.dismissed_collisions.len(), 1);
+}

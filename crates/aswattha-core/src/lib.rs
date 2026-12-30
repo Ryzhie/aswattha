@@ -31,6 +31,7 @@ pub mod parser;
 pub mod projector;
 pub mod reference;
 pub mod sentences;
+pub mod state;
 pub mod store;
 pub mod tokenize;
 pub mod tree;

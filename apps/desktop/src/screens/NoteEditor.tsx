@@ -27,6 +27,7 @@ import {
 } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { parseBlockSpans, stripMarkdown } from "../lib/markdown";
+import { RelationsEditor, StateChipEditor } from "../zettel/NoteStatePanel";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type {
@@ -175,6 +176,16 @@ function NoteRail({
                   <span>versions</span>
                 </div>
               </div>
+            </div>
+            <div className="rail-section zt-rail-actions">
+              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", meta.id)}>
+                <Icon name="sprout" size={12} />
+                Cultivate this note
+              </button>
+              <button className="pill-ghost" onClick={() => app.openSurface("reader", meta.id)}>
+                <Icon name="frame" size={12} />
+                Read from here
+              </button>
             </div>
             <div className="rail-section">
               <h4>Links in</h4>
@@ -630,6 +641,18 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     }
   }, [noteId]);
 
+  const onMetaChanged = useCallback(
+    (summary: NoteSummary) => {
+      setMeta((m) => (m ? { ...m, ...summary } : m));
+      void reloadHistory();
+      appRef.current.backend
+        .readNote(noteId)
+        .then((read) => setMeta((m) => (m ? { ...m, ...read.note } : m)))
+        .catch(() => {});
+    },
+    [noteId, reloadHistory],
+  );
+
   const restoreMoment = useCallback(
     async (blockId: string, momentId: string) => {
       try {
@@ -714,7 +737,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     );
   }
 
-  const state = noteState(meta);
   const crumbs = breadcrumbOf(meta.path);
 
   return (
@@ -750,10 +772,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
             aria-label="Note title"
           />
           <div className="props">
-            <span className="state-chip" data-s={STATE_HUE[state]}>
-              <i />
-              <span>{STATE_LABEL[state]}</span>
-            </span>
+            <StateChipEditor note={meta} extra={meta.extra} body={markdown} onChanged={onMetaChanged} />
             {meta.tags.map((t) => (
               <span className="tag" key={t}>
                 #{t}
@@ -761,6 +780,14 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
             ))}
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
             <span className="prop-right">
+              <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over notes from here">
+                <Icon name="frame" size={13} />
+                Read
+              </button>
+              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", noteId)} title="Cultivate this note">
+                <Icon name="sprout" size={13} />
+                Cultivate
+              </button>
               <button className="pill-ghost" onClick={() => app.toggleRail("history")} title="History rail (Ctrl+Shift+\)">
                 <Icon name="history" size={13} />
                 History
@@ -775,6 +802,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               </button>
             </span>
           </div>
+          <RelationsEditor note={meta} extra={meta.extra} onChanged={onMetaChanged} />
 
           <div className="editor-shell">
             <div ref={editorHost} />
