@@ -315,17 +315,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [sidebarWidth]);
 
   const upsertNote = useCallback((summary: NoteSummary) => {
-    setNotes((prev) => {
-      const idx = prev.findIndex((n) => n.id === summary.id);
-      let next: NoteSummary[];
-      if (idx === -1) next = [summary, ...prev];
-      else {
-        next = prev.slice();
-        next[idx] = summary;
-      }
-      next.sort((a, b) => b.updated_ms - a.updated_ms);
-      return next;
-    });
+    const prev = notesRef.current;
+    const idx = prev.findIndex((n) => n.id === summary.id);
+    let next: NoteSummary[];
+    if (idx === -1) next = [summary, ...prev];
+    else {
+      next = prev.slice();
+      next[idx] = summary;
+    }
+    next.sort((a, b) => b.updated_ms - a.updated_ms);
+    notesRef.current = next;
+    setNotes(next);
   }, []);
 
   const refreshHome = useCallback(async () => {

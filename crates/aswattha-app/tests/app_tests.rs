@@ -455,6 +455,105 @@ fn board_docs_interop_with_aswattha_sync_boarddoc() {
 }
 
 #[test]
+fn thought_stream_commands_roundtrip() {
+    use aswattha_core::model::BlockKind;
+    use aswattha_core::ReferenceStatus;
+
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state
+        .create(root.to_str().unwrap(), Some("Stream"))
+        .unwrap();
+    let target = state
+        .create_note(NewNoteInput {
+            title: "Target".into(),
+            body: "## Section\n\nBody line.".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let note = state
+        .create_note(NewNoteInput {
+            title: "Stream".into(),
+            body: "! A claim.\n\n  ? A question.\n\nOther note.".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let tree = state.thought_tree(&note.id).unwrap();
+    assert_eq!(tree.roots.len(), 2);
+    assert_eq!(tree.roots[0].block.kind, BlockKind::Claim);
+    assert_eq!(tree.roots[0].children.len(), 1);
+    assert_eq!(tree.roots[0].children[0].block.kind, BlockKind::Question);
+    let root_id = tree.roots[0].block.id.clone();
+
+    let child = state
+        .thought_branch(&note.id, &root_id, "Branched child.")
+        .unwrap();
+    assert_eq!(child.kind, BlockKind::Branch);
+    let evidence = state
+        .thought_set_kind(&note.id, &child.id, "evidence")
+        .unwrap();
+    assert_eq!(evidence.kind, BlockKind::Evidence);
+    assert!(state
+        .thought_set_kind(&note.id, &child.id, "nonsense")
+        .is_err());
+    let out = state.thought_outdent(&note.id, &child.id).unwrap();
+    assert!(out.parent.is_none());
+    let indented = state.thought_indent(&note.id, &child.id).unwrap();
+    assert_eq!(indented.parent.as_deref(), Some(root_id.as_str()));
+
+    let other_id = tree.roots[1].block.id.clone();
+    state
+        .thought_edit_block(&note.id, &other_id, "One thing. Two things.")
+        .unwrap();
+    let parts = state.thought_split_sentences(&note.id, &other_id).unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].text, "One thing.");
+    assert_eq!(parts[1].text, "Two things.");
+
+    let marked = state
+        .thought_mark(&note.id, &other_id, 0, 3, "bold", None)
+        .unwrap();
+    assert_eq!(marked.text, "**One** thing.");
+    let linked = state
+        .thought_mark_link(&note.id, &other_id, 0, 9, "https://example.com")
+        .unwrap();
+    assert!(linked.text.contains("https://example.com"));
+    let unmarked = state.thought_unmark(&note.id, &other_id).unwrap();
+    assert_eq!(unmarked.text, "One thing.");
+
+    let (left, right) = state.thought_split_block(&note.id, &other_id, 3).unwrap();
+    assert_eq!(left.text, "One");
+    assert_eq!(right.text, "thing.");
+    state.thought_delete_block(&note.id, &right.id).unwrap();
+
+    let embed = state
+        .thought_branch(&note.id, &root_id, "![[Target#Section]]")
+        .unwrap();
+    let embeds = state.thought_embeds(&note.id).unwrap();
+    assert_eq!(embeds.len(), 1);
+    assert_eq!(embeds[0].status, ReferenceStatus::Resolved);
+    assert_eq!(embeds[0].blocks.len(), 2);
+    assert_eq!(
+        embeds[0].source_note_id.as_deref(),
+        Some(target.id.as_str())
+    );
+    let resolved = state.thought_resolve(&note.id, "Target#Section").unwrap();
+    assert_eq!(resolved.status, ReferenceStatus::Resolved);
+    assert_eq!(resolved.note_id.as_deref(), Some(target.id.as_str()));
+    let suggestions = state.thought_suggest("Tar", 5).unwrap();
+    assert_eq!(suggestions[0].target, "Target");
+
+    state.thought_fold(&note.id, &root_id, true).unwrap();
+    let folded = state.thought_tree(&note.id).unwrap();
+    assert!(folded.folded.contains(&root_id));
+    state.thought_fold(&note.id, &root_id, false).unwrap();
+
+    let inserted = state.thought_insert(&note.id, 0, "Inserted root.").unwrap();
+    assert_eq!(inserted.position, 0);
+    let _ = embed;
+}
+
+#[test]
 fn thought_layer_operations_update_fork_restore_and_crystallize_preview() {
     use aswattha_app::{CrystallizeOptions, ThoughtPatch};
 

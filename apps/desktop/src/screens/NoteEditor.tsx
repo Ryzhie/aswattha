@@ -30,18 +30,27 @@ import { stripMarkdown } from "../lib/markdown";
 import { RelationsEditor, StateChipEditor } from "../zettel/NoteStatePanel";
 import { BlockRail } from "../history/BlockRail";
 import { HoldButton } from "../history/HoldButton";
+import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type {
   Backlink,
   HistoryView,
   LinkRef,
+  Moment,
   NoteRead,
   NoteSummary,
   NoteView,
 } from "../lib/types";
 
 export { HoldButton };
+
+interface PopoverState {
+  blockId: string;
+  moment: Moment;
+  x: number;
+  y: number;
+}
 
 function resolveInNotes(target: string, notes: NoteSummary[]): NoteSummary | null {
   const t = target.trim().toLowerCase();
@@ -234,6 +243,14 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [dirty, setDirty] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [savedAt, setSavedAt] = useState(Date.now());
+  const [mode, setMode] = useState<"stream" | "source">(() => {
+    try {
+      return localStorage.getItem("aswattha.editorMode") === "source" ? "source" : "stream";
+    } catch {
+      return "stream";
+    }
+  });
+  const [popover, setPopover] = useState<PopoverState | null>(null);
   const [fmtBubble, setFmtBubble] = useState<{ top: number; left: number; highlight: boolean } | null>(null);
 
   const editorHost = useRef<HTMLDivElement | null>(null);
@@ -333,6 +350,23 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     }, 800);
   }, [saveNow]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem("aswattha.editorMode", mode);
+    } catch {
+      /* ignore */
+    }
+  }, [mode]);
+
+  const switchMode = useCallback(
+    async (next: "stream" | "source") => {
+      if (next === mode) return;
+      if (next === "stream") await saveNow();
+      setMode(next);
+    },
+    [mode, saveNow],
+  );
+
   const onChange = useCallback(
     (text: string) => {
       latestBody.current = text;
@@ -371,9 +405,9 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const openWikilinkRef = useRef(openWikilink);
   openWikilinkRef.current = openWikilink;
 
-  // Create the CodeMirror view once the note has loaded.
+  // Create the CodeMirror view once the note has loaded (Source mode only).
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || mode !== "source") return;
     const host = editorHost.current;
     if (!host || viewRef.current) return;
     const state = EditorState.create({
@@ -437,7 +471,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         delete (window as unknown as { __cmView?: EditorView }).__cmView;
       }
     };
-  }, [loaded]);
+  }, [loaded, mode]);
 
   // Re-evaluate wikilink resolution when the notes list changes.
   useEffect(() => {
@@ -485,6 +519,18 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     };
   }, [noteId]);
 
+  // Close the moment popover on outside clicks.
+  useEffect(() => {
+    if (!popover) return;
+    const onDown = (ev: MouseEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest(".moment-pop") || target?.closest(".rail-dot")) return;
+      setPopover(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [popover]);
+
   const applyExternal = useCallback((read: NoteRead) => {
     suppressRef.current = true;
     const view = viewRef.current;
@@ -528,6 +574,21 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     },
     [noteId, reloadHistory],
   );
+
+  const refreshFromThought = useCallback(async () => {
+    try {
+      const [read, hist] = await Promise.all([
+        appRef.current.backend.readNote(noteId),
+        appRef.current.backend.history(noteId),
+      ]);
+      applyExternal(read);
+      setHistory(hist);
+      void appRef.current.refreshGraph();
+      void appRef.current.refreshHome();
+    } catch {
+      /* best effort — the stream keeps its own tree */
+    }
+  }, [applyExternal, noteId]);
 
   const restoreMoment = useCallback(
     async (blockId: string, momentId: string) => {
@@ -678,6 +739,24 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
             ))}
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
             <span className="prop-right">
+              <span className="editor-mode" role="group" aria-label="Editor mode">
+                <button
+                  className={mode === "stream" ? "on" : ""}
+                  data-mode="stream"
+                  onClick={() => void switchMode("stream")}
+                  title="Thought stream — sentence blocks as a tree"
+                >
+                  Stream
+                </button>
+                <button
+                  className={mode === "source" ? "on" : ""}
+                  data-mode="source"
+                  onClick={() => void switchMode("source")}
+                  title="Markdown source (CodeMirror)"
+                >
+                  Source
+                </button>
+              </span>
               <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over notes from here">
                 <Icon name="frame" size={13} />
                 Read
@@ -702,19 +781,31 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
           </div>
           <RelationsEditor note={meta} extra={meta.extra} onChanged={onMetaChanged} />
 
-          <div className="editor-shell">
-            <div ref={editorHost} />
-            <BlockRail
-              noteId={noteId}
-              markdown={markdown}
-              history={history}
-              viewRef={viewRef}
-              loaded={loaded}
-              onRestoreMoment={restoreMoment}
-              onReload={reloadHistory}
-            />
+          <div className={`editor-shell ${mode === "stream" ? "stream-mode" : ""}`}>
+            {mode === "stream" ? (
+              <ThoughtEditor
+                noteId={noteId}
+                active={active}
+                history={history}
+                onChanged={refreshFromThought}
+                onShowMoment={(blockId, moment, x, y) => setPopover({ blockId, moment, x, y })}
+              />
+            ) : (
+              <div ref={editorHost} />
+            )}
+            {mode === "source" && (
+              <BlockRail
+                noteId={noteId}
+                markdown={markdown}
+                history={history}
+                viewRef={viewRef}
+                loaded={loaded}
+                onRestoreMoment={restoreMoment}
+                onReload={reloadHistory}
+              />
+            )}
           </div>
-          {meta.block_count === 0 && markdown.trim() === "" && <div className="note-empty-hint">Start anywhere. Markdown, [[wikilinks]], headings — the block rail appears as history builds.</div>}
+          {mode === "source" && meta.block_count === 0 && markdown.trim() === "" && <div className="note-empty-hint">Start anywhere. Markdown, [[wikilinks]], headings — the block rail appears as history builds.</div>}
         </div>
       </div>
 
@@ -731,6 +822,24 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         />
       )}
 
+      {popover && (
+        <div className="moment-pop" style={{ position: "fixed", left: popover.x, top: popover.y }} onClick={(e) => e.stopPropagation()}>
+          <div className="mp-head">
+            <span className={`mp-kind ${popover.moment.kind}`}>
+              <i />
+              {popover.moment.kind === "manual"
+                ? `Manual${popover.moment.label ? ` · “${popover.moment.label}”` : ""}`
+                : `Quiet save${popover.moment.label ? ` · ${popover.moment.label}` : ""}`}
+            </span>
+            <span className="mp-when">{timeAgo(popover.moment.created_at)}</span>
+          </div>
+          <div className="mp-text">{popover.moment.text}</div>
+          <div className="mp-foot">
+            <span className="mp-note">Restore saves now first. Nothing is lost.</span>
+            <HoldButton label="Hold to restore" holdingLabel="Restoring…" onComplete={() => restoreMoment(popover.blockId, popover.moment.id)} />
+          </div>
+        </div>
+      )}
       {active && null}
       {fmtBubble &&
         createPortal(

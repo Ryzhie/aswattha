@@ -8,6 +8,9 @@ import { checkTransition, relationsFromExtra, relationsMapJson, STATES, type Rel
 import { wordDiff } from "../history/diff";
 import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
 import { createDemoLibrary } from "../library/demoLibrary";
+import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
+import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
+import type { BlockKind } from "../editor/sigils";
 import type {
   Attempt,
   AttemptInput,
@@ -70,6 +73,10 @@ interface DemoBlock {
   takes: DemoTake[];
   default_take: string;
   chosen_take: string;
+  parent?: string | null;
+  order_key?: string;
+  kind?: BlockKind;
+  step?: number | null;
 }
 
 interface DemoNote {
@@ -168,9 +175,9 @@ Most of what I write in [[Rebuilding the planner]] is really about this: the pla
 
 Three things, in order: the invariant that must survive every edit, the measurement that proves it, and the version where the claim changed.
 
-> "A specification is a promise with a diff attached."
->
-> — Variorum, "how my ideas changed over time"
+\\> "A specification is a promise with a diff attached."
+
+— Variorum, "how my ideas changed over time"
 
 \`\`\`rust
 fn holds(spec: &Spec, build: &Build) -> Verdict {
@@ -494,6 +501,27 @@ See [[Exponentials and logs]].`,
 This is the same test as [[spec.ma]]. See also [[The ashvattha inversion]] and [[Questions I keep circling]].`,
   },
   {
+    title: "A thought stream",
+    folder: "03 ANALYSIS",
+    type: "developing",
+    tags: ["stream", "method"],
+    updatedHoursAgo: 1,
+    createdDaysAgo: 1,
+    body: `! A sentence is the unit of a thought stream. Every block can branch into the thought that follows from it.
+
+  ? What happens when the branch is itself a question? It becomes a thread you can fold away.
+
+    ~ Maybe the stream is less a line than a tree that grows while you write.
+
++ **Branches** keep the main line readable while the deep thinking stays one Tab away. Try ==highlighting a phrase== or setting {amber:a word in amber} while you edit.
+
+![[spec.ma#What the spec has to name]]
+
+![[Rebuilding the planner]]
+
+Back to [[spec.ma]] and [[Why notes die in folders]]. Notes stay easy to mark when prose is separate from links.`,
+  },
+  {
     title: "Garden publish: first note",
     folder: "",
     type: "developing",
@@ -505,6 +533,58 @@ This is the same test as [[spec.ma]]. See also [[The ashvattha inversion]] and [
 Depends on [[Permanent notes without a source]].`,
   },
 ];
+
+function blocksFromOutline(
+  outline: OutlineBlock[],
+  nextId: (prefix: string) => string,
+  at: number,
+): DemoBlock[] {
+  const blocks: DemoBlock[] = outline.map((item) => {
+    const id = nextId("blk");
+    const takeId = `tak_${id.slice(4)}`;
+    return {
+      id,
+      text: item.text,
+      updated_at: at,
+      takes: [
+        {
+          id: takeId,
+          label: null,
+          status: "active",
+          parent_take_id: null,
+          fan_position: 0,
+          created_at: at,
+          updated_at: at,
+          text: item.text,
+        },
+      ],
+      default_take: takeId,
+      chosen_take: takeId,
+      parent: null,
+      kind: item.kind ?? "plain",
+      step: item.step ?? null,
+    };
+  });
+  const stack: number[] = [];
+  for (let i = 0; i < outline.length; i++) {
+    const d = Math.max(0, outline[i].depth);
+    while (stack.length > d) stack.pop();
+    blocks[i].parent = d === 0 || !stack.length ? null : blocks[stack[stack.length - 1]].id;
+    if (stack.length === d) stack.push(i);
+    else {
+      stack.length = d;
+      stack.push(i);
+    }
+  }
+  const counters = new Map<string, number>();
+  for (const b of blocks) {
+    const key = b.parent ?? "";
+    const n = (counters.get(key) ?? 0) + 1;
+    counters.set(key, n);
+    b.order_key = String(n).padStart(6, "0");
+  }
+  return blocks;
+}
 
 function makeVault(): DemoNote[] {
   const now = Date.now();
@@ -518,7 +598,7 @@ function makeVault(): DemoNote[] {
     const updated = now - seed.updatedHoursAgo * HOUR;
     const slug = seed.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const path = seed.folder ? `notes/${seed.folder}/${slug}.md` : `notes/${slug}.md`;
-    const texts = parseBlocks(seed.body);
+    const outline = parseOutline(seed.body);
     const note: DemoNote = {
       id,
       path,
@@ -535,29 +615,10 @@ function makeVault(): DemoNote[] {
       lenses: [],
       forks: [],
     };
-    texts.forEach((text, i) => {
-      const blockId = nextId("blk");
-      const take = `tak_${blockId.slice(4)}`;
-      const block: DemoBlock = {
-        id: blockId,
-        text,
-        updated_at: updated,
-        takes: [
-          {
-            id: take,
-            label: null,
-            status: "active",
-            parent_take_id: null,
-            fan_position: 0,
-            created_at: updated,
-            updated_at: updated,
-            text,
-          },
-        ],
-        default_take: take,
-        chosen_take: take,
-      };
-      note.blocks.push(block);
+    note.blocks = blocksFromOutline(outline, nextId, updated);
+    note.blocks.forEach((block, i) => {
+      const text = block.text;
+      const take = block.chosen_take;
       const firstMomentAt = i === 0 ? created : Math.min(updated, created + i * 60000);
       note.moments.push({
         id: nextId("mom"),
@@ -574,7 +635,7 @@ function makeVault(): DemoNote[] {
       const at = now - v.daysAgo * DAY;
       const entries: NoteMomentEntry[] = [];
       for (const block of note.blocks) {
-        const take = `tak_${block.id.slice(4)}`;
+        const take = block.chosen_take;
         const existing = note.moments.filter((m) => m.block_id === block.id).sort((a, b) => a.created_at - b.created_at);
         const latest = existing[existing.length - 1];
         const differs = !latest || latest.text !== block.text;
@@ -607,7 +668,7 @@ function makeVault(): DemoNote[] {
     // Initial note moment for every note.
     const initialEntries: NoteMomentEntry[] = note.blocks.map((b, i) => ({
       block_id: b.id,
-      take_id: `tak_${b.id.slice(4)}`,
+      take_id: b.chosen_take,
       position: i,
       moment_id: note.moments.find((m) => m.block_id === b.id)!.id,
     }));
@@ -633,7 +694,7 @@ function seedSpecHistory(
   nextId: (prefix: string) => string,
 ) {
   const at = (daysAgo: number, hours = 0) => now - daysAgo * DAY - hours * HOUR;
-  const texts = parseBlocks(note.blocks.map((b) => b.text).join("\n\n"));
+  const texts = note.blocks.map((b) => b.text);
   const T0 = texts[0];
   const T1 = texts[1];
   const T2 = texts[2];
@@ -641,7 +702,8 @@ function seedSpecHistory(
   const T4 = texts[4];
   const T5 = texts[5];
   const T6 = texts[6];
-  const T7 = texts[7] ?? "History is append-only: restore saves now first.";
+  const T7 = texts[7] ?? "The rail beside each block is its whole history — manual saves in accent, quiet saves folded.";
+  const T8 = texts[8] ?? "History is append-only: restore saves now first.";
   const created = at(12);
 
   const b0_12 = "A specification is a claim about the future written in the present tense.";
@@ -650,7 +712,6 @@ function seedSpecHistory(
   const b0_4 = "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong, and a wrong claim should be cheap to find.";
   const b0_2 = "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong: a reader should be able to check it against the thing that gets built.";
   const b1_12 = "Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent notes without a source]] problem wearing a calendar costume.";
-  const b6_12 = "The rail beside each block is its whole history — manual saves in accent, quiet saves folded.";
 
   note.moments = [];
   note.noteMoments = [];
@@ -687,8 +748,9 @@ function seedSpecHistory(
     { takes: [mkTake("tak_spec_3_a", T3, created)], defaultTake: "tak_spec_3_a", updatedAt: at(4) },
     { takes: [mkTake("tak_spec_4_a", T4, created)], defaultTake: "tak_spec_4_a", updatedAt: at(4) },
     { takes: [mkTake("tak_spec_5_a", T5, created)], defaultTake: "tak_spec_5_a", updatedAt: at(4) },
-    { takes: [mkTake("tak_spec_6_a", T6, at(2))], defaultTake: "tak_spec_6_a", updatedAt: at(2) },
+    { takes: [mkTake("tak_spec_6_a", T6, created)], defaultTake: "tak_spec_6_a", updatedAt: at(4) },
     { takes: [mkTake("tak_spec_7_a", T7, at(2))], defaultTake: "tak_spec_7_a", updatedAt: at(2) },
+    { takes: [mkTake("tak_spec_8_a", T8, at(2))], defaultTake: "tak_spec_8_a", updatedAt: at(2) },
   ];
 
   note.blocks = defs.map((d, i) => ({
@@ -698,6 +760,10 @@ function seedSpecHistory(
     takes: d.takes,
     default_take: d.defaultTake,
     chosen_take: d.defaultTake,
+    parent: null,
+    order_key: String(i + 1).padStart(6, "0"),
+    kind: headingText(d.takes[0].text) ? "heading" : "plain",
+    step: null,
   }));
 
   const addMoment = (
@@ -735,9 +801,9 @@ function seedSpecHistory(
   const m3_12 = addMoment("blk_spec_3", "tak_spec_3_a", T3, "auto", "initial", created);
   const m4_12 = addMoment("blk_spec_4", "tak_spec_4_a", T4, "auto", "initial", created);
   const m5_12 = addMoment("blk_spec_5", "tak_spec_5_a", T5, "auto", "initial", created);
-  const m6_12 = addMoment("blk_spec_6", "tak_spec_6_a", b6_12, "auto", "initial", at(12));
-  const m6_2 = addMoment("blk_spec_6", "tak_spec_6_a", T6, "auto", "imported", at(2));
+  const m6_12 = addMoment("blk_spec_6", "tak_spec_6_a", T6, "auto", "initial", created);
   const m7_2 = addMoment("blk_spec_7", "tak_spec_7_a", T7, "auto", "imported", at(2));
+  const m8_2 = addMoment("blk_spec_8", "tak_spec_8_a", T8, "auto", "imported", at(2));
 
   const entry = (blockId: string, takeId: string, position: number, momentId: string): NoteMomentEntry => ({
     block_id: blockId,
@@ -782,8 +848,9 @@ function seedSpecHistory(
     entry("blk_spec_3", "tak_spec_3_a", 3, m3_12.id),
     entry("blk_spec_4", "tak_spec_4_a", 4, m4_12.id),
     entry("blk_spec_5", "tak_spec_5_a", 5, m5_12.id),
-    entry("blk_spec_6", "tak_spec_6_a", 6, m6_2.id),
+    entry("blk_spec_6", "tak_spec_6_a", 6, m6_12.id),
     entry("blk_spec_7", "tak_spec_7_a", 7, m7_2.id),
+    entry("blk_spec_8", "tak_spec_8_a", 8, m8_2.id),
   ];
   const afterGraph = addNoteMoment("manual", "after graph pass", at(1, 6), afterGraphEntries);
   addNoteMoment("auto", "imported", at(1, 5), afterGraphEntries);
@@ -809,6 +876,10 @@ function seedSpecHistory(
       takes: [mkTake(tid, text, forkCreated)],
       default_take: tid,
       chosen_take: tid,
+      parent: null,
+      order_key: String(i + 1).padStart(6, "0"),
+      kind: headingText(text) ? "heading" : "plain",
+      step: null,
     };
   });
   const forkMoments: Moment[] = forkBlocks.map((b, i) => ({
@@ -1158,7 +1229,7 @@ export function createDemoBackend(): Backend {
   }
 
   function bodyOf(note: DemoNote): string {
-    return renderBlocks(note.blocks.map((b) => b.text));
+    return renderNoteBody(note);
   }
 
   function summaryOf(note: DemoNote): NoteSummary {
@@ -1296,6 +1367,18 @@ export function createDemoBackend(): Backend {
   }
 
   function noteView(note: DemoNote): NoteView {
+    const byId = new Map(note.blocks.map((b) => [b.id, b]));
+    const depthOf = (id: string): number => {
+      let d = 0;
+      let cur = byId.get(id)?.parent ?? null;
+      const seen = new Set<string>([id]);
+      while (cur && byId.has(cur) && !seen.has(cur)) {
+        seen.add(cur);
+        d++;
+        cur = byId.get(cur)?.parent ?? null;
+      }
+      return d;
+    };
     return {
       ...summaryOf(note),
       blocks: note.blocks.map((b, i) => {
@@ -1316,17 +1399,25 @@ export function createDemoBackend(): Backend {
           })),
           moment_count: moments.length,
           updated_at: b.updated_at,
+          parent: b.parent ?? null,
+          depth: depthOf(b.id),
+          order_key: b.order_key ?? "",
+          kind: b.kind ?? "plain",
+          step: b.step ?? null,
         };
       }),
       edges: [],
       extra: { ...(note.extra ?? {}) },
+      embeds: [],
     };
   }
 
   function readNote(id: string): NoteRead {
     const note = findNote(id);
     const { links, backlinks } = linkInfo(note);
-    return { note: noteView(note), markdown: bodyOf(note), backlinks, links };
+    const view = noteView(note);
+    view.embeds = thought.embedsSync(note.id);
+    return { note: view, markdown: bodyOf(note), backlinks, links };
   }
 
   function graph(): Graph {
@@ -1409,19 +1500,9 @@ export function createDemoBackend(): Backend {
       lenses: [],
       forks: [],
     };
-    for (const text of parseBlocks(input.body ?? "")) {
-      const blockId = nextId("blk");
-      const takeId = `tak_${blockId.slice(4)}`;
-      const block: DemoBlock = {
-        id: blockId,
-        text,
-        updated_at: t,
-        takes: [mkTake(takeId, text, t)],
-        default_take: takeId,
-        chosen_take: takeId,
-      };
-      note.blocks.push(block);
-      note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text, kind: "auto", label: "initial", created_at: t });
+    note.blocks = blocksFromOutline(parseOutline(input.body ?? ""), nextId, t);
+    for (const block of note.blocks) {
+      note.moments.push({ id: nextId("mom"), take_id: block.chosen_take, block_id: block.id, text: block.text, kind: "auto", label: "initial", created_at: t });
     }
     note.noteMoments.push({
       id: nextId("nmo"),
@@ -1442,51 +1523,10 @@ export function createDemoBackend(): Backend {
   function writeNote(id: string, body: string): NoteWriteResult {
     const note = findNote(id);
     const t = now();
-    const texts = parseBlocks(body);
     const before = bodyOf(note);
-    const old = note.blocks.slice();
-    const used = new Set<string>();
-    let added = 0;
-    let updated = 0;
-    let momentsAdded = 0;
-    const next: DemoBlock[] = [];
-    for (let i = 0; i < texts.length; i++) {
-      const text = texts[i];
-      let match = old.find((b) => !used.has(b.id) && b.text === text);
-      if (!match && i < old.length && !used.has(old[i].id)) match = old[i];
-      if (match) {
-        used.add(match.id);
-        if (match.text !== text) {
-          setTakeText(match, match.chosen_take, text, t);
-          match.updated_at = t;
-          updated++;
-          note.moments.push({ id: nextId("mom"), take_id: match.chosen_take, block_id: match.id, text, kind: "auto", label: "imported", created_at: t });
-          momentsAdded++;
-        }
-        next.push(match);
-      } else {
-        const blockId = nextId("blk");
-        const takeId = `tak_${blockId.slice(4)}`;
-        const block: DemoBlock = {
-          id: blockId,
-          text,
-          updated_at: t,
-          takes: [mkTake(takeId, text, t)],
-          default_take: takeId,
-          chosen_take: takeId,
-        };
-        added++;
-        note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text, kind: "auto", label: "imported", created_at: t });
-        momentsAdded++;
-        next.push(block);
-      }
-    }
-    const removed = old.filter((b) => !used.has(b.id)).length;
+    const { added, updated, removed, momentsAdded } = alignNoteToOutline(note, parseOutline(body), nextId, t);
     const changed = added + updated + removed > 0;
-    if (changed) {
-      note.blocks = next;
-      note.updated_ms = t;
-    }
+    if (changed) note.updated_ms = t;
     const after = bodyOf(note);
     return {
       note: summaryOf(note),
@@ -1580,6 +1620,10 @@ export function createDemoBackend(): Backend {
           takes: [mkTake(takeId, moment.text, t)],
           default_take: takeId,
           chosen_take: takeId,
+          parent: null,
+          order_key: String(entry.position + 1).padStart(6, "0"),
+          kind: headingText(moment.text) ? "heading" : "plain",
+          step: null,
         };
         note.moments.push({ id: nextId("mom"), take_id: takeId, block_id: block.id, text: moment.text, kind: "auto", label: "restored", created_at: t });
       } else {
@@ -1598,6 +1642,15 @@ export function createDemoBackend(): Backend {
       restoredBlocks.push(block);
     }
     note.blocks = restoredBlocks;
+    {
+      const counters = new Map<string, number>();
+      for (const b of note.blocks) {
+        const p = b.parent ?? "";
+        const n = (counters.get(p) ?? 0) + 1;
+        counters.set(p, n);
+        b.order_key = String(n).padStart(6, "0");
+      }
+    }
     note.updated_ms = t;
     const label = nm.label ? `restored from ${nm.label}` : `restored from ${nm.id}`;
     captureNoteMoment(note, "manual", label, t);
@@ -2302,6 +2355,13 @@ export function createDemoBackend(): Backend {
       return thought;
     },
   });
+  const folded = new Map<string, Set<string>>();
+  const thought = createDemoThought({
+    notes: () => notes,
+    nextId,
+    now,
+    folded,
+  });
 
   const vault: VaultInfo = {
     path: "~/Aswattha (demo vault)",
@@ -2544,6 +2604,7 @@ export function createDemoBackend(): Backend {
       saveBoards(boards);
       return true;
     },
+    thought,
   };
   return backend;
 }

@@ -1,6 +1,7 @@
 // Wire types — mirror the serde structs of aswattha-core / aswattha-app.
 
 import type { BoardFile, BoardSummary } from "../canvas/model";
+import type { EmbedView, ThoughtBackend } from "../editor/types";
 
 export type NoteState = "fleeting" | "literature" | "developing" | "permanent" | "evergreen" | "archived";
 export type MomentKind = "manual" | "auto";
@@ -44,6 +45,9 @@ export interface BlockView {
   takes: TakeView[];
   moment_count: number;
   updated_at: number;
+  parent?: string | null;
+  depth?: number;
+  order_key?: string;
 }
 
 export interface Edge {
@@ -58,6 +62,7 @@ export interface NoteView extends NoteSummary {
   blocks: BlockView[];
   edges: Edge[];
   extra?: Record<string, unknown>;
+  embeds?: EmbedView[];
 }
 
 export interface Backlink {
@@ -521,6 +526,7 @@ export interface Backend {
   captureList(): Promise<CaptureSheet[]>;
   captureGet(id: string): Promise<CaptureSheet | null>;
   captureUpdateBlocks(input: CaptureUpdateInput): Promise<CaptureSheet>;
+  thought: ThoughtBackend;
 }
 
 // ----- W15: Library, linguistic mirror, lexicon, field sheets --------------

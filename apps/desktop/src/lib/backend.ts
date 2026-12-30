@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createDemoBackend } from "./demo";
 import { createSyntheticBackend, syntheticCountFromLocation } from "../graph/synthetic";
 import type { BoardFile, BoardSummary } from "../canvas/model";
+import type { ThoughtBackend } from "../editor/types";
 import type {
   Annotation,
   AnnotationRef,
@@ -230,6 +231,30 @@ function createTauriBackend(): Backend {
     captureList: () => call<CaptureSheet[]>("capture_list"),
     captureGet: (id: string) => call<CaptureSheet | null>("capture_get", { id }),
     captureUpdateBlocks: (input: CaptureUpdateInput) => call<CaptureSheet>("capture_update_blocks", { input }),
+    thought: createTauriThought(call),
+  };
+}
+
+function createTauriThought(call: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>): ThoughtBackend {
+  return {
+    tree: (noteId) => call("thought_tree", { query: noteId }),
+    branchBlock: (noteId, parentId, text) => call("thought_branch", { query: noteId, parent: parentId, text }),
+    indentBlock: (noteId, blockId) => call("thought_indent", { query: noteId, block: blockId }),
+    outdentBlock: (noteId, blockId) => call("thought_outdent", { query: noteId, block: blockId }),
+    splitBlock: (noteId, blockId, charIndex) => call("thought_split_block", { query: noteId, block: blockId, charIndex }),
+    splitSentences: (noteId, blockId) => call("thought_split_sentences", { query: noteId, block: blockId }),
+    editBlock: (noteId, blockId, text) => call("thought_edit_block", { query: noteId, block: blockId, text }),
+    setKind: (noteId, blockId, kind) => call("thought_set_kind", { query: noteId, block: blockId, kind }),
+    deleteBlock: (noteId, blockId) => call("thought_delete_block", { query: noteId, block: blockId }),
+    fold: (noteId, blockId, folded) => call("thought_fold", { query: noteId, block: blockId, folded }),
+    markBlock: (noteId, blockId, start, end, kind, color) =>
+      call("thought_mark", { query: noteId, block: blockId, start, end, kind, color: color ?? null }),
+    markLink: (noteId, blockId, start, end, url) => call("thought_mark_link", { query: noteId, block: blockId, start, end, url }),
+    unmarkBlock: (noteId, blockId) => call("thought_unmark", { query: noteId, block: blockId }),
+    embeds: (noteId) => call("thought_embeds", { query: noteId }),
+    resolveReference: (fromNoteId, target) => call("thought_resolve", { query: fromNoteId, target }),
+    suggestLinks: (prefix, limit = 12) => call("thought_suggest", { prefix, limit }),
+    insertBlock: (noteId, index, text) => call("thought_insert", { query: noteId, index, text }),
   };
 }
 

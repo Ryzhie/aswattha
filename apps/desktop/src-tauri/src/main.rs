@@ -37,6 +37,7 @@ use aswattha_core::sources::{
     Annotation, LibraryView, MirrorView, NewAnnotation, NewSource, QuoteToNoteInput, Shelf,
     SourceDetail, SourceDNA, SourcePatch,
 };
+use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, ResolvedReference};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
@@ -910,6 +911,175 @@ async fn practice_dismiss_collision(
 }
 
 #[tauri::command]
+async fn thought_tree(state: State<'_, AppState>, query: String) -> Result<BlockTreeView, String> {
+    state.thought_tree(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_branch(
+    state: State<'_, AppState>,
+    query: String,
+    parent: String,
+    text: String,
+) -> Result<BlockView, String> {
+    state.thought_branch(&query, &parent, &text).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_set_kind(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    kind: String,
+) -> Result<BlockView, String> {
+    state.thought_set_kind(&query, &block, &kind).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_indent(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+) -> Result<BlockView, String> {
+    state.thought_indent(&query, &block).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_outdent(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+) -> Result<BlockView, String> {
+    state.thought_outdent(&query, &block).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_split_block(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    char_index: Option<usize>,
+) -> Result<(BlockView, BlockView), String> {
+    state
+        .thought_split_block(&query, &block, char_index.unwrap_or(0))
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_split_sentences(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+) -> Result<Vec<BlockView>, String> {
+    state.thought_split_sentences(&query, &block).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_edit_block(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    text: String,
+) -> Result<BlockView, String> {
+    state.thought_edit_block(&query, &block, &text).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_delete_block(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+) -> Result<(), String> {
+    state.thought_delete_block(&query, &block).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_fold(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    folded: bool,
+) -> Result<(), String> {
+    state.thought_fold(&query, &block, folded).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_mark(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    start: usize,
+    end: usize,
+    kind: String,
+    color: Option<String>,
+) -> Result<BlockView, String> {
+    state
+        .thought_mark(&query, &block, start, end, &kind, color.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_mark_link(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    start: usize,
+    end: usize,
+    url: String,
+) -> Result<BlockView, String> {
+    state
+        .thought_mark_link(&query, &block, start, end, &url)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_unmark(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+) -> Result<BlockView, String> {
+    state.thought_unmark(&query, &block).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_embeds(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<EmbedView>, String> {
+    state.thought_embeds(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_resolve(
+    state: State<'_, AppState>,
+    query: String,
+    target: String,
+) -> Result<ResolvedReference, String> {
+    state.thought_resolve(&query, &target).map_err(err)
+}
+
+#[tauri::command]
+async fn thought_suggest(
+    state: State<'_, AppState>,
+    prefix: String,
+    limit: Option<usize>,
+) -> Result<Vec<LinkSuggestion>, String> {
+    state
+        .thought_suggest(&prefix, limit.unwrap_or(12))
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_insert(
+    state: State<'_, AppState>,
+    query: String,
+    index: usize,
+    text: String,
+) -> Result<BlockView, String> {
+    state.thought_insert(&query, index, &text).map_err(err)
+}
+
+#[tauri::command]
 async fn home_summary(state: State<'_, AppState>) -> Result<HomeSummary, String> {
     state.home_summary().map_err(err)
 }
@@ -1234,6 +1404,23 @@ fn main() {
             practice_record_judgement,
             practice_set_highlight_verdict,
             practice_dismiss_collision,
+            thought_tree,
+            thought_branch,
+            thought_set_kind,
+            thought_indent,
+            thought_outdent,
+            thought_split_block,
+            thought_split_sentences,
+            thought_edit_block,
+            thought_delete_block,
+            thought_fold,
+            thought_mark,
+            thought_mark_link,
+            thought_unmark,
+            thought_embeds,
+            thought_resolve,
+            thought_suggest,
+            thought_insert,
             home_summary,
             boards_list,
             board_read,

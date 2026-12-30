@@ -14,6 +14,7 @@ use aswattha_core::markdown::slugify;
 use aswattha_core::model::*;
 use aswattha_core::projector;
 use aswattha_core::Vault;
+use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, MarkKind, ResolvedReference};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -431,6 +432,113 @@ impl AppState {
                 ..Default::default()
             })?)
         })
+    }
+
+    // ----- thought-stream tree (sentence blocks) -------------------------
+
+    pub fn thought_tree(&self, query: &str) -> AppResult<BlockTreeView> {
+        self.with_vault(|v| Ok(v.tree(query)?))
+    }
+
+    pub fn thought_branch(&self, query: &str, parent: &str, text: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.branch_block(query, parent, text)?))
+    }
+
+    pub fn thought_set_kind(&self, query: &str, block: &str, kind: &str) -> AppResult<BlockView> {
+        let kind = BlockKind::parse(kind).ok_or_else(|| {
+            AppError::Core(aswattha_core::AswatthaError::InvalidArgument(format!(
+                "unknown block kind: {kind}"
+            )))
+        })?;
+        self.with_vault(|v| Ok(v.set_kind(query, block, kind)?))
+    }
+
+    pub fn thought_indent(&self, query: &str, block: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.indent_block(query, block)?))
+    }
+
+    pub fn thought_outdent(&self, query: &str, block: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.outdent_block(query, block)?))
+    }
+
+    pub fn thought_split_block(
+        &self,
+        query: &str,
+        block: &str,
+        char_index: usize,
+    ) -> AppResult<(BlockView, BlockView)> {
+        self.with_vault(|v| Ok(v.split_block(query, block, char_index)?))
+    }
+
+    pub fn thought_split_sentences(&self, query: &str, block: &str) -> AppResult<Vec<BlockView>> {
+        self.with_vault(|v| Ok(v.split_sentences(query, block)?))
+    }
+
+    pub fn thought_edit_block(&self, query: &str, block: &str, text: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.edit_block(query, block, text)?))
+    }
+
+    pub fn thought_delete_block(&self, query: &str, block: &str) -> AppResult<()> {
+        self.with_vault(|v| Ok(v.delete_block(query, block)?))
+    }
+
+    pub fn thought_fold(&self, query: &str, block: &str, folded: bool) -> AppResult<()> {
+        self.with_vault(|v| Ok(v.fold(query, block, folded)?))
+    }
+
+    pub fn thought_mark(
+        &self,
+        query: &str,
+        block: &str,
+        start: usize,
+        end: usize,
+        kind: &str,
+        color: Option<&str>,
+    ) -> AppResult<BlockView> {
+        let mark_kind = MarkKind::parse(kind).ok_or_else(|| {
+            AppError::Core(aswattha_core::AswatthaError::InvalidArgument(format!(
+                "unknown mark kind: {kind}"
+            )))
+        })?;
+        if mark_kind == MarkKind::Link {
+            return Err(AppError::Core(
+                aswattha_core::AswatthaError::InvalidArgument(
+                    "use thought_mark_link for link marks".into(),
+                ),
+            ));
+        }
+        self.with_vault(|v| Ok(v.mark_block(query, block, start, end, mark_kind, color)?))
+    }
+
+    pub fn thought_mark_link(
+        &self,
+        query: &str,
+        block: &str,
+        start: usize,
+        end: usize,
+        url: &str,
+    ) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.mark_link(query, block, start, end, url)?))
+    }
+
+    pub fn thought_unmark(&self, query: &str, block: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.unmark_block(query, block)?))
+    }
+
+    pub fn thought_embeds(&self, query: &str) -> AppResult<Vec<EmbedView>> {
+        self.with_vault(|v| Ok(v.embeds(query)?))
+    }
+
+    pub fn thought_resolve(&self, query: &str, target: &str) -> AppResult<ResolvedReference> {
+        self.with_vault(|v| Ok(v.resolve_reference(query, target)?))
+    }
+
+    pub fn thought_suggest(&self, prefix: &str, limit: usize) -> AppResult<Vec<LinkSuggestion>> {
+        self.with_vault(|v| Ok(v.suggest_links(prefix, limit)?))
+    }
+
+    pub fn thought_insert(&self, query: &str, index: usize, text: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.insert_block(query, index, text)?))
     }
 
     // ----- thought layer -------------------------------------------------

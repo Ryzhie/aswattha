@@ -5,6 +5,7 @@
 import { createBoardDoc, deserializeBoard, serializeBoard, type BoardFile, type BoardSummary } from "../canvas/model";
 import { mulberry32 } from "../lib/format";
 import { emptyLibraryBackend } from "../library/demoLibrary";
+import type { ThoughtBackend } from "../editor/types";
 import type {
   Attempt,
   Backend,
@@ -292,9 +293,66 @@ export function createSyntheticBackend(count: number): Backend {
     moment_count: 0,
     updated_at: 0,
   });
+  const readOnly = (what: string): never => {
+    throw new Error(`Synthetic vault is read-only (${what})`);
+  };
+  const thought: ThoughtBackend = {
+    async tree(noteId) {
+      return { note_id: noteId, title: byId.get(noteId)?.title ?? "Note", roots: [], folded: [] };
+    },
+    async branchBlock() {
+      return readOnly("branch");
+    },
+    async indentBlock() {
+      return readOnly("indent");
+    },
+    async outdentBlock() {
+      return readOnly("outdent");
+    },
+    async splitBlock() {
+      return readOnly("split block");
+    },
+    async splitSentences() {
+      return readOnly("split sentences");
+    },
+    async editBlock() {
+      return readOnly("edit block");
+    },
+    async setKind() {
+      return readOnly("set kind");
+    },
+    async deleteBlock() {
+      return readOnly("delete block");
+    },
+    async fold() {
+      return readOnly("fold");
+    },
+    async markBlock() {
+      return readOnly("mark");
+    },
+    async markLink() {
+      return readOnly("mark link");
+    },
+    async unmarkBlock() {
+      return readOnly("unmark");
+    },
+    async embeds() {
+      return [];
+    },
+    async resolveReference() {
+      return readOnly("resolve");
+    },
+    async suggestLinks() {
+      return [];
+    },
+    async insertBlock() {
+      return readOnly("insert");
+    },
+  };
   return {
     ...emptyLibraryBackend(),
     kind: "demo",
+    thought,
     async bootstrap(): Promise<Bootstrap> {
       return { vault, last_vault: null, recent_vaults: [], boot_error: null, config_path: "" };
     },

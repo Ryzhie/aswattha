@@ -1,0 +1,220 @@
+// Thought-stream sigils — framework §11. A block's kind is metadata on the
+// block (mirrors `aswattha_core::model::BlockKind`); the sigil is only parsed
+// from typed text (drafts, edits) and rendered for the markdown projection.
+
+export type BlockKind =
+  | "plain"
+  | "branch"
+  | "branch_span"
+  | "question"
+  | "claim"
+  | "definition"
+  | "evidence"
+  | "contrast"
+  | "fleeting"
+  | "aside"
+  | "step"
+  | "heading";
+
+export interface SigilDef {
+  kind: BlockKind;
+  sigil: string;
+  label: string;
+  /** One-line meaning shown in the sigil menu. */
+  meaning: string;
+  /** Key hint in the sigil menu (1–9). */
+  hotkey?: string;
+  hue: string;
+}
+
+export const SIGILS: SigilDef[] = [
+  { kind: "branch", sigil: ">", label: "Branch", meaning: "child chain off the previous block", hotkey: "1", hue: "sky" },
+  { kind: "question", sigil: "?", label: "Question", meaning: "open question", hotkey: "2", hue: "violet" },
+  { kind: "claim", sigil: "!", label: "Claim", meaning: "assertion to defend", hotkey: "3", hue: "accent" },
+  { kind: "definition", sigil: "=", label: "Definition", meaning: "X = Y; definition or equivalence", hotkey: "4", hue: "sky" },
+  { kind: "evidence", sigil: "+", label: "Evidence", meaning: "supporting evidence or example", hotkey: "5", hue: "green" },
+  { kind: "contrast", sigil: "/", label: "Contrast", meaning: "counterpoint or contradiction", hotkey: "6", hue: "rose" },
+  { kind: "fleeting", sigil: "~", label: "Fleeting", meaning: "tentative or half-formed", hotkey: "7", hue: "amber" },
+  { kind: "aside", sigil: "\\", label: "Aside", meaning: "tangent, parked thread", hotkey: "8", hue: "faint" },
+  { kind: "step", sigil: "1.", label: "Step", meaning: "ordered step in a chain", hotkey: "9", hue: "teal" },
+];
+
+const BRANCH_SPAN: SigilDef = {
+  kind: "branch_span",
+  sigil: ">>",
+  label: "Branch span",
+  meaning: "branch off a specific grain or shoot",
+  hue: "sky",
+};
+
+const HEADING: SigilDef = { kind: "heading", sigil: "#", label: "Heading", meaning: "section heading", hue: "sky" };
+const PLAIN: SigilDef = { kind: "plain", sigil: "", label: "Plain", meaning: "ordinary block", hue: "faint" };
+
+const SIGIL_BY_KIND = new Map<BlockKind, SigilDef>(
+  [...SIGILS, BRANCH_SPAN, HEADING, PLAIN].map((s) => [s.kind, s]),
+);
+
+export function sigilDef(kind: BlockKind): SigilDef | null {
+  return SIGIL_BY_KIND.get(kind) ?? null;
+}
+
+const KIND_ALIASES: Record<string, BlockKind> = {
+  plain: "plain",
+  text: "plain",
+  branch: "branch",
+  branch_span: "branch_span",
+  "branch-span": "branch_span",
+  branchspan: "branch_span",
+  span: "branch_span",
+  question: "question",
+  claim: "claim",
+  definition: "definition",
+  define: "definition",
+  def: "definition",
+  evidence: "evidence",
+  example: "evidence",
+  contrast: "contrast",
+  counter: "contrast",
+  fleeting: "fleeting",
+  aside: "aside",
+  step: "step",
+  heading: "heading",
+  head: "heading",
+};
+
+export function parseBlockKind(raw: string | null | undefined): BlockKind | null {
+  if (!raw) return null;
+  return KIND_ALIASES[raw.trim().toLowerCase()] ?? null;
+}
+
+/** Sigil string for a kind (without the trailing space). */
+export function sigilOf(kind: BlockKind, step?: number | null): string {
+  if (kind === "plain") return "";
+  if (kind === "heading") return "#";
+  if (kind === "step") return `${Math.max(1, Math.min(9, step ?? 1))}.`;
+  return sigilDef(kind)?.sigil ?? "";
+}
+
+export interface ParsedSigil {
+  kind: BlockKind;
+  sigil: string;
+  label: string;
+  body: string;
+  step: number | null;
+  /** UTF-16 length of the sigil + space prefix in the raw text. */
+  prefixLength: number;
+}
+
+const EMPTY: ParsedSigil = { kind: "plain", sigil: "", label: "Plain", body: "", step: null, prefixLength: 0 };
+
+function matchPrefix(text: string, prefix: string): string | null {
+  if (!text.startsWith(prefix)) return null;
+  const rest = text.slice(prefix.length);
+  if (rest === "" || /^\s/.test(rest)) return rest.replace(/^[ \t]/, "");
+  return null;
+}
+
+/** Read the leading sigil off a block's Markdown text (typed drafts/edits). */
+export function parseSigil(text: string): ParsedSigil {
+  const heading = /^(#{1,6})(?:[ \t]+|$)/.exec(text);
+  if (heading) {
+    const prefixLength = heading[0].length;
+    return {
+      kind: "heading",
+      sigil: heading[1],
+      label: "Heading",
+      body: text.slice(prefixLength),
+      step: null,
+      prefixLength,
+    };
+  }
+  // Longest sigils first so `>>` beats `>`.
+  const candidates: Array<[BlockKind, string]> = [
+    ["branch_span", ">>"],
+    ["branch", ">"],
+    ["question", "?"],
+    ["claim", "!"],
+    ["definition", "="],
+    ["evidence", "+"],
+    ["contrast", "/"],
+    ["fleeting", "~"],
+    ["aside", "\\"],
+  ];
+  for (const [kind, sigil] of candidates) {
+    const body = matchPrefix(text, sigil);
+    if (body !== null) {
+      const def = sigilDef(kind)!;
+      return {
+        kind,
+        sigil,
+        label: def.label,
+        body,
+        step: null,
+        prefixLength: text.length - body.length,
+      };
+    }
+  }
+  const step = /^([1-9])\.(?:[ \t]+|$)/.exec(text);
+  if (step) {
+    const prefixLength = step[0].length;
+    return {
+      kind: "step",
+      sigil: `${step[1]}.`,
+      label: "Step",
+      body: text.slice(prefixLength),
+      step: Number(step[1]),
+      prefixLength,
+    };
+  }
+  return { ...EMPTY, body: text, prefixLength: 0 };
+}
+
+export interface BlockSigilSource {
+  text: string;
+  kind?: string | null;
+  step?: number | null;
+}
+
+/** Effective kind of a block: core metadata first, then leading text. */
+export function blockKind(block: BlockSigilSource): BlockKind {
+  const meta = parseBlockKind(block.kind);
+  if (meta) return meta;
+  return parseSigil(block.text).kind;
+}
+
+export function blockStep(block: BlockSigilSource): number | null {
+  if (block.step != null) return block.step;
+  const kind = blockKind(block);
+  if (kind === "step") return parseSigil(block.text).step ?? 1;
+  return null;
+}
+
+/** Sigil text shown in the block's kind chip ("" for plain). */
+export function blockSigil(block: BlockSigilSource): string {
+  const kind = blockKind(block);
+  if (kind === "heading") return parseSigil(block.text).sigil || "#";
+  if (kind === "step") return sigilOf("step", blockStep(block));
+  return sigilOf(kind, blockStep(block));
+}
+
+/** Block text without its sigil prefix (headings keep hashes in `text`). */
+export function blockBody(block: BlockSigilSource): string {
+  const kind = blockKind(block);
+  if (kind === "heading") return parseSigil(block.text).body;
+  return block.text;
+}
+
+/** Strip any existing sigil, then prepend `kind`'s sigil (for draft text). */
+export function applySigil(text: string, kind: BlockKind): string {
+  const parsed = parseSigil(text);
+  const body = parsed.kind === "plain" ? text : parsed.body;
+  if (kind === "plain") return body;
+  if (kind === "heading") return `# ${body}`;
+  if (kind === "step") return `1. ${body}`;
+  const def = sigilDef(kind);
+  if (!def) return body;
+  return `${def.sigil} ${body}`;
+}
+
+/** Sigil menu items (9, in the framework's order) for the empty-block menu. */
+export const SIGIL_MENU = SIGILS;
