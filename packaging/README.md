@@ -30,13 +30,29 @@ and XWayland, using the bundled WebKit with no environment workarounds.
 ```sh
 git clone https://github.com/Ryzhie/aswattha.git
 cd aswattha/packaging/arch
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper \
+GIT_CONFIG_VALUE_0='!/usr/bin/gh auth git-credential' \
 makepkg -si
 ```
 
-or `yay -Bi packaging/arch` from a checkout. Runtime deps come from the
-binary's DT_NEEDED: `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `glib2`, `cairo`,
-`pango`, `gdk-pixbuf2`, plus `hicolor-icon-theme` and `desktop-file-utils`.
-Installs `/usr/bin/aswattha-desktop`, the `.desktop` entry and hicolor icons.
+`makepkg` runs git with `GIT_CONFIG_GLOBAL=/dev/null`, so it cannot see the
+`gh auth git-credential` helper configured in `~/.gitconfig`. While the
+repository is private, pass that helper through `GIT_CONFIG_*` environment
+variables as above (after `gh auth login` once). Once the repository is
+public, plain `makepkg -si` works.
+
+With an AUR helper from a checkout:
+
+```sh
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper \
+GIT_CONFIG_VALUE_0='!/usr/bin/gh auth git-credential' \
+yay -Bi packaging/arch
+```
+
+Runtime deps come from the binary's DT_NEEDED: `webkit2gtk-4.1`, `gtk3`,
+`libsoup3`, `glib2`, `cairo`, `pango`, `gdk-pixbuf2`, plus
+`hicolor-icon-theme` and `desktop-file-utils`. Installs
+`/usr/bin/aswattha-desktop`, the `.desktop` entry and hicolor icons.
 
 ## Release
 

@@ -56,12 +56,21 @@ The package builds the desktop app from the release tag and installs
 ```sh
 git clone https://github.com/Ryzhie/aswattha.git
 cd aswattha/packaging/arch
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper \
+GIT_CONFIG_VALUE_0='!/usr/bin/gh auth git-credential' \
 makepkg -si
 ```
 
-From a checkout of this repository with an AUR helper:
+`makepkg` ignores your git credential configuration. While this repository is
+private, pass the GitHub CLI credential helper in the environment (after
+`gh auth login` once); once the repository is public, plain `makepkg -si`
+works.
+
+With an AUR helper from a checkout of this repository:
 
 ```sh
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper \
+GIT_CONFIG_VALUE_0='!/usr/bin/gh auth git-credential' \
 yay -Bi packaging/arch
 ```
 
@@ -69,9 +78,10 @@ Launch **Aswattha** from your app launcher, or run `aswattha-desktop`.
 
 ### AppImage (x86_64 Linux)
 
-The AppImage is built on Debian 12 (glibc 2.36 baseline) in CI and attaches to
-each [release](https://github.com/Ryzhie/aswattha/releases). It uses the
-system's WebKitGTK 4.1 and GTK 3 rather than bundling them.
+The AppImage is built on Debian 12 (glibc 2.36 baseline) and attaches to each
+[release](https://github.com/Ryzhie/aswattha/releases). It bundles WebKitGTK
+4.1 (2.50.6) and GTK 3 from Debian 12; WebGL 2.0 was verified at 60 fps with
+this bundle on Arch Linux (Mesa 26.3.1, Wayland and XWayland).
 
 ```sh
 mkdir -p ~/Applications
@@ -81,8 +91,8 @@ chmod +x ~/Applications/Aswattha.AppImage
 ~/Applications/Aswattha.AppImage
 ```
 
-On Arch: `sudo pacman -S webkit2gtk-4.1 gtk3` if they are not already
-installed. A desktop entry for the app launcher:
+Needs FUSE (or run with `--appimage-extract-and-run`). A desktop entry for the
+app launcher:
 
 ```ini
 [Desktop Entry]
