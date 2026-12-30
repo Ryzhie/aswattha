@@ -9,26 +9,29 @@ implementations kept as byte-identical fallbacks.
 
 ## What is in Blood and why
 
-Two pure, byte-level algorithms live in `blood/lib.blood` (about 480 lines plus
-Blood tests):
+Two pure, byte-level algorithms live in `blood/lib.blood` (about 660 lines
+including its 8 Blood tests):
 
 | Export | Job | Input → output |
 | --- | --- | --- |
 | `blood_diff_steps` | Bounded Myers shortest-edit-script with a trace, budget and work limit | token bytes + u32 LE boundaries per side, `max_d`, `work_limit` → 12-byte LE records `{ tag, a, b }` (0 equal, 1 delete, 2 insert); `-1` when the budget/work limit is hit, `-(need)` on a short output buffer |
-| `blood_link_scan` | Markdown wikilink scanner (fenced code, inline code spans, `[[t]]`, `[[t|alias]]`, `[[t#h]]`, `[[t^b]]`, `![[embed]]`) | LF-normalized UTF-8 text → 12-byte LE records `{ start, end, flags }` where `start..end` is the raw target span before the first `|`, `#`, `^` or `]]`; flags bit 0 = embed |
+| `blood_link_scan` | Markdown reference scanner (thought-stream indent strip, fenced code, inline code spans, `[[inner]]`, `![[inner]]`) | LF-normalized UTF-8 text → 12-byte LE records `{ start, end, flags }` where `start..end` is the inner text between `[[` and `]]`; flags bit 0 = embed |
 | `blood_abi_version` | ABI check | returns `1` |
 
 **Why this split.** Rust owns Unicode tokenization (`char::is_alphanumeric`
-with internal apostrophes, whitespace runs), Unicode `str::trim()` of link
-targets, and the `DiffResult` rendering/space-absorption rules. Blood 0.0.26
-has no Unicode character-class tables, so putting those in Blood would mean
-hand-rolling tables and risking drift. Blood owns the two hot loops over bytes:
+with internal apostrophes, whitespace runs), `Reference::parse` (targets,
+`#` heading anchors, `^`/`blk_` block anchors, `|` labels) and the
+`DiffResult` rendering/space-absorption rules. Blood 0.0.26 has no Unicode
+character-class tables, so putting those in Blood would mean hand-rolling
+tables and risking drift. Blood owns the two hot loops over bytes:
 
 * the bounded Myers search (forward D-paths, trace snapshots, exact
   tie-breaking and work accounting ported line-for-line from
   `aswattha-core/src/diff.rs`), so both backends return the same edit script;
-* the line/fence/code-span/wikilink byte scanner (with a small UTF-8 decoder
-  and the Unicode White_Space table so fence trimming matches Rust exactly).
+* the line/fence/code-span/`[[...]]` byte scanner (with the thought-stream
+  `strip_indent` rule, a small UTF-8 decoder and the Unicode White_Space table
+  so fence trimming matches Rust exactly), returning raw inner spans for
+  `Reference::parse`.
 
 The Blood module also computes a cheap edit-distance lower bound (tokens that
 occur on only one side must be deleted/inserted). If that already exceeds the
@@ -44,7 +47,7 @@ same `None` is returned; parity tests confirm identical results.
 | Clang | 23.1.5 on pzyche; `scripts/blood-cc` wrapper works around the loop-vectorization warning |
 | `verify` Blood package (spec) | 0.1.0, commit `5e39bf1df33b6f948a10ad29dc8060682bf0233d` (`spec/package.lock`) |
 | Runtime | `wasmi` 2.0.6 (pure-Rust WASM interpreter, features `std`, `validate`, `simd`, `auto-dispatch`) |
-| Artifact | `artifacts/aswattha_blood.wasm`, **28,943 bytes**, zero imports, sha256 `0f59c28dc3abe555fdde49d295ae55b18543dbcaecec073631f08051080d7955` |
+| Artifact | `artifacts/aswattha_blood.wasm`, **28,950 bytes**, zero imports, sha256 `69b5c0a61833d33b916bd970dc299f2870acde0d285f7dfede0c769da31b1826` |
 
 ### Why `wasmi` and not `wasmtime`
 
@@ -97,10 +100,11 @@ blood = ["dep:aswattha-blood"]
   `myers_with_backend`; the active path uses `aswattha_blood::word_diff()`.
   `Ok(Some(steps))` is used directly, `Ok(None)` means budget fallback, and any
   `Err` falls back to the local Rust `myers` for that call.
-* `markdown.rs`: `extract_wikilinks` calls `aswattha_blood::link_scan()` on the
-  CRLF-normalized body, slices each raw span, trims with `str::trim()` and
-  drops empty targets; any error or out-of-range/non-char-boundary span falls
-  back to `extract_wikilinks_rust`.
+* `markdown.rs`: `extract_references` (the W11 scanner that `extract_wikilinks`
+  builds on) calls `aswattha_blood::link_scan()` on the CRLF-normalized body,
+  slices each inner span and passes it to `Reference::parse(inner, embed)`;
+  any error or out-of-range/non-char-boundary span falls back to
+  `extract_references_rust`.
 * The CLI and app crates depend on `aswattha-core` with default features, so
   they use Blood automatically when the artifact is available.
 
@@ -128,7 +132,7 @@ Requirements: Blood **0.0.26** at `~/.blood/bin/blood` (or set `BLOOD=...`),
 `blood check` and `blood test`, builds with
 `--target wasm32-unknown-unknown --emit cdylib -o artifacts/aswattha_blood.wasm`
 and prints the sha256. The build is deterministic: a rebuild reproduces the
-same 28,943 bytes and sha256 above.
+same 28,950 bytes and sha256 above.
 
 ### Clang 23.1.5 workaround
 
@@ -203,27 +207,29 @@ cargo run --release -p aswattha-core --example blood_bench
 ASWATTHA_BLOOD=0 cargo run --release -p aswattha-core --example blood_bench
 ```
 
-Measured on pzyche (shared/loaded device, medians of 5, 2026-12-30). "steps"
-is the exact core path after tokenization/prefix-suffix trim; "end-to-end" is
-`aswattha_core::compare` with the active backend. Ratios are Blood/Rust.
+Measured on pzyche (shared device; load average ~8 during the run, so
+absolute times vary ~2× between runs; ratios are from back-to-back runs).
+"steps" is the exact core path after tokenization/prefix-suffix trim;
+"end-to-end" is `aswattha_core::compare` with the active backend. Ratios are
+Blood/Rust.
 
 | Case | in bytes | Blood steps µs | Rust steps µs | ratio | Blood e2e µs | Rust e2e µs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| para200_identical | 2,082 | 1.42 | 0.00 | 341× (overhead) | 47.49 | 46.87 |
-| para200_one_word | 2,082 | 16.50 | 0.11 | 155× | 69.55 | 45.94 |
-| para200_scattered | 2,093 | 434.48 | 10.78 | 40.3× | 521.23 | 184.10 |
-| para200_rewrite | 2,042 | 6,682.54 | 887.05 | 7.5× | 6,938.81 | 2,605.13 |
-| doc2000_scattered | 21,213 | 4,092.09 | 282.78 | 14.5× | 5,000.17 | 2,843.51 |
+| para200_identical | 2,082 | 1.42 | 0.00 | 351× (overhead) | 47.49 | 46.87 |
+| para200_one_word | 2,082 | 16.49 | 0.10 | 157× | 69.55 | 45.94 |
+| para200_scattered | 2,093 | 437.58 | 10.78 | 40.6× | 521.23 | 184.10 |
+| para200_rewrite | 2,042 | 7,514.84 | 1,089.71 | 6.9× | 6,938.81 | 2,605.13 |
+| doc2000_scattered | 21,213 | 4,307.96 | 320.64 | 13.4× | 5,000.17 | 2,843.51 |
 
 Link scan over a generated 10k-note corpus (1,546,829 bytes, 30,000 links):
 
 | Path | Blood | Rust | ratio |
 | --- | ---: | ---: | ---: |
-| `LinkScan::scan` (raw spans) | 39.03 ms | 6.44 ms | 6.1× |
-| `extract_wikilinks` end-to-end (active) | 42.16 ms | 11.05 ms | 3.8× |
+| `LinkScan::scan` (raw inner spans) | 36–39 ms | 6.4–7.4 ms | 5–6× |
+| `extract_wikilinks` end-to-end (active) | 42–46 ms | 11–16 ms | 2.9–3.8× |
 
 Interpretation: the wasmi interpreter makes the Blood backend **slower than
-Rust** in relative terms (diff steps 7–40×, full-vault scan ~6×; end-to-end
+Rust** in relative terms (diff steps 7–40×, full-vault scan ~5–6×; end-to-end
 diff 1.0–2.8× because tokenization/rendering dominate smaller cases). In
 absolute terms latency stays small: view-time diffs are 0.05–7 ms and a full
 10k-note link scan is ~42 ms. Rust remains available via
@@ -243,8 +249,8 @@ absolute terms latency stays small: view-time diffs are 0.05–7 ms and a full
   model network timing. The prune spec bounds the model to 5 moments and
   `KEEP = 2` to keep the state space exhaustible; the rule is parametric and
   the Rust tests cover `keep_auto = 10`.
-* `LinkScan` covers Aswattha's wikilinks (including embeds/aliases/headings/
-  block refs); core has no separate `@mention` syntax today.
+* `LinkScan` covers Aswattha's wikilinks (including embeds, labels, heading
+  anchors and block refs); core has no separate `@mention` syntax today.
 * The Clang 23.1.5 warning is still printed by Blood even with the wrapper;
   the wrapper disables vectorization to avoid the miscompile.
 * The sync-status counterexample is a real bug in `crates/aswattha-sync/src/status.rs`
