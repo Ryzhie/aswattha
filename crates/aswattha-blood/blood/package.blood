@@ -1,0 +1,5 @@
+Package {
+    name: "aswattha_blood"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["blood_diff_steps", "blood_link_scan", "blood_abi_version"] }
+}

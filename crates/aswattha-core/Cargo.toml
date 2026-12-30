@@ -6,7 +6,12 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["blood"]
+blood = ["dep:aswattha-blood"]
+
 [dependencies]
+aswattha-blood = { path = "../aswattha-blood", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 getrandom = "0.3"
 hex = "0.4"

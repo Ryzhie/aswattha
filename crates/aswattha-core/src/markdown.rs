@@ -583,6 +583,33 @@ impl WikilinkKind {
 /// Order is preserved; duplicates are kept so callers can count them.
 pub fn extract_references(body: &str) -> Vec<Reference> {
     let normalized = body.replace("\r\n", "\n");
+    #[cfg(feature = "blood")]
+    {
+        if let Ok(raw) = aswattha_blood::link_scan().scan(&normalized) {
+            if let Some(out) = references_from_raw(&normalized, &raw) {
+                return out;
+            }
+        }
+    }
+    extract_references_rust(&normalized)
+}
+
+#[cfg(feature = "blood")]
+fn references_from_raw(
+    normalized: &str,
+    raw: &[aswattha_blood::RawLink],
+) -> Option<Vec<Reference>> {
+    let mut out = Vec::with_capacity(raw.len());
+    for link in raw {
+        let inner = normalized.get(link.start..link.end)?;
+        if let Some(reference) = Reference::parse(inner, link.embed) {
+            out.push(reference);
+        }
+    }
+    Some(out)
+}
+
+fn extract_references_rust(normalized: &str) -> Vec<Reference> {
     let mut out = Vec::new();
     let mut fence: Option<(char, usize)> = None;
     for line in normalized.split('\n') {
@@ -1065,5 +1092,56 @@ mod tests {
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].target, "Alpha");
         assert_eq!(links[0].anchor, Some(Anchor::Heading("Heading".into())));
+    }
+
+    #[cfg(feature = "blood")]
+    #[test]
+    fn blood_link_scan_matches_rust() {
+        if !aswattha_blood::blood_available() {
+            eprintln!("blood artifact unavailable; skipping link-scan parity test");
+            return;
+        }
+        let fixtures = [
+            "",
+            "no links",
+            "See [[Alpha]] and [[Beta|the beta one]] and [[Gamma#Section]].\n\n![[Image.png]]\n\n`[[not a link]]` and ``[[also not]]``\n\n```\n[[fenced out]]\n```\n\n[[Alpha]] again",
+            "Jump to [[#Heading]] and [[ ]] and [[#^blk_1]] and [[Note#^blk_1|label]] and ![[blk_2]]",
+            "  [[indented two]]\n   [[indented three]]\n    ![[indented four]]",
+            "  ```\n  [[fenced after indent]]\n  ```\n  [[after indented fence]]",
+            "```\r\n[[crlf fence]]\r\n```\r\n[[after]]",
+            "[[ a ]] [[\u{00A0}b\u{00A0}]] [[c^d]] [[e#f|g]] [[h|i#j]]",
+            "\u{00A0}~~~\n[[hidden]]\n~~~\n[[shown]]",
+            "`unclosed [[hidden]]\n[[shown]]",
+            "````\n[[in]]\n```\n[[still]]\n````\n[[out]]",
+            "[[a[b]] [[a]]b]] [[ [[nested]] [[#h]] [[ ]] [[|x]]",
+        ];
+        for body in fixtures {
+            let normalized = body.replace("\r\n", "\n");
+            let rust = extract_references_rust(&normalized);
+            let blood = extract_references(body);
+            assert_eq!(blood, rust, "reference scan differs for {body:?}");
+        }
+        let pieces = [
+            "[[", "]]", "|", "#", "^", "!", "a", "b", "blk_", " ", "\n", "`", "``", "```", "~~~",
+            "  ", "x", "é", "\u{00A0}", "[[a]]", "[[b|c]]", "![[d]]", "[[e#f]]", "[[g^h]]",
+        ];
+        let mut state = 0xD1CE_5EEDu64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for case in 0..300 {
+            let count = (next() % 25) as usize;
+            let mut body = String::new();
+            for _ in 0..count {
+                body.push_str(pieces[(next() % pieces.len() as u64) as usize]);
+            }
+            let normalized = body.replace("\r\n", "\n");
+            let rust = extract_references_rust(&normalized);
+            let blood = extract_references(&body);
+            assert_eq!(blood, rust, "reference scan differs on fuzz case {case}: {body:?}");
+        }
     }
 }

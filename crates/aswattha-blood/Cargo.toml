@@ -1,0 +1,11 @@
+[package]
+name = "aswattha-blood"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Optional Blood 0.0.26 WASM backend for Aswattha core: word-level diff steps and markdown wikilink scanning, with Rust reference fallbacks."
+
+[dependencies]
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "simd", "auto-dispatch"] }

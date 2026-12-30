@@ -214,6 +214,94 @@ fn myers(a: &[String], b: &[String], max_d: usize, work_limit: usize) -> Option<
     None
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MyersBackend {
+    Active,
+    #[allow(dead_code)]
+    Rust,
+    #[allow(dead_code)]
+    Blood,
+}
+
+#[cfg(feature = "blood")]
+fn token_refs(tokens: &[String]) -> Vec<&str> {
+    tokens.iter().map(String::as_str).collect()
+}
+
+#[cfg(feature = "blood")]
+fn blood_steps(
+    a: &[String],
+    b: &[String],
+    max_d: usize,
+    work_limit: usize,
+) -> Option<Option<Vec<Step>>> {
+    use aswattha_blood::WordDiff;
+    let a_refs = token_refs(a);
+    let b_refs = token_refs(b);
+    match aswattha_blood::BloodWordDiff.steps(&a_refs, &b_refs, max_d, work_limit) {
+        Ok(steps) => Some(steps.map(|steps| {
+            steps
+                .into_iter()
+                .map(|step| match step {
+                    aswattha_blood::Step::Equal(i, j) => Step::Equal(i, j),
+                    aswattha_blood::Step::Delete(i) => Step::Delete(i),
+                    aswattha_blood::Step::Insert(j) => Step::Insert(j),
+                })
+                .collect()
+        })),
+        Err(_) => None,
+    }
+}
+
+/// Bounded Myers through the selected backend. The active path uses Blood when
+/// the optional `blood` feature is on and the embedded WASM artifact loads,
+/// falling back to the Rust implementation on any backend error. `max_d` and
+/// `work_limit` are forwarded so both backends cut off at the same point.
+fn myers_with_backend(
+    a: &[String],
+    b: &[String],
+    max_d: usize,
+    work_limit: usize,
+    backend: MyersBackend,
+) -> Option<Vec<Step>> {
+    match backend {
+        MyersBackend::Rust => myers(a, b, max_d, work_limit),
+        MyersBackend::Blood => {
+            #[cfg(feature = "blood")]
+            {
+                if let Some(steps) = blood_steps(a, b, max_d, work_limit) {
+                    return steps;
+                }
+            }
+            myers(a, b, max_d, work_limit)
+        }
+        MyersBackend::Active => {
+            #[cfg(feature = "blood")]
+            {
+                let a_refs = token_refs(a);
+                let b_refs = token_refs(b);
+                match aswattha_blood::word_diff().steps(&a_refs, &b_refs, max_d, work_limit) {
+                    Ok(Some(steps)) => {
+                        return Some(
+                            steps
+                                .into_iter()
+                                .map(|step| match step {
+                                    aswattha_blood::Step::Equal(i, j) => Step::Equal(i, j),
+                                    aswattha_blood::Step::Delete(i) => Step::Delete(i),
+                                    aswattha_blood::Step::Insert(j) => Step::Insert(j),
+                                })
+                                .collect(),
+                        );
+                    }
+                    Ok(None) => return None,
+                    Err(_) => {}
+                }
+            }
+            myers(a, b, max_d, work_limit)
+        }
+    }
+}
+
 /// Compare two texts with the default edit budget.
 pub fn compare(old: &str, new: &str) -> DiffResult {
     compare_with_budget(old, new, DEFAULT_EDIT_BUDGET)
@@ -221,6 +309,15 @@ pub fn compare(old: &str, new: &str) -> DiffResult {
 
 /// Compare two texts with an explicit token-edit budget.
 pub fn compare_with_budget(old: &str, new: &str, edit_budget: usize) -> DiffResult {
+    compare_with_budget_backend(old, new, edit_budget, MyersBackend::Active)
+}
+
+fn compare_with_budget_backend(
+    old: &str,
+    new: &str,
+    edit_budget: usize,
+    backend: MyersBackend,
+) -> DiffResult {
     let a = tokenize(old);
     let b = tokenize(new);
 
@@ -241,7 +338,7 @@ pub fn compare_with_budget(old: &str, new: &str, edit_budget: usize) -> DiffResu
     let steps = if a_mid.is_empty() && b_mid.is_empty() {
         Vec::new()
     } else {
-        match myers(a_mid, b_mid, edit_budget, WORK_LIMIT) {
+        match myers_with_backend(a_mid, b_mid, edit_budget, WORK_LIMIT, backend) {
             Some(s) => s,
             None => {
                 let mut s = Vec::with_capacity(a_mid.len() + b_mid.len());
@@ -435,7 +532,11 @@ pub enum BlockAlign {
 /// Align two lists of block texts, preserving block identity for unchanged and
 /// in-place-edited blocks. Adjacent deletes and inserts are paired as Replace.
 pub fn align_blocks(old: &[String], new: &[String]) -> Vec<BlockAlign> {
-    let steps = myers(old, new, old.len() + new.len() + 1, 16_000_000);
+    align_blocks_backend(old, new, MyersBackend::Active)
+}
+
+fn align_blocks_backend(old: &[String], new: &[String], backend: MyersBackend) -> Vec<BlockAlign> {
+    let steps = myers_with_backend(old, new, old.len() + new.len() + 1, 16_000_000, backend);
     let steps = match steps {
         Some(s) => s,
         None => {
@@ -712,5 +813,134 @@ mod tests {
             ]
         );
         assert!(align_blocks(&[], &[]).is_empty());
+    }
+
+    #[cfg(feature = "blood")]
+    #[test]
+    fn blood_backend_matches_rust_on_fixtures_and_fuzz() {
+        if !aswattha_blood::blood_available() {
+            eprintln!("blood artifact unavailable; skipping backend parity test");
+            return;
+        }
+        let fixtures = [
+            ("", ""),
+            ("", "hello world"),
+            ("hello world", ""),
+            ("The quick brown fox.", "The quick brown fox."),
+            ("It slowly becomes clear.", "It starts to become clear."),
+            ("Café naïve — one 😀.", "Café naïve — two 😀."),
+            ("don't stop; it's fine", "it’s fine to stop"),
+            (
+                "line one\nline two\n\nparagraph",
+                "line one\nline 2\n\nparagraph",
+            ),
+        ];
+        for (old, new) in fixtures {
+            for budget in [0usize, 1, 2, 10, DEFAULT_EDIT_BUDGET] {
+                let rust = compare_with_budget_backend(old, new, budget, MyersBackend::Rust);
+                let blood = compare_with_budget_backend(old, new, budget, MyersBackend::Blood);
+                assert_eq!(
+                    blood, rust,
+                    "backends differ for {old:?} -> {new:?} (budget {budget})"
+                );
+            }
+        }
+        let words = [
+            "alpha", "beta", "gamma", "delta", "epsilon", " ", "\n\n", "café", "😀", ".", ",",
+        ];
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for case in 0..250 {
+            let len = (next() % 40) as usize;
+            let mut old = String::new();
+            for _ in 0..len {
+                old.push_str(words[(next() % words.len() as u64) as usize]);
+            }
+            let mut new = old.clone();
+            if case % 2 == 0 {
+                let edits = 1 + (next() % 5) as usize;
+                for _ in 0..edits {
+                    let pos = if new.is_empty() {
+                        0
+                    } else {
+                        (next() as usize) % (new.len() + 1)
+                    };
+                    if !new.is_char_boundary(pos) {
+                        continue;
+                    }
+                    match next() % 3 {
+                        0 => new.insert_str(pos, words[(next() % words.len() as u64) as usize]),
+                        1 => {
+                            let end = (pos + 1 + (next() % 4) as usize).min(new.len());
+                            let end = (0..=end)
+                                .rev()
+                                .find(|&i| new.is_char_boundary(i))
+                                .unwrap_or(pos);
+                            if end > pos {
+                                new.replace_range(pos..end, "");
+                            }
+                        }
+                        _ => {
+                            let end = (pos + 1 + (next() % 4) as usize).min(new.len());
+                            let end = (0..=end)
+                                .rev()
+                                .find(|&i| new.is_char_boundary(i))
+                                .unwrap_or(pos);
+                            if end > pos {
+                                new.replace_range(
+                                    pos..end,
+                                    words[(next() % words.len() as u64) as usize],
+                                );
+                            }
+                        }
+                    }
+                }
+            } else {
+                let len2 = (next() % 40) as usize;
+                new.clear();
+                for _ in 0..len2 {
+                    new.push_str(words[(next() % words.len() as u64) as usize]);
+                }
+            }
+            let budget = [0usize, 1, 3, 10, 1000][(next() % 5) as usize];
+            let rust = compare_with_budget_backend(&old, &new, budget, MyersBackend::Rust);
+            let blood = compare_with_budget_backend(&old, &new, budget, MyersBackend::Blood);
+            assert_eq!(blood, rust, "backends differ on fuzz case {case}");
+        }
+    }
+
+    #[cfg(feature = "blood")]
+    #[test]
+    fn align_blocks_blood_backend_matches_rust() {
+        if !aswattha_blood::blood_available() {
+            return;
+        }
+        let cases: Vec<(Vec<String>, Vec<String>)> = vec![
+            (
+                vec!["A".into(), "B".into(), "C".into(), "D".into()],
+                vec![
+                    "A".into(),
+                    "B edited".into(),
+                    "C".into(),
+                    "E".into(),
+                    "D".into(),
+                ],
+            ),
+            (vec!["A".into(), "B".into()], vec!["A".into()]),
+            (vec!["A".into(), "B".into()], vec!["X".into(), "Y".into()]),
+            (vec![], vec![]),
+            (vec![], vec!["new".into()]),
+            (vec!["same".into(); 12], vec!["same".into(); 12]),
+        ];
+        for (old, new) in cases {
+            let rust = align_blocks_backend(&old, &new, MyersBackend::Rust);
+            let blood = align_blocks_backend(&old, &new, MyersBackend::Blood);
+            assert_eq!(blood, rust);
+        }
     }
 }

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# BLOOD_CC wrapper for Clang 23.1.5 (Blood 0.0.26 warns about a known
+# loop-vectorization miscompile at -O2/-O3 on that version). Inserts the
+# vectorizer opt-outs before `--`, where Blood places the input .ll file.
+set -euo pipefail
+CLANG="${CLANG:-/usr/bin/clang}"
+new=()
+for a in "$@"; do
+    if [ "$a" = "--" ]; then
+        new+=("-fno-vectorize" "-fno-slp-vectorize")
+    fi
+    new+=("$a")
+done
+exec "$CLANG" "${new[@]}"

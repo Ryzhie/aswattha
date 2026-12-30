@@ -1,0 +1,659 @@
+namespace aswattha_blood
+
+// Aswattha's Blood module: the compute core of the word-level diff and the
+// markdown link scanner, exported over a C ABI (wasm32-unknown-unknown cdylib).
+//
+// Rust owns what needs Unicode tables and the vault model (tokenization of
+// text, trimming targets, rendering runs). Blood owns the two hot byte-level
+// algorithms:
+//
+// 1. `blood_diff_steps`: bounded Myers shortest-edit-script over caller-supplied
+//    tokens. Inputs are the token bytes plus a u32 LE boundary array (n + 1
+//    entries) for each side, an edit budget (`max_d`) and a `work_limit`.
+//    Output: 12-byte LE records { tag: u32, a: u32, b: u32 } in forward order:
+//      tag 0 = equal(a, b), tag 1 = delete(a), tag 2 = insert(b)
+//    where a/b are token indices. Returns bytes written (>= 0), -1 when the
+//    budget or work limit is exceeded (caller falls back to one coarse change),
+//    or -(required_bytes) when `out` is too small (required is a multiple of
+//    12, so -1 is unambiguous). The tie-breaking, budget and work accounting
+//    are a line-for-line port of aswattha-core's bounded Myers so both
+//    backends return byte-identical edit scripts.
+//
+// 2. `blood_link_scan`: markdown reference scanner. Input: UTF-8 text with
+//    CRLF already normalized to LF. Per line, strips the thought-stream branch
+//    indentation (leading spaces in pairs, matching core's `strip_indent`),
+//    skips fenced code blocks (``` / ~~~) and inline code spans, and emits one
+//    12-byte LE record { start: u32, end: u32, flags: u32 } per `[[...]]`
+//    occurrence: the inner span between `[[` and `]]`; flags bit 0 = embed
+//    (`!` before `[[`). Rust passes the inner text to `Reference::parse` for
+//    targets, `#` anchors, `^` blocks and `|` labels.
+//    Same two-call size protocol.
+//
+// `blood_abi_version()` returns 1 (checked by the Rust loader).
+
+const TAG_EQUAL: u32 = 0
+const TAG_DELETE: u32 = 1
+const TAG_INSERT: u32 = 2
+
+@derive(Copy)
+pub struct Step {
+    tag: u32,
+    a: u32,
+    b: u32,
+}
+
+@derive(Copy)
+pub struct Fence {
+    ch: u8,
+    len: u32,
+    on: bool,
+}
+
+@derive(Copy)
+pub struct Decoded {
+    cp: u32,
+    w: u64,
+}
+
+fn read_u32(b: [u8], off: u64) -> u32 {
+    b[off].to_u32() | (b[off + 1].to_u32() << 8) | (b[off + 2].to_u32() << 16) | (b[off + 3].to_u32() << 24)
+}
+
+fn push_u32(mut buf: Vec<u8>, x: u32) {
+    buf.push((x & 255).to_u8())
+    buf.push(((x >> 8) & 255).to_u8())
+    buf.push(((x >> 16) & 255).to_u8())
+    buf.push(((x >> 24) & 255).to_u8())
+}
+
+fn load_bounds(bounds: [u8]) -> Vec<u32> {
+    let out: Vec<u32> = Vec.new()
+    if bounds.len() % 4 != 0 {
+        return out
+    }
+    let count = bounds.len() / 4
+    let i: u64 = 0
+    while i < count {
+        out.push(read_u32(bounds, i * 4))
+        i += 1
+    }
+    out
+}
+
+fn tok_eq(a: [u8], sa: [u32], b: [u8], sb: [u32], i: u64, j: u64) -> bool {
+    let a0 = sa[i].to_u64()
+    let a1 = sa[i + 1].to_u64()
+    let b0 = sb[j].to_u64()
+    let b1 = sb[j + 1].to_u64()
+    if a1 - a0 != b1 - b0 {
+        return false
+    }
+    let len = a1 - a0
+    let k: u64 = 0
+    while k < len {
+        if a[a0 + k] != b[b0 + k] {
+            return false
+        }
+        k += 1
+    }
+    true
+}
+
+fn token_hash(text: [u8], starts: [u32], i: u64) -> u64 {
+    let s = starts[i].to_u64()
+    let e = starts[i + 1].to_u64()
+    let h: u64 = 1469598103934665
+    let k = s
+    while k < e {
+        h = (h * 131 + text[k].to_u64()) & 281474976710655
+        k += 1
+    }
+    h
+}
+
+fn token_hashes(text: [u8], starts: [u32], n: u64) -> Vec<u64> {
+    let out: Vec<u64> = Vec.with_capacity(n)
+    let i: u64 = 0
+    while i < n {
+        out.push(token_hash(text, starts, i))
+        i += 1
+    }
+    out
+}
+
+// Counts tokens in sorted `xs` whose value does not occur anywhere in sorted
+// `ys` (multiplicity preserved). A hash collision can only make the count
+// smaller, so the result is a safe lower bound on unmatched tokens.
+fn count_unmatched(xs: [u64], ys: [u64]) -> u64 {
+    let i: u64 = 0
+    let j: u64 = 0
+    let unmatched: u64 = 0
+    while i < xs.len() {
+        let x = xs[i]
+        while j < ys.len() && ys[j] < x {
+            j += 1
+        }
+        if j < ys.len() && ys[j] == x {
+            while i < xs.len() && xs[i] == x {
+                i += 1
+            }
+            while j < ys.len() && ys[j] == x {
+                j += 1
+            }
+        } else {
+            while i < xs.len() && xs[i] == x {
+                unmatched += 1
+                i += 1
+            }
+        }
+    }
+    unmatched
+}
+
+// Bounded Myers (forward D-paths with a trace, then backtrack). `trace` stores
+// only the k window each depth can read: depth d keeps k in [-(d+1), d+1],
+// whose base offset is d*d + 2*d.
+fn myers(a: [u8], sa: [u32], b: [u8], sb: [u32], n: u64, m: u64, max_d: u64, work_limit: u64) -> Option<Vec<Step>> {
+    if n == 0 && m == 0 {
+        let empty: Vec<Step> = Vec.new()
+        return .Some(empty)
+    }
+    let max = n + m
+    let d_limit = if max_d < max { max_d } else { max }
+    // Tokens absent from the other side must each be deleted or inserted; if
+    // that lower bound already exceeds the edit budget, Myers is guaranteed to
+    // return None. This keeps the budget fallback instant on wholesale
+    // rewrites instead of interpreting 1000 D-paths to discover the same fact.
+    let ha = token_hashes(a, sa, n)
+    let hb = token_hashes(b, sb, m)
+    ha.sort()
+    hb.sort()
+    let unmatched = count_unmatched(ha, hb) + count_unmatched(hb, ha)
+    if unmatched > d_limit {
+        return .None
+    }
+    let size = 2 * max + 3
+    let offset = max.to_i64() + 1
+    let v: Vec<i64> = Vec.filled(size, 0)
+    let trace: Vec<i64> = Vec.new()
+    let work: u64 = 0
+    let d: u64 = 0
+    while d <= d_limit {
+        let kk: u64 = 0
+        let count = 2 * d + 3
+        while kk < count {
+            let k = kk.to_i64() - d.to_i64() - 1
+            trace.push(v[(k + offset).to_u64()])
+            kk += 1
+        }
+        let di = d.to_i64()
+        let k: i64 = -di
+        while k <= di {
+            work += 1
+            if work > work_limit {
+                return .None
+            }
+            let idx = (k + offset).to_u64()
+            let x: i64 = 0
+            if k == -di || (k != di && v[idx - 1] < v[idx + 1]) {
+                x = v[idx + 1]
+            } else {
+                x = v[idx - 1] + 1
+            }
+            let y: i64 = x - k
+            while x >= 0 && y >= 0 && x.to_u64() < n && y.to_u64() < m && tok_eq(a, sa, b, sb, x.to_u64(), y.to_u64()) {
+                x += 1
+                y += 1
+                work += 1
+                if work > work_limit {
+                    return .None
+                }
+            }
+            v[idx] = x
+            if x.to_u64() >= n && y.to_u64() >= m {
+                let steps: Vec<Step> = Vec.new()
+                let bx: i64 = n.to_i64()
+                let by: i64 = m.to_i64()
+                let bd: i64 = d.to_i64()
+                while bd >= 0 {
+                    let back_d = bd.to_u64()
+                    let bdi = back_d.to_i64()
+                    let vd_base = back_d * back_d + 2 * back_d
+                    let bk = bx - by
+                    let i_m1 = vd_base + (bk - 1 + bdi + 1).to_u64()
+                    let i_p1 = vd_base + (bk + 1 + bdi + 1).to_u64()
+                    let prev_k: i64 = 0
+                    if bk == -bdi || (bk != bdi && trace[i_m1] < trace[i_p1]) {
+                        prev_k = bk + 1
+                    } else {
+                        prev_k = bk - 1
+                    }
+                    let prev_x = trace[vd_base + (prev_k + bdi + 1).to_u64()]
+                    let prev_y = prev_x - prev_k
+                    while bx > prev_x && by > prev_y && bx > 0 && by > 0 {
+                        bx -= 1
+                        by -= 1
+                        steps.push(Step { tag: TAG_EQUAL, a: bx.to_u32(), b: by.to_u32() })
+                    }
+                    if back_d > 0 {
+                        if bx == prev_x {
+                            by -= 1
+                            steps.push(Step { tag: TAG_INSERT, a: 0, b: by.to_u32() })
+                        } else {
+                            bx -= 1
+                            steps.push(Step { tag: TAG_DELETE, a: bx.to_u32(), b: 0 })
+                        }
+                    }
+                    bd -= 1
+                }
+                return .Some(steps)
+            }
+            k += 2
+        }
+        d += 1
+    }
+    .None
+}
+
+fn serialize_steps(steps: [Step], mut out: Vec<u8>) {
+    let i = steps.len()
+    while i > 0 {
+        i -= 1
+        let s = steps[i]
+        push_u32(mut out, s.tag)
+        push_u32(mut out, s.a)
+        push_u32(mut out, s.b)
+    }
+}
+
+@export("blood_diff_steps")
+pub fn blood_diff_steps(a: [u8], a_bounds: [u8], b: [u8], b_bounds: [u8], max_d: u64, work_limit: u64, mut out: [u8]) -> i64 {
+    let sa = load_bounds(a_bounds)
+    let sb = load_bounds(b_bounds)
+    if sa.len() == 0 || sb.len() == 0 {
+        return -1
+    }
+    if sa[sa.len() - 1].to_u64() > a.len() || sb[sb.len() - 1].to_u64() > b.len() {
+        return -1
+    }
+    let n = sa.len() - 1
+    let m = sb.len() - 1
+    let found = myers(a, sa, b, sb, n, m, max_d, work_limit)
+    let .Some(steps) = found else {
+        return -1
+    }
+    let res: Vec<u8> = Vec.with_capacity(steps.len() * 12)
+    serialize_steps(steps, mut res)
+    let need = res.len()
+    if out.len() < need {
+        return -(need.to_i64())
+    }
+    let i: u64 = 0
+    while i < need {
+        out[i] = res[i]
+        i += 1
+    }
+    need.to_i64()
+}
+
+// --- markdown wikilink scanner -------------------------------------------------
+
+// Unicode White_Space code points, matching Rust's char::is_whitespace.
+fn is_ws_cp(cp: u32) -> bool {
+    cp == 9 || cp == 10 || cp == 11 || cp == 12 || cp == 13 || cp == 32 || cp == 133 || cp == 160 || cp == 5760
+        || (cp >= 8192 && cp <= 8202) || cp == 8232 || cp == 8233 || cp == 8239 || cp == 8287 || cp == 12288
+}
+
+fn cp_width(b: u8) -> u64 {
+    if b < 128 {
+        1
+    } else if b < 224 {
+        2
+    } else if b < 240 {
+        3
+    } else {
+        4
+    }
+}
+
+fn decode_at(text: [u8], i: u64, end: u64) -> Decoded {
+    let b0 = text[i]
+    let w = cp_width(b0)
+    if w == 1 || i + w > end {
+        return Decoded { cp: b0.to_u32(), w: 1 }
+    }
+    let b1 = text[i + 1].to_u32()
+    if w == 2 {
+        return Decoded { cp: ((b0.to_u32() & 31) << 6) | (b1 & 63), w: 2 }
+    }
+    let b2 = text[i + 2].to_u32()
+    if w == 3 {
+        return Decoded { cp: ((b0.to_u32() & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63), w: 3 }
+    }
+    let b3 = text[i + 3].to_u32()
+    Decoded { cp: ((b0.to_u32() & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63), w: 4 }
+}
+
+fn decode_prev(text: [u8], start: u64, end: u64) -> Decoded {
+    let p = end - 1
+    let back: u64 = 0
+    while p > start && (text[p].to_u32() & 192) == 128 && back < 3 {
+        p -= 1
+        back += 1
+    }
+    let d = decode_at(text, p, end)
+    if p + d.w != end {
+        return Decoded { cp: text[end - 1].to_u32(), w: 1 }
+    }
+    d
+}
+
+fn trim_start_line(text: [u8], ls: u64, le: u64) -> u64 {
+    let i = ls
+    while i < le {
+        let d = decode_at(text, i, le)
+        if !is_ws_cp(d.cp) {
+            break
+        }
+        i += d.w
+    }
+    i
+}
+
+fn trim_end_line(text: [u8], ls: u64, le: u64) -> u64 {
+    let e = le
+    while e > ls {
+        let d = decode_prev(text, ls, e)
+        if !is_ws_cp(d.cp) {
+            break
+        }
+        e -= d.w
+    }
+    e
+}
+
+fn opening_fence(text: [u8], ls: u64, le: u64) -> Option<Fence> {
+    let ts = trim_start_line(text, ls, le)
+    if ts >= le {
+        return .None
+    }
+    let first = text[ts]
+    if first != 96 && first != 126 {
+        return .None
+    }
+    let len: u32 = 0
+    while ts + len.to_u64() < le && text[ts + len.to_u64()] == first {
+        len += 1
+    }
+    if len < 3 {
+        return .None
+    }
+    if first == 96 {
+        let j = ts + len.to_u64()
+        while j < le {
+            if text[j] == 96 {
+                return .None
+            }
+            j += 1
+        }
+    }
+    .Some(Fence { ch: first, len: len, on: true })
+}
+
+fn is_closing_fence(text: [u8], ls: u64, le: u64, ch: u8, min_len: u32) -> bool {
+    let s = trim_start_line(text, ls, le)
+    let e = trim_end_line(text, s, le)
+    if e - s < min_len.to_u64() {
+        return false
+    }
+    let len: u32 = 0
+    while s + len.to_u64() < e && text[s + len.to_u64()] == ch {
+        len += 1
+    }
+    if len < min_len {
+        return false
+    }
+    s + len.to_u64() == e
+}
+
+fn scan_line(text: [u8], ls: u64, le: u64, mut out: Vec<u8>) {
+    let i: u64 = ls
+    while i < le {
+        let c = text[i]
+        if c == 96 {
+            let run: u64 = 0
+            while i + run < le && text[i + run] == 96 {
+                run += 1
+            }
+            i += run
+            let found = false
+            while i < le {
+                if text[i] == 96 {
+                    let close: u64 = 0
+                    while i + close < le && text[i + close] == 96 {
+                        close += 1
+                    }
+                    if close == run {
+                        i += close
+                        found = true
+                        break
+                    }
+                    i += close
+                } else {
+                    i += 1
+                }
+            }
+            if !found {
+                break
+            }
+        } else if c == 91 && i + 1 < le && text[i + 1] == 91 {
+            let from = i + 2
+            let j = from
+            let close: i64 = -1
+            while j + 1 < le {
+                if text[j] == 93 && text[j + 1] == 93 {
+                    close = j.to_i64()
+                    break
+                }
+                j += 1
+            }
+            if close >= 0 {
+                let end = close.to_u64()
+                let flags: u32 = 0
+                if i > ls && text[i - 1] == 33 {
+                    flags = 1
+                }
+                push_u32(mut out, from.to_u32())
+                push_u32(mut out, end.to_u32())
+                push_u32(mut out, flags)
+                i = end + 2
+            } else {
+                i += 1
+            }
+        } else {
+            i += 1
+        }
+    }
+}
+
+fn scan_wikilinks(text: [u8], mut out: Vec<u8>) {
+    let n = text.len()
+    let ls: u64 = 0
+    let fence = Fence { ch: 0, len: 0, on: false }
+    while ls <= n {
+        let le = ls
+        while le < n && text[le] != 10 {
+            le += 1
+        }
+        let spaces: u64 = 0
+        while ls + spaces < le && text[ls + spaces] == 32 {
+            spaces += 1
+        }
+        let cs = ls + (spaces / 2) * 2
+        let skip = false
+        if fence.on {
+            if is_closing_fence(text, cs, le, fence.ch, fence.len) {
+                fence.on = false
+            }
+            skip = true
+        } else {
+            let fi = opening_fence(text, cs, le)
+            if fi is .Some(f) {
+                fence = Fence { ch: f.ch, len: f.len, on: true }
+                skip = true
+            }
+        }
+        if !skip {
+            scan_line(text, cs, le, mut out)
+        }
+        if le >= n {
+            break
+        }
+        ls = le + 1
+    }
+}
+
+@export("blood_link_scan")
+pub fn blood_link_scan(text: [u8], mut out: [u8]) -> i64 {
+    let res: Vec<u8> = Vec.new()
+    scan_wikilinks(text, mut res)
+    let need = res.len()
+    if out.len() < need {
+        return -(need.to_i64())
+    }
+    let i: u64 = 0
+    while i < need {
+        out[i] = res[i]
+        i += 1
+    }
+    need.to_i64()
+}
+
+@export("blood_abi_version")
+pub fn blood_abi_version() -> u32 {
+    1
+}
+
+// --- tests ---------------------------------------------------------------------
+
+fn bounds_from_lens(lens: [u32]) -> Vec<u8> {
+    let b: Vec<u8> = Vec.new()
+    push_u32(mut b, 0)
+    let off: u32 = 0
+    for l in lens {
+        off += l
+        push_u32(mut b, off)
+    }
+    b
+}
+
+fn starts_from_lens(lens: [u32]) -> Vec<u32> {
+    let s: Vec<u32> = Vec.new()
+    s.push(0)
+    let off: u32 = 0
+    for l in lens {
+        off += l
+        s.push(off)
+    }
+    s
+}
+
+test "diff steps: single word replacement" {
+    let a = b"xy"
+    let b = b"xz"
+    let sa = starts_from_lens([1, 1])
+    let sb = starts_from_lens([1, 1])
+    let found = myers(a, sa, b, sb, 2, 2, 10, 1000)
+    let .Some(steps) = found else { assert false }
+    assert steps.len() == 3
+    assert steps[0].tag == TAG_INSERT && steps[0].b == 1
+    assert steps[1].tag == TAG_DELETE && steps[1].a == 1
+    assert steps[2].tag == TAG_EQUAL && steps[2].a == 0 && steps[2].b == 0
+}
+
+test "diff steps: budget exceeded returns none" {
+    let a = b"abc"
+    let b = b"xyz"
+    let sa = starts_from_lens([1, 1, 1])
+    let sb = starts_from_lens([1, 1, 1])
+    let tight = myers(a, sa, b, sb, 3, 3, 1, 1000)
+    assert tight is .None
+    let loose = myers(a, sa, b, sb, 3, 3, 6, 1000)
+    assert loose.is_some()
+}
+
+test "diff steps: work limit returns none" {
+    let a = b"abc"
+    let b = b"abc"
+    let sa = starts_from_lens([1, 1, 1])
+    let sb = starts_from_lens([1, 1, 1])
+    let tight = myers(a, sa, b, sb, 3, 3, 10, 2)
+    assert tight is .None
+}
+
+test "link scan: basic, alias, heading, embed inner spans" {
+    let text = b"See [[Alpha]] and [[Beta|the beta]] and [[Gamma#Sec]].\n\n![[Image.png]]\n"
+    let out: Vec<u8> = Vec.new()
+    scan_wikilinks(text, mut out)
+    assert out.len() == 4 * 12
+    assert read_u32(out, 0) == 6 && read_u32(out, 4) == 11 && read_u32(out, 8) == 0
+    assert read_u32(out, 12) == 20 && read_u32(out, 16) == 33 && read_u32(out, 20) == 0
+    assert read_u32(out, 24) == 42 && read_u32(out, 28) == 51 && read_u32(out, 32) == 0
+    assert read_u32(out, 36) == 59 && read_u32(out, 40) == 68 && read_u32(out, 44) == 1
+}
+
+test "link scan: heading-only and blank inner spans" {
+    let text = b"[[#Heading]] and [[ ]]"
+    let out: Vec<u8> = Vec.new()
+    scan_wikilinks(text, mut out)
+    assert out.len() == 2 * 12
+    assert read_u32(out, 0) == 2 && read_u32(out, 4) == 10
+    assert read_u32(out, 12) == 19 && read_u32(out, 16) == 20
+}
+
+test "link scan: fences and inline code are skipped" {
+    let text = b"`[[no]]` and ``[[also no]]``\n```\n[[fenced]]\n```\n[[yes]]\n"
+    let out: Vec<u8> = Vec.new()
+    scan_wikilinks(text, mut out)
+    assert out.len() == 12
+    let s = read_u32(out, 0)
+    let e = read_u32(out, 4)
+    assert e - s == 3
+}
+
+test "link scan: unclosed inline backtick hides the rest of the line" {
+    let text = b"before `[[hidden]] after\n[[shown]]"
+    let out: Vec<u8> = Vec.new()
+    scan_wikilinks(text, mut out)
+    assert out.len() == 12
+    assert read_u32(out, 0) == 27 && read_u32(out, 4) == 32
+}
+
+test "link scan: unicode whitespace around a fence is trimmed" {
+    let text: Vec<u8> = Vec.new()
+    text.push(194)
+    text.push(160)
+    text.push(96)
+    text.push(96)
+    text.push(96)
+    text.push(10)
+    text.push(91)
+    text.push(91)
+    text.push(120)
+    text.push(93)
+    text.push(93)
+    text.push(10)
+    text.push(96)
+    text.push(96)
+    text.push(96)
+    text.push(10)
+    text.push(91)
+    text.push(91)
+    text.push(121)
+    text.push(93)
+    text.push(93)
+    let out: Vec<u8> = Vec.new()
+    scan_wikilinks(text, mut out)
+    assert out.len() == 12
+    assert read_u32(out, 0) == 18 && read_u32(out, 4) == 19
+}

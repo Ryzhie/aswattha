@@ -1,0 +1,247 @@
+namespace aswattha_spec
+
+// Model of `aswattha-core`'s capture/prune rule (`history::prune_candidates`):
+// per take, auto moments older than 90 days beyond the newest `keep_auto` are
+// pruned; manual moments are never candidates; moments pinned by a note-moment
+// are never candidates.
+//
+// The model is a small state machine over a single take with at most 5 live
+// moments and `KEEP = 2` (the implementation passes `KEEP_AUTO_MOMENTS = 10`;
+// the rule is parametric in `keep_auto`, and the Rust tests cover 10). Each
+// slot is a 3-bit tag: bit0 manual, bit1 old (>90d), bit2 pinned.
+// Actions append a moment of one of five shapes or run prune. Slot order is
+// creation order, so newest-first is index-descending, exactly as
+// `prune_candidates` sorts by `(created_at, id)` descending.
+//
+// Safety invariants checked on every reachable state:
+//   * manual moments are never pruned
+//   * pinned moments are never pruned
+//   * fresh (<=90d) auto moments are never pruned
+//   * prune is idempotent: an immediate second prune removes nothing
+//   * after a prune, no old unpinned auto moment survives beyond the newest KEEP
+//
+// The model is checked exhaustively with verify.spec; a second model with a
+// planted bug (`bug: true`: prune ignores the pinned flag) is checked to prove
+// the invariants catch a real rule violation.
+
+const KEEP: u64 = 2
+const MAX_MOMENTS: u64 = 5
+
+const F_MANUAL: u32 = 1
+const F_OLD: u32 = 2
+const F_PINNED: u32 = 4
+
+@derive(Copy, Eq, Hash)
+pub struct PruneState {
+    pub n: u64,
+    pub tags: u32,
+    pub last_prune: bool,
+    pub bad: u32,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum PruneAct {
+    AddOldUnpinned,
+    AddOldPinned,
+    AddFreshUnpinned,
+    AddFreshPinned,
+    AddManualOld,
+    Prune,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct PruneModel {
+    pub bug: bool,
+}
+
+fn tag_at(s: PruneState, i: u64) -> u32 {
+    (s.tags >> (3 * i).to_u32()) & 7
+}
+
+fn pack_tags(tags: [u32]) -> u32 {
+    let out: u32 = 0
+    let i: u64 = 0
+    while i < tags.len() {
+        out = out | (tags[i] << (3 * i).to_u32())
+        i += 1
+    }
+    out
+}
+
+fn prune_state(m: PruneModel, s: PruneState) -> PruneState {
+    let live: Vec<u32> = Vec.with_capacity(s.n)
+    let i: u64 = 0
+    while i < s.n {
+        live.push(tag_at(s, i))
+        i += 1
+    }
+    let drop: Vec<bool> = Vec.filled(s.n, false)
+    let autos_seen: u64 = 0
+    let idx: i64 = s.n.to_i64() - 1
+    while idx >= 0 {
+        let j = idx.to_u64()
+        let tag = live[j]
+        let is_auto = (tag & F_MANUAL) == 0
+        if is_auto {
+            autos_seen += 1
+            if autos_seen > KEEP {
+                let old = (tag & F_OLD) != 0
+                let pinned = (tag & F_PINNED) != 0
+                if old && (m.bug || !pinned) {
+                    drop[j] = true
+                }
+            }
+        }
+        idx -= 1
+    }
+    let kept: Vec<u32> = Vec.new()
+    let removed: u64 = 0
+    let bad_bits: u32 = 0
+    let k: u64 = 0
+    while k < s.n {
+        let tag = live[k]
+        if drop[k] {
+            removed += 1
+            if (tag & F_MANUAL) != 0 {
+                bad_bits = bad_bits | 1
+            }
+            if (tag & F_PINNED) != 0 {
+                bad_bits = bad_bits | 2
+            }
+            if (tag & F_OLD) == 0 {
+                bad_bits = bad_bits | 4
+            }
+        } else {
+            kept.push(tag)
+        }
+        k += 1
+    }
+    if s.last_prune && removed > 0 {
+        bad_bits = bad_bits | 8
+    }
+    PruneState {
+        n: kept.len(),
+        tags: pack_tags(kept),
+        last_prune: true,
+        bad: s.bad | bad_bits,
+    }
+}
+
+fn append(s: PruneState, tag: u32) -> Option<PruneState> {
+    if s.n >= MAX_MOMENTS {
+        return .None
+    }
+    let shifted = s.tags | (tag << (3 * s.n).to_u32())
+    Option.Some(PruneState {
+        n: s.n + 1,
+        tags: shifted,
+        last_prune: false,
+        bad: s.bad,
+    })
+}
+
+impl verify.Model<PruneState, PruneAct> for PruneModel {
+    fn init(_m: Self, mut out: Vec<PruneState>) {
+        out.push(PruneState { n: 0, tags: 0, last_prune: false, bad: 0 })
+    }
+
+    fn actions(_m: Self, s: PruneState, mut out: Vec<PruneAct>) {
+        if s.n < MAX_MOMENTS {
+            out.push(PruneAct.AddOldUnpinned)
+            out.push(PruneAct.AddOldPinned)
+            out.push(PruneAct.AddFreshUnpinned)
+            out.push(PruneAct.AddFreshPinned)
+            out.push(PruneAct.AddManualOld)
+        }
+        out.push(PruneAct.Prune)
+    }
+
+    fn step(m: Self, s: PruneState, a: PruneAct) -> Option<PruneState> {
+        match a {
+            PruneAct.AddOldUnpinned => append(s, F_OLD),
+            PruneAct.AddOldPinned => append(s, F_OLD | F_PINNED),
+            PruneAct.AddFreshUnpinned => append(s, 0),
+            PruneAct.AddFreshPinned => append(s, F_PINNED),
+            PruneAct.AddManualOld => append(s, F_MANUAL | F_OLD),
+            PruneAct.Prune => Option.Some(prune_state(m, s)),
+        }
+    }
+
+    fn check(_m: Self, s: PruneState, mut broken: Vec<verify.FailureId>) {
+        if (s.bad & 1) != 0 {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("manual_pruned")))
+        }
+        if (s.bad & 2) != 0 {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("pinned_pruned")))
+        }
+        if (s.bad & 4) != 0 {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("fresh_pruned")))
+        }
+        if (s.bad & 8) != 0 {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("prune_not_idempotent")))
+        }
+        if s.last_prune {
+            let autos_seen: u64 = 0
+            let idx: i64 = s.n.to_i64() - 1
+            while idx >= 0 {
+                let tag = tag_at(s, idx.to_u64())
+                if (tag & F_MANUAL) == 0 {
+                    autos_seen += 1
+                    if autos_seen > KEEP && (tag & F_OLD) != 0 && (tag & F_PINNED) == 0 {
+                        broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("old_unpinned_beyond_keep_survived")))
+                    }
+                }
+                idx -= 1
+            }
+        }
+    }
+}
+
+impl verify.Named<PruneAct> for PruneModel {
+    fn action_name(_m: Self, a: PruneAct) -> str {
+        match a {
+            PruneAct.AddOldUnpinned => "add_old_unpinned",
+            PruneAct.AddOldPinned => "add_old_pinned",
+            PruneAct.AddFreshUnpinned => "add_fresh_unpinned",
+            PruneAct.AddFreshPinned => "add_fresh_pinned",
+            PruneAct.AddManualOld => "add_manual_old",
+            PruneAct.Prune => "prune",
+        }
+    }
+}
+
+test "capture-prune rule: every invariant proved over all sequences" {
+    let sp = verify.spec<PruneModel, PruneState, PruneAct>(PruneModel { bug: false })
+    let space = sp.explore(.{ name: "capture_prune", deadlock: false })
+    assert space.is_exhausted()
+    assert space.states_len() > 0
+}
+
+test "capture-prune rule: planted bug (prune ignores pinned) is caught" {
+    let sp = verify.spec<PruneModel, PruneState, PruneAct>(PruneModel { bug: true })
+    let res = sp.try_explore(.{ name: "capture_prune_bug", deadlock: false })
+    match res.verdict {
+        .Violated { id, .. } => match id.kind {
+            .Custom(label) => assert label == "pinned_pruned",
+            _ => assert false,
+        },
+        _ => assert false,
+    }
+}
+
+test "capture-prune rule: proof stats (6308 states, 13158 edges, depth 7)" {
+    let sp = verify.spec<PruneModel, PruneState, PruneAct>(PruneModel { bug: false })
+    let res = sp.try_explore(.{ name: "capture_prune", deadlock: false })
+    match res.verdict {
+        .Proved { stats } => match stats {
+            .Graph { states, edges, depth, .. } => {
+                assert states == 6308
+                assert edges == 13158
+                assert depth == 7
+            }
+            _ => assert false,
+        },
+        _ => assert false,
+    }
+    assert res.space.states_len() == 6308
+}

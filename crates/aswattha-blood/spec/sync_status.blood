@@ -1,0 +1,251 @@
+namespace aswattha_spec
+
+// Model of `aswattha-sync`'s `StatusBoard` (`crates/aswattha-sync/src/status.rs`)
+// with one vault and one doc, stated as the implementation actually behaves.
+//
+// The model is checked exhaustively with pkg/verify's `verify.spec(...).explore`
+// over every action sequence. Two models are checked:
+//
+// * `fixed: false` — the transitions exactly as `StatusBoard` implements them
+//   today. `begin_sync` marks the vault and every doc `syncing`; a failed
+//   session calls `set_offline` / `set_error`, which only update the vault
+//   entry and leave the docs `syncing`.
+// * `fixed: true` — the proposed fix: `set_offline` / `set_error` also clear
+//   in-flight docs (syncing docs become offline/error with the message, and
+//   `pending_docs` resets to 0).
+//
+// Invariant `doc_syncing_requires_vault_syncing` is the one the current code
+// breaks: a doc reports `syncing` while the vault is `offline` or `error`.
+// Every other invariant holds in both models.
+
+@derive(Copy, Eq, Hash)
+pub enum SyncState {
+    Synced,
+    Syncing,
+    Offline,
+    Error,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct Status {
+    pub vault: SyncState,
+    pub doc: SyncState,
+    pub pending: u64,
+    pub vault_err: bool,
+    pub doc_err: bool,
+    pub vault_synced: bool,
+    pub doc_synced: bool,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Act {
+    BeginSync,
+    FinishSynced,
+    SetOffline,
+    SetError,
+    MarkDocError,
+    MarkDocSynced,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct SyncModel {
+    pub fixed: bool,
+}
+
+impl verify.Model<Status, Act> for SyncModel {
+    fn init(_m: Self, mut out: Vec<Status>) {
+        out.push(Status {
+            vault: SyncState.Offline,
+            doc: SyncState.Offline,
+            pending: 0,
+            vault_err: false,
+            doc_err: false,
+            vault_synced: false,
+            doc_synced: false,
+        })
+    }
+
+    fn actions(_m: Self, _s: Status, mut out: Vec<Act>) {
+        out.push(Act.BeginSync)
+        out.push(Act.FinishSynced)
+        out.push(Act.SetOffline)
+        out.push(Act.SetError)
+        out.push(Act.MarkDocError)
+        out.push(Act.MarkDocSynced)
+    }
+
+    fn step(m: Self, s: Status, a: Act) -> Option<Status> {
+        match a {
+            // begin_sync(docs, peer): vault + listed docs -> syncing, errors cleared.
+            Act.BeginSync => Option.Some(Status {
+                vault: SyncState.Syncing,
+                doc: SyncState.Syncing,
+                pending: 1,
+                vault_err: false,
+                doc_err: false,
+                vault_synced: s.vault_synced,
+                doc_synced: s.doc_synced,
+            }),
+            // finish_synced(docs, now, peer): vault + docs -> synced.
+            Act.FinishSynced => Option.Some(Status {
+                vault: SyncState.Synced,
+                doc: SyncState.Synced,
+                pending: 0,
+                vault_err: false,
+                doc_err: false,
+                vault_synced: true,
+                doc_synced: true,
+            }),
+            // set_offline(error): connection-level failure.
+            Act.SetOffline => {
+                if m.fixed {
+                    let doc = if s.doc is SyncState.Syncing { SyncState.Offline } else { s.doc }
+                    let doc_err = if s.doc is SyncState.Syncing { true } else { s.doc_err }
+                    Option.Some(Status {
+                        vault: SyncState.Offline,
+                        doc: doc,
+                        pending: 0,
+                        vault_err: true,
+                        doc_err: doc_err,
+                        vault_synced: s.vault_synced,
+                        doc_synced: s.doc_synced,
+                    })
+                } else {
+                    Option.Some(Status {
+                        vault: SyncState.Offline,
+                        doc: s.doc,
+                        pending: s.pending,
+                        vault_err: true,
+                        doc_err: s.doc_err,
+                        vault_synced: s.vault_synced,
+                        doc_synced: s.doc_synced,
+                    })
+                }
+            }
+            // set_error(error): protocol / apply failure while connected.
+            Act.SetError => {
+                if m.fixed {
+                    let doc = if s.doc is SyncState.Syncing { SyncState.Error } else { s.doc }
+                    let doc_err = if s.doc is SyncState.Syncing { true } else { s.doc_err }
+                    Option.Some(Status {
+                        vault: SyncState.Error,
+                        doc: doc,
+                        pending: 0,
+                        vault_err: true,
+                        doc_err: doc_err,
+                        vault_synced: s.vault_synced,
+                        doc_synced: s.doc_synced,
+                    })
+                } else {
+                    Option.Some(Status {
+                        vault: SyncState.Error,
+                        doc: s.doc,
+                        pending: s.pending,
+                        vault_err: true,
+                        doc_err: s.doc_err,
+                        vault_synced: s.vault_synced,
+                        doc_synced: s.doc_synced,
+                    })
+                }
+            }
+            // mark_doc_error(id, error): one doc -> error.
+            Act.MarkDocError => Option.Some(Status {
+                vault: s.vault,
+                doc: SyncState.Error,
+                pending: s.pending,
+                vault_err: s.vault_err,
+                doc_err: true,
+                vault_synced: s.vault_synced,
+                doc_synced: s.doc_synced,
+            }),
+            // mark_doc_synced(id, now): one doc -> synced.
+            Act.MarkDocSynced => Option.Some(Status {
+                vault: s.vault,
+                doc: SyncState.Synced,
+                pending: s.pending,
+                vault_err: s.vault_err,
+                doc_err: false,
+                vault_synced: s.vault_synced,
+                doc_synced: true,
+            }),
+        }
+    }
+
+    fn check(_m: Self, s: Status, mut broken: Vec<verify.FailureId>) {
+        if s.vault is SyncState.Error && !s.vault_err {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("error_has_message")))
+        }
+        if s.doc is SyncState.Error && !s.doc_err {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("doc_error_has_message")))
+        }
+        if s.vault is SyncState.Synced && (s.vault_err || s.pending != 0) {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("synced_is_clean")))
+        }
+        if s.doc is SyncState.Syncing && !(s.vault is SyncState.Syncing) {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("doc_syncing_requires_vault_syncing")))
+        }
+        if s.doc is SyncState.Synced && s.doc_err {
+            broken.push(verify.FailureId.invariant("state", verify.FailureKind.Custom("synced_doc_has_no_error")))
+        }
+    }
+}
+
+impl verify.Named<Act> for SyncModel {
+    fn action_name(_m: Self, a: Act) -> str {
+        match a {
+            Act.BeginSync => "begin_sync",
+            Act.FinishSynced => "finish_synced",
+            Act.SetOffline => "set_offline",
+            Act.SetError => "set_error",
+            Act.MarkDocError => "mark_doc_error",
+            Act.MarkDocSynced => "mark_doc_synced",
+        }
+    }
+}
+
+test "current StatusBoard: failed sync leaves the doc Syncing (counterexample)" {
+    let sp = verify.spec<SyncModel, Status, Act>(SyncModel { fixed: false })
+    let res = sp.try_explore(.{ name: "sync_status", deadlock: false })
+    match res.verdict {
+        .Violated { id, witness, .. } => {
+            assert id.op == "state"
+            match id.kind {
+                .Custom(label) => assert label == "doc_syncing_requires_vault_syncing",
+                _ => assert false,
+            }
+            match witness {
+                .Trace { steps } => {
+                    assert steps.len() == 2
+                    assert steps[0] == .BeginSync
+                    assert steps[1] == .SetOffline
+                }
+                _ => assert false,
+            }
+        }
+        _ => assert false,
+    }
+}
+
+test "proposed fix: every invariant is proved over the whole reachable space" {
+    let sp = verify.spec<SyncModel, Status, Act>(SyncModel { fixed: true })
+    let space = sp.explore(.{ name: "sync_status_fixed", deadlock: false })
+    assert space.is_exhausted()
+    assert space.states_len() > 0
+}
+
+test "proposed fix: proof stats (32 states, 192 edges, depth 5)" {
+    let sp = verify.spec<SyncModel, Status, Act>(SyncModel { fixed: true })
+    let res = sp.try_explore(.{ name: "sync_status_fixed", deadlock: false })
+    match res.verdict {
+        .Proved { stats } => match stats {
+            .Graph { states, edges, depth, .. } => {
+                assert states == 32
+                assert edges == 192
+                assert depth == 5
+            }
+            _ => assert false,
+        },
+        _ => assert false,
+    }
+    assert res.space.states_len() == 32
+}
