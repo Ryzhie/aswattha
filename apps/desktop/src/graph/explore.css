@@ -1,0 +1,215 @@
+/* Explore graph surfaces added by W3: 2D/3D canvases + label overlay, the
+   2D/3D toggle, zoom control, graph options popover and live renderer readout.
+   Scoped under .explore-stage so the shared stylesheet stays untouched. */
+
+.explore-stage {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.explore-stage input { user-select: text; -webkit-user-select: text; }
+.explore-stage .graph-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 700ms var(--ease);
+}
+.explore-stage .graph-canvas.show { opacity: 1; }
+.explore-stage .graph-labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 6;
+  pointer-events: none;
+}
+.explore-stage .graph-vignette { z-index: 5; }
+/* The shared hover-card is click-through; on Explore it must catch the
+   pointer so the card stays reachable between the node and its buttons. */
+.explore-stage .hover-card { pointer-events: auto; }
+
+.explore-stage .view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi);
+}
+.explore-stage .view-toggle button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font: 600 11.5px/1 var(--font-mono);
+  letter-spacing: .02em;
+  color: var(--dim);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
+}
+.explore-stage .view-toggle button:hover { color: var(--ink-2); }
+.explore-stage .view-toggle button.on {
+  background: var(--accent-soft);
+  color: var(--accent-hi);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.explore-stage .zoom-ctl {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi);
+}
+.explore-stage .zoom-ctl button {
+  width: 32px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  font: 600 15px/1 var(--font-mono);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.explore-stage .zoom-ctl button:hover { background: var(--raise); color: var(--ink); }
+.explore-stage .zoom-ctl button svg { width: 13px; height: 13px; }
+.explore-stage .zoom-ctl .zread {
+  font: 500 9.5px/1 var(--font-mono);
+  color: var(--faint);
+  text-align: center;
+  padding: 4px 0 3px;
+  min-width: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.explore-stage .ex-renderer-note { right: 80px; bottom: 34px; }
+
+/* Toasts sit above the scrubber on Explore so they never block the slider. */
+.app:has(.view-explore.active) .toast { bottom: 84px; }
+
+.explore-stage .graph-menu {
+  position: absolute;
+  right: 24px;
+  top: 74px;
+  z-index: 30;
+  width: 240px;
+  border-radius: var(--r-md);
+  padding: 12px;
+  background: var(--panel-solid);
+  border: 1px solid var(--edge-strong);
+  box-shadow: var(--shadow-pop);
+  animation: riseIn var(--t-2) var(--ease) both;
+}
+html[data-theme="night"] .explore-stage .graph-menu {
+  background: rgba(18, 19, 30, .96);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+}
+.explore-stage .pop-title {
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 9px;
+}
+.explore-stage .pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 0;
+  font: 500 12.5px/1.3 var(--font-sans);
+  color: var(--ink-2);
+}
+.explore-stage .seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi);
+}
+.explore-stage .seg button {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font: 500 11.5px/1 var(--font-sans);
+  color: var(--dim);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
+}
+.explore-stage .seg button:hover { color: var(--ink-2); }
+.explore-stage .seg button.on {
+  background: var(--panel-solid);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--edge-hi), 0 2px 6px rgba(0, 0, 0, .35);
+  font-weight: 600;
+}
+html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
+.explore-stage .switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--raise-2);
+  border: 1px solid var(--edge);
+  transition: background var(--t-2) var(--ease), border-color var(--t-2) var(--ease);
+  flex: none;
+}
+.explore-stage .switch::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dim);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  transition: transform var(--t-2) var(--ease), background var(--t-2) var(--ease);
+}
+.explore-stage .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent-line); }
+.explore-stage .switch[aria-checked="true"]::after { transform: translateX(14px); background: #fff; }
+.explore-stage .pop-sep { height: 1px; background: var(--edge); margin: 9px -12px; }
+.explore-stage .pop-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  font: 500 12.5px/1 var(--font-sans);
+  color: var(--ink-2);
+  text-align: left;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.explore-stage .pop-item:hover { background: var(--raise); color: var(--ink); }
+.explore-stage .pop-item svg { width: 13px; height: 13px; color: var(--faint); }
+.explore-stage .pop-item .pi-r { margin-left: auto; font: 500 10.5px/1 var(--font-mono); color: var(--faint); }
+
+@media (max-width: 1280px) {
+  .explore-stage .zoom-ctl { bottom: 86px; }
+}
+@media (max-width: 980px) {
+  .explore-stage .zoom-ctl { right: 16px; }
+}

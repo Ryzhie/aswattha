@@ -16,6 +16,10 @@ export interface LayoutNode {
   tags: string[];
   x: number;
   y: number;
+  z: number;
+  wx: number;
+  wy: number;
+  wz: number;
   r: number;
   glow: number;
   color: string;
@@ -51,6 +55,7 @@ export interface LayoutRegion {
   count: number;
   cx: number;
   cy: number;
+  cz: number;
   spread: number;
   members: number[];
 }
@@ -79,6 +84,18 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
   const now = Date.now();
   const weekAgo = now - 7 * 86_400_000;
 
+  // Fresh = written in the last week, capped to a small "what's new" slice:
+  // a young vault has every note recent, and thousands of fresh rings and
+  // full-bright sprites would white the map out.
+  const freshCap = Math.max(8, Math.min(48, Math.round(graph.nodes.length * 0.02)));
+  const freshIds = new Set(
+    graph.nodes
+      .filter((n) => n.updated_ms >= weekAgo)
+      .sort((a, b) => b.updated_ms - a.updated_ms || a.id.localeCompare(b.id))
+      .slice(0, freshCap)
+      .map((n) => n.id),
+  );
+
   // Group nodes by folder; root notes are the field.
   const groupMap = new Map<string, GraphNode[]>();
   const field: GraphNode[] = [];
@@ -95,34 +112,37 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
   const groupEntries = [...groupMap.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const regionNames: string[] = [];
   const regionMembersRaw: GraphNode[][] = [];
-  if (groupEntries.length <= 6) {
+  if (groupEntries.length <= 10) {
     for (const [name, list] of groupEntries) {
       regionNames.push(name);
       regionMembersRaw.push(list);
     }
   } else {
-    for (const [name, list] of groupEntries.slice(0, 5)) {
+    for (const [name, list] of groupEntries.slice(0, 9)) {
       regionNames.push(name);
       regionMembersRaw.push(list);
     }
-    const rest = groupEntries.slice(5).flatMap(([, list]) => list);
+    const rest = groupEntries.slice(9).flatMap(([, list]) => list);
     regionNames.push("other");
     regionMembersRaw.push(rest);
   }
 
   const regionCount = regionNames.length;
   const regions: LayoutRegion[] = regionNames.map((name, ri) => {
-    const angle = regionCount === 1 ? 0 : (ri / regionCount) * Math.PI * 2 + 0.4;
-    const rx = regionCount === 1 ? 0 : 300;
-    const ry = regionCount === 1 ? 0 : 225;
+    // Compact golden-spiral core (prototype regions sit within about ±80 world
+    // units of the origin, inside the field ellipsoid).
+    const angle = ri * 2.399963229728653 + 0.6;
+    const rad = regionCount === 1 ? 0 : 16 + 64 * Math.sqrt((ri + 0.5) / regionCount);
     const count = regionMembersRaw[ri].length;
     return {
       name,
       color: REGION_COLORS[ri % REGION_COLORS.length],
       count,
-      cx: Math.cos(angle) * rx,
-      cy: Math.sin(angle) * ry,
-      spread: Math.max(26, Math.min(96, 18 + Math.sqrt(count) * 11)),
+      cx: Math.cos(angle) * rad * 1.15,
+      cy: Math.sin(angle) * rad * 0.95,
+      // Deterministic depth per region, spread across the ZettelFlow range -112..+102.
+      cz: regionCount === 1 ? 0 : -112 + ((ri * 0.61803398875 + 0.17) % 1) * 214,
+      spread: Math.max(10, 3 + Math.sqrt(count) * 1.8),
       members: [],
     };
   });
@@ -130,10 +150,39 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
   const nodes: LayoutNode[] = [];
   const byId = new Map<string, number>();
 
-  const pushNode = (gn: GraphNode, x: number, y: number, region: number) => {
+  const pushNode = (gn: GraphNode, x: number, y: number, z: number, region: number) => {
     const summary = noteById.get(gn.id);
     const degree = gn.link_count + gn.backlink_count;
     const color = region >= 0 ? regions[region].color : FIELD_COLOR;
+    const fresh = freshIds.has(gn.id);
+    const h = hashString(gn.id);
+    const u1 = (h % 1000) / 1000;
+    const u2 = ((h >>> 10) % 1000) / 1000;
+    const hub = region >= 0 && degree >= 6;
+    // Sprite size ranges from the ZettelFlow spec: field 0.95–2.0, hubs
+    // 2.7–3.8, fresh 1.8–2.6, other cluster notes 1.35–2.5.
+    let r: number;
+    let glow: number;
+    let alpha: number;
+    if (fresh) {
+      r = 1.8 + u2 * 0.8;
+      glow = 0.95;
+      alpha = 1;
+    } else if (region >= 0) {
+      if (hub) {
+        r = 2.7 + u1 * 1.1;
+        glow = 1;
+      } else {
+        r = 1.35 + u1 * 1.15;
+        glow = 0.72 + u2 * 0.28;
+      }
+      alpha = 0.92 + u2 * 0.08;
+    } else {
+      const bright = u1 < 0.08;
+      r = bright ? 2.0 + u2 * 0.9 : 0.95 + u2 * 1.0;
+      glow = bright ? 0.9 : 0.34 + u1 * 0.3;
+      alpha = bright ? 0.95 : 0.4 + u2 * 0.3;
+    }
     const node: LayoutNode = {
       i: nodes.length,
       id: gn.id,
@@ -142,19 +191,23 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
       tags: gn.tags,
       x,
       y,
-      r: 2.0 + Math.sqrt(degree) * 1.15,
-      glow: degree >= 6 ? 1 : 0.55 + 0.12 * Math.min(degree, 4),
+      z,
+      wx: x,
+      wy: -y,
+      wz: z,
+      r,
+      glow,
       color,
-      alpha: region >= 0 ? 0.94 : 0.82,
+      alpha,
       region,
-      kind: region >= 0 ? (degree >= 6 ? "hub" : "node") : "field",
+      kind: region >= 0 ? (hub ? "hub" : "node") : "field",
       state: summary ? noteState(summary) : "permanent",
       links: gn.link_count,
       backlinks: gn.backlink_count,
       degree,
       createdMs: summary ? Date.parse(summary.created) || gn.updated_ms : gn.updated_ms,
       updatedMs: gn.updated_ms,
-      fresh: gn.updated_ms >= weekAgo,
+      fresh,
       freshSeed: 0,
       t: 1,
       adj: [],
@@ -171,7 +224,9 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
     list.forEach((gn, k) => {
       const ang = k * GOLDEN + rnd() * 0.9;
       const rad = Math.sqrt((k + 0.5) / Math.max(1, list.length)) * region.spread * (0.75 + rnd() * 0.5);
-      pushNode(gn, region.cx + Math.cos(ang) * rad, region.cy + Math.sin(ang) * rad * 0.92, ri);
+      const hub = gn.link_count + gn.backlink_count >= 6;
+      const z = region.cz + (hub ? 0 : (rnd() - 0.5) * 34);
+      pushNode(gn, region.cx + Math.cos(ang) * rad, region.cy + Math.sin(ang) * rad * 0.92, z, ri);
     });
     regions[ri].members = nodes.filter((n) => n.region === ri).map((n) => n.i);
   });
@@ -180,8 +235,11 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
   const frnd = mulberry32(0xf13d);
   field.forEach((gn, k) => {
     const ang = k * GOLDEN + frnd() * 0.6;
-    const rad = Math.pow((k + 0.5) / Math.max(1, field.length), 0.62) * 380;
-    pushNode(gn, Math.cos(ang) * rad + (frnd() - 0.5) * 18, Math.sin(ang) * rad * 0.8 + (frnd() - 0.5) * 18, -1);
+    const radN = Math.pow((k + 0.5) / Math.max(1, field.length), 0.62);
+    const jx = (frnd() - 0.5) * 18;
+    const jy = (frnd() - 0.5) * 18;
+    const z = (frnd() * 2 - 1) * 230 * Math.sqrt(Math.max(0.06, 1 - radN * radN * 0.82));
+    pushNode(gn, Math.cos(ang) * radN * 376 + jx, Math.sin(ang) * radN * 302 + jy, z, -1);
   });
 
   // Fresh seeds + time normalisation.

@@ -1,0 +1,349 @@
+// Deterministic synthetic vault for scale tests of the Explore graph renderer.
+// Enabled only with `?demoNodes=<n>` in the browser (e.g. ?demoNodes=5104); the
+// normal demo vault and the Tauri backend are untouched.
+
+import { mulberry32 } from "../lib/format";
+import type {
+  Backend,
+  Bootstrap,
+  Graph,
+  GraphEdge,
+  GraphNode,
+  HistoryView,
+  HomeSummary,
+  NoteMoment,
+  NoteRead,
+  NoteSummary,
+  SearchHit,
+  Thought,
+  VaultInfo,
+} from "../lib/types";
+
+const REGION_NAMES = [
+  "spec.ph",
+  "spec.ma",
+  "ph.3.4.1",
+  "ma.y1.10",
+  "ma.y1.14",
+  "ma.y2.2",
+  "book.ma-y1-pure",
+  "book.ma-y2-pure",
+  "ma.y2.11",
+  "book.ma-y1-sm",
+];
+
+const REGION_TITLES: Record<string, string[]> = {
+  "spec.ph": ["Current electricity — field notes", "Charge carriers in a wire", "Resistivity: why length matters", "Kirchhoff in one page", "Potential dividers"],
+  "spec.ma": ["Differentiating from first principles", "The chain rule, geometrically", "Stationary points checklist", "Implicit differentiation — worked", "Second derivative test"],
+  "ph.3.4.1": ["Progressive waves — definitions", "Phase difference, two sources", "Stationary waves on a string", "Nodes and antinodes", "Wave speed on a stretched wire"],
+  "ma.y1.10": ["Vectors: adding without arrows", "Position vectors and midpoints", "Scalar product intuition", "Geometric proof with vectors"],
+  "ma.y1.14": ["Exponentials and logs", "Why e appears in growth", "Modelling with exponentials", "Log graphs as straight lines"],
+  "ma.y2.2": ["Functions: domain and range", "Composite functions", "Inverse functions, one-to-one", "Transformations of graphs"],
+  "book.ma-y1-pure": ["Pure Y1 — chapter map", "Quadratics beyond the formula", "Proof by exhaustion vs deduction", "Algebraic fractions, cleanly"],
+  "book.ma-y2-pure": ["Pure Y2 — chapter map", "Parametric equations", "Differential equations, first look", "Numerical methods: sign change"],
+  "ma.y2.11": ["Integration as accumulation", "By parts without the table", "Substitution: choosing u", "Areas under curves"],
+  "book.ma-y1-sm": ["Stats & mechanics Y1 map", "Data representation choices", "Probability trees", "Kinematics graphs"],
+};
+
+const REGION_STATES = ["permanent", "fleeting", "literature", "developing", "permanent", "literature", "evergreen", "evergreen", "developing", "literature"];
+const FIELD_STATES = ["fleeting", "developing", "permanent", "literature"];
+const FIELD_TITLES = [
+  "QA — PH topic 5.1 Current Electricity",
+  "QA — PH topic 3.1 Progressive waves",
+  "QA — PH topic 4.1 Force, energy & momentum",
+  "QA — PH topic 7.5 Magnetic fields",
+  "READ ME — TOPIC NOTES",
+  "REBUILDING PLANNER",
+  "spec.cs",
+  "Collision: waves × vectors",
+  "Why notes die in folders",
+  "The ashvattha inversion",
+  "MCP tool notes",
+  "Questions I keep circling",
+  "Vector vs parametric",
+  "Proof by contradiction — examples",
+  "Reading queue",
+  "Loose leaf — 28 Dec",
+];
+const FRESH_TITLES = [
+  "Weekly review — 29 Dec",
+  "What the planner keeps missing",
+  "Ask: does Think need search?",
+  "Garden publish: first note",
+  "Vault migration checklist",
+  "Graph colour by state?",
+  "Essay: attention as input",
+  "Reading: The Beginning of Infinity",
+];
+
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function iso(ms: number): string {
+  return new Date(ms).toISOString();
+}
+
+export interface SyntheticVault {
+  notes: NoteSummary[];
+  graph: Graph;
+}
+
+export function buildSyntheticVault(count: number): SyntheticVault {
+  const rnd = mulberry32(20261229);
+  const now = Date.now();
+  const DAY = 86_400_000;
+  const spanStart = now - 360 * DAY;
+  const spanEnd = now - 7 * DAY;
+  const freshCount = Math.min(48, Math.max(0, Math.round(count * 0.01)));
+  const clusterTotal = Math.min(count - freshCount, Math.round(count * 0.2));
+  const basePerRegion = Math.floor(clusterTotal / REGION_NAMES.length);
+  const extra = clusterTotal - basePerRegion * REGION_NAMES.length;
+  const clusterCounts = REGION_NAMES.map((_, ri) => basePerRegion + (ri < extra ? 1 : 0));
+  const fieldCount = Math.max(0, count - freshCount - clusterTotal);
+
+  const notes: NoteSummary[] = [];
+  const graphNodes: GraphNode[] = [];
+  const graphEdges: GraphEdge[] = [];
+  const outCount = new Map<string, number>();
+  const inCount = new Map<string, number>();
+  const regionNodeIds: string[][] = REGION_NAMES.map(() => []);
+  const hubIds: string[][] = REGION_NAMES.map(() => []);
+  const fieldIds: string[] = [];
+
+  const addEdge = (from: string, to: string) => {
+    if (from === to) return;
+    graphEdges.push({ from, to, kind: "link", count: 1 });
+    outCount.set(from, (outCount.get(from) ?? 0) + 1);
+    inCount.set(to, (inCount.get(to) ?? 0) + 1);
+  };
+
+  let seq = 0;
+  const addNote = (title: string, path: string, state: string, createdMs: number, updatedMs: number) => {
+    seq++;
+    const id = `01SYN${String(seq).padStart(20, "0")}`;
+    const tags = ["synthetic"];
+    notes.push({
+      id,
+      path,
+      title,
+      note_type: state,
+      tags,
+      aliases: [],
+      created: iso(createdMs),
+      updated: iso(updatedMs),
+      updated_ms: updatedMs,
+      block_count: 1,
+    });
+    graphNodes.push({
+      id,
+      title,
+      path,
+      tags,
+      aliases: [],
+      updated_ms: updatedMs,
+      link_count: 0,
+      backlink_count: 0,
+    });
+    return id;
+  };
+
+  // Region clusters: every 8th note is a hub.
+  REGION_NAMES.forEach((name, ri) => {
+    const n = clusterCounts[ri];
+    const pool = REGION_TITLES[name];
+    for (let k = 0; k < n; k++) {
+      const title = k < pool.length ? pool[k] : `${pool[k % pool.length]} · ${Math.floor(k / pool.length) + 1}`;
+      const created = spanStart + rnd() * (spanEnd - spanStart);
+      const updated = created + rnd() * 2 * DAY;
+      const id = addNote(title, `notes/${name}/${slugify(title)}.md`, REGION_STATES[ri % REGION_STATES.length], created, Math.min(now, updated));
+      regionNodeIds[ri].push(id);
+      if (k % 8 === 0) hubIds[ri].push(id);
+    }
+  });
+
+  // Fresh notes near cluster cores (updated within the last 5 days).
+  for (let i = 0; i < freshCount; i++) {
+    const ri = i % REGION_NAMES.length;
+    const name = REGION_NAMES[ri];
+    const title = `${FRESH_TITLES[i % FRESH_TITLES.length]}${i >= FRESH_TITLES.length ? ` · ${Math.floor(i / FRESH_TITLES.length) + 1}` : ""}`;
+    const updated = now - rnd() * 5 * DAY;
+    const created = updated - (1 + rnd() * 4) * DAY;
+    const id = addNote(title, `notes/${name}/${slugify(title)}.md`, REGION_STATES[ri % REGION_STATES.length], created, updated);
+    regionNodeIds[ri].push(id);
+  }
+
+  // Field notes: root-level, spread over the whole timeline.
+  for (let k = 0; k < fieldCount; k++) {
+    const title = k < FIELD_TITLES.length ? FIELD_TITLES[k] : `${FIELD_TITLES[k % FIELD_TITLES.length]} · ${Math.floor(k / FIELD_TITLES.length) + 1}`;
+    const created = spanStart + rnd() * (spanEnd - spanStart);
+    const updated = Math.min(now, created + rnd() * 3 * DAY);
+    const id = addNote(title, `notes/${slugify(title)}.md`, FIELD_STATES[Math.floor(rnd() * FIELD_STATES.length)], created, updated);
+    fieldIds.push(id);
+  }
+
+  // Cluster threads: every non-hub links to a hub + its next neighbour.
+  REGION_NAMES.forEach((_, ri) => {
+    const ids = regionNodeIds[ri];
+    const hubs = hubIds[ri];
+    if (!hubs.length) return;
+    for (let k = 0; k < ids.length; k++) {
+      if (k % 8 === 0) {
+        // Hub → next hub keeps the hub degree well above the hub threshold.
+        addEdge(ids[k], hubs[(hubs.indexOf(ids[k]) + 1) % hubs.length]);
+        continue;
+      }
+      addEdge(ids[k], hubs[k % hubs.length]);
+      addEdge(ids[k], ids[(k + 1) % ids.length]);
+    }
+  });
+
+  // Cross-region bridges between hubs (26).
+  for (let b = 0; b < 26; b++) {
+    const ra = Math.floor(rnd() * REGION_NAMES.length);
+    let rb = Math.floor(rnd() * REGION_NAMES.length);
+    if (rb === ra) rb = (ra + 1) % REGION_NAMES.length;
+    const ha = hubIds[ra];
+    const hb = hubIds[rb];
+    if (!ha.length || !hb.length) continue;
+    addEdge(ha[Math.floor(rnd() * ha.length)], hb[Math.floor(rnd() * hb.length)]);
+  }
+
+  // Field threads (46).
+  for (let f = 0; f < 46 && fieldIds.length > 2; f++) {
+    const a = fieldIds[Math.floor(rnd() * fieldIds.length)];
+    const b = fieldIds[Math.floor(rnd() * fieldIds.length)];
+    addEdge(a, b);
+  }
+
+  for (const n of graphNodes) {
+    n.link_count = outCount.get(n.id) ?? 0;
+    n.backlink_count = inCount.get(n.id) ?? 0;
+  }
+
+  return { notes, graph: { nodes: graphNodes, edges: graphEdges, unresolved: [] } };
+}
+
+export function syntheticCountFromLocation(): number {
+  if (typeof window === "undefined" || !window.location) return 0;
+  try {
+    const raw = new URLSearchParams(window.location.search).get("demoNodes");
+    if (!raw) return 0;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n >= 10 ? Math.min(n, 50_000) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function createSyntheticBackend(count: number): Backend {
+  const { notes, graph } = buildSyntheticVault(count);
+  const byId = new Map(notes.map((n) => [n.id, n]));
+  const vault: VaultInfo = {
+    path: "/synthetic",
+    name: `Synthetic · ${count.toLocaleString("en-US")} notes`,
+    note_count: notes.length,
+    state_dir: "",
+    index_path: "",
+  };
+  const sorted = [...notes].sort((a, b) => b.updated_ms - a.updated_ms);
+  const readNote = (id: string): NoteRead => {
+    const n = byId.get(id) ?? sorted[0];
+    return {
+      note: { ...n, blocks: [], edges: [] },
+      markdown: `# ${n.title}\n\nSynthetic note in the scale-test vault.\n`,
+      backlinks: [],
+      links: [],
+    };
+  };
+  const emptyHistory = (noteId: string): HistoryView => ({ note_id: noteId, blocks: [], note_moments: [] });
+  return {
+    kind: "demo",
+    async bootstrap(): Promise<Bootstrap> {
+      return { vault, last_vault: null, recent_vaults: [], boot_error: null, config_path: "" };
+    },
+    async openVault() {
+      return vault;
+    },
+    async createVault() {
+      return vault;
+    },
+    async pickFolder() {
+      return null;
+    },
+    async listNotes() {
+      return sorted;
+    },
+    async readNote(id: string) {
+      return readNote(id);
+    },
+    async writeNote(id: string, body: string) {
+      const n = byId.get(id) ?? sorted[0];
+      return { note: n, markdown: body, outcome: { note_id: n.id, path: n.path, title: n.title, status: "noop", blocks_added: 0, blocks_updated: 0, blocks_removed: 0, moments_added: 0 } };
+    },
+    async createNote() {
+      return sorted[0];
+    },
+    async renameNote(id: string, title: string) {
+      return { ...(byId.get(id) ?? sorted[0]), title };
+    },
+    async resolveNote(query: string) {
+      const q = query.toLowerCase();
+      return sorted.find((n) => n.title.toLowerCase().includes(q)) ?? null;
+    },
+    async search(query: string, limit = 20): Promise<SearchHit[]> {
+      const q = query.toLowerCase();
+      const hits: SearchHit[] = [];
+      for (const n of sorted) {
+        if (n.title.toLowerCase().includes(q) || n.path.toLowerCase().includes(q)) {
+          hits.push({ note_id: n.id, path: n.path, title: n.title, snippet: `Synthetic match for “${query}”.`, score: 1 });
+          if (hits.length >= limit) break;
+        }
+      }
+      return hits;
+    },
+    async graph() {
+      return graph;
+    },
+    async history(id: string) {
+      return emptyHistory(id);
+    },
+    async versionSave(_id: string, label?: string): Promise<NoteMoment> {
+      return { id: `syn_mom_${Date.now()}`, kind: "manual", label: label ?? null, created_at: Date.now(), entries: [] };
+    },
+    async restoreMoment(id: string) {
+      return readNote(id);
+    },
+    async restoreVersion(id: string) {
+      return readNote(id);
+    },
+    async listThoughts(): Promise<Thought[]> {
+      return [];
+    },
+    async keepThought(text: string): Promise<Thought> {
+      return { id: `thg_syn_${Date.now()}`, text, at: Date.now() };
+    },
+    async deleteThought() {
+      return false;
+    },
+    async crystallizeThought() {
+      return sorted[0];
+    },
+    async homeSummary(): Promise<HomeSummary> {
+      return {
+        notes: notes.length,
+        written_this_week: 48,
+        new_this_week: 48,
+        thoughts_kept: 0,
+        versions_this_week: 0,
+        streak_days: 1,
+        last_note: null,
+        tends: [],
+        week: [],
+      };
+    },
+    async windowAction() {
+      /* browser-only */
+    },
+  };
+}

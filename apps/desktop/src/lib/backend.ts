@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { createDemoBackend } from "./demo";
+import { createSyntheticBackend, syntheticCountFromLocation } from "../graph/synthetic";
 import type {
   Backend,
   Bootstrap,
@@ -71,7 +72,8 @@ let cached: Backend | null = null;
 
 export function getBackend(): Backend {
   if (!cached) {
-    cached = isTauri() ? createTauriBackend() : createDemoBackend();
+    const synth = isTauri() ? 0 : syntheticCountFromLocation();
+    cached = isTauri() ? createTauriBackend() : synth ? createSyntheticBackend(synth) : createDemoBackend();
   }
   return cached;
 }
