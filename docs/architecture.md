@@ -211,8 +211,18 @@ SQLite (bundled, WAL) at the state-dir index path:
 - `notes_fts` FTS5 virtual table (`id UNINDEXED, title, body, tags`,
   `unicode61 remove_diacritics 2`); queries are sanitized into prefix terms
   joined by `AND`, ranked by `bm25`, with body snippets.
-- `links` table: `(from_id, target_key, target_raw, kind, count)` where `kind`
-  is `link` or `embed`.
+- `links` table: `(from_id, target_key, target_raw, kind, anchor, count)` where
+  `kind` is `link`, `embed`, or `transclude`, and `anchor` is the anchor key
+  (`heading:<text>` / `block:<id>`) when the reference carries one.
+- `blocks` table: `(note_id, block_id, parent_id, order_key, position)` for
+  block-owner resolution in the graph and tree metadata queries.
+- `tokens` table: `(note_id, block_id, take_id, ordinal, kind, text, norm,
+  start_byte, end_byte, embedded)` — see `docs/thought-stream.md` §4.
+
+The FTS body of a note is its own rendered body plus the live-expanded text of
+its embeds, and the token table includes transcluded tokens flagged
+`embedded`; notes that embed a changed (or deleted) note are re-indexed
+transitively so search and tokens stay live.
 
 The index is never synced and is rebuilt automatically when its `vault_id` /
 schema does not match, when the indexed note count differs from the live
@@ -231,6 +241,43 @@ link/backlink counts; `backlinks` and `links` are available per note.
 Graph/backlink links are note-level; block-lineage edges stay in the note
 document.
 
+## Thought-stream model (W11)
+
+The full spec is [thought-stream.md](thought-stream.md); the summary:
+
+- **Sentence-block tree (framework §2, §11)**: every note is a tree of blocks
+  (`BlockMeta.parent`, `kind: BlockKind`, `step`, `branch_of: BranchAnchor`
+  with grain/shoot/block tiers and `anc_`/`spn_` ids, fractional `order_key`
+  among siblings; flat `order` is the pre-order traversal). Blocks are usually
+  sentences; `branch_block`, `branch_span`, `set_kind`, `indent_block`,
+  `outdent_block`, `split_sentences`, and `fold` (view-only state in the state
+  dir) operate on the tree; branch edges are typed `branch` edges; Variorum
+  takes/moments keep working unchanged.
+- **Markdown round-trip**: sigil + 2-space indentation per depth (`> ` branch,
+  `>> ` branch-span, `? ` question, `! ` claim, `= ` definition, `+ `
+  evidence, `/ ` contrast, `~ ` fleeting, `\ ` aside, `1. `–`9. ` step,
+  `# ` heading; plain none), with `\` escaping plain text that starts with a
+  sigil or `# `. Implied `>`/`>>` markers at indent 0 branch off the previous
+  block and canonicalise to indentation. Render/parse is byte-idempotent;
+  external edits re-derive parents/kinds from the outline and keep block ids
+  via the existing alignment.
+- **Inline marks**: `**bold**`, `*italic*`, `` `code` ``, `[label](url)`,
+  `[[wiki]]`, `==highlight==` / `==colour:highlight==`, `{colour:text}` over a
+  named Notion-style palette; parsed into byte-offset `MarkSpan`s on write.
+- **Tokenisation**: words, numbers, punctuation, code spans, and links with
+  byte offsets, stored per take on write and mirrored into the SQLite `tokens`
+  table for word usage / the future lexicon; rebuildable.
+- **Links, anchors, embeds**: `[[note]]`, `[[note#heading]]`,
+  `[[note#^blockid]]`, `[[#heading]]`, `![[note]]`, `![[note#heading]]`,
+  `![[note#^blockid]]`, `![[blockid]]` all parse into one `Reference` and
+  resolve through `resolve_reference` (statuses `resolved`,
+  `note_not_found`, `block_not_found`, `heading_not_found`). Embeds are live
+  transclusions expanded at read time (`EmbedView`, nested with cycle
+  detection), tracked as `embed` / `transclude` graph edges, included in search
+  and tokens, and round-trip in Markdown. `add_embed`, `embeds`, `embedders`,
+  `embedders_of_block`, and `suggest_links` (autocomplete over all notes,
+  headings, and block ids) are the operations.
+
 ## CLI
 
 `aswattha [--vault <path>] [--json] <command>`; the vault is discovered from
@@ -243,6 +290,7 @@ document.
 | Blocks | `insert <note> <text> --index N`, `delete-block`, `move-block`, `split-block --at N`, `merge-blocks <first> <second>`, `edge` |
 | History | `commit <note> [--block] [--label] [--kind manual\|auto]`, `restore <note> <block> <moment>`, `history <note> [--block]`, `diff <note> <block> --from <m\|now> [--to <m\|now>] [--format old\|new\|unified\|json]`, `version save\|list\|show\|diff\|restore`, `capture`, `sweep`, `backstop`, `prune` |
 | Query | `search <query> [--limit]`, `graph`, `backlinks <note>`, `links <note>` |
+| Thought stream | `tree <note> [--all]`, `branch <note> <parent> <text>`, `branch-span <note> <parent> <start> <end> <grain\|shoot> <text>`, `kind <note> <block> <kind>`, `indent`/`outdent <note> <block>`, `split-sentences`, `fold [--unfold]`, `mark`/`unmark`/`marks`, `tokens [--block] [--with-embeds]`, `word <word>`, `embed`/`embeds`, `resolve <note> <target>`, `embedders`, `embedders-of-block`, `link-suggest <prefix>` |
 
 Short aliases `new`, `list`, `show`, `edit`, `body`, and `delete` remain
 available at the top level for convenience.
@@ -281,10 +329,11 @@ CLI/API/MCP contract, and the app shell itself (W2+).
 
 ## Verification
 
-- `cargo test --workspace`: 46 core unit tests + 27 core integration tests +
-  5 CLI end-to-end tests (78 total), all green;
-  `cargo clippy --workspace --all-targets -- -D warnings` clean (also run in
-  CI).
+- `cargo test --workspace`: 71 core unit tests + 27 core integration tests +
+  12 thought-stream integration tests + 5 CLI end-to-end tests + 4
+  thought-stream CLI tests + 9 app tests + 23 publish tests + 36 sync tests
+  (187 total), all green; `cargo clippy --workspace --all-targets -- -D
+  warnings` clean (also run in CI).
 - Acceptance tests from ORIG-41 §12 are covered by
   `crates/aswattha-core/tests/core_tests.rs`: commit/restore round-trip, quiet
   capture cadence, pruning rule (15 auto + 3 manual → 5 prunable), diff

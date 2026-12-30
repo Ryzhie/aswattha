@@ -10,14 +10,18 @@ use crate::error::{AswatthaError, Result};
 use crate::frontmatter::{parse_note_file, ParsedFrontmatter};
 use crate::graph;
 use crate::history::{self, KEEP_AUTO_MOMENTS, QUIET_RETENTION_MS};
-use crate::index::{Index, IndexedLink, IndexedNote, INDEX_SCHEMA};
-use crate::markdown::{
-    char_to_byte, extract_frontmatter_relations, extract_wikilinks, first_heading, is_single_block,
-    parse_blocks, slugify,
+use crate::index::{
+    Index, IndexedBlock, IndexedLink, IndexedNote, IndexedToken, INDEX_SCHEMA,
 };
+use crate::markdown::{
+    char_to_byte, extract_frontmatter_relations, extract_references, first_heading,
+    is_single_block, parse_outline, slugify, OutlineBlock,
+};
+use crate::reference::{block_heading, Reference};
 use crate::model::*;
 use crate::projector::{self, write_atomic};
 use crate::store::*;
+use crate::tree::{parents_from_depths, reseed_order_keys};
 use crate::ulid::{format_rfc3339, new_prefixed, now_ms, ulid};
 
 /// Options for opening or initialising a vault.
@@ -44,7 +48,7 @@ pub struct Vault {
     root: PathBuf,
     config: VaultConfig,
     state_dir: PathBuf,
-    index: Index,
+    pub(crate) index: Index,
     pending_events: Vec<SyncEvent>,
 }
 
@@ -268,28 +272,81 @@ impl Vault {
         NoteDoc::from_bytes(&bytes)
     }
 
-    fn save_doc(&self, doc: &NoteDoc) -> Result<()> {
+    pub(crate) fn save_doc(&self, doc: &NoteDoc) -> Result<()> {
         let bytes = doc.to_bytes()?;
         write_atomic(&doc_path(&self.root, doc.id()), &bytes)?;
         Ok(())
     }
 
-    fn project_doc_checked(&self, doc: &NoteDoc) -> Result<bool> {
+    pub(crate) fn project_doc_checked(&self, doc: &NoteDoc) -> Result<bool> {
         projector::project_doc(&self.root, doc)
     }
 
-    fn index_doc(&mut self, doc: &NoteDoc) -> Result<()> {
-        let note = indexed_note_from_doc(doc)?;
+    pub(crate) fn index_doc(&mut self, doc: &NoteDoc) -> Result<()> {
+        let note = self.build_indexed_note(doc)?;
         self.index.upsert_note(&note)?;
-        Ok(())
+        let deps = self.dependent_note_ids(doc.id())?;
+        self.reindex_transitively(&deps)
     }
 
     fn ensure_indexed(&mut self, doc: &NoteDoc) -> Result<()> {
-        let note = indexed_note_from_doc(doc)?;
+        let note = self.build_indexed_note(doc)?;
         match self.index.get_stamp(&note.id)? {
             Some((hash, path)) if hash == note.content_hash && path == note.path => Ok(()),
-            _ => self.index.upsert_note(&note),
+            _ => {
+                self.index.upsert_note(&note)?;
+                let deps = self.dependent_note_ids(&note.id)?;
+                self.reindex_transitively(&deps)
+            }
         }
+    }
+
+    /// Notes that embed `note_id` (directly), using the current index.
+    fn dependent_note_ids(&self, note_id: &str) -> Result<Vec<String>> {
+        let notes = self.index.all_notes()?;
+        let links = self.index.all_links()?;
+        let blocks = self.index.all_blocks()?;
+        let owners: Vec<(String, String)> = blocks
+            .into_iter()
+            .map(|b| (b.block_id, b.note_id))
+            .collect();
+        let resolver = graph::Resolver::new(&notes).with_block_owners(&owners);
+        let mut out = Vec::new();
+        for link in links {
+            if link.kind != "embed" && link.kind != "transclude" {
+                continue;
+            }
+            if link.from_id == note_id {
+                continue;
+            }
+            if resolver.resolve(&link.target_raw).as_deref() == Some(note_id) {
+                out.push(link.from_id);
+            }
+        }
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
+    /// Re-upsert the given notes and everything that embeds them, transitively
+    /// (so transcluded content stays live in search and the token index).
+    fn reindex_transitively(&mut self, seeds: &[String]) -> Result<()> {
+        let mut queue: std::collections::VecDeque<String> = seeds.iter().cloned().collect();
+        let mut visited: HashSet<String> = seeds.iter().cloned().collect();
+        while let Some(id) = queue.pop_front() {
+            let doc = match self.load_doc(&id) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let note = self.build_indexed_note(&doc)?;
+            self.index.upsert_note(&note)?;
+            for dep in self.dependent_note_ids(&id)? {
+                if visited.insert(dep.clone()) {
+                    queue.push_back(dep);
+                }
+            }
+        }
+        Ok(())
     }
 
     // ----- lookup / listing ---------------------------------------------
@@ -430,7 +487,7 @@ impl Vault {
             path: rel,
         };
         let doc = NoteDoc::new(&meta)?;
-        let blocks = parse_blocks(&new.body);
+        let blocks = parse_outline(&new.body);
         self.apply_body_import(&doc, &blocks, now, "initial")?;
         if doc.note_moments().is_empty() {
             history::capture_note_moment(&doc, MomentKind::Auto, Some("initial"), now)?;
@@ -448,7 +505,7 @@ impl Vault {
     pub fn set_body(&mut self, note_query: &str, body: &str) -> Result<ImportOutcome> {
         let id = self.resolve_note_id(note_query)?;
         let doc = self.load_doc(&id)?;
-        let blocks = parse_blocks(body);
+        let blocks = parse_outline(body);
         let now = now_ms();
         let stats = self.apply_body_import(&doc, &blocks, now, "edited")?;
         let meta = doc.meta()?;
@@ -579,6 +636,7 @@ impl Vault {
         doc.set_take_text(&take_id, new_text)?;
         if let Some(mut meta) = blocks.get(&block_id).cloned() {
             meta.updated_at = now;
+            meta.kind = normalize_block_kind(meta.kind, new_text);
             if let Some(t) = meta.take_mut(&take_id) {
                 t.updated_at = now;
             }
@@ -608,14 +666,16 @@ impl Vault {
             }
         }
         let summary = NoteSummary::from_meta(&meta, views.len());
+        let embeds = self.embeds_for_doc(&doc)?;
         Ok(NoteView {
             note: summary,
             blocks: views,
             edges: doc.edges(),
+            embeds,
         })
     }
 
-    fn block_view_for(&self, doc: &NoteDoc, block_id: &str) -> Result<BlockView> {
+    pub(crate) fn block_view_for(&self, doc: &NoteDoc, block_id: &str) -> Result<BlockView> {
         let order = doc.order();
         let position = order
             .iter()
@@ -667,7 +727,7 @@ impl Vault {
             .as_ref()
             .and_then(|p| p.id.clone())
             .filter(|s| !s.trim().is_empty());
-        let blocks = parse_blocks(&body);
+        let blocks = parse_outline(&body);
 
         if let Some(id) = existing_id.clone() {
             if self.doc_exists(&id)? {
@@ -756,7 +816,7 @@ impl Vault {
         &mut self,
         doc: &NoteDoc,
         parsed: Option<&ParsedFrontmatter>,
-        blocks: &[String],
+        blocks: &[OutlineBlock],
         rel_path: &str,
         now: i64,
     ) -> Result<ImportOutcome> {
@@ -808,7 +868,7 @@ impl Vault {
     fn apply_body_import(
         &self,
         doc: &NoteDoc,
-        new_blocks: &[String],
+        new_blocks: &[OutlineBlock],
         now: i64,
         label: &str,
     ) -> Result<ApplyStats> {
@@ -823,8 +883,11 @@ impl Vault {
                     .unwrap_or_default()
             })
             .collect();
-        let align = align_blocks(&old_texts, new_blocks);
+        let new_texts: Vec<String> = new_blocks.iter().map(|b| b.text.clone()).collect();
+        let align = align_blocks(&old_texts, &new_texts);
         let mut new_order: Vec<String> = Vec::with_capacity(new_blocks.len());
+        let mut new_depths: Vec<usize> = Vec::with_capacity(new_blocks.len());
+        let mut new_outline: Vec<OutlineBlock> = Vec::with_capacity(new_blocks.len());
         let mut stats = ApplyStats {
             added: 0,
             updated: 0,
@@ -833,14 +896,16 @@ impl Vault {
         };
         for a in align {
             match a {
-                BlockAlign::Keep { old, .. } => {
+                BlockAlign::Keep { old, new } => {
                     new_order.push(old_order[old].clone());
+                    new_depths.push(new_blocks[new].depth);
+                    new_outline.push(new_blocks[new].clone());
                 }
                 BlockAlign::Replace { old, new } => {
                     let block_id = old_order[old].clone();
                     let take_id =
                         history::chosen_take(&blocks_meta, &choices, &block_id).unwrap_or_default();
-                    let text = &new_blocks[new];
+                    let text = &new_blocks[new].text;
                     if doc.take_text(&take_id).as_deref() != Some(text.as_str()) {
                         doc.set_take_text(&take_id, text)?;
                         if let Some(mut meta) = blocks_meta.get(&block_id).cloned() {
@@ -863,6 +928,8 @@ impl Vault {
                         stats.moments_added += 1;
                     }
                     new_order.push(block_id);
+                    new_depths.push(new_blocks[new].depth);
+                    new_outline.push(new_blocks[new].clone());
                 }
                 BlockAlign::Delete { old } => {
                     let block_id = old_order[old].clone();
@@ -870,7 +937,7 @@ impl Vault {
                     stats.removed += 1;
                 }
                 BlockAlign::Insert { new } => {
-                    let text = &new_blocks[new];
+                    let text = &new_blocks[new].text;
                     let (meta, take) = doc.create_block(text, now)?;
                     history::append_take_moment(
                         doc,
@@ -882,6 +949,8 @@ impl Vault {
                         now,
                     )?;
                     new_order.push(meta.id);
+                    new_depths.push(new_blocks[new].depth);
+                    new_outline.push(new_blocks[new].clone());
                     stats.added += 1;
                     stats.moments_added += 1;
                 }
@@ -890,6 +959,60 @@ impl Vault {
         if new_order != old_order {
             doc.set_order(&new_order)?;
         }
+        // Derive parent links, kinds, and branch anchors from the outline.
+        let desired_parents = parents_from_depths(&new_order, &new_depths);
+        let current_blocks = doc.blocks();
+        for (i, block_id) in new_order.iter().enumerate() {
+            let Some(mut meta) = current_blocks.get(block_id).cloned() else {
+                continue;
+            };
+            let outline = &new_outline[i];
+            let parent = desired_parents[i]
+                .clone()
+                .filter(|p| p != block_id && current_blocks.contains_key(p));
+            // Escaped plain blocks keep their literal leading `# `; every
+            // other kind normalises against heading text.
+            let kind = if outline.kind == BlockKind::Plain {
+                BlockKind::Plain
+            } else {
+                normalize_block_kind(outline.kind, &outline.text)
+            };
+            let step = if kind == BlockKind::Step {
+                outline.step.or(Some(1))
+            } else {
+                None
+            };
+            let branch_of = match &parent {
+                Some(p) => {
+                    let tier = if outline.branch_marker == Some(BlockKind::BranchSpan) {
+                        BranchTier::Shoot
+                    } else {
+                        BranchTier::Block
+                    };
+                    match &meta.branch_of {
+                        Some(existing)
+                            if &existing.block_id == p && existing.tier == tier =>
+                        {
+                            Some(existing.clone())
+                        }
+                        _ => Some(new_branch_anchor(p, tier, None)),
+                    }
+                }
+                None => None,
+            };
+            let changed = meta.parent != parent
+                || meta.kind != kind
+                || meta.step != step
+                || meta.branch_of != branch_of;
+            if changed {
+                meta.parent = parent;
+                meta.kind = kind;
+                meta.step = step;
+                meta.branch_of = branch_of;
+                doc.put_block_meta(&meta)?;
+            }
+        }
+        reseed_order_keys(doc)?;
         if stats.added > 0 || stats.removed > 0 {
             history::capture_note_moment(doc, MomentKind::Auto, Some(label), now)?;
         }
@@ -1047,7 +1170,7 @@ impl Vault {
                             to: f.rel,
                         });
                     } else {
-                        let blocks = parse_blocks(&f.body);
+                        let blocks = parse_outline(&f.body);
                         let outcome =
                             self.import_into_doc(&doc, f.parsed.as_ref(), &blocks, &f.rel, now)?;
                         if path_changed {
@@ -1110,7 +1233,7 @@ impl Vault {
                         path: f.rel.clone(),
                     };
                     let doc = NoteDoc::new(&meta)?;
-                    let blocks = parse_blocks(&f.body);
+                    let blocks = parse_outline(&f.body);
                     self.apply_body_import(&doc, &blocks, now, "imported")?;
                     if doc.note_moments().is_empty() {
                         history::capture_note_moment(&doc, MomentKind::Auto, Some("initial"), now)?;
@@ -1184,12 +1307,14 @@ impl Vault {
             .map(|m| m.title.clone())
             .unwrap_or(summary.title);
         let now = now_ms();
+        let dependents = self.dependent_note_ids(&id)?;
         let _ = projector::remove_projection(&self.root, &path);
         let dp = doc_path(&self.root, &id);
         if dp.exists() {
             std::fs::remove_file(dp)?;
         }
         self.index.remove_note(&id)?;
+        self.reindex_transitively(&dependents)?;
         let mut tombstones = self.load_tombstones()?;
         tombstones.insert(
             id.clone(),
@@ -1645,6 +1770,7 @@ impl Vault {
             new_order.push(entry.block_id.clone());
         }
         doc.set_order(&new_order)?;
+        reseed_order_keys(&doc)?;
         let label = match &nm.label {
             Some(l) => format!("restored from {l}"),
             None => format!("restored from {}", nm.id),
@@ -1708,10 +1834,32 @@ impl Vault {
         }
         let id = self.resolve_note_id(note_query)?;
         let doc = self.load_doc(&id)?;
+        crate::tree::ensure_order_keys(&doc)?;
         let now = now_ms();
-        let order_len = doc.order().len();
+        let old_order = doc.order();
+        let old_blocks = doc.blocks();
+        let order_len = old_order.len();
         let pos = index.min(order_len);
-        let (meta, take) = doc.add_block_at(pos, text, now)?;
+        // Inherit the parent of the block currently at `pos`; order the new
+        // block between its neighbours among siblings.
+        let placed: HashSet<String> = old_order.iter().cloned().collect();
+        let parent = old_order
+            .get(pos)
+            .and_then(|bid| {
+                crate::tree::effective_parent(&old_blocks, &placed, bid)
+            });
+        let siblings = crate::tree::siblings_of(&old_order, &old_blocks, parent.as_deref());
+        let (prev_key, next_key) =
+            crate::tree::neighbour_keys(&siblings, &old_order, &old_blocks, pos, None);
+        let (mut meta, take) = doc.add_block_at(pos, text, now)?;
+        meta.parent = parent.clone();
+        meta.order_key = crate::fractional::key_between(prev_key.as_deref(), next_key.as_deref());
+        meta.kind = normalize_block_kind(BlockKind::Plain, text);
+        meta.branch_of = parent
+            .as_deref()
+            .map(|p| new_branch_anchor(p, BranchTier::Block, None));
+        doc.put_block_meta(&meta)?;
+        crate::tree::rebuild_flat_order(&doc)?;
         history::append_take_moment(
             &doc,
             &meta.id,
@@ -1735,9 +1883,24 @@ impl Vault {
         let doc = self.load_doc(&id)?;
         let block_id = resolve_block_id(&doc, block_query)?;
         let now = now_ms();
+        // Children of a deleted block move up to its parent.
+        let blocks = doc.blocks();
+        let parent = blocks.get(&block_id).and_then(|m| m.parent.clone());
+        for (id, meta) in blocks.iter() {
+            if meta.parent.as_deref() == Some(block_id.as_str()) {
+                let mut m = meta.clone();
+                m.parent = parent.clone().filter(|p| p != id);
+                m.branch_of = m
+                    .parent
+                    .as_deref()
+                    .map(|p| new_branch_anchor(p, BranchTier::Block, None));
+                doc.put_block_meta(&m)?;
+            }
+        }
         if doc.unplace_block(&block_id)?.is_none() {
             return Err(AswatthaError::BlockNotFound(block_query.to_string()));
         }
+        reseed_order_keys(&doc)?;
         history::capture_note_moment(&doc, MomentKind::Auto, Some("delete block"), now)?;
         doc.touch(now)?;
         doc.commit();
@@ -1760,6 +1923,7 @@ impl Vault {
         if !doc.move_block(&block_id, new_index)? {
             return Err(AswatthaError::BlockNotFound(block_query.to_string()));
         }
+        reseed_order_keys(&doc)?;
         history::capture_note_moment(&doc, MomentKind::Auto, Some("reorder blocks"), now)?;
         doc.touch(now)?;
         doc.commit();
@@ -1808,7 +1972,16 @@ impl Vault {
             t.updated_at = now;
         }
         doc.put_block_meta(&meta)?;
-        let (new_meta, new_take) = doc.add_block_at(pos + 1, &right, now)?;
+        let (mut new_meta, new_take) = doc.add_block_at(pos + 1, &right, now)?;
+        new_meta.parent = meta.parent.clone().filter(|p| p != &new_meta.id);
+        new_meta.kind = normalize_block_kind(meta.kind, &right);
+        new_meta.step = None;
+        new_meta.branch_of = new_meta
+            .parent
+            .as_deref()
+            .map(|p| new_branch_anchor(p, BranchTier::Block, None));
+        doc.put_block_meta(&new_meta)?;
+        reseed_order_keys(&doc)?;
         history::append_take_moment(
             &doc,
             &new_meta.id,
@@ -1889,7 +2062,17 @@ impl Vault {
             t.updated_at = now;
         }
         doc.put_block_meta(&meta1)?;
+        // Children of the absorbed block move to the surviving block.
+        for (id, m) in blocks.iter() {
+            if m.parent.as_deref() == Some(second.as_str()) && id != &first {
+                let mut child = m.clone();
+                child.parent = Some(first.clone());
+                child.branch_of = Some(new_branch_anchor(&first, BranchTier::Block, None));
+                doc.put_block_meta(&child)?;
+            }
+        }
         doc.unplace_block(&second)?;
+        reseed_order_keys(&doc)?;
         history::capture_note_moment(&doc, MomentKind::Auto, Some("merge blocks"), now)?;
         doc.touch(now)?;
         doc.commit();
@@ -1929,31 +2112,44 @@ impl Vault {
         self.index.search(query, limit)
     }
 
+    fn block_owners(&self) -> Result<Vec<(String, String)>> {
+        Ok(self
+            .index
+            .all_blocks()?
+            .into_iter()
+            .map(|b| (b.block_id, b.note_id))
+            .collect())
+    }
+
     pub fn graph(&mut self) -> Result<Graph> {
         let notes = self.index.all_notes()?;
         let links = self.index.all_links()?;
-        Ok(graph::build_graph(&notes, &links))
+        let owners = self.block_owners()?;
+        Ok(graph::build_graph_with_blocks(&notes, &links, &owners))
     }
 
     pub fn backlinks(&mut self, note_query: &str) -> Result<Vec<Backlink>> {
         let id = self.resolve_note_id(note_query)?;
         let notes = self.index.all_notes()?;
         let links = self.index.all_links()?;
-        Ok(graph::backlinks(&notes, &links, &id))
+        let owners = self.block_owners()?;
+        Ok(graph::backlinks_with_blocks(&notes, &links, &owners, &id))
     }
 
     pub fn links(&mut self, note_query: &str) -> Result<Vec<LinkRef>> {
         let id = self.resolve_note_id(note_query)?;
         let notes = self.index.all_notes()?;
         let links = self.index.all_links()?;
-        Ok(graph::outgoing(&notes, &links, &id))
+        let owners = self.block_owners()?;
+        Ok(graph::outgoing_with_blocks(&notes, &links, &owners, &id))
     }
 
-    /// Rebuild the derived index from the vault documents.
+    /// Rebuild the derived index from the vault documents. Two passes so
+    /// transcluded content resolves regardless of note order.
     pub fn rebuild_index(&mut self) -> Result<usize> {
         self.index.reset()?;
         let tombstones = self.load_tombstones()?;
-        let mut count = 0;
+        let mut docs = Vec::new();
         for id in self.all_doc_ids()? {
             if tombstones.contains_key(&id) {
                 continue;
@@ -1962,17 +2158,263 @@ impl Vault {
                 Ok(d) => d,
                 Err(_) => continue,
             };
-            let note = indexed_note_from_doc(&doc)?;
-            self.index.upsert_note(&note)?;
-            count += 1;
+            docs.push(doc);
+        }
+        for doc in &docs {
+            let base = self.indexed_note_base(doc)?;
+            self.index.upsert_note(&base)?;
+        }
+        for doc in &docs {
+            let full = self.build_indexed_note(doc)?;
+            self.index.upsert_note(&full)?;
         }
         self.index.set_meta("vault_id", &self.config.vault_id)?;
         self.index.set_meta("schema_version", INDEX_SCHEMA)?;
-        Ok(count)
+        Ok(docs.len())
+    }
+
+    /// Build the full indexed note for `doc`, including live-expanded embed
+    /// content in the FTS body and embedded tokens in the token table.
+    pub(crate) fn build_indexed_note(&self, doc: &NoteDoc) -> Result<IndexedNote> {
+        let mut note = self.indexed_note_base(doc)?;
+        let blocks = doc.blocks();
+        let choices = doc.choices();
+        let order = doc.order();
+        let mut expanded_texts: Vec<String> = Vec::new();
+        let mut embedded_tokens: Vec<IndexedToken> = Vec::new();
+        for block_id in &order {
+            let Some(meta) = blocks.get(block_id) else {
+                continue;
+            };
+            let Some(take_id) = history::chosen_take(&blocks, &choices, block_id) else {
+                continue;
+            };
+            let text = doc.take_text(&take_id).unwrap_or_default();
+            let refs: Vec<Reference> = extract_references(&text)
+                .into_iter()
+                .filter(|r| r.embed)
+                .collect();
+            for reference in refs {
+                let mut visited: HashSet<String> = HashSet::new();
+                self.collect_embed_for_index(
+                    doc.id(),
+                    block_id,
+                    &reference,
+                    &mut visited,
+                    0,
+                    &mut expanded_texts,
+                    &mut embedded_tokens,
+                )?;
+                let _ = meta;
+            }
+        }
+        if !expanded_texts.is_empty() {
+            note.body.push_str("\n\n");
+            note.body.push_str(&expanded_texts.join("\n\n"));
+        }
+        note.tokens.extend(embedded_tokens);
+        Ok(note)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn collect_embed_for_index(
+        &self,
+        host_note_id: &str,
+        host_block_id: &str,
+        reference: &Reference,
+        visited: &mut HashSet<String>,
+        depth: usize,
+        texts: &mut Vec<String>,
+        tokens: &mut Vec<IndexedToken>,
+    ) -> Result<()> {
+        if depth >= 8 {
+            return Ok(());
+        }
+        let resolved = self.resolve_reference_with(host_note_id, reference)?;
+        if resolved.status != crate::reference::ReferenceStatus::Resolved {
+            return Ok(());
+        }
+        let Some(target_note_id) = resolved.note_id.clone() else {
+            return Ok(());
+        };
+        let key = format!(
+            "{}#{}",
+            target_note_id,
+            reference
+                .anchor
+                .as_ref()
+                .map(|a| a.key())
+                .unwrap_or_else(|| "note".to_string())
+        );
+        if !visited.insert(key.clone()) {
+            return Ok(());
+        }
+        let doc = match self.load_doc(&target_note_id) {
+            Ok(d) => d,
+            Err(_) => {
+                visited.remove(&key);
+                return Ok(());
+            }
+        };
+        let blocks = doc.blocks();
+        let choices = doc.choices();
+        let mut ordinal = 0usize;
+        for block_id in &resolved.block_ids {
+            let Some(take_id) = history::chosen_take(&blocks, &choices, block_id) else {
+                continue;
+            };
+            let text = doc.take_text(&take_id).unwrap_or_default();
+            for t in doc.take_tokens(&take_id) {
+                tokens.push(IndexedToken {
+                    block_id: host_block_id.to_string(),
+                    take_id: take_id.clone(),
+                    ordinal,
+                    kind: t.kind.as_str().to_string(),
+                    text: t.text,
+                    norm: t.norm,
+                    start: t.start,
+                    end: t.end,
+                    embedded: true,
+                });
+                ordinal += 1;
+            }
+            texts.push(text.clone());
+            let nested: Vec<Reference> = extract_references(&text)
+                .into_iter()
+                .filter(|r| r.embed)
+                .collect();
+            for r in nested {
+                self.collect_embed_for_index(
+                    &target_note_id,
+                    block_id,
+                    &r,
+                    visited,
+                    depth + 1,
+                    texts,
+                    tokens,
+                )?;
+            }
+        }
+        visited.remove(&key);
+        Ok(())
+    }
+
+    /// Base indexed note: own body, links (with anchors), blocks, tokens.
+    pub(crate) fn indexed_note_base(&self, doc: &NoteDoc) -> Result<IndexedNote> {
+        let meta = doc.meta()?;
+        let body = projector::render_body(doc);
+        let full = projector::render_note(doc)?;
+        let mut link_counts: BTreeMap<(String, String, String, Option<String>), usize> =
+            BTreeMap::new();
+        for reference in extract_references(&body) {
+            let target_raw = reference.index_target(&meta.id);
+            let target_key = reference.index_key(&meta.id);
+            let kind = reference.link_kind().to_string();
+            let anchor = reference.anchor.as_ref().map(|a| a.key());
+            *link_counts
+                .entry((target_key, target_raw, kind, anchor))
+                .or_insert(0) += 1;
+        }
+        for rel in extract_frontmatter_relations(&meta.extra) {
+            let key = rel.target.to_lowercase();
+            *link_counts
+                .entry((key, rel.target.clone(), rel.kind.clone(), None))
+                .or_insert(0) += 1;
+        }
+        let links = link_counts
+            .into_iter()
+            .map(
+                |((target_key, target_raw, kind, anchor), count)| IndexedLink {
+                    target_key,
+                    target_raw,
+                    kind,
+                    anchor,
+                    count,
+                },
+            )
+            .collect();
+        let blocks_meta = doc.blocks();
+        let choices = doc.choices();
+        let order = doc.order();
+        let mut blocks = Vec::with_capacity(order.len());
+        let mut tokens = Vec::new();
+        for (position, block_id) in order.iter().enumerate() {
+            let (parent, order_key) = match blocks_meta.get(block_id) {
+                Some(m) => (m.parent.clone(), m.order_key.clone()),
+                None => (None, String::new()),
+            };
+            blocks.push(IndexedBlock {
+                id: block_id.clone(),
+                parent,
+                order_key,
+                position,
+            });
+            let Some(take_id) = history::chosen_take(&blocks_meta, &choices, block_id) else {
+                continue;
+            };
+            for (ordinal, t) in doc.take_tokens(&take_id).into_iter().enumerate() {
+                tokens.push(IndexedToken {
+                    block_id: block_id.clone(),
+                    take_id: take_id.clone(),
+                    ordinal,
+                    kind: t.kind.as_str().to_string(),
+                    text: t.text,
+                    norm: t.norm,
+                    start: t.start,
+                    end: t.end,
+                    embedded: false,
+                });
+            }
+        }
+        Ok(IndexedNote {
+            id: meta.id.clone(),
+            path: meta.path.clone(),
+            title: meta.title.clone(),
+            body,
+            tags: meta.tags.clone(),
+            aliases: meta.aliases.clone(),
+            note_type: meta.note_type.clone(),
+            created: meta.created.clone(),
+            updated: meta.updated.clone(),
+            updated_ms: meta.updated_ms,
+            content_hash: sha256_hex(full.as_bytes()),
+            links,
+            blocks,
+            tokens,
+        })
     }
 }
 
 // ----- free helpers -----------------------------------------------------
+
+pub(crate) fn normalize_block_kind(kind: BlockKind, text: &str) -> BlockKind {
+    if block_heading(text).is_some() {
+        BlockKind::Heading
+    } else if kind == BlockKind::Heading {
+        BlockKind::Plain
+    } else {
+        kind
+    }
+}
+
+pub(crate) fn new_branch_anchor(
+    parent_id: &str,
+    tier: BranchTier,
+    span: Option<(usize, usize)>,
+) -> BranchAnchor {
+    let (span_id, start, end) = match span {
+        Some((s, e)) => (Some(new_prefixed("spn_")), Some(s), Some(e)),
+        None => (None, None, None),
+    };
+    BranchAnchor {
+        anchor_id: new_prefixed("anc_"),
+        block_id: parent_id.to_string(),
+        span_id,
+        start,
+        end,
+        tier,
+    }
+}
 
 fn derive_title(parsed: Option<&ParsedFrontmatter>, body: &str, fallback: &str) -> String {
     parsed
@@ -2042,7 +2484,7 @@ fn collect_markdown_files(dir: &Path, prefix: &str, out: &mut Vec<String>) -> Re
     Ok(())
 }
 
-fn resolve_block_id(doc: &NoteDoc, query: &str) -> Result<String> {
+pub(crate) fn resolve_block_id(doc: &NoteDoc, query: &str) -> Result<String> {
     let q = query.trim();
     let order = doc.order();
     if order.iter().any(|id| id == q) {
@@ -2061,7 +2503,7 @@ fn resolve_block_id(doc: &NoteDoc, query: &str) -> Result<String> {
     }
 }
 
-fn resolve_any_block_id(doc: &NoteDoc, query: &str) -> Result<String> {
+pub(crate) fn resolve_any_block_id(doc: &NoteDoc, query: &str) -> Result<String> {
     let q = query.trim();
     let blocks = doc.blocks();
     if blocks.contains_key(q) {
@@ -2164,6 +2606,7 @@ fn build_block_view(
         })
         .collect();
     let moment_count = takes.iter().map(|t| t.moment_count).sum();
+    let depth = crate::projector::block_depth(blocks, block_id);
     Some(BlockView {
         id: block_id.to_string(),
         position,
@@ -2172,47 +2615,11 @@ fn build_block_view(
         takes,
         moment_count,
         updated_at: meta.updated_at,
-    })
-}
-
-fn indexed_note_from_doc(doc: &NoteDoc) -> Result<IndexedNote> {
-    let meta = doc.meta()?;
-    let body = projector::render_body(doc);
-    let full = projector::render_note(doc)?;
-    let mut link_counts: BTreeMap<(String, String, String), usize> = BTreeMap::new();
-    for wl in extract_wikilinks(&body) {
-        let key = wl.target.to_lowercase();
-        *link_counts
-            .entry((key, wl.target.clone(), wl.kind.as_str().to_string()))
-            .or_insert(0) += 1;
-    }
-    for rel in extract_frontmatter_relations(&meta.extra) {
-        let key = rel.target.to_lowercase();
-        *link_counts
-            .entry((key, rel.target.clone(), rel.kind.clone()))
-            .or_insert(0) += 1;
-    }
-    let links = link_counts
-        .into_iter()
-        .map(|((target_key, target_raw, kind), count)| IndexedLink {
-            target_key,
-            target_raw,
-            kind,
-            count,
-        })
-        .collect();
-    Ok(IndexedNote {
-        id: meta.id.clone(),
-        path: meta.path.clone(),
-        title: meta.title.clone(),
-        body,
-        tags: meta.tags.clone(),
-        aliases: meta.aliases.clone(),
-        note_type: meta.note_type.clone(),
-        created: meta.created.clone(),
-        updated: meta.updated.clone(),
-        updated_ms: meta.updated_ms,
-        content_hash: sha256_hex(full.as_bytes()),
-        links,
+        parent: meta.parent.clone(),
+        depth,
+        order_key: meta.order_key.clone(),
+        kind: meta.kind,
+        step: meta.step,
+        branch_of: meta.branch_of.clone(),
     })
 }

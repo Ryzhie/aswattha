@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::index::{LinkRow, NoteRow};
 use crate::model::{Backlink, Graph, GraphEdge, GraphNode, LinkRef, UnresolvedLink};
+use crate::reference::Anchor;
 
 /// Resolves link targets to note ids by id, title, alias, or path (in that
 /// order), case-insensitively for titles/aliases/paths.
@@ -13,6 +14,7 @@ pub struct Resolver {
     by_title: HashMap<String, String>,
     by_alias: HashMap<String, String>,
     by_path: HashMap<String, String>,
+    by_block: HashMap<String, String>,
 }
 
 impl Resolver {
@@ -24,6 +26,7 @@ impl Resolver {
             by_title: HashMap::new(),
             by_alias: HashMap::new(),
             by_path: HashMap::new(),
+            by_block: HashMap::new(),
         };
         for note in sorted {
             r.by_id.insert(note.id.clone(), note.id.clone());
@@ -59,12 +62,26 @@ impl Resolver {
         r
     }
 
+    /// Also resolve block ids to their owning note (for `![[blk_...]]` and
+    /// block-only targets).
+    pub fn with_block_owners(mut self, owners: &[(String, String)]) -> Self {
+        for (block_id, note_id) in owners {
+            self.by_block.insert(block_id.clone(), note_id.clone());
+            self.by_block
+                .insert(block_id.to_lowercase(), note_id.clone());
+        }
+        self
+    }
+
     pub fn resolve(&self, target: &str) -> Option<String> {
         let raw = target.trim();
         if raw.is_empty() {
             return None;
         }
         if let Some(id) = self.by_id.get(raw) {
+            return Some(id.clone());
+        }
+        if let Some(id) = self.by_block.get(raw) {
             return Some(id.clone());
         }
         let normalized = raw.replace('\\', "/").to_lowercase();
@@ -88,7 +105,15 @@ impl Resolver {
 }
 
 pub fn build_graph(notes: &[NoteRow], links: &[LinkRow]) -> Graph {
-    let resolver = Resolver::new(notes);
+    build_graph_with_blocks(notes, links, &[])
+}
+
+pub fn build_graph_with_blocks(
+    notes: &[NoteRow],
+    links: &[LinkRow],
+    block_owners: &[(String, String)],
+) -> Graph {
+    let resolver = Resolver::new(notes).with_block_owners(block_owners);
     let mut edge_counts: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     let mut unresolved_counts: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     let mut link_counts: HashMap<String, usize> = HashMap::new();
@@ -162,22 +187,31 @@ pub fn build_graph(notes: &[NoteRow], links: &[LinkRow]) -> Graph {
 }
 
 pub fn backlinks(notes: &[NoteRow], links: &[LinkRow], note_id: &str) -> Vec<Backlink> {
-    let resolver = Resolver::new(notes);
+    backlinks_with_blocks(notes, links, &[], note_id)
+}
+
+pub fn backlinks_with_blocks(
+    notes: &[NoteRow],
+    links: &[LinkRow],
+    block_owners: &[(String, String)],
+    note_id: &str,
+) -> Vec<Backlink> {
+    let resolver = Resolver::new(notes).with_block_owners(block_owners);
     let by_id: HashMap<&str, &NoteRow> = notes.iter().map(|n| (n.id.as_str(), n)).collect();
-    let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut counts: BTreeMap<(String, String, Option<String>), usize> = BTreeMap::new();
     for link in links {
         if link.from_id == note_id {
             continue;
         }
         if resolver.resolve(&link.target_raw).as_deref() == Some(note_id) {
             *counts
-                .entry((link.from_id.clone(), link.kind.clone()))
+                .entry((link.from_id.clone(), link.kind.clone(), link.anchor.clone()))
                 .or_insert(0) += link.count;
         }
     }
     let mut out: Vec<Backlink> = counts
         .into_iter()
-        .filter_map(|((from_id, kind), count)| {
+        .filter_map(|((from_id, kind, anchor), count)| {
             let note = by_id.get(from_id.as_str())?;
             Some(Backlink {
                 from_id,
@@ -185,6 +219,7 @@ pub fn backlinks(notes: &[NoteRow], links: &[LinkRow], note_id: &str) -> Vec<Bac
                 from_path: note.path.clone(),
                 kind,
                 count,
+                anchor: anchor.as_deref().and_then(Anchor::parse_key),
             })
         })
         .collect();
@@ -199,7 +234,16 @@ pub fn backlinks(notes: &[NoteRow], links: &[LinkRow], note_id: &str) -> Vec<Bac
 }
 
 pub fn outgoing(notes: &[NoteRow], links: &[LinkRow], note_id: &str) -> Vec<LinkRef> {
-    let resolver = Resolver::new(notes);
+    outgoing_with_blocks(notes, links, &[], note_id)
+}
+
+pub fn outgoing_with_blocks(
+    notes: &[NoteRow],
+    links: &[LinkRow],
+    block_owners: &[(String, String)],
+    note_id: &str,
+) -> Vec<LinkRef> {
+    let resolver = Resolver::new(notes).with_block_owners(block_owners);
     let mut out: Vec<LinkRef> = links
         .iter()
         .filter(|l| l.from_id == note_id)
@@ -208,6 +252,7 @@ pub fn outgoing(notes: &[NoteRow], links: &[LinkRow], note_id: &str) -> Vec<Link
             target: l.target_raw.clone(),
             kind: l.kind.clone(),
             count: l.count,
+            anchor: l.anchor.as_deref().and_then(Anchor::parse_key),
         })
         .collect();
     out.sort_by(|a, b| {
@@ -240,6 +285,7 @@ mod tests {
             target_key: target.to_lowercase(),
             target_raw: target.into(),
             kind: "link".into(),
+            anchor: None,
             count: 1,
         }
     }

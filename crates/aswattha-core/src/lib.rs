@@ -13,20 +13,34 @@
 
 pub mod diff;
 pub mod doc;
+pub mod embeds;
 pub mod error;
+pub mod fractional;
 pub mod frontmatter;
 pub mod graph;
 pub mod history;
 pub mod index;
 pub mod markdown;
+pub mod marks;
 pub mod model;
 pub mod projector;
+pub mod reference;
+pub mod sentences;
 pub mod store;
+pub mod tokenize;
+pub mod tree;
 pub mod ulid;
 pub mod vault;
 
 pub use diff::{compare, compare_with_budget, DiffResult, DiffRun, DiffRunKind};
 pub use doc::NoteDoc;
 pub use error::{AswatthaError, Result};
+pub use marks::{MarkKind, MarkSpan};
 pub use model::*;
+pub use reference::{
+    Anchor, EmbedBlock, EmbedView, Embedder, LinkSuggestion, Reference, ReferenceStatus,
+    ResolvedReference,
+};
+pub use tokenize::{Token, TokenKind};
+pub use tree::{BlockMarks, BlockTokens, BlockTreeNode, BlockTreeView, WordUsage};
 pub use vault::{Vault, VaultOptions};

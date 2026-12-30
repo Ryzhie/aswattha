@@ -17,8 +17,8 @@ use serde::Serialize;
 use crate::doc::NoteDoc;
 use crate::error::{AswatthaError, Result};
 use crate::frontmatter::{render_file, Frontmatter};
-use crate::markdown::{extract_frontmatter_relations, extract_wikilinks, render_blocks};
-use crate::model::{NoteMeta, NoteMoment};
+use crate::markdown::{extract_frontmatter_relations, extract_wikilinks, render_outline_blocks, OutlineBlock};
+use crate::model::{BlockMeta, NoteMeta, NoteMoment};
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -43,10 +43,44 @@ pub fn placed_blocks(doc: &NoteDoc) -> Vec<(String, String, String)> {
     out
 }
 
-/// Render the canonical Markdown body (blocks joined by blank lines).
+/// Depth of a block in the sentence-block tree (0 for roots; cycle-safe).
+pub(crate) fn block_depth(blocks: &std::collections::BTreeMap<String, BlockMeta>, id: &str) -> usize {
+    let mut depth = 0;
+    let mut seen = std::collections::HashSet::new();
+    let mut cur = id;
+    while let Some(meta) = blocks.get(cur) {
+        if !seen.insert(cur.to_string()) {
+            break;
+        }
+        match &meta.parent {
+            Some(p) if p != cur && blocks.contains_key(p) => {
+                depth += 1;
+                cur = p.as_str();
+            }
+            _ => break,
+        }
+    }
+    depth
+}
+
+/// Render the canonical Markdown body: placed blocks in flat (pre-order)
+/// order, with framework §11 sigils and 2-space indentation per depth.
 pub fn render_body(doc: &NoteDoc) -> String {
-    let texts: Vec<String> = placed_blocks(doc).into_iter().map(|(_, _, t)| t).collect();
-    render_blocks(&texts)
+    let blocks = doc.blocks();
+    let items: Vec<OutlineBlock> = placed_blocks(doc)
+        .into_iter()
+        .map(|(id, _, t)| {
+            let meta = blocks.get(&id);
+            OutlineBlock {
+                depth: block_depth(&blocks, &id),
+                kind: meta.map(|m| m.kind).unwrap_or_default(),
+                step: meta.and_then(|m| m.step),
+                text: t,
+                branch_marker: None,
+            }
+        })
+        .collect();
+    render_outline_blocks(&items)
 }
 
 /// Convert note metadata to canonical frontmatter.
@@ -94,6 +128,8 @@ pub struct SidecarLink {
     pub target: String,
     pub kind: String,
     pub count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -110,10 +146,10 @@ pub fn sidecar_for(doc: &NoteDoc) -> Result<Sidecar> {
     let meta = doc.meta()?;
     let body = render_body(doc);
     let mut links: Vec<SidecarLink> = Vec::new();
-    let mut push_link = |target: String, kind: String| {
+    let mut push_link = |target: String, kind: String, anchor: Option<String>| {
         if let Some(existing) = links
             .iter_mut()
-            .find(|l| l.target == target && l.kind == kind)
+            .find(|l| l.target == target && l.kind == kind && l.anchor == anchor)
         {
             existing.count += 1;
         } else {
@@ -121,14 +157,19 @@ pub fn sidecar_for(doc: &NoteDoc) -> Result<Sidecar> {
                 target,
                 kind,
                 count: 1,
+                anchor,
             });
         }
     };
     for link in extract_wikilinks(&body) {
-        push_link(link.target, link.kind.as_str().to_string());
+        push_link(
+            link.target,
+            link.kind.as_str().to_string(),
+            link.anchor.map(|a| a.key()),
+        );
     }
     for rel in extract_frontmatter_relations(&meta.extra) {
-        push_link(rel.target, rel.kind);
+        push_link(rel.target, rel.kind, None);
     }
     let moments = doc.moments();
     let note_moments: Vec<NoteMoment> = doc.note_moments();

@@ -93,8 +93,155 @@ impl TakeMeta {
     }
 }
 
+/// The role of a block in the thought stream (framework §11 sigils).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockKind {
+    /// Ordinary block (no sigil; `- ` list items are plain too).
+    #[default]
+    Plain,
+    /// `> ` — child chain off the previous block.
+    Branch,
+    /// `>> ` — branch off a specific grain/shoot anchor.
+    BranchSpan,
+    /// `? ` — open question.
+    Question,
+    /// `! ` — assertion to defend.
+    Claim,
+    /// `= ` — definition / equivalence.
+    Definition,
+    /// `+ ` — supporting evidence or example.
+    Evidence,
+    /// `/ ` — counterpoint or contradiction.
+    Contrast,
+    /// `~ ` — tentative / half-formed.
+    Fleeting,
+    /// `\ ` — tangent, parked thread.
+    Aside,
+    /// `1. ` … `9. ` — ordered step in a chain.
+    Step,
+    /// `# ` — ATX heading (derived from the block text).
+    Heading,
+}
+
+impl BlockKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BlockKind::Plain => "plain",
+            BlockKind::Branch => "branch",
+            BlockKind::BranchSpan => "branch_span",
+            BlockKind::Question => "question",
+            BlockKind::Claim => "claim",
+            BlockKind::Definition => "definition",
+            BlockKind::Evidence => "evidence",
+            BlockKind::Contrast => "contrast",
+            BlockKind::Fleeting => "fleeting",
+            BlockKind::Aside => "aside",
+            BlockKind::Step => "step",
+            BlockKind::Heading => "heading",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+            "plain" | "text" => Some(BlockKind::Plain),
+            "branch" => Some(BlockKind::Branch),
+            "branch_span" | "branchspan" | "span" => Some(BlockKind::BranchSpan),
+            "question" => Some(BlockKind::Question),
+            "claim" => Some(BlockKind::Claim),
+            "definition" | "define" | "def" => Some(BlockKind::Definition),
+            "evidence" | "example" => Some(BlockKind::Evidence),
+            "contrast" | "counter" => Some(BlockKind::Contrast),
+            "fleeting" => Some(BlockKind::Fleeting),
+            "aside" => Some(BlockKind::Aside),
+            "step" => Some(BlockKind::Step),
+            "heading" | "head" => Some(BlockKind::Heading),
+            _ => None,
+        }
+    }
+
+    /// Sigil without the trailing space (`>` for Branch, `>>` for BranchSpan,
+    /// `?`, `!`, `=`, `+`, `/`, `~`, `\`; `None` for Plain/Heading/Step which
+    /// are handled specially).
+    pub fn sigil(&self) -> Option<&'static str> {
+        match self {
+            BlockKind::Plain | BlockKind::Heading | BlockKind::Step => None,
+            BlockKind::Branch => Some(">"),
+            BlockKind::BranchSpan => Some(">>"),
+            BlockKind::Question => Some("?"),
+            BlockKind::Claim => Some("!"),
+            BlockKind::Definition => Some("="),
+            BlockKind::Evidence => Some("+"),
+            BlockKind::Contrast => Some("/"),
+            BlockKind::Fleeting => Some("~"),
+            BlockKind::Aside => Some("\\"),
+        }
+    }
+
+    pub fn from_sigil(sigil: &str) -> Option<Self> {
+        match sigil {
+            ">" => Some(BlockKind::Branch),
+            ">>" => Some(BlockKind::BranchSpan),
+            "?" => Some(BlockKind::Question),
+            "!" => Some(BlockKind::Claim),
+            "=" => Some(BlockKind::Definition),
+            "+" => Some(BlockKind::Evidence),
+            "/" => Some(BlockKind::Contrast),
+            "~" => Some(BlockKind::Fleeting),
+            "\\" => Some(BlockKind::Aside),
+            _ => None,
+        }
+    }
+}
+
+/// Which tier of the parent block a branch attaches to (framework §2.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BranchTier {
+    Grain,
+    Shoot,
+    Block,
+}
+
+impl BranchTier {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BranchTier::Grain => "grain",
+            BranchTier::Shoot => "shoot",
+            BranchTier::Block => "block",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "grain" | "word" => Some(BranchTier::Grain),
+            "shoot" | "phrase" => Some(BranchTier::Shoot),
+            "block" | "sentence" | "paragraph" => Some(BranchTier::Block),
+            _ => None,
+        }
+    }
+}
+
+/// A branch point: the parent block (and optionally a grain/shoot span inside
+/// it) that a child block branches from (framework `branch_of` + `anc_` id).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BranchAnchor {
+    pub anchor_id: String,
+    pub block_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<usize>,
+    pub tier: BranchTier,
+}
+
 /// Block identity anchor plus its fan of takes. A block owns its takes; the
-/// note's ordered placements choose one take per block.
+/// note's ordered placements choose one take per block. `parent` places the
+/// block in the sentence-block tree; `order_key` is a fractional key ordering
+/// siblings (empty on legacy blocks, seeded lazily). `kind`/`step` carry the
+/// framework sigil role; `branch_of` records the anchor a branch attaches to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BlockMeta {
     pub id: String,
@@ -102,6 +249,16 @@ pub struct BlockMeta {
     pub default_take: String,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub order_key: String,
+    #[serde(default)]
+    pub kind: BlockKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch_of: Option<BranchAnchor>,
 }
 
 impl BlockMeta {
@@ -113,6 +270,11 @@ impl BlockMeta {
             default_take,
             created_at: now_ms,
             updated_at: now_ms,
+            parent: None,
+            order_key: String::new(),
+            kind: BlockKind::Plain,
+            step: None,
+            branch_of: None,
         }
     }
 
@@ -192,6 +354,8 @@ pub struct NoteMoment {
 pub enum EdgeKind {
     DerivedFrom,
     VersionOf,
+    /// Parent → child chain link (framework structural `branch` bond).
+    Branch,
 }
 
 impl EdgeKind {
@@ -199,6 +363,7 @@ impl EdgeKind {
         match self {
             EdgeKind::DerivedFrom => "derived_from",
             EdgeKind::VersionOf => "version_of",
+            EdgeKind::Branch => "branch",
         }
     }
 
@@ -206,6 +371,7 @@ impl EdgeKind {
         match s.trim().to_ascii_lowercase().as_str() {
             "derived_from" => Some(EdgeKind::DerivedFrom),
             "version_of" => Some(EdgeKind::VersionOf),
+            "branch" => Some(EdgeKind::Branch),
             _ => None,
         }
     }
@@ -245,9 +411,22 @@ pub struct BlockView {
     pub takes: Vec<TakeView>,
     pub moment_count: usize,
     pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default)]
+    pub depth: usize,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub order_key: String,
+    #[serde(default)]
+    pub kind: BlockKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch_of: Option<BranchAnchor>,
 }
 
-/// A note read out in full.
+/// A note read out in full. `embeds` holds every embed reference in the note
+/// expanded live from its source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoteView {
     #[serde(flatten)]
@@ -255,6 +434,8 @@ pub struct NoteView {
     pub blocks: Vec<BlockView>,
     #[serde(default)]
     pub edges: Vec<Edge>,
+    #[serde(default)]
+    pub embeds: Vec<crate::reference::EmbedView>,
 }
 
 /// Input for creating a note.
@@ -383,6 +564,8 @@ pub struct Backlink {
     pub from_path: String,
     pub kind: String,
     pub count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<crate::reference::Anchor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -392,6 +575,8 @@ pub struct LinkRef {
     pub target: String,
     pub kind: String,
     pub count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<crate::reference::Anchor>,
 }
 
 /// History of one take, for `history` views.

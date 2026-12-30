@@ -8,8 +8,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::json;
 
 use aswattha_core::{
-    AswatthaError, Edge, EdgeKind, MomentKind, NewNote, PruningPolicy, Result as CoreResult,
-    SyncEvent, Vault, VaultOptions,
+    AswatthaError, BlockKind, BlockTreeNode, BranchTier, Edge, EdgeKind, MarkKind, MomentKind,
+    NewNote, PruningPolicy, Result as CoreResult, SyncEvent, Vault, VaultOptions,
 };
 
 #[derive(Parser, Debug)]
@@ -249,6 +249,99 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = EdgeArg::DerivedFrom)]
         kind: EdgeArg,
     },
+    /// Show a note as a sentence-block tree
+    Tree {
+        note: String,
+        #[arg(long)]
+        all: bool,
+    },
+    /// Branch a new child block under a block
+    Branch {
+        note: String,
+        parent: String,
+        text: String,
+    },
+    /// Branch from a grain/shoot span inside a block
+    BranchSpan {
+        note: String,
+        parent: String,
+        start: usize,
+        end: usize,
+        /// grain (word) or shoot (phrase)
+        tier: String,
+        text: String,
+    },
+    /// Set a block's kind/sigil (plain, question, claim, definition, evidence, contrast, fleeting, aside, step, branch, branch-span)
+    Kind {
+        note: String,
+        block: String,
+        kind: String,
+    },
+    /// Indent a block under its previous sibling
+    Indent { note: String, block: String },
+    /// Outdent a block so it becomes a sibling of its parent
+    Outdent { note: String, block: String },
+    /// Split a block into sentence blocks
+    SplitSentences { note: String, block: String },
+    /// Fold or unfold a block (view state only; never changes content)
+    Fold {
+        note: String,
+        block: String,
+        #[arg(long)]
+        unfold: bool,
+    },
+    /// Apply an inline mark to a byte range (or --find substring) of a block
+    Mark {
+        note: String,
+        block: String,
+        #[arg(long)]
+        start: Option<usize>,
+        #[arg(long)]
+        end: Option<usize>,
+        #[arg(long)]
+        find: Option<String>,
+        #[arg(long, value_enum, default_value_t = MarkArg::Highlight)]
+        kind: MarkArg,
+        #[arg(long)]
+        color: Option<String>,
+        #[arg(long)]
+        target: Option<String>,
+    },
+    /// Remove all inline mark syntax from a block
+    Unmark { note: String, block: String },
+    /// List tokens for a note (or one block)
+    Tokens {
+        note: String,
+        #[arg(long)]
+        block: Option<String>,
+        #[arg(long)]
+        with_embeds: bool,
+    },
+    /// Show inline mark spans for a note
+    Marks { note: String },
+    /// Word usage from the token index
+    Word { word: String },
+    /// Insert an embed block referencing another note, heading, or block
+    Embed {
+        note: String,
+        target: String,
+        #[arg(long, default_value_t = 0)]
+        index: usize,
+    },
+    /// Show embeds in a note, expanded live from their sources
+    Embeds { note: String },
+    /// Resolve a link/embed target from a note
+    Resolve { note: String, target: String },
+    /// Notes that embed a note
+    Embedders { note: String },
+    /// Notes that transclude a specific block
+    EmbeddersOfBlock { block: String },
+    /// Suggest link/embed targets from all notes, headings, and block ids
+    LinkSuggest {
+        prefix: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -372,6 +465,7 @@ pub enum EdgeArg {
     DerivedFrom,
     #[value(alias = "version_of")]
     VersionOf,
+    Branch,
 }
 
 impl From<EdgeArg> for EdgeKind {
@@ -379,6 +473,30 @@ impl From<EdgeArg> for EdgeKind {
         match e {
             EdgeArg::DerivedFrom => EdgeKind::DerivedFrom,
             EdgeArg::VersionOf => EdgeKind::VersionOf,
+            EdgeArg::Branch => EdgeKind::Branch,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum MarkArg {
+    Bold,
+    Italic,
+    Code,
+    Highlight,
+    Color,
+    Link,
+}
+
+impl From<MarkArg> for MarkKind {
+    fn from(m: MarkArg) -> Self {
+        match m {
+            MarkArg::Bold => MarkKind::Bold,
+            MarkArg::Italic => MarkKind::Italic,
+            MarkArg::Code => MarkKind::Code,
+            MarkArg::Highlight => MarkKind::Highlight,
+            MarkArg::Color => MarkKind::Color,
+            MarkArg::Link => MarkKind::Link,
         }
     }
 }
@@ -1171,9 +1289,438 @@ pub fn run(cli: Cli) -> CliResult<()> {
             }
             Ok(())
         }
+        Command::Tree { note, all } => {
+            let mut vault = open_vault(&ctx)?;
+            let tree = vault.tree(&note)?;
+            if json {
+                print_json(&tree)?;
+            } else {
+                println!("{}", tree.title);
+                for root in &tree.roots {
+                    print_tree_node(root, 0, all);
+                }
+            }
+            Ok(())
+        }
+        Command::Branch { note, parent, text } => {
+            let mut vault = open_vault(&ctx)?;
+            let view = vault.branch_block(&note, &parent, &text)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!(
+                    "Branched block {} under {} (depth {})",
+                    view.id,
+                    view.parent.as_deref().unwrap_or("-"),
+                    view.depth
+                );
+            }
+            Ok(())
+        }
+        Command::BranchSpan {
+            note,
+            parent,
+            start,
+            end,
+            tier,
+            text,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            let tier = BranchTier::parse(&tier).ok_or_else(|| {
+                CliError::Message(format!("unknown tier '{tier}' (grain or shoot)"))
+            })?;
+            let view = vault.branch_span(&note, &parent, start, end, tier, &text)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!(
+                    "Branched {} block {} under {} at {start}..{end} (depth {})",
+                    tier.as_str(),
+                    view.id,
+                    view.parent.as_deref().unwrap_or("-"),
+                    view.depth
+                );
+            }
+            Ok(())
+        }
+        Command::Kind { note, block, kind } => {
+            let mut vault = open_vault(&ctx)?;
+            let kind = BlockKind::parse(&kind)
+                .ok_or_else(|| CliError::Message(format!("unknown block kind '{kind}'")))?;
+            let view = vault.set_kind(&note, &block, kind)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!("Set block {} kind to {}", view.id, view.kind.as_str());
+            }
+            Ok(())
+        }
+        Command::Indent { note, block } => {
+            let mut vault = open_vault(&ctx)?;
+            let view = vault.indent_block(&note, &block)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!(
+                    "Indented block {} under {} (depth {})",
+                    view.id,
+                    view.parent.as_deref().unwrap_or("-"),
+                    view.depth
+                );
+            }
+            Ok(())
+        }
+        Command::Outdent { note, block } => {
+            let mut vault = open_vault(&ctx)?;
+            let view = vault.outdent_block(&note, &block)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!(
+                    "Outdented block {} (parent {}, depth {})",
+                    view.id,
+                    view.parent.as_deref().unwrap_or("-"),
+                    view.depth
+                );
+            }
+            Ok(())
+        }
+        Command::SplitSentences { note, block } => {
+            let mut vault = open_vault(&ctx)?;
+            let views = vault.split_sentences(&note, &block)?;
+            if json {
+                print_json(&views)?;
+            } else {
+                println!("{} block(s):", views.len());
+                for v in &views {
+                    println!("  [{}] {}", v.id, preview(&v.text, 100));
+                }
+            }
+            Ok(())
+        }
+        Command::Fold {
+            note,
+            block,
+            unfold,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            vault.fold(&note, &block, !unfold)?;
+            let folded = vault.folded_blocks(&note)?;
+            if json {
+                print_json(&json!({"folded": folded}))?;
+            } else if unfold {
+                println!("Unfolded block {block}");
+            } else {
+                println!("Folded block {block}");
+            }
+            Ok(())
+        }
+        Command::Mark {
+            note,
+            block,
+            start,
+            end,
+            find,
+            kind,
+            color,
+            target,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            let mark_kind: MarkKind = kind.into();
+            let (start, end) = if let Some(needle) = find {
+                let view = vault.read_note(&note)?;
+                let b = view
+                    .blocks
+                    .iter()
+                    .find(|b| b.id == block || b.id.starts_with(&block))
+                    .ok_or_else(|| CliError::Message(format!("block not found: {block}")))?;
+                let pos = b.text.find(&needle).ok_or_else(|| {
+                    CliError::Message(format!("text not found in block: {needle}"))
+                })?;
+                (pos, pos + needle.len())
+            } else {
+                match (start, end) {
+                    (Some(s), Some(e)) => (s, e),
+                    _ => {
+                        return Err(CliError::Message(
+                            "pass --find TEXT or both --start and --end (byte offsets)".into(),
+                        ))
+                    }
+                }
+            };
+            let view = if mark_kind == MarkKind::Link {
+                let t = target.as_deref().ok_or_else(|| {
+                    CliError::Message("--kind link requires --target URL".into())
+                })?;
+                vault.mark_link(&note, &block, start, end, t)?
+            } else {
+                vault.mark_block(&note, &block, start, end, mark_kind, color.as_deref())?
+            };
+            if json {
+                print_json(&view)?;
+            } else {
+                println!("Marked block {} ({})", view.id, mark_kind.as_str());
+                println!("  {}", preview(&view.text, 140));
+            }
+            Ok(())
+        }
+        Command::Unmark { note, block } => {
+            let mut vault = open_vault(&ctx)?;
+            let view = vault.unmark_block(&note, &block)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!("Removed marks from block {}", view.id);
+                println!("  {}", preview(&view.text, 140));
+            }
+            Ok(())
+        }
+        Command::Tokens {
+            note,
+            block,
+            with_embeds,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            if with_embeds {
+                let rows = vault.index_tokens(&note)?;
+                if json {
+                    print_json(&rows)?;
+                } else {
+                    for t in &rows {
+                        println!(
+                            "{}  {}  {}  [{}..{}]{}",
+                            t.block_id,
+                            t.kind,
+                            t.text,
+                            t.start,
+                            t.end,
+                            if t.embedded { "  (embedded)" } else { "" }
+                        );
+                    }
+                }
+            } else if let Some(b) = block {
+                let bt = vault.block_tokens(&note, &b)?;
+                if json {
+                    print_json(&bt)?;
+                } else {
+                    for t in &bt.tokens {
+                        println!(
+                            "{}  {}  {}  [{}..{}]",
+                            t.kind.as_str(),
+                            t.text,
+                            t.norm,
+                            t.start,
+                            t.end
+                        );
+                    }
+                }
+            } else {
+                let all = vault.tokens(&note)?;
+                if json {
+                    print_json(&all)?;
+                } else {
+                    for bt in &all {
+                        println!("block {}", bt.block_id);
+                        for t in &bt.tokens {
+                            println!(
+                                "  {}  {}  [{}..{}]",
+                                t.kind.as_str(),
+                                t.text,
+                                t.start,
+                                t.end
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+        Command::Marks { note } => {
+            let mut vault = open_vault(&ctx)?;
+            let marks = vault.marks(&note)?;
+            if json {
+                print_json(&marks)?;
+            } else {
+                for bm in &marks {
+                    for m in &bm.marks {
+                        println!(
+                            "{}  {}  {}  [{}..{}]{}",
+                            bm.block_id,
+                            m.kind.as_str(),
+                            m.text,
+                            m.start,
+                            m.end,
+                            m.color
+                                .as_deref()
+                                .map(|c| format!("  colour={c}"))
+                                .unwrap_or_default()
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
+        Command::Word { word } => {
+            let mut vault = open_vault(&ctx)?;
+            let usage = vault.word_usage(&word)?;
+            if json {
+                print_json(&usage)?;
+            } else if usage.is_empty() {
+                println!("No usage of '{word}'.");
+            } else {
+                for u in &usage {
+                    println!(
+                        "{}  block {}  x{}{}",
+                        u.note_id,
+                        u.block_id,
+                        u.count,
+                        if u.embedded { "  (embedded)" } else { "" }
+                    );
+                }
+            }
+            Ok(())
+        }
+        Command::Embed {
+            note,
+            target,
+            index,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            let view = vault.add_embed(&note, index, &target)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!("Inserted embed block {} at position {}", view.id, view.position);
+                println!("  {}", view.text);
+            }
+            Ok(())
+        }
+        Command::Embeds { note } => {
+            let mut vault = open_vault(&ctx)?;
+            let embeds = vault.embeds(&note)?;
+            if json {
+                print_json(&embeds)?;
+            } else if embeds.is_empty() {
+                println!("No embeds.");
+            } else {
+                for e in &embeds {
+                    println!(
+                        "{}  [{}]  {}",
+                        e.raw,
+                        e.status.as_str(),
+                        e.source_note_title.as_deref().unwrap_or("-")
+                    );
+                    if !e.content.is_empty() {
+                        println!("  {}", preview(&e.content, 120));
+                    }
+                    for c in &e.children {
+                        println!(
+                            "  nested: {} [{}]{}",
+                            c.raw,
+                            c.status.as_str(),
+                            if c.cycle { " (cycle)" } else { "" }
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
+        Command::Resolve { note, target } => {
+            let mut vault = open_vault(&ctx)?;
+            let resolved = vault.resolve_reference(&note, &target)?;
+            if json {
+                print_json(&resolved)?;
+            } else {
+                println!(
+                    "{} -> {} (note {}, block {})",
+                    resolved.reference.syntax(),
+                    resolved.status.as_str(),
+                    resolved.note_title.as_deref().unwrap_or("-"),
+                    resolved.block_id.as_deref().unwrap_or("-")
+                );
+            }
+            Ok(())
+        }
+        Command::Embedders { note } => {
+            let mut vault = open_vault(&ctx)?;
+            let embedders = vault.embedders(&note)?;
+            if json {
+                print_json(&embedders)?;
+            } else if embedders.is_empty() {
+                println!("No embedders.");
+            } else {
+                for e in &embedders {
+                    println!(
+                        "{}  {}  {}  x{}",
+                        e.from_title, e.from_id, e.kind, e.count
+                    );
+                }
+            }
+            Ok(())
+        }
+        Command::EmbeddersOfBlock { block } => {
+            let mut vault = open_vault(&ctx)?;
+            let embedders = vault.embedders_of_block(&block)?;
+            if json {
+                print_json(&embedders)?;
+            } else if embedders.is_empty() {
+                println!("No embedders.");
+            } else {
+                for e in &embedders {
+                    println!(
+                        "{}  {}  {}  x{}",
+                        e.from_title, e.from_id, e.kind, e.count
+                    );
+                }
+            }
+            Ok(())
+        }
+        Command::LinkSuggest { prefix, limit } => {
+            let mut vault = open_vault(&ctx)?;
+            let suggestions = vault.suggest_links(&prefix, limit)?;
+            if json {
+                print_json(&suggestions)?;
+            } else if suggestions.is_empty() {
+                println!("No suggestions.");
+            } else {
+                for s in &suggestions {
+                    println!("{}  {}  {}", s.kind, s.target, preview(&s.preview, 60));
+                }
+            }
+            Ok(())
+        }
         Command::Note { .. } | Command::Version { .. } | Command::Index { .. } => {
             unreachable!("nested commands are normalized before dispatch")
         }
+    }
+}
+
+fn print_tree_node(node: &BlockTreeNode, indent: usize, all: bool) {
+    let pad = "  ".repeat(indent);
+    let sigil = match (node.block.kind, node.block.step) {
+        (BlockKind::Step, Some(step)) => format!("{step}. "),
+        (kind, _) => kind.sigil().map(|s| format!("{s} ")).unwrap_or_default(),
+    };
+    println!(
+        "{}{}[{}] {}{}",
+        pad,
+        sigil,
+        node.block.id,
+        preview(&node.block.text, 100),
+        if node.folded { "  (folded)" } else { "" }
+    );
+    if node.folded && !all {
+        if !node.children.is_empty() {
+            println!(
+                "{}  … {} child block(s) folded",
+                pad,
+                node.children.len()
+            );
+        }
+        return;
+    }
+    for child in &node.children {
+        print_tree_node(child, indent + 1, all);
     }
 }
 

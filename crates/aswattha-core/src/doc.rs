@@ -11,6 +11,8 @@
 //! * `moments` — moment id -> JSON `Moment` (append-only full-text snapshots)
 //! * `note_moments` — note-moment id -> JSON `NoteMoment` (ids and positions)
 //! * `edges` — edge id -> JSON `Edge` (block lineage)
+//! * `tokens` — take id -> JSON `Vec<Token>` (derived on write, recomputable)
+//! * `marks` — take id -> JSON `Vec<MarkSpan>` (derived on write, recomputable)
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -32,6 +34,8 @@ const TEXTS: &str = "texts";
 const MOMENTS: &str = "moments";
 const NOTE_MOMENTS: &str = "note_moments";
 const EDGES: &str = "edges";
+const TOKENS: &str = "tokens";
+const MARKS: &str = "marks";
 
 /// A note's CRDT document.
 #[derive(Clone)]
@@ -302,7 +306,49 @@ impl NoteDoc {
         handle
             .update(text, Default::default())
             .map_err(AswatthaError::loro)?;
+        self.write_take_derived(take_id, text)?;
         Ok(())
+    }
+
+    /// Recompute and store tokens and inline marks for a take ("tokenise on
+    /// write"). They are derived from the text and can always be recomputed.
+    fn write_take_derived(&self, take_id: &str, text: &str) -> Result<()> {
+        let tokens = crate::tokenize::tokenize(text);
+        let tokens_json = serde_json::to_string(&tokens)?;
+        self.map(TOKENS)
+            .insert(take_id, tokens_json.as_str())
+            .map_err(AswatthaError::loro)?;
+        let marks = crate::marks::parse_marks(text);
+        let marks_json = serde_json::to_string(&marks)?;
+        self.map(MARKS)
+            .insert(take_id, marks_json.as_str())
+            .map_err(AswatthaError::loro)?;
+        Ok(())
+    }
+
+    /// Tokens stored for a take, recomputed from the text when absent (e.g.
+    /// documents written before tokenisation existed).
+    pub fn take_tokens(&self, take_id: &str) -> Vec<crate::tokenize::Token> {
+        if let Some(s) = read_str(&self.map(TOKENS), take_id) {
+            if let Ok(tokens) = serde_json::from_str(&s) {
+                return tokens;
+            }
+        }
+        self.take_text(take_id)
+            .map(|t| crate::tokenize::tokenize(&t))
+            .unwrap_or_default()
+    }
+
+    /// Inline mark spans stored for a take, recomputed when absent.
+    pub fn take_marks(&self, take_id: &str) -> Vec<crate::marks::MarkSpan> {
+        if let Some(s) = read_str(&self.map(MARKS), take_id) {
+            if let Ok(marks) = serde_json::from_str(&s) {
+                return marks;
+            }
+        }
+        self.take_text(take_id)
+            .map(|t| crate::marks::parse_marks(&t))
+            .unwrap_or_default()
     }
 
     /// Read the text of a take's LoroText container without creating it.

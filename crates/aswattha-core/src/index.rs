@@ -1,21 +1,44 @@
-//! Derived search + graph index (SQLite, FTS5). Never synced; rebuildable
-//! from the vault's Loro documents at any time.
+//! Derived search + graph + block/token index (SQLite, FTS5). Never synced;
+//! rebuildable from the vault's Loro documents at any time.
 
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::model::SearchHit;
 
-pub const INDEX_SCHEMA: &str = "1";
+pub const INDEX_SCHEMA: &str = "2";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexedLink {
     pub target_key: String,
     pub target_raw: String,
     pub kind: String,
+    pub anchor: Option<String>,
     pub count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexedBlock {
+    pub id: String,
+    pub parent: Option<String>,
+    pub order_key: String,
+    pub position: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexedToken {
+    pub block_id: String,
+    pub take_id: String,
+    pub ordinal: usize,
+    pub kind: String,
+    pub text: String,
+    pub norm: String,
+    pub start: usize,
+    pub end: usize,
+    pub embedded: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -32,6 +55,8 @@ pub struct IndexedNote {
     pub updated_ms: i64,
     pub content_hash: String,
     pub links: Vec<IndexedLink>,
+    pub blocks: Vec<IndexedBlock>,
+    pub tokens: Vec<IndexedToken>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +75,38 @@ pub struct LinkRow {
     pub target_key: String,
     pub target_raw: String,
     pub kind: String,
+    pub anchor: Option<String>,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockRow {
+    pub note_id: String,
+    pub block_id: String,
+    pub parent: Option<String>,
+    pub order_key: String,
+    pub position: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenRow {
+    pub note_id: String,
+    pub block_id: String,
+    pub take_id: String,
+    pub ordinal: usize,
+    pub kind: String,
+    pub text: String,
+    pub norm: String,
+    pub start: usize,
+    pub end: usize,
+    pub embedded: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WordUsageRow {
+    pub note_id: String,
+    pub block_id: String,
+    pub embedded: bool,
     pub count: usize,
 }
 
@@ -86,10 +143,34 @@ impl Index {
                target_key TEXT NOT NULL,
                target_raw TEXT NOT NULL,
                kind TEXT NOT NULL,
+               anchor TEXT,
                count INTEGER NOT NULL DEFAULT 1,
                PRIMARY KEY (from_id, target_key, kind)
              );
              CREATE INDEX IF NOT EXISTS links_target_idx ON links(target_key);
+             CREATE TABLE IF NOT EXISTS blocks (
+               note_id TEXT NOT NULL,
+               block_id TEXT NOT NULL,
+               parent_id TEXT,
+               order_key TEXT NOT NULL DEFAULT '',
+               position INTEGER NOT NULL,
+               PRIMARY KEY (note_id, block_id)
+             );
+             CREATE INDEX IF NOT EXISTS blocks_block_idx ON blocks(block_id);
+             CREATE TABLE IF NOT EXISTS tokens (
+               note_id TEXT NOT NULL,
+               block_id TEXT NOT NULL,
+               take_id TEXT NOT NULL,
+               ordinal INTEGER NOT NULL,
+               kind TEXT NOT NULL,
+               text TEXT NOT NULL,
+               norm TEXT NOT NULL,
+               start_byte INTEGER NOT NULL,
+               end_byte INTEGER NOT NULL,
+               embedded INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE INDEX IF NOT EXISTS tokens_norm_idx ON tokens(norm);
+             CREATE INDEX IF NOT EXISTS tokens_note_idx ON tokens(note_id);
              CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
                id UNINDEXED, title, body, tags,
                tokenize = 'unicode61 remove_diacritics 2'
@@ -129,6 +210,8 @@ impl Index {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM notes", [])?;
         tx.execute("DELETE FROM links", [])?;
+        tx.execute("DELETE FROM blocks", [])?;
+        tx.execute("DELETE FROM tokens", [])?;
         tx.execute("DELETE FROM notes_fts", [])?;
         tx.commit()?;
         Ok(())
@@ -169,15 +252,49 @@ impl Index {
         tx.execute("DELETE FROM links WHERE from_id = ?1", params![note.id])?;
         for link in &note.links {
             tx.execute(
-                "INSERT INTO links (from_id, target_key, target_raw, kind, count)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT(from_id, target_key, kind) DO UPDATE SET count = excluded.count",
+                "INSERT INTO links (from_id, target_key, target_raw, kind, anchor, count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(from_id, target_key, kind) DO UPDATE SET count = excluded.count, anchor = excluded.anchor",
                 params![
                     note.id,
                     link.target_key,
                     link.target_raw,
                     link.kind,
+                    link.anchor,
                     link.count as i64
+                ],
+            )?;
+        }
+        tx.execute("DELETE FROM blocks WHERE note_id = ?1", params![note.id])?;
+        for block in &note.blocks {
+            tx.execute(
+                "INSERT INTO blocks (note_id, block_id, parent_id, order_key, position)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    note.id,
+                    block.id,
+                    block.parent,
+                    block.order_key,
+                    block.position as i64
+                ],
+            )?;
+        }
+        tx.execute("DELETE FROM tokens WHERE note_id = ?1", params![note.id])?;
+        for token in &note.tokens {
+            tx.execute(
+                "INSERT INTO tokens (note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    note.id,
+                    token.block_id,
+                    token.take_id,
+                    token.ordinal as i64,
+                    token.kind,
+                    token.text,
+                    token.norm,
+                    token.start as i64,
+                    token.end as i64,
+                    if token.embedded { 1i64 } else { 0i64 }
                 ],
             )?;
         }
@@ -194,6 +311,8 @@ impl Index {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
         tx.execute("DELETE FROM links WHERE from_id = ?1", params![id])?;
+        tx.execute("DELETE FROM blocks WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM tokens WHERE note_id = ?1", params![id])?;
         tx.execute("DELETE FROM notes_fts WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(())
@@ -203,6 +322,13 @@ impl Index {
         let n: i64 = self
             .conn
             .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))?;
+        Ok(n as usize)
+    }
+
+    pub fn token_count(&self) -> Result<usize> {
+        let n: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM tokens", [], |row| row.get(0))?;
         Ok(n as usize)
     }
 
@@ -265,7 +391,7 @@ impl Index {
 
     pub fn all_links(&self) -> Result<Vec<LinkRow>> {
         let mut stmt = self.conn.prepare(
-            "SELECT from_id, target_key, target_raw, kind, count FROM links ORDER BY from_id, target_key, kind",
+            "SELECT from_id, target_key, target_raw, kind, anchor, count FROM links ORDER BY from_id, target_key, kind",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok(LinkRow {
@@ -273,7 +399,8 @@ impl Index {
                 target_key: row.get(1)?,
                 target_raw: row.get(2)?,
                 kind: row.get(3)?,
-                count: row.get::<_, i64>(4)? as usize,
+                anchor: row.get(4)?,
+                count: row.get::<_, i64>(5)? as usize,
             })
         })?;
         let mut out = Vec::new();
@@ -285,7 +412,7 @@ impl Index {
 
     pub fn links_from(&self, from_id: &str) -> Result<Vec<LinkRow>> {
         let mut stmt = self.conn.prepare(
-            "SELECT from_id, target_key, target_raw, kind, count FROM links WHERE from_id = ?1 ORDER BY target_key, kind",
+            "SELECT from_id, target_key, target_raw, kind, anchor, count FROM links WHERE from_id = ?1 ORDER BY target_key, kind",
         )?;
         let rows = stmt.query_map(params![from_id], |row| {
             Ok(LinkRow {
@@ -293,7 +420,117 @@ impl Index {
                 target_key: row.get(1)?,
                 target_raw: row.get(2)?,
                 kind: row.get(3)?,
-                count: row.get::<_, i64>(4)? as usize,
+                anchor: row.get(4)?,
+                count: row.get::<_, i64>(5)? as usize,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn all_blocks(&self) -> Result<Vec<BlockRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT note_id, block_id, parent_id, order_key, position FROM blocks ORDER BY note_id, position",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(BlockRow {
+                note_id: row.get(0)?,
+                block_id: row.get(1)?,
+                parent: row.get(2)?,
+                order_key: row.get(3)?,
+                position: row.get::<_, i64>(4)? as usize,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Note that currently owns a block id, if any.
+    pub fn block_owner(&self, block_id: &str) -> Result<Option<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT note_id FROM blocks WHERE block_id = ?1 ORDER BY note_id LIMIT 1",
+        )?;
+        let mut rows = stmt.query(params![block_id])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(row.get(0)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn all_tokens(&self) -> Result<Vec<TokenRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded
+             FROM tokens ORDER BY note_id, block_id, ordinal, embedded",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(TokenRow {
+                note_id: row.get(0)?,
+                block_id: row.get(1)?,
+                take_id: row.get(2)?,
+                ordinal: row.get::<_, i64>(3)? as usize,
+                kind: row.get(4)?,
+                text: row.get(5)?,
+                norm: row.get(6)?,
+                start: row.get::<_, i64>(7)? as usize,
+                end: row.get::<_, i64>(8)? as usize,
+                embedded: row.get::<_, i64>(9)? != 0,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn tokens_for_note(&self, note_id: &str) -> Result<Vec<TokenRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded
+             FROM tokens WHERE note_id = ?1 ORDER BY block_id, embedded, ordinal",
+        )?;
+        let rows = stmt.query_map(params![note_id], |row| {
+            Ok(TokenRow {
+                note_id: row.get(0)?,
+                block_id: row.get(1)?,
+                take_id: row.get(2)?,
+                ordinal: row.get::<_, i64>(3)? as usize,
+                kind: row.get(4)?,
+                text: row.get(5)?,
+                norm: row.get(6)?,
+                start: row.get::<_, i64>(7)? as usize,
+                end: row.get::<_, i64>(8)? as usize,
+                embedded: row.get::<_, i64>(9)? != 0,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Word usage across the token index: per `(note_id, block_id, embedded)`
+    /// count of `kind = 'word'` tokens with the given normalised form.
+    pub fn word_usage(&self, norm: &str) -> Result<Vec<WordUsageRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT note_id, block_id, embedded, COUNT(*) FROM tokens
+             WHERE norm = ?1 AND kind = 'word'
+             GROUP BY note_id, block_id, embedded
+             ORDER BY note_id, block_id, embedded",
+        )?;
+        let rows = stmt.query_map(params![norm], |row| {
+            Ok(WordUsageRow {
+                note_id: row.get(0)?,
+                block_id: row.get(1)?,
+                embedded: row.get::<_, i64>(2)? != 0,
+                count: row.get::<_, i64>(3)? as usize,
             })
         })?;
         let mut out = Vec::new();
