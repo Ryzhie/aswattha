@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createDemoBackend } from "./demo";
 import { createSyntheticBackend, syntheticCountFromLocation } from "../graph/synthetic";
+import type { BoardFile, BoardSummary } from "../canvas/model";
 import type {
   Backend,
   Bootstrap,
@@ -65,6 +66,11 @@ function createTauriBackend(): Backend {
       call<NoteSummary>("thought_crystallize", { id, title: title ?? null }),
     homeSummary: () => call<HomeSummary>("home_summary"),
     windowAction: (action: "minimize" | "toggle_maximize" | "close") => call<void>("window_action", { action }),
+    listBoards: () => call<BoardSummary[]>("boards_list"),
+    readBoard: (id: string) => call<BoardFile>("board_read", { id }),
+    saveBoard: (file: BoardFile) => call<BoardSummary>("board_save", { file }),
+    createBoard: (title?: string) => call<BoardFile>("board_create", { title: title ?? null }),
+    deleteBoard: (id: string) => call<boolean>("board_delete", { id }),
   };
 }
 

@@ -1,0 +1,2512 @@
+// W4 — Board: the edgeless canvas (plans/aswattha-ui.md §C5, ORIG-42, ORIG-61).
+//
+// Live DOM cards (note, text, image, link, frame) over one canvas2d layer for
+// edges, strokes, selection, handles, marquee, snap guides and labels. The
+// document lives in `canvas/model.ts`; this screen owns interaction, session
+// camera, undo/redo and persistence.
+
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  RELATIONS,
+  SIDES,
+  clamp,
+  clampZoom,
+  copySelection,
+  deleteItems,
+  deserializeBoard,
+  distanceToEdge,
+  duplicateItems,
+  edgeGeomOf,
+  edgeLabelWidth,
+  fitCamera,
+  hostnameOf,
+  isContainer,
+  isItemVisible,
+  itemIdPrefix,
+  itemRect,
+  loadSessionCamera,
+  makeId,
+  markdownExcerpt,
+  movingSet,
+  nearestSide,
+  nextZ,
+  normRect,
+  pasteClipboard,
+  pointInRect,
+  rectsIntersect,
+  saveSessionCamera,
+  screenToWorld,
+  serializeBoard,
+  sideAnchor,
+  snapMove,
+  sortedItems,
+  translateItems,
+  viewportRect,
+  worldToScreen,
+  type BoardDoc,
+  type BoardItem,
+  type BoardSummary,
+  type Camera,
+  type EdgeItem,
+  type FrameItem,
+  type ImageItem,
+  type ItemMap,
+  type LinkItem,
+  type NoteItem,
+  type Point,
+  type Rect,
+  type Side,
+  type SnapGuide,
+  type StrokeItem,
+  type TextItem,
+} from "../canvas/model";
+import { canvasFileName, fromJsonCanvas, parseJsonCanvas, toJsonCanvas } from "../canvas/jsoncanvas";
+import { clearBoardStatus, setBoardStatus } from "../canvas/boardStatus";
+import { BoardIcon, type BoardIconName } from "../canvas/icons";
+import { drawBoard, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
+import { STATE_COLOR, STATE_LABEL, folderOf, noteState, wordsIn } from "../lib/format";
+import type { NoteState } from "../lib/types";
+import { useApp } from "../state/store";
+import "../styles/board.css";
+
+type Tool = "select" | "note" | "text" | "image" | "link" | "frame" | "connect" | "pen";
+type Corner = "nw" | "ne" | "se" | "sw";
+type SaveState = "idle" | "saving" | "saved" | "error";
+
+const TOOLS: { id: Tool; label: string; key: string; icon: BoardIconName }[] = [
+  { id: "select", label: "Select", key: "V", icon: "select" },
+  { id: "note", label: "Note card", key: "N", icon: "note" },
+  { id: "text", label: "Text card", key: "T", icon: "text" },
+  { id: "image", label: "Image card", key: "I", icon: "image" },
+  { id: "link", label: "Link card", key: "L", icon: "link" },
+  { id: "frame", label: "Frame", key: "R", icon: "frame" },
+  { id: "connect", label: "Connector", key: "C", icon: "connect" },
+  { id: "pen", label: "Pen", key: "P", icon: "pen" },
+];
+
+const TOOL_HINTS: Record<Tool, string> = {
+  select: "",
+  note: "Note tool · click the board to place a card",
+  text: "Text tool · click the board to place a card",
+  image: "Image tool · click the board to place an image",
+  link: "Link tool · click the board to place a link",
+  frame: "Frame tool · drag to draw a frame",
+  connect: "Connector tool · click the source card, then the target",
+  pen: "Pen tool · drag to draw a stroke",
+};
+
+const LAST_BOARD_KEY = "aswattha.board.last";
+const EMPTY_ITEMS: ItemMap = {};
+
+interface NoteCardData {
+  noteId: string;
+  title: string;
+  folder: string;
+  state: NoteState;
+  excerpt: string;
+  body: string;
+  words: number;
+  backlinks: number;
+  updatedMs: number;
+  missing?: boolean;
+}
+
+interface PopoverState {
+  kind: "image" | "link";
+  sx: number;
+  sy: number;
+  world: Point;
+}
+
+type DragState =
+  | { type: "pan"; startClient: Point; startCam: Camera }
+  | { type: "marquee"; startWorld: Point; base: Set<string>; additive: boolean }
+  | {
+      type: "move";
+      startWorld: Point;
+      startClient: Point;
+      baseItems: ItemMap;
+      ids: Set<string>;
+      snapshot: string;
+      pushed: boolean;
+      moved: boolean;
+    }
+  | {
+      type: "resize";
+      corner: Corner;
+      startWorld: Point;
+      baseItems: ItemMap;
+      id: string;
+      snapshot: string;
+      pushed: boolean;
+      moved: boolean;
+    }
+  | { type: "frame-draw"; id: string; startWorld: Point; snapshot: string }
+  | { type: "connect"; fromId: string; fromSide: Side; target: { id: string; side: Side } | null }
+  | { type: "pen"; id: string; snapshot: string; lastWorld: Point; baseX: number; baseY: number; points: [number, number][] };
+
+interface PinchState {
+  startDist: number;
+  startZoom: number;
+  startMid: Point;
+  startCam: Camera;
+}
+
+function prefersReduced(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable === true;
+}
+
+function isResizableItem(item: BoardItem): boolean {
+  return (
+    item.kind === "note" ||
+    item.kind === "text" ||
+    item.kind === "image" ||
+    item.kind === "link" ||
+    item.kind === "frame" ||
+    item.kind === "stack" ||
+    item.kind === "swatch"
+  );
+}
+
+function isConnectableItem(item: BoardItem): boolean {
+  return item.kind === "note" || item.kind === "text" || item.kind === "image" || item.kind === "link" || item.kind === "swatch";
+}
+
+function cornersOf(r: Rect): { corner: Corner; x: number; y: number }[] {
+  return [
+    { corner: "nw", x: r.x, y: r.y },
+    { corner: "ne", x: r.x + r.w, y: r.y },
+    { corner: "se", x: r.x + r.w, y: r.y + r.h },
+    { corner: "sw", x: r.x, y: r.y + r.h },
+  ];
+}
+
+function hitCorner(item: BoardItem, sx: number, sy: number, cam: Camera): Corner | null {
+  if (!isResizableItem(item)) return null;
+  for (const c of cornersOf(itemRect(item))) {
+    const p = worldToScreen(c.x, c.y, cam);
+    if (Math.abs(p.x - sx) <= 10 && Math.abs(p.y - sy) <= 10) return c.corner;
+  }
+  return null;
+}
+
+function hitSideHandle(item: BoardItem, sx: number, sy: number, cam: Camera): Side | null {
+  if (!isConnectableItem(item)) return null;
+  for (const side of SIDES) {
+    const a = sideAnchor(itemRect(item), side);
+    const p = worldToScreen(a.x, a.y, cam);
+    if (Math.hypot(p.x - sx, p.y - sy) <= 10) return side;
+  }
+  return null;
+}
+
+function hitFrameBorder(items: ItemMap, sx: number, sy: number, cam: Camera): BoardItem | null {
+  const containers = sortedItems(items)
+    .filter(isContainer)
+    .reverse();
+  const tol = 6;
+  for (const f of containers) {
+    const tl = worldToScreen(f.x, f.y, cam);
+    const br = worldToScreen(f.x + f.w, f.y + f.h, cam);
+    const inOuter = sx >= tl.x - tol && sx <= br.x + tol && sy >= tl.y - tol && sy <= br.y + tol;
+    const inInner = sx > tl.x + tol && sx < br.x - tol && sy > tl.y + tol && sy < br.y - tol;
+    if (inOuter && !inInner) return f;
+  }
+  return null;
+}
+
+/** Topmost item under a world point (cards win over containers; containers
+ * only respond on their top-left label chip). Pointer capture retargets
+ * dblclick to the stage, so double-click resolves hits geometrically. */
+function hitItemAtPoint(items: ItemMap, world: Point): BoardItem | null {
+  const list = sortedItems(items)
+    .filter((it) => it.kind !== "edge" && it.kind !== "meta")
+    .reverse();
+  for (const it of list) {
+    if (isContainer(it)) continue;
+    if (pointInRect(world.x, world.y, itemRect(it))) return it;
+  }
+  for (const it of list) {
+    if (!isContainer(it)) continue;
+    const r = itemRect(it);
+    const inLabel = world.x >= r.x - 4 && world.x <= r.x + 240 && world.y >= r.y - 16 && world.y <= r.y + 26;
+    if (inLabel) return it;
+  }
+  return null;
+}
+
+function hitConnectableAt(items: ItemMap, world: Point, excludeId: string): BoardItem | null {
+  const cards = sortedItems(items)
+    .filter((it) => isConnectableItem(it) && it.id !== excludeId)
+    .reverse();
+  for (const it of cards) {
+    const r = itemRect(it);
+    if (world.x >= r.x && world.x <= r.x + r.w && world.y >= r.y && world.y <= r.y + r.h) return it;
+  }
+  return null;
+}
+
+function hitEdgeAt(items: ItemMap, world: Point, zoom: number): { id: string; onLabel: boolean } | null {
+  const edges = sortedItems(items)
+    .filter((it): it is EdgeItem => it.kind === "edge")
+    .reverse();
+  for (const edge of edges) {
+    const geom = edgeGeomOf(items, edge);
+    if (!geom) continue;
+    const label = edge.payload.label || (edge.payload.relation !== "link" ? edge.payload.relation : "");
+    if (label) {
+      const hw = edgeLabelWidth(label) / 2 / zoom;
+      const hh = 11 / zoom;
+      if (Math.abs(world.x - geom.mid.x) <= hw && Math.abs(world.y - geom.mid.y) <= hh) return { id: edge.id, onLabel: true };
+    }
+    if (distanceToEdge(geom, world) * zoom <= 8) return { id: edge.id, onLabel: false };
+  }
+  return null;
+}
+
+export function Board({ boardId, active }: { boardId: string; active: boolean }) {
+  const app = useApp();
+  const { backend, notes, toast, openNote, upsertNote, openBoard, setTabTitle, closeTab } = app;
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [doc, setDoc] = useState<BoardDoc | null>(null);
+  const docRef = useRef<BoardDoc | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [cam, setCam] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
+  const camRef = useRef<Camera>(cam);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [tool, setToolState] = useState<Tool>("select");
+  const toolRef = useRef<Tool>(tool);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingIdRef = useRef<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [hoveredHandle, setHoveredHandle] = useState<{ id: string; side: Side } | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
+  const [liveEdge, setLiveEdge] = useState<LiveEdgeState | null>(null);
+  const [connectFrom, setConnectFrom] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [boards, setBoards] = useState<BoardSummary[]>([]);
+  const [popover, setPopover] = useState<PopoverState | null>(null);
+  const [formImage, setFormImage] = useState({ src: "", caption: "" });
+  const [formLink, setFormLink] = useState({ url: "", title: "" });
+  const [noteData, setNoteData] = useState<Record<string, NoteCardData>>({});
+  const noteDataRef = useRef(noteData);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [, setHistoryTick] = useState(0);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const spaceRef = useRef(false);
+  const [panning, setPanning] = useState(false);
+
+  const live = useRef({
+    selected,
+    tool,
+    editingId,
+    hoveredId,
+    hoveredHandle,
+    marquee,
+    guides,
+    liveEdge,
+    connectFrom,
+    menuOpen,
+    popover,
+  });
+  live.current = { selected, tool, editingId, hoveredId, hoveredHandle, marquee, guides, liveEdge, connectFrom, menuOpen, popover };
+  toolRef.current = tool;
+  editingIdRef.current = editingId;
+  noteDataRef.current = noteData;
+
+  const items = doc?.items ?? EMPTY_ITEMS;
+  const itemsRef = useRef<ItemMap>(items);
+  itemsRef.current = items;
+
+  // refs for imperative paint / persistence
+  const dragRef = useRef<DragState | null>(null);
+  const pointersRef = useRef<Map<number, Point>>(new Map());
+  const pinchRef = useRef<PinchState | null>(null);
+  const historyRef = useRef<{ undo: string[]; redo: string[] }>({ undo: [], redo: [] });
+  const clipboardRef = useRef<{ items: BoardItem[]; edges: EdgeItem[] } | null>(null);
+  const pasteCountRef = useRef(0);
+  const editSnapshotRef = useRef<string | null>(null);
+  const dirtyRef = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
+  const colorsRef = useRef<BoardColors | null>(null);
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const dprRef = useRef(1);
+  const glideRef = useRef<Camera | null>(null);
+  const glideRaf = useRef(0);
+  const glideLast = useRef(0);
+
+  const snapshotItems = useCallback(() => JSON.stringify(docRef.current?.items ?? {}), []);
+
+  const applyItems = useCallback((nextItems: ItemMap, extra?: Partial<Pick<BoardDoc, "title" | "mode">>) => {
+    const cur = docRef.current;
+    if (!cur) return;
+    const next: BoardDoc = { ...cur, ...extra, items: nextItems, updated_at_ms: Date.now() };
+    docRef.current = next;
+    dirtyRef.current = true;
+    setDoc(next);
+  }, []);
+
+  const pushUndo = useCallback(
+    (snap?: string) => {
+      const h = historyRef.current;
+      h.undo.push(snap ?? snapshotItems());
+      if (h.undo.length > 50) h.undo.shift();
+      h.redo = [];
+      setHistoryTick((t) => t + 1);
+    },
+    [snapshotItems],
+  );
+
+  const applySnapshot = useCallback(
+    (snapshot: string) => {
+      const parsed = JSON.parse(snapshot) as ItemMap;
+      applyItems(parsed);
+      setSelected((prev) => {
+        const next = new Set<string>();
+        for (const id of prev) if (parsed[id]) next.add(id);
+        return next;
+      });
+    },
+    [applyItems],
+  );
+
+  const undo = useCallback(() => {
+    const h = historyRef.current;
+    const snap = h.undo.pop();
+    if (!snap) {
+      toast("Nothing to undo");
+      return;
+    }
+    h.redo.push(snapshotItems());
+    applySnapshot(snap);
+    setEditingId(null);
+    editSnapshotRef.current = null;
+    setHistoryTick((t) => t + 1);
+    toast("Undone");
+  }, [applySnapshot, snapshotItems, toast]);
+
+  const redo = useCallback(() => {
+    const h = historyRef.current;
+    const snap = h.redo.pop();
+    if (!snap) {
+      toast("Nothing to redo");
+      return;
+    }
+    h.undo.push(snapshotItems());
+    applySnapshot(snap);
+    setEditingId(null);
+    editSnapshotRef.current = null;
+    setHistoryTick((t) => t + 1);
+    toast("Redone");
+  }, [applySnapshot, snapshotItems, toast]);
+
+  // ── camera ──────────────────────────────────────────────────────────────
+  const stopGlide = useCallback(() => {
+    glideRef.current = null;
+    if (glideRaf.current) {
+      cancelAnimationFrame(glideRaf.current);
+      glideRaf.current = 0;
+    }
+  }, []);
+
+  const setCameraNow = useCallback((c: Camera) => {
+    camRef.current = c;
+    setCam(c);
+  }, []);
+
+  const glideTo = useCallback(
+    (target: Camera) => {
+      stopGlide();
+      if (prefersReduced()) {
+        setCameraNow(target);
+        return;
+      }
+      glideRef.current = target;
+      glideLast.current = performance.now();
+      const tick = (now: number) => {
+        const t = glideRef.current;
+        if (!t) {
+          glideRaf.current = 0;
+          return;
+        }
+        const cur = camRef.current;
+        const dt = Math.min(50, Math.max(1, now - glideLast.current));
+        glideLast.current = now;
+        const k = 1 - Math.pow(0.0022, dt / 1000);
+        const next = {
+          x: cur.x + (t.x - cur.x) * k,
+          y: cur.y + (t.y - cur.y) * k,
+          zoom: cur.zoom + (t.zoom - cur.zoom) * k,
+        };
+        if (Math.abs(t.x - next.x) < 0.35 && Math.abs(t.y - next.y) < 0.35 && Math.abs(t.zoom - next.zoom) < 0.0012) {
+          setCameraNow(t);
+          glideRef.current = null;
+          glideRaf.current = 0;
+          return;
+        }
+        setCameraNow(next);
+        glideRaf.current = requestAnimationFrame(tick);
+      };
+      glideRaf.current = requestAnimationFrame(tick);
+    },
+    [setCameraNow, stopGlide],
+  );
+
+  const zoomAt = useCallback(
+    (factor: number, sx: number, sy: number) => {
+      stopGlide();
+      const c = camRef.current;
+      const wx = (sx - c.x) / c.zoom;
+      const wy = (sy - c.y) / c.zoom;
+      const z = clampZoom(c.zoom * factor);
+      setCameraNow({ x: sx - wx * z, y: sy - wy * z, zoom: z });
+    },
+    [setCameraNow, stopGlide],
+  );
+
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const el = stageRef.current;
+      const w = el?.clientWidth ?? sizeRef.current.w;
+      const h = el?.clientHeight ?? sizeRef.current.h;
+      zoomAt(factor, w / 2, h / 2);
+    },
+    [zoomAt],
+  );
+
+  const fit = useCallback(() => {
+    const el = stageRef.current;
+    const w = el?.clientWidth ?? sizeRef.current.w;
+    const h = el?.clientHeight ?? sizeRef.current.h;
+    glideTo(fitCamera(docRef.current?.items ?? {}, w, h));
+  }, [glideTo]);
+
+  // ── painting ────────────────────────────────────────────────────────────
+  const paint = useCallback((pulseMs: number) => {
+    const canvas = canvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !stage) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = dprRef.current;
+    if (!colorsRef.current) colorsRef.current = readBoardColors(stage);
+    const l = live.current;
+    drawBoard(ctx, {
+      width: canvas.width / dpr,
+      height: canvas.height / dpr,
+      dpr,
+      camera: camRef.current,
+      items: docRef.current?.items ?? EMPTY_ITEMS,
+      selected: l.selected,
+      hoveredId: l.hoveredId,
+      hoveredHandle: l.hoveredHandle,
+      marquee: l.marquee,
+      guides: l.guides,
+      liveEdge: l.liveEdge,
+      editingId: l.editingId,
+      colors: colorsRef.current,
+      pulseMs,
+      reducedMotion: prefersReduced(),
+    });
+  }, []);
+
+  // ── load / session ──────────────────────────────────────────────────────
+  const refreshBoards = useCallback(async () => {
+    try {
+      setBoards(await backend.listBoards());
+    } catch {
+      /* the menu still works without the list */
+    }
+  }, [backend]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setDoc(null);
+    docRef.current = null;
+    dirtyRef.current = false;
+    setSelected(new Set());
+    setEditingId(null);
+    editSnapshotRef.current = null;
+    setToolState("select");
+    setConnectFrom(null);
+    setLiveEdge(null);
+    setMenuOpen(false);
+    setPopover(null);
+    setMarquee(null);
+    setGuides([]);
+    historyRef.current = { undo: [], redo: [] };
+    (async () => {
+      try {
+        const file = await backend.readBoard(boardId);
+        if (cancelled) return;
+        const d = deserializeBoard(file);
+        docRef.current = d;
+        setDoc(d);
+        const stage = stageRef.current;
+        const w = stage?.clientWidth ?? 0;
+        const h = stage?.clientHeight ?? 0;
+        const saved = loadSessionCamera(boardId);
+        const c = saved ?? fitCamera(d.items, w || 1000, h || 700);
+        camRef.current = c;
+        setCam(c);
+        setLoading(false);
+        try {
+          localStorage.setItem(LAST_BOARD_KEY, boardId);
+        } catch {
+          /* ignore */
+        }
+        void refreshBoards();
+      } catch (e) {
+        if (!cancelled) {
+          setError(String(e instanceof Error ? e.message : e));
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [boardId, backend, refreshBoards]);
+
+  // tab title follows the document title
+  useEffect(() => {
+    if (doc?.title) setTabTitle(`board:${boardId}`, doc.title);
+  }, [doc?.title, boardId, setTabTitle]);
+
+  // stage size + canvas backing store
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    dprRef.current = dpr;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const w = Math.max(1, Math.round(size.w * dpr));
+    const h = Math.max(1, Math.round(size.h * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }, [size]);
+
+  // theme colours
+  useEffect(() => {
+    const stage = stageRef.current;
+    colorsRef.current = stage ? readBoardColors(stage) : null;
+  }, [app.theme, loading]);
+
+  // repaint after every render (cheap: canvas2d over a handful of edges)
+  useEffect(() => {
+    paint(performance.now());
+  });
+
+  const hasSelectedEdge = useMemo(() => {
+    if (!doc) return false;
+    for (const id of selected) if (doc.items[id]?.kind === "edge") return true;
+    return false;
+  }, [doc, selected]);
+
+  // selected connector pulse (2600 ms)
+  useEffect(() => {
+    if (!hasSelectedEdge || prefersReduced()) return;
+    let raf = 0;
+    const loop = (now: number) => {
+      paint(now);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [hasSelectedEdge, paint]);
+
+  // session camera (never part of the document)
+  useEffect(() => {
+    if (loading) return;
+    const timer = window.setTimeout(() => saveSessionCamera(boardId, cam), 250);
+    return () => window.clearTimeout(timer);
+  }, [cam, boardId, loading]);
+
+  // unmount: stop rAF loops
+  useEffect(
+    () => () => {
+      if (glideRaf.current) cancelAnimationFrame(glideRaf.current);
+    },
+    [],
+  );
+
+  // ── persistence ─────────────────────────────────────────────────────────
+  const saveNow = useCallback(async () => {
+    const d = docRef.current;
+    if (!d) return;
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    dirtyRef.current = false;
+    setSaveState("saving");
+    try {
+      await backend.saveBoard(serializeBoard(d));
+      if (!dirtyRef.current) setSaveState("saved");
+    } catch (e) {
+      dirtyRef.current = true;
+      setSaveState("error");
+      toast(`Could not save board: ${String(e)}`, "error");
+    }
+  }, [backend, toast]);
+
+  useEffect(() => {
+    if (!doc || !dirtyRef.current) return;
+    setSaveState("saving");
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void saveNow();
+    }, 500);
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [doc, saveNow]);
+
+  useEffect(
+    () => () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      const d = docRef.current;
+      if (d && dirtyRef.current) {
+        dirtyRef.current = false;
+        void backend.saveBoard(serializeBoard(d));
+      }
+    },
+    [backend],
+  );
+
+  // ── note card data ──────────────────────────────────────────────────────
+  const noteIdsKey = useMemo(() => {
+    if (!doc) return "";
+    const set = new Set<string>();
+    for (const it of Object.values(doc.items)) if (it.kind === "note") set.add(it.payload.noteId);
+    return [...set].sort().join("|");
+  }, [doc]);
+
+  const noteIds = useMemo(() => (noteIdsKey ? noteIdsKey.split("|") : []), [noteIdsKey]);
+  const noteSig = noteIds
+    .map((id) => {
+      const n = notes.find((x) => x.id === id);
+      return `${id}:${n?.updated_ms ?? 0}`;
+    })
+    .join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    const missing: string[] = [];
+    for (const id of noteIds) {
+      const cached = noteDataRef.current[id];
+      const n = notes.find((x) => x.id === id);
+      const wantMs = n?.updated_ms ?? 0;
+      if (!cached || cached.updatedMs !== wantMs) missing.push(id);
+    }
+    if (!missing.length) return;
+    (async () => {
+      const updates: Record<string, NoteCardData> = {};
+      for (const id of missing) {
+        try {
+          const res = await backend.readNote(id);
+          const body = res.markdown;
+          updates[id] = {
+            noteId: id,
+            title: res.note.title,
+            folder: folderOf(res.note.path) || "notes",
+            state: noteState(res.note),
+            excerpt: markdownExcerpt(body),
+            body,
+            words: wordsIn(body),
+            backlinks: res.backlinks.length,
+            updatedMs: res.note.updated_ms,
+          };
+        } catch {
+          const n = notes.find((x) => x.id === id);
+          updates[id] = {
+            noteId: id,
+            title: n?.title ?? "Missing note",
+            folder: n ? folderOf(n.path) || "notes" : "notes",
+            state: n ? noteState(n) : "archived",
+            excerpt: "This note is not in the vault.",
+            body: "",
+            words: 0,
+            backlinks: 0,
+            updatedMs: n?.updated_ms ?? 0,
+            missing: true,
+          };
+        }
+      }
+      if (!cancelled) setNoteData((prev) => ({ ...prev, ...updates }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [noteIdsKey, noteSig, backend, notes, noteIds]);
+
+  // ── status bar ──────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!active) return;
+    if (!doc) {
+      setBoardStatus({ boardId, cards: 0, frames: 0, connectors: 0, strokes: 0 });
+      return;
+    }
+    let cards = 0;
+    let frames = 0;
+    let connectors = 0;
+    let strokes = 0;
+    for (const it of Object.values(doc.items)) {
+      if (it.kind === "meta") continue;
+      if (isContainer(it)) frames++;
+      else if (it.kind === "edge") connectors++;
+      else if (it.kind === "stroke") strokes++;
+      else cards++;
+    }
+    setBoardStatus({ boardId, cards, frames, connectors, strokes });
+  }, [active, boardId, doc]);
+
+  useEffect(
+    () => () => {
+      clearBoardStatus(boardId);
+    },
+    [boardId],
+  );
+
+  // ── tool selection ──────────────────────────────────────────────────────
+  const chooseTool = useCallback(
+    (next: Tool) => {
+      setToolState(next);
+      if (next !== "connect") {
+        setConnectFrom(null);
+        setLiveEdge(null);
+      }
+      if (next !== "select") setPopover(null);
+      const hint = TOOL_HINTS[next];
+      if (hint) toast(hint);
+    },
+    [toast],
+  );
+
+  // ── edit operations ─────────────────────────────────────────────────────
+  const createEdge = useCallback(
+    (fromId: string, toId: string, fromSide?: Side, toSide?: Side) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      const a = cur.items[fromId];
+      const b = cur.items[toId];
+      if (!a || !b || fromId === toId) return;
+      pushUndo();
+      const existing = Object.values(cur.items).filter((it) => it.kind === "edge");
+      const relation = RELATIONS[existing.length % RELATIONS.length];
+      const auto = (() => {
+        const ra = itemRect(a);
+        const rb = itemRect(b);
+        if (rb.x > ra.x + ra.w + 8) return { fromSide: "right" as Side, toSide: "left" as Side };
+        if (ra.x > rb.x + rb.w + 8) return { fromSide: "left" as Side, toSide: "right" as Side };
+        if (rb.y > ra.y + ra.h) return { fromSide: "bottom" as Side, toSide: "top" as Side };
+        return { fromSide: "top" as Side, toSide: "bottom" as Side };
+      })();
+      const id = makeId("edg");
+      const edge: EdgeItem = {
+        id,
+        kind: "edge",
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        z: nextZ(cur.items),
+        payload: {
+          from: fromId,
+          to: toId,
+          fromSide: fromSide ?? auto.fromSide,
+          toSide: toSide ?? auto.toSide,
+          label: relation,
+          relation,
+        },
+      };
+      applyItems({ ...cur.items, [id]: edge });
+      setSelected(new Set([id]));
+      toast(`Connector added · ${relation}`, "ok");
+    },
+    [applyItems, pushUndo, toast],
+  );
+
+  const cycleRelation = useCallback(
+    (edgeId: string) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      const edge = cur.items[edgeId];
+      if (!edge || edge.kind !== "edge") return;
+      pushUndo();
+      const relation = RELATIONS[(RELATIONS.indexOf(edge.payload.relation) + 1) % RELATIONS.length];
+      const label = edge.payload.label === "" || edge.payload.label === edge.payload.relation ? relation : edge.payload.label;
+      const next: EdgeItem = { ...edge, payload: { ...edge.payload, relation, label } };
+      applyItems({ ...cur.items, [edgeId]: next });
+      toast(`Connector · ${relation}`);
+    },
+    [applyItems, pushUndo, toast],
+  );
+
+  const placeNote = useCallback(
+    async (world: Point) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      const used = new Set<string>();
+      for (const it of Object.values(cur.items)) if (it.kind === "note") used.add(it.payload.noteId);
+      let noteId: string | undefined;
+      const unused = notes.find((n) => !used.has(n.id));
+      if (unused) noteId = unused.id;
+      else {
+        try {
+          const created = await backend.createNote({ title: "Untitled", body: "", folder: "03 ANALYSIS", note_type: "fleeting", tags: [] });
+          upsertNote(created);
+          noteId = created.id;
+        } catch (e) {
+          toast(`Could not create a note: ${String(e)}`, "error");
+          return;
+        }
+      }
+      const now = docRef.current;
+      if (!now) return;
+      pushUndo();
+      const id = makeId("crd");
+      const card: NoteItem = {
+        id,
+        kind: "note",
+        x: Math.round(world.x - 142),
+        y: Math.round(world.y - 75),
+        w: 284,
+        h: 150,
+        z: nextZ(now.items),
+        payload: { noteId },
+      };
+      applyItems({ ...now.items, [id]: card });
+      setSelected(new Set([id]));
+      setToolState("select");
+    },
+    [applyItems, backend, notes, pushUndo, toast, upsertNote],
+  );
+
+  const placeText = useCallback(
+    (world: Point) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      pushUndo();
+      const id = makeId("txt");
+      const card: TextItem = {
+        id,
+        kind: "text",
+        x: Math.round(world.x - 116),
+        y: Math.round(world.y - 52),
+        w: 232,
+        h: 104,
+        z: nextZ(cur.items),
+        payload: { text: "" },
+      };
+      editSnapshotRef.current = null;
+      applyItems({ ...cur.items, [id]: card });
+      setSelected(new Set([id]));
+      setEditingId(id);
+      setToolState("select");
+    },
+    [applyItems, pushUndo],
+  );
+
+  const openPopover = useCallback((kind: "image" | "link", sx: number, sy: number, world: Point) => {
+    setPopover({ kind, sx, sy, world });
+    setFormImage({ src: "", caption: "" });
+    setFormLink({ url: "", title: "" });
+    setToolState("select");
+  }, []);
+
+  const submitImage = useCallback(() => {
+    const cur = docRef.current;
+    const pop = live.current.popover;
+    if (!cur || !pop) return;
+    const src = formImage.src.trim();
+    if (!src) {
+      toast("Add an image URL or choose a file", "error");
+      return;
+    }
+    pushUndo();
+    const id = makeId("img");
+    const card: ImageItem = {
+      id,
+      kind: "image",
+      x: Math.round(pop.world.x - 120),
+      y: Math.round(pop.world.y - 95),
+      w: 240,
+      h: 190,
+      z: nextZ(cur.items),
+      payload: { src, caption: formImage.caption.trim() },
+    };
+    applyItems({ ...cur.items, [id]: card });
+    setSelected(new Set([id]));
+    setPopover(null);
+    toast("Image card added", "ok");
+  }, [applyItems, formImage, pushUndo, toast]);
+
+  const submitLink = useCallback(() => {
+    const cur = docRef.current;
+    const pop = live.current.popover;
+    if (!cur || !pop) return;
+    const url = formLink.url.trim();
+    if (!url) {
+      toast("Add a link URL", "error");
+      return;
+    }
+    pushUndo();
+    const id = makeId("lnk");
+    const title = formLink.title.trim() || hostnameOf(url) || url;
+    const card: LinkItem = {
+      id,
+      kind: "link",
+      x: Math.round(pop.world.x - 130),
+      y: Math.round(pop.world.y - 48),
+      w: 260,
+      h: 96,
+      z: nextZ(cur.items),
+      payload: { url, title },
+    };
+    applyItems({ ...cur.items, [id]: card });
+    setSelected(new Set([id]));
+    setPopover(null);
+    toast("Link card added", "ok");
+  }, [applyItems, formLink, pushUndo, toast]);
+
+  const handleDelete = useCallback(() => {
+    const cur = docRef.current;
+    const sel = live.current.selected;
+    if (!cur || !sel.size) return;
+    const first = cur.items[[...sel][0]];
+    pushUndo();
+    applyItems(deleteItems(cur.items, sel));
+    setSelected(new Set());
+    setEditingId(null);
+    const n = sel.size;
+    let text: string;
+    if (n > 1) text = `${n} items deleted`;
+    else if (first?.kind === "frame") text = "Frame removed";
+    else if (first?.kind === "stack") text = "Stack removed";
+    else if (first?.kind === "edge") text = "Connector removed";
+    else if (first?.kind === "text") text = "Text card removed";
+    else if (first?.kind === "stroke") text = "Stroke removed";
+    else text = "Card removed from the board";
+    toast(text, "info", { label: "Undo", run: undo });
+  }, [applyItems, pushUndo, toast, undo]);
+
+  const handleCopy = useCallback(() => {
+    const cur = docRef.current;
+    const sel = live.current.selected;
+    if (!cur || !sel.size) return;
+    const clip = copySelection(cur.items, sel);
+    if (!clip.items.length) return;
+    clipboardRef.current = clip;
+    pasteCountRef.current = 0;
+    toast(`Copied ${clip.items.length} ${clip.items.length === 1 ? "item" : "items"}`);
+  }, [toast]);
+
+  const handlePaste = useCallback(() => {
+    const clip = clipboardRef.current;
+    const cur = docRef.current;
+    if (!clip || !cur) return;
+    pasteCountRef.current += 1;
+    pushUndo();
+    const res = pasteClipboard(cur.items, clip, 24 * pasteCountRef.current);
+    applyItems(res.items);
+    setSelected(res.ids);
+  }, [applyItems, pushUndo]);
+
+  const handleCut = useCallback(() => {
+    const cur = docRef.current;
+    const sel = live.current.selected;
+    if (!cur || !sel.size) return;
+    const clip = copySelection(cur.items, sel);
+    if (!clip.items.length) return;
+    clipboardRef.current = clip;
+    pasteCountRef.current = 0;
+    pushUndo();
+    applyItems(deleteItems(cur.items, sel));
+    setSelected(new Set());
+    toast(`Cut ${clip.items.length} ${clip.items.length === 1 ? "item" : "items"}`, "info", { label: "Undo", run: undo });
+  }, [applyItems, pushUndo, toast, undo]);
+
+  const handleDuplicate = useCallback(() => {
+    const cur = docRef.current;
+    const sel = live.current.selected;
+    if (!cur || !sel.size) return;
+    pushUndo();
+    const res = duplicateItems(cur.items, sel, 24);
+    if (!res.ids.size) return;
+    applyItems(res.items);
+    setSelected(res.ids);
+    toast("Duplicated");
+  }, [applyItems, pushUndo, toast]);
+
+  const nudge = useCallback(
+    (dx: number, dy: number) => {
+      const cur = docRef.current;
+      const sel = live.current.selected;
+      if (!cur || !sel.size) return;
+      pushUndo();
+      const ids = movingSet(cur.items, sel);
+      applyItems(translateItems(cur.items, ids, dx, dy));
+    },
+    [applyItems, pushUndo],
+  );
+
+  // ── text / label editing ────────────────────────────────────────────────
+  const enterEdit = useCallback((id: string) => {
+    const cur = docRef.current;
+    if (!cur) return;
+    const it = cur.items[id];
+    if (!it || (it.kind !== "text" && it.kind !== "frame" && it.kind !== "stack")) return;
+    editSnapshotRef.current = JSON.stringify(cur.items);
+    setEditingId(id);
+    setSelected(new Set([id]));
+    setToolState("select");
+  }, []);
+
+  const updateText = useCallback(
+    (id: string, text: string) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      const it = cur.items[id];
+      if (!it || it.kind !== "text") return;
+      applyItems({ ...cur.items, [id]: { ...it, payload: { text } } });
+    },
+    [applyItems],
+  );
+
+  const updateLabel = useCallback(
+    (id: string, label: string) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      const it = cur.items[id];
+      if (!it || (it.kind !== "frame" && it.kind !== "stack")) return;
+      applyItems({ ...cur.items, [id]: { ...it, payload: { ...it.payload, label } } });
+    },
+    [applyItems],
+  );
+
+  const commitEdit = useCallback(() => {
+    const id = editingIdRef.current;
+    if (!id) return;
+    const cur = docRef.current;
+    const snap = editSnapshotRef.current;
+    editSnapshotRef.current = null;
+    editingIdRef.current = null;
+    setEditingId(null);
+    if (!cur) return;
+    const it = cur.items[id];
+    if (!it) return;
+    if (it.kind === "frame" || it.kind === "stack") {
+      if (!it.payload.label.trim()) {
+        applyItems({ ...cur.items, [id]: { ...it, payload: { ...it.payload, label: it.kind === "stack" ? "Stack" : "Frame" } } });
+      }
+    }
+    if (it.kind === "text" && !it.payload.text.trim() && snap === null) {
+      // an empty text card created by the tool is dropped on blur
+      const next = { ...cur.items };
+      delete next[id];
+      applyItems(next);
+      setSelected(new Set());
+      return;
+    }
+    if (snap) {
+      const before = JSON.parse(snap) as ItemMap;
+      if (JSON.stringify(before[id] ?? null) !== JSON.stringify(it)) pushUndo(snap);
+    }
+  }, [applyItems, pushUndo]);
+
+  const cancelEdit = useCallback(() => {
+    const id = editingIdRef.current;
+    const snap = editSnapshotRef.current;
+    editSnapshotRef.current = null;
+    editingIdRef.current = null;
+    setEditingId(null);
+    if (!id) return;
+    const cur = docRef.current;
+    if (!cur) return;
+    if (snap) {
+      const before = JSON.parse(snap) as ItemMap;
+      if (before[id]) applyItems({ ...cur.items, [id]: before[id] });
+    } else {
+      const next = { ...cur.items };
+      delete next[id];
+      applyItems(next);
+      setSelected(new Set());
+    }
+  }, [applyItems]);
+
+  // ── pointer interactions ────────────────────────────────────────────────
+  const stagePoint = (clientX: number, clientY: number): Point => {
+    const r = stageRef.current?.getBoundingClientRect();
+    if (!r) return { x: 0, y: 0 };
+    return { x: clientX - r.left, y: clientY - r.top };
+  };
+
+  const startPinch = () => {
+    const pts = [...pointersRef.current.values()];
+    if (pts.length < 2 || !stageRef.current) return;
+    const [a, b] = pts;
+    const r = stageRef.current.getBoundingClientRect();
+    const mid = { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    stopGlide();
+    pinchRef.current = { startDist: Math.max(1, dist), startZoom: camRef.current.zoom, startMid: mid, startCam: { ...camRef.current } };
+    setMarquee(null);
+    setLiveEdge(null);
+  };
+
+  const updatePinch = () => {
+    const p = pinchRef.current;
+    const pts = [...pointersRef.current.values()];
+    if (!p || pts.length < 2 || !stageRef.current) return;
+    const [a, b] = pts;
+    const r = stageRef.current.getBoundingClientRect();
+    const mid = { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    const zoom = clampZoom(p.startZoom * (dist / p.startDist));
+    const wx = (p.startMid.x - p.startCam.x) / p.startZoom;
+    const wy = (p.startMid.y - p.startCam.y) / p.startZoom;
+    setCameraNow({ x: mid.x - wx * zoom, y: mid.y - wy * zoom, zoom });
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button === 2) return;
+    const target = e.target as HTMLElement;
+    if (!docRef.current || !stageRef.current) return;
+    if (target.closest("textarea, input, [contenteditable='true']")) return;
+    const stage = stageRef.current;
+    const { x: sx, y: sy } = stagePoint(e.clientX, e.clientY);
+    const camNow = camRef.current;
+    const world = screenToWorld(sx, sy, camNow);
+    if (live.current.menuOpen) setMenuOpen(false);
+    if (live.current.popover) setPopover(null);
+    if (editingIdRef.current) commitEdit();
+    if (e.pointerType === "touch") {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointersRef.current.size === 2) {
+        dragRef.current = null;
+        startPinch();
+        return;
+      }
+    }
+    if (e.button === 1 || spaceRef.current) {
+      e.preventDefault();
+      stopGlide();
+      dragRef.current = { type: "pan", startClient: { x: e.clientX, y: e.clientY }, startCam: { ...camNow } };
+      setPanning(true);
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    const curTool = toolRef.current;
+    const cur = docRef.current;
+    if (curTool === "pen") {
+      const snapshot = JSON.stringify(cur.items);
+      const id = makeId("str");
+      const stroke: StrokeItem = {
+        id,
+        kind: "stroke",
+        x: Math.round(world.x),
+        y: Math.round(world.y),
+        w: 1,
+        h: 1,
+        z: nextZ(cur.items),
+        payload: { points: [[0, 0]], width: 2 },
+      };
+      applyItems({ ...cur.items, [id]: stroke });
+      dragRef.current = { type: "pen", id, snapshot, lastWorld: world, baseX: stroke.x, baseY: stroke.y, points: [[0, 0]] };
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    if (curTool === "frame") {
+      const snapshot = JSON.stringify(cur.items);
+      const id = makeId("frm");
+      const frame: FrameItem = {
+        id,
+        kind: "frame",
+        x: Math.round(world.x),
+        y: Math.round(world.y),
+        w: 1,
+        h: 1,
+        z: nextZ(cur.items),
+        payload: { label: "Frame" },
+      };
+      pushUndo(snapshot);
+      applyItems({ ...cur.items, [id]: frame });
+      setSelected(new Set([id]));
+      dragRef.current = { type: "frame-draw", id, startWorld: world, snapshot };
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    if (curTool === "note") {
+      void placeNote(world);
+      return;
+    }
+    if (curTool === "text") {
+      placeText(world);
+      return;
+    }
+    if (curTool === "image" || curTool === "link") {
+      openPopover(curTool, sx, sy, world);
+      return;
+    }
+
+    const hitEl = target.closest<HTMLElement>("[data-item-id]");
+    const hitId = hitEl?.dataset.itemId ?? null;
+    const hitItem = hitId ? cur.items[hitId] : undefined;
+    const sel = live.current.selected;
+
+    if (curTool === "connect") {
+      if (hitItem && isConnectableItem(hitItem)) {
+        const from = live.current.connectFrom;
+        if (!from) {
+          setConnectFrom(hitItem.id);
+          setSelected(new Set([hitItem.id]));
+        } else if (from !== hitItem.id) {
+          createEdge(from, hitItem.id);
+          setConnectFrom(null);
+          setLiveEdge(null);
+          setToolState("select");
+        } else {
+          setConnectFrom(null);
+        }
+      } else {
+        setConnectFrom(null);
+        setLiveEdge(null);
+        setToolState("select");
+      }
+      return;
+    }
+
+    if (sel.size === 1) {
+      const only = cur.items[[...sel][0]];
+      if (only) {
+        const corner = hitCorner(only, sx, sy, camNow);
+        if (corner) {
+          dragRef.current = {
+            type: "resize",
+            corner,
+            startWorld: world,
+            baseItems: cur.items,
+            id: only.id,
+            snapshot: JSON.stringify(cur.items),
+            pushed: false,
+            moved: false,
+          };
+          try {
+            stage.setPointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
+          return;
+        }
+      }
+    }
+
+    const handleCandidates: BoardItem[] = [];
+    if (live.current.hoveredId) {
+      const h = cur.items[live.current.hoveredId];
+      if (h && isConnectableItem(h)) handleCandidates.push(h);
+    }
+    if (sel.size === 1) {
+      const only = cur.items[[...sel][0]];
+      if (only && isConnectableItem(only) && !handleCandidates.some((c) => c.id === only.id)) handleCandidates.push(only);
+    }
+    for (const cand of handleCandidates) {
+      const side = hitSideHandle(cand, sx, sy, camNow);
+      if (side) {
+        dragRef.current = { type: "connect", fromId: cand.id, fromSide: side, target: null };
+        setLiveEdge({ fromId: cand.id, fromSide: side, to: world, target: null });
+        try {
+          stage.setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+    }
+
+    if (hitItem && hitItem.kind !== "edge" && hitItem.kind !== "meta") {
+      let nextSel: Set<string>;
+      if (e.shiftKey) {
+        nextSel = new Set(sel);
+        if (nextSel.has(hitItem.id)) {
+          nextSel.delete(hitItem.id);
+          setSelected(nextSel);
+          return;
+        }
+        nextSel.add(hitItem.id);
+      } else if (sel.has(hitItem.id)) {
+        nextSel = new Set(sel);
+      } else {
+        nextSel = new Set([hitItem.id]);
+      }
+      setSelected(nextSel);
+      dragRef.current = {
+        type: "move",
+        startWorld: world,
+        startClient: { x: e.clientX, y: e.clientY },
+        baseItems: cur.items,
+        ids: movingSet(cur.items, nextSel),
+        snapshot: JSON.stringify(cur.items),
+        pushed: false,
+        moved: false,
+      };
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+
+    const frameHit = hitFrameBorder(cur.items, sx, sy, camNow);
+    if (frameHit) {
+      const nextSel = e.shiftKey ? new Set([...sel, frameHit.id]) : new Set([frameHit.id]);
+      setSelected(nextSel);
+      dragRef.current = {
+        type: "move",
+        startWorld: world,
+        startClient: { x: e.clientX, y: e.clientY },
+        baseItems: cur.items,
+        ids: movingSet(cur.items, nextSel),
+        snapshot: JSON.stringify(cur.items),
+        pushed: false,
+        moved: false,
+      };
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+
+    // canvas edge hit → select connector
+    const edgeHit = hitEdgeAt(cur.items, world, camNow.zoom);
+    if (edgeHit) {
+      setSelected(new Set([edgeHit.id]));
+      return;
+    }
+
+    if (!e.shiftKey) setSelected(new Set());
+    dragRef.current = { type: "marquee", startWorld: world, base: e.shiftKey ? new Set(sel) : new Set(), additive: e.shiftKey };
+    try {
+      stage.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch" && pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinchRef.current) {
+      updatePinch();
+      return;
+    }
+    const stage = stageRef.current;
+    if (!stage) return;
+    const { x: sx, y: sy } = stagePoint(e.clientX, e.clientY);
+    const camNow = camRef.current;
+    const world = screenToWorld(sx, sy, camNow);
+    const drag = dragRef.current;
+    const cur = docRef.current;
+
+    if (!drag) {
+      const target = e.target as HTMLElement;
+      const hitEl = target.closest<HTMLElement>("[data-item-id]");
+      const id = hitEl?.dataset.itemId ?? null;
+      const it = id && cur ? cur.items[id] : undefined;
+      const hoverable = it && isConnectableItem(it) ? it.id : null;
+      let handle: { id: string; side: Side } | null = null;
+      if (it && hoverable) {
+        for (const side of SIDES) {
+          const a = sideAnchor(itemRect(it), side);
+          const p = worldToScreen(a.x, a.y, camNow);
+          if (Math.hypot(p.x - sx, p.y - sy) <= 10) {
+            handle = { id: hoverable, side };
+            break;
+          }
+        }
+      }
+      if (hoverable !== live.current.hoveredId) setHoveredId(hoverable);
+      if (handle?.id !== live.current.hoveredHandle?.id || handle?.side !== live.current.hoveredHandle?.side) setHoveredHandle(handle);
+      const cf = live.current.connectFrom;
+      if (live.current.tool === "connect" && cf && cur) {
+        const from = cur.items[cf];
+        if (from) {
+          const targetCard = hoverable && hoverable !== cf && cur.items[hoverable] ? cur.items[hoverable] : null;
+          setLiveEdge({
+            fromId: cf,
+            fromSide: "right",
+            to: world,
+            target: targetCard ? { id: targetCard.id, side: nearestSide(itemRect(targetCard), world) } : null,
+          });
+        }
+      }
+      return;
+    }
+
+    if (!cur) return;
+
+    if (drag.type === "pan") {
+      setCameraNow({
+        x: drag.startCam.x + (e.clientX - drag.startClient.x),
+        y: drag.startCam.y + (e.clientY - drag.startClient.y),
+        zoom: drag.startCam.zoom,
+      });
+      return;
+    }
+
+    if (drag.type === "marquee") {
+      const rect = normRect(drag.startWorld.x, drag.startWorld.y, world.x, world.y);
+      setMarquee(rect);
+      const next = new Set(drag.additive ? drag.base : []);
+      if (rect.w > 2 || rect.h > 2) {
+        for (const it of Object.values(cur.items)) {
+          if (it.kind === "edge" || it.kind === "meta" || isContainer(it) || it.kind === "stroke") continue;
+          if (rectsIntersect(rect, itemRect(it))) next.add(it.id);
+        }
+      }
+      setSelected(next);
+      return;
+    }
+
+    if (drag.type === "move") {
+      const dxRaw = world.x - drag.startWorld.x;
+      const dyRaw = world.y - drag.startWorld.y;
+      if (!drag.moved && Math.hypot(dxRaw * camNow.zoom, dyRaw * camNow.zoom) < 3) return;
+      drag.moved = true;
+      if (!drag.pushed) {
+        pushUndo(drag.snapshot);
+        drag.pushed = true;
+      }
+      const snap = snapMove(drag.baseItems, drag.ids, dxRaw, dyRaw, 6 / camNow.zoom);
+      const dx = Math.round(snap.dx);
+      const dy = Math.round(snap.dy);
+      setGuides(snap.guides);
+      applyItems(translateItems(drag.baseItems, drag.ids, dx, dy));
+      return;
+    }
+
+    if (drag.type === "resize") {
+      const dxRaw = world.x - drag.startWorld.x;
+      const dyRaw = world.y - drag.startWorld.y;
+      if (!drag.moved && Math.hypot(dxRaw * camNow.zoom, dyRaw * camNow.zoom) < 2) return;
+      drag.moved = true;
+      if (!drag.pushed) {
+        pushUndo(drag.snapshot);
+        drag.pushed = true;
+      }
+      const orig = drag.baseItems[drag.id];
+      if (!orig) return;
+      const minW = orig.kind === "frame" || orig.kind === "stack" ? 140 : 120;
+      const minH = orig.kind === "frame" || orig.kind === "stack" ? 90 : 64;
+      let x = orig.x;
+      let y = orig.y;
+      let w = orig.w;
+      let h = orig.h;
+      if (drag.corner === "se") {
+        w = orig.w + dxRaw;
+        h = orig.h + dyRaw;
+      } else if (drag.corner === "sw") {
+        x = orig.x + dxRaw;
+        w = orig.w - dxRaw;
+        h = orig.h + dyRaw;
+      } else if (drag.corner === "ne") {
+        y = orig.y + dyRaw;
+        w = orig.w + dxRaw;
+        h = orig.h - dyRaw;
+      } else {
+        x = orig.x + dxRaw;
+        y = orig.y + dyRaw;
+        w = orig.w - dxRaw;
+        h = orig.h - dyRaw;
+      }
+      if (w < minW) {
+        if (drag.corner === "sw" || drag.corner === "nw") x = orig.x + orig.w - minW;
+        w = minW;
+      }
+      if (h < minH) {
+        if (drag.corner === "ne" || drag.corner === "nw") y = orig.y + orig.h - minH;
+        h = minH;
+      }
+      const nextItem = { ...orig, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) } as BoardItem;
+      applyItems({ ...drag.baseItems, [drag.id]: nextItem });
+      return;
+    }
+
+    if (drag.type === "frame-draw") {
+      const frame = cur.items[drag.id];
+      if (!frame) return;
+      const x = Math.min(drag.startWorld.x, world.x);
+      const y = Math.min(drag.startWorld.y, world.y);
+      const w = Math.max(80, Math.abs(world.x - drag.startWorld.x));
+      const h = Math.max(60, Math.abs(world.y - drag.startWorld.y));
+      applyItems({ ...cur.items, [drag.id]: { ...frame, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) } as BoardItem });
+      return;
+    }
+
+    if (drag.type === "connect") {
+      const targetItem = hitConnectableAt(cur.items, world, drag.fromId);
+      let target: { id: string; side: Side } | null = null;
+      if (targetItem) {
+        let side = nearestSide(itemRect(targetItem), world);
+        for (const s of SIDES) {
+          const a = sideAnchor(itemRect(targetItem), s);
+          const p = worldToScreen(a.x, a.y, camNow);
+          if (Math.hypot(p.x - sx, p.y - sy) <= 14) {
+            side = s;
+            break;
+          }
+        }
+        target = { id: targetItem.id, side };
+      }
+      drag.target = target;
+      setLiveEdge({ fromId: drag.fromId, fromSide: drag.fromSide, to: world, target });
+      return;
+    }
+
+    if (drag.type === "pen") {
+      const stroke = cur.items[drag.id];
+      if (!stroke || stroke.kind !== "stroke") return;
+      if (Math.hypot(world.x - drag.lastWorld.x, world.y - drag.lastWorld.y) * camNow.zoom < 1.5) return;
+      drag.lastWorld = world;
+      drag.points.push([world.x - drag.baseX, world.y - drag.baseY]);
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of drag.points) {
+        minX = Math.min(minX, p[0]);
+        minY = Math.min(minY, p[1]);
+        maxX = Math.max(maxX, p[0]);
+        maxY = Math.max(maxY, p[1]);
+      }
+      const points = drag.points.map((p) => [p[0] - minX, p[1] - minY] as [number, number]);
+      const nextStroke: StrokeItem = {
+        ...stroke,
+        x: Math.round(drag.baseX + minX),
+        y: Math.round(drag.baseY + minY),
+        w: Math.max(1, Math.round(maxX - minX)),
+        h: Math.max(1, Math.round(maxY - minY)),
+        payload: { ...stroke.payload, points },
+      };
+      applyItems({ ...cur.items, [drag.id]: nextStroke });
+    }
+  };
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") {
+      pointersRef.current.delete(e.pointerId);
+      if (pointersRef.current.size < 2) pinchRef.current = null;
+    }
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    try {
+      stageRef.current?.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (drag.type === "pan") {
+      setPanning(false);
+      return;
+    }
+    if (drag.type === "marquee") {
+      setMarquee(null);
+      return;
+    }
+    if (drag.type === "move") {
+      setGuides([]);
+      return;
+    }
+    if (drag.type === "resize") return;
+    if (drag.type === "frame-draw") {
+      const cur = docRef.current;
+      const f = cur?.items[drag.id];
+      if (cur && f) {
+        if (f.w < 140 || f.h < 90) {
+          applyItems({ ...cur.items, [drag.id]: { ...f, w: Math.max(f.w, 320), h: Math.max(f.h, 200) } as BoardItem });
+        }
+      }
+      setToolState("select");
+      return;
+    }
+    if (drag.type === "connect") {
+      const target = drag.target;
+      setLiveEdge(null);
+      if (target) createEdge(drag.fromId, target.id, drag.fromSide, target.side);
+      return;
+    }
+    if (drag.type === "pen") {
+      const cur = docRef.current;
+      const stroke = cur?.items[drag.id];
+      if (!cur || !stroke) return;
+      if (drag.points.length < 2 || (stroke.w < 2 && stroke.h < 2)) {
+        const next = { ...cur.items };
+        delete next[drag.id];
+        applyItems(next);
+      } else {
+        pushUndo(drag.snapshot);
+        setSelected(new Set([drag.id]));
+      }
+    }
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const cur = docRef.current;
+    if (!cur || !stageRef.current) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("textarea, input, [data-board-ui]")) return;
+    const { x: sx, y: sy } = stagePoint(e.clientX, e.clientY);
+    const camNow = camRef.current;
+    const world = screenToWorld(sx, sy, camNow);
+    const hitEl = target.closest<HTMLElement>("[data-item-id]");
+    const it = (hitEl?.dataset.itemId ? cur.items[hitEl.dataset.itemId] : undefined) ?? hitItemAtPoint(cur.items, world);
+    if (it) {
+      if (it.kind === "note") {
+        openNote(it.payload.noteId);
+      } else if (it.kind === "text" || it.kind === "frame" || it.kind === "stack") {
+        enterEdit(it.id);
+      } else if (it.kind === "link" && it.payload.url) {
+        try {
+          window.open(it.payload.url, "_blank", "noopener");
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
+    const edgeHit = hitEdgeAt(cur.items, world, camNow.zoom);
+    if (edgeHit) {
+      const edge = cur.items[edgeHit.id];
+      if (edge && edge.kind === "edge") {
+        if (edgeHit.onLabel) cycleRelation(edge.id);
+        else setSelected(new Set([edge.id]));
+      }
+    }
+  };
+
+  // ── wheel zoom (non-passive native listener) ────────────────────────────
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (!docRef.current) return;
+      const r = el.getBoundingClientRect();
+      const sx = e.clientX - r.left;
+      const sy = e.clientY - r.top;
+      const factor = Math.exp(-clamp(e.deltaY, -240, 240) * (e.ctrlKey ? 0.01 : 0.0014));
+      zoomAt(factor, sx, sy);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomAt]);
+
+  // ── keyboard shortcuts ──────────────────────────────────────────────────
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    const typing = isTypingTarget(target);
+    if (e.key === "Escape") {
+      if (typing) return;
+      if (live.current.menuOpen) {
+        setMenuOpen(false);
+        return;
+      }
+      if (live.current.popover) {
+        setPopover(null);
+        return;
+      }
+      if (live.current.editingId) {
+        cancelEdit();
+        return;
+      }
+      if (live.current.connectFrom || live.current.liveEdge) {
+        setConnectFrom(null);
+        setLiveEdge(null);
+        return;
+      }
+      if (live.current.tool !== "select") {
+        setToolState("select");
+        return;
+      }
+      if (live.current.selected.size) {
+        setSelected(new Set());
+        return;
+      }
+      return;
+    }
+    if (typing) return;
+    if (!docRef.current) return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (!spaceRef.current) {
+        spaceRef.current = true;
+        setSpaceHeld(true);
+      }
+      return;
+    }
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod) {
+      const k = e.key.toLowerCase();
+      if (k === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (k === "y") {
+        e.preventDefault();
+        redo();
+      } else if (k === "d") {
+        e.preventDefault();
+        handleDuplicate();
+      } else if (k === "c") {
+        if (live.current.selected.size) {
+          e.preventDefault();
+          handleCopy();
+        }
+      } else if (k === "x") {
+        if (live.current.selected.size) {
+          e.preventDefault();
+          handleCut();
+        }
+      } else if (k === "v") {
+        e.preventDefault();
+        handlePaste();
+      } else if (k === "a") {
+        e.preventDefault();
+        const cur = docRef.current;
+        if (!cur) return;
+        setSelected(new Set(Object.values(cur.items).filter((it) => it.kind !== "edge" && it.kind !== "meta").map((it) => it.id)));
+      } else if (k === "s") {
+        e.preventDefault();
+        void saveNow().then(() => toast("Board saved", "ok"));
+      }
+      return;
+    }
+    if (e.altKey) return;
+    switch (e.key) {
+      case "v":
+      case "V":
+        chooseTool("select");
+        break;
+      case "n":
+      case "N":
+        chooseTool("note");
+        break;
+      case "t":
+      case "T":
+        chooseTool("text");
+        break;
+      case "i":
+      case "I":
+        chooseTool("image");
+        break;
+      case "l":
+      case "L":
+        chooseTool("link");
+        break;
+      case "r":
+      case "R":
+        chooseTool("frame");
+        break;
+      case "c":
+      case "C":
+        chooseTool("connect");
+        break;
+      case "p":
+      case "P":
+        chooseTool("pen");
+        break;
+      case "f":
+      case "F":
+        fit();
+        break;
+      case "+":
+      case "=":
+        zoomBy(1.2);
+        break;
+      case "-":
+      case "_":
+        zoomBy(1 / 1.2);
+        break;
+      case "Delete":
+      case "Backspace":
+        e.preventDefault();
+        handleDelete();
+        break;
+      case "Enter": {
+        const sel = [...live.current.selected];
+        if (sel.length === 1) {
+          const it = docRef.current?.items[sel[0]];
+          if (it?.kind === "note") openNote(it.payload.noteId);
+          else if (it?.kind === "text" || it?.kind === "frame" || it?.kind === "stack") enterEdit(it.id);
+        }
+        break;
+      }
+      case "ArrowLeft":
+      case "ArrowRight":
+      case "ArrowUp":
+      case "ArrowDown": {
+        if (!live.current.selected.size) break;
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+        nudge(dx, dy);
+        break;
+      }
+      default:
+        break;
+    }
+  };
+  keyHandlerRef.current = onKeyDown;
+
+  useEffect(() => {
+    if (!active) return;
+    const onDown = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        spaceRef.current = false;
+        setSpaceHeld(false);
+      }
+    };
+    const onBlur = () => {
+      spaceRef.current = false;
+      setSpaceHeld(false);
+    };
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
+      spaceRef.current = false;
+    };
+  }, [active]);
+
+  // ── board menu actions ──────────────────────────────────────────────────
+  const handleNewBoard = async () => {
+    setMenuOpen(false);
+    try {
+      const file = await backend.createBoard("Untitled board");
+      await refreshBoards();
+      await openBoard(file.id, file.title);
+      toast("Board created", "ok");
+    } catch (e) {
+      toast(`Could not create a board: ${String(e)}`, "error");
+    }
+  };
+
+  const handleDeleteBoard = async () => {
+    setMenuOpen(false);
+    if (boards.length <= 1) {
+      toast("Keep at least one board");
+      return;
+    }
+    try {
+      const others = boards.filter((b) => b.id !== boardId);
+      await backend.deleteBoard(boardId);
+      await refreshBoards();
+      if (others[0]) await openBoard(others[0].id, others[0].title);
+      closeTab(`board:${boardId}`);
+      toast("Board deleted", "ok");
+    } catch (e) {
+      toast(`Could not delete board: ${String(e)}`, "error");
+    }
+  };
+
+  const handleExport = () => {
+    const cur = docRef.current;
+    if (!cur) return;
+    setMenuOpen(false);
+    const jc = toJsonCanvas(cur, {
+      noteText: (id) => {
+        const nd = noteDataRef.current[id];
+        return nd ? { title: nd.title, body: nd.body } : undefined;
+      },
+    });
+    const name = canvasFileName(cur.title);
+    const blob = new Blob([JSON.stringify(jc, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`Exported ${name} · ${jc.nodes.length} nodes · ${jc.edges.length} edges`, "ok");
+  };
+
+  const handleImportClick = () => {
+    setMenuOpen(false);
+    importInputRef.current?.click();
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const jc = parseJsonCanvas(text);
+      const imported = fromJsonCanvas(jc, {
+        notes: notes.map((n) => ({ id: n.id, path: n.path, title: n.title })),
+        makeId: (kind) => makeId(itemIdPrefix(kind)),
+      });
+      const title = file.name.replace(/\.canvas$/i, "").trim() || "Imported board";
+      const created = await backend.createBoard(title);
+      const base = deserializeBoard(created);
+      const merged: ItemMap = { ...base.items, ...imported.items };
+      await backend.saveBoard(serializeBoard({ ...base, items: merged, updated_at_ms: Date.now() }));
+      await refreshBoards();
+      await openBoard(created.id, title);
+      const warn = imported.warnings.length ? ` · ${imported.warnings.length} skipped` : "";
+      toast(`Imported ${imported.cards} cards · ${imported.edges} connectors${warn}`, "ok");
+    } catch (err) {
+      toast(`Import failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+    }
+  };
+
+  // ── derived render data ─────────────────────────────────────────────────
+  const viewport = viewportRect(cam, size.w || 1, size.h || 1);
+  const lodLow = cam.zoom < 0.3;
+  const allItems = doc ? sortedItems(doc.items).filter((it) => it.kind !== "meta") : [];
+  const containers = allItems.filter(isContainer);
+  const cards = allItems.filter(
+    (it) => it.kind !== "edge" && !isContainer(it) && it.kind !== "stroke",
+  );
+  const visibleContainers = containers.filter((it) => isItemVisible(it, viewport, { selected: selected.has(it.id), editing: editingId === it.id }));
+  const visibleCards = cards.filter((it) => isItemVisible(it, viewport, { selected: selected.has(it.id), editing: editingId === it.id }));
+  const isEmpty = !!doc && allItems.length === 0;
+  const dotSize = Math.max(12, 20 * cam.zoom);
+
+  const updateBoardTitle = (title: string) => {
+    const cur = docRef.current;
+    if (!cur) return;
+    applyItems(cur.items, { title });
+  };
+
+  const renderCard = (item: BoardItem) => {
+    const isSel = selected.has(item.id);
+    const cls = `board-card kind-${item.kind} ${isSel ? "sel" : ""} ${editingId === item.id ? "editing" : ""}`;
+    const style: CSSProperties = { left: item.x, top: item.y, width: item.w, height: item.h };
+    const common = {
+      "data-item-id": item.id,
+      "data-kind": item.kind,
+      className: cls,
+      style,
+    };
+    if (item.kind === "note") {
+      const nd = noteData[item.payload.noteId];
+      const fallbackTitle = notes.find((n) => n.id === item.payload.noteId)?.title;
+      return (
+        <div key={item.id} {...common}>
+          <div className="bc-top">
+            <i style={{ background: nd ? STATE_COLOR[nd.state] : "var(--faint)" }} />
+            <span>{nd ? `${nd.folder} · ${STATE_LABEL[nd.state]}` : "Note"}</span>
+            <button
+              className="bc-open"
+              data-no-drag
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                openNote(item.payload.noteId);
+              }}
+              title="Open note (Enter)"
+              aria-label="Open note"
+            >
+              <BoardIcon name="open" size={11} />
+            </button>
+          </div>
+          <div className="bc-title">{nd?.title ?? fallbackTitle ?? "Note"}</div>
+          <div className="bc-text">{nd ? nd.excerpt || "Empty note" : "…"}</div>
+          <div className="bc-meta">
+            {nd ? (
+              <>
+                <span>{nd.words} words</span>
+                <span>·</span>
+                <span>{nd.backlinks} backlinks</span>
+              </>
+            ) : (
+              <span>loading…</span>
+            )}
+          </div>
+        </div>
+      );
+    }
+    if (item.kind === "text") {
+      return (
+        <div key={item.id} {...common}>
+          {editingId === item.id ? (
+            <textarea
+              className="bc-edit"
+              data-no-drag
+              value={item.payload.text}
+              placeholder="Type something…"
+              spellCheck={false}
+              onChange={(e) => updateText(item.id, e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelEdit();
+                }
+              }}
+              ref={(el) => {
+                if (el && el.dataset.focused !== "1") {
+                  el.dataset.focused = "1";
+                  // Focus after the pointerdown that created the card settles:
+                  // the browser's default mousedown focus would otherwise blur
+                  // the fresh textarea and drop the empty card.
+                  window.setTimeout(() => {
+                    if (!el.isConnected) return;
+                    el.focus();
+                    el.setSelectionRange(el.value.length, el.value.length);
+                  }, 0);
+                }
+              }}
+            />
+          ) : (
+            <div className="bc-text">
+              {item.payload.text || <span className="bc-placeholder">Double-click to write</span>}
+            </div>
+          )}
+        </div>
+      );
+    }
+    if (item.kind === "image") {
+      return (
+        <div key={item.id} {...common}>
+          {item.payload.src ? (
+            <img className="bc-img" src={item.payload.src} alt={item.payload.caption || "Image"} draggable={false} />
+          ) : (
+            <div className="bc-img-empty">Image</div>
+          )}
+          {item.payload.caption ? <div className="bc-caption">{item.payload.caption}</div> : null}
+        </div>
+      );
+    }
+    if (item.kind === "link") {
+      return (
+        <div key={item.id} {...common}>
+          <div className="bc-top">
+            <BoardIcon name="link" size={11} />
+            <span className="bc-domain">{hostnameOf(item.payload.url)}</span>
+          </div>
+          <div className="bc-title">{item.payload.title || hostnameOf(item.payload.url)}</div>
+          <div className="bc-url">{item.payload.url}</div>
+        </div>
+      );
+    }
+    if (item.kind === "swatch") {
+      return (
+        <div key={item.id} {...common}>
+          <div className="bc-swatch" style={{ background: item.payload.color }} />
+          {item.payload.label ? <div className="bc-caption">{item.payload.label}</div> : null}
+        </div>
+      );
+    }
+    return null;
+  };
+
+  return (
+    <div
+      ref={stageRef}
+      className={`board-stage tool-${tool} ${panning ? "panning" : ""} ${spaceHeld ? "space-pan" : ""} ${lodLow ? "lod-low" : ""}`}
+      data-testid="board-stage"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onDoubleClick={handleDoubleClick}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div
+        className="board-dots"
+        aria-hidden="true"
+        style={{ backgroundSize: `${dotSize}px ${dotSize}px`, backgroundPosition: `${cam.x}px ${cam.y}px` }}
+      />
+      <div className="board-vignette" aria-hidden="true" />
+
+      {doc && (
+        <div className="board-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.zoom})` }}>
+          {visibleContainers.map((f) => {
+            const isSel = selected.has(f.id);
+            const label = f.payload.label;
+            const isStack = f.kind === "stack";
+            return (
+              <div
+                key={f.id}
+                className={`board-frame ${isSel ? "sel" : ""} ${isStack ? "kind-stack" : ""}`}
+                data-item-id={f.id}
+                data-kind={f.kind}
+                style={{ left: f.x, top: f.y, width: f.w, height: f.h }}
+              >
+                {editingId === f.id ? (
+                  <input
+                    className="bf-label-input"
+                    data-no-drag
+                    value={label}
+                    spellCheck={false}
+                    onChange={(e) => updateLabel(f.id, e.target.value)}
+                    onBlur={commitEdit}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        (e.target as HTMLInputElement).blur();
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        cancelEdit();
+                      }
+                    }}
+                    ref={(el) => {
+                      if (el && el.dataset.focused !== "1") {
+                        el.dataset.focused = "1";
+                        el.focus();
+                        el.select();
+                      }
+                    }}
+                  />
+                ) : (
+                  <span className="bf-label" title="Drag to move the frame and its cards · double-click to rename">
+                    <span className="bf-kind">{isStack ? "Stack" : "Frame"}</span> · {label}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {visibleCards.map(renderCard)}
+        </div>
+      )}
+
+      <canvas ref={canvasRef} className="board-canvas" aria-hidden="true" />
+
+      <div className="board-crumb" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
+        <span className="bc-folder">04 CANVASES</span>
+        <span className="bc-sep">/</span>
+        <button
+          className="bc-titlebtn"
+          onClick={() => {
+            setMenuOpen((o) => !o);
+            void refreshBoards();
+          }}
+          title="Boards, import and export"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+        >
+          {doc?.title ?? "Board"} <BoardIcon name="chevronDown" size={11} />
+        </button>
+        <span className="bc-mode">{(doc?.mode ?? "board").toUpperCase()}</span>
+        {saveState === "saving" && <span className="bc-save">saving…</span>}
+        {saveState === "error" && <span className="bc-save err">not saved</span>}
+      </div>
+
+      {menuOpen && (
+        <div className="board-menu" role="menu" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
+          <div className="bm-group">Boards</div>
+          <div className="bm-list">
+            {boards.length === 0 && <div className="bm-empty">No boards yet.</div>}
+            {boards.map((b) => (
+              <button
+                key={b.id}
+                className={`bm-item ${b.id === boardId ? "sel" : ""}`}
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (b.id !== boardId) void openBoard(b.id, b.title);
+                }}
+              >
+                <span className="bm-item-title">{b.title}</span>
+                <span className="bm-item-meta">{b.item_count}</span>
+              </button>
+            ))}
+          </div>
+          <div className="bm-sep" />
+          <div className="bm-rename">
+            <label htmlFor={`board-title-${boardId}`}>Board title</label>
+            <input
+              id={`board-title-${boardId}`}
+              value={doc?.title ?? ""}
+              spellCheck={false}
+              onChange={(e) => updateBoardTitle(e.target.value)}
+              onBlur={(e) => {
+                if (!e.target.value.trim()) updateBoardTitle("Untitled board");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+            />
+          </div>
+          <div className="bm-sep" />
+          <button className="bm-action" role="menuitem" onClick={() => void handleNewBoard()}>
+            <BoardIcon name="plus" size={13} /> New board
+          </button>
+          <button className="bm-action" role="menuitem" onClick={handleImportClick}>
+            <BoardIcon name="upload" size={13} /> Import JSON Canvas…
+          </button>
+          <button className="bm-action" role="menuitem" onClick={handleExport}>
+            <BoardIcon name="download" size={13} /> Export JSON Canvas
+          </button>
+          <div className="bm-sep" />
+          <button className="bm-action" role="menuitem" onClick={undo}>
+            <BoardIcon name="undo" size={13} /> Undo <kbd>Ctrl Z</kbd>
+          </button>
+          <button className="bm-action" role="menuitem" onClick={redo}>
+            <BoardIcon name="redo" size={13} /> Redo <kbd>Ctrl ⇧ Z</kbd>
+          </button>
+          <div className="bm-sep" />
+          <button className="bm-action danger" role="menuitem" onClick={() => void handleDeleteBoard()}>
+            <BoardIcon name="trash" size={13} /> Delete board
+          </button>
+        </div>
+      )}
+
+      <div className="board-tools" role="toolbar" aria-label="Board tools" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
+        {TOOLS.map((t) => (
+          <button
+            key={t.id}
+            className={tool === t.id ? "on" : ""}
+            data-tool={t.id}
+            aria-label={`${t.label} (${t.key})`}
+            aria-pressed={tool === t.id}
+            title={`${t.label} (${t.key})`}
+            onClick={() => chooseTool(t.id)}
+          >
+            <BoardIcon name={t.icon} size={15} />
+          </button>
+        ))}
+      </div>
+
+      <div className="board-zoom" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
+        <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out (−)" aria-label="Zoom out">
+          <BoardIcon name="minus" size={13} />
+        </button>
+        <span className="zval" data-testid="board-zoom">
+          {Math.round(cam.zoom * 100)}%
+        </span>
+        <button onClick={() => zoomBy(1.2)} title="Zoom in (+)" aria-label="Zoom in">
+          <BoardIcon name="plus" size={13} />
+        </button>
+        <button onClick={fit} title="Fit (F)" aria-label="Fit board">
+          <BoardIcon name="fit" size={13} />
+        </button>
+      </div>
+
+      <div className="board-hint" data-board-ui>
+        {tool === "connect" ? (
+          connectFrom ? (
+            <>
+              <span>
+                <kbd>click</kbd> target card
+              </span>
+              <span>
+                <kbd>Esc</kbd> cancel
+              </span>
+            </>
+          ) : (
+            <>
+              <span>
+                <kbd>click</kbd> source card
+              </span>
+              <span>
+                <kbd>V</kbd> select
+              </span>
+            </>
+          )
+        ) : (
+          <>
+            <span>
+              <kbd>space</kbd> drag pan
+            </span>
+            <span>
+              <kbd>scroll</kbd> zoom
+            </span>
+            <span>
+              <kbd>double-click</kbd> open note
+            </span>
+            <span>
+              <kbd>F</kbd> fit
+            </span>
+          </>
+        )}
+      </div>
+
+      {isEmpty && (
+        <div className="board-empty" data-board-ui>
+          <p>An empty board. Drop a note here, or start with a frame.</p>
+          <button className="pill-ink" onClick={() => chooseTool("note")}>
+            Add note
+          </button>
+        </div>
+      )}
+
+      {popover && (
+        <div
+          className="board-pop"
+          data-board-ui
+          style={{
+            left: clamp(popover.sx + 12, 12, Math.max(12, size.w - 296)),
+            top: clamp(popover.sy + 12, 12, Math.max(12, size.h - 220)),
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {popover.kind === "image" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitImage();
+              }}
+            >
+              <div className="bp-title">Image card</div>
+              <label>
+                Image URL or data URL
+                <input
+                  value={formImage.src}
+                  placeholder="https://… or choose a file"
+                  autoFocus
+                  onChange={(e) => setFormImage((f) => ({ ...f, src: e.target.value }))}
+                />
+              </label>
+              <label className="bp-file">
+                <span>Choose a file…</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") setFormImage((f) => ({ ...f, src: reader.result as string }));
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              <label>
+                Caption
+                <input
+                  value={formImage.caption}
+                  placeholder="Optional caption"
+                  onChange={(e) => setFormImage((f) => ({ ...f, caption: e.target.value }))}
+                />
+              </label>
+              <div className="bp-actions">
+                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="pill-ink">
+                  Add image
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitLink();
+              }}
+            >
+              <div className="bp-title">Link card</div>
+              <label>
+                URL
+                <input
+                  value={formLink.url}
+                  placeholder="https://example.com/essay"
+                  autoFocus
+                  onChange={(e) => setFormLink((f) => ({ ...f, url: e.target.value }))}
+                />
+              </label>
+              <label>
+                Title
+                <input
+                  value={formLink.title}
+                  placeholder="Defaults to the domain"
+                  onChange={(e) => setFormLink((f) => ({ ...f, title: e.target.value }))}
+                />
+              </label>
+              <div className="bp-actions">
+                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="pill-ink">
+                  Add link
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {loading && <div className="board-loading">Opening board…</div>}
+      {error && (
+        <div className="board-loading error">
+          <p>Could not open this board: {error}</p>
+        </div>
+      )}
+
+      <input ref={importInputRef} type="file" accept=".canvas,application/json" className="sr-only" onChange={(e) => void handleImportFile(e)} data-board-ui tabIndex={-1} aria-hidden="true" />
+    </div>
+  );
+}

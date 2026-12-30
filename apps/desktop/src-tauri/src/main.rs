@@ -11,7 +11,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use aswattha_app::{
-    AppState, HomeSummary, NewNoteInput, NoteRead, NoteWriteResult, Thought, VaultInfo,
+    AppState, BoardFile, BoardSummary, HomeSummary, NewNoteInput, NoteRead, NoteWriteResult,
+    Thought, VaultInfo,
 };
 use aswattha_core::model::{
     Backlink, Graph, HistoryView, LinkRef, NoteAtView, NoteMoment, NoteSummary, SearchHit,
@@ -297,6 +298,34 @@ async fn home_summary(state: State<'_, AppState>) -> Result<HomeSummary, String>
 }
 
 #[tauri::command]
+async fn boards_list(state: State<'_, AppState>) -> Result<Vec<BoardSummary>, String> {
+    state.list_boards().map_err(err)
+}
+
+#[tauri::command]
+async fn board_read(state: State<'_, AppState>, id: String) -> Result<BoardFile, String> {
+    state.read_board(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn board_save(state: State<'_, AppState>, file: BoardFile) -> Result<BoardSummary, String> {
+    state.save_board(file).map_err(err)
+}
+
+#[tauri::command]
+async fn board_create(
+    state: State<'_, AppState>,
+    title: Option<String>,
+) -> Result<BoardFile, String> {
+    state.create_board(title.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn board_delete(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.delete_board(&id).map_err(err)
+}
+
+#[tauri::command]
 fn window_action(window: tauri::Window, action: String) -> Result<(), String> {
     match action.as_str() {
         "minimize" => window.minimize().map_err(err),
@@ -350,6 +379,11 @@ fn main() {
             thought_delete,
             thought_crystallize,
             home_summary,
+            boards_list,
+            board_read,
+            board_save,
+            board_create,
+            board_delete,
             window_action,
         ])
         .run(tauri::generate_context!())

@@ -1,5 +1,7 @@
 // Wire types — mirror the serde structs of aswattha-core / aswattha-app.
 
+import type { BoardFile, BoardSummary } from "../canvas/model";
+
 export type NoteState = "fleeting" | "literature" | "developing" | "permanent" | "evergreen" | "archived";
 export type MomentKind = "manual" | "auto";
 
@@ -254,4 +256,10 @@ export interface Backend {
   crystallizeThought(id: string, title?: string): Promise<NoteSummary>;
   homeSummary(): Promise<HomeSummary>;
   windowAction(action: "minimize" | "toggle_maximize" | "close"): Promise<void>;
+  // boards (edgeless canvas) — boards/<id>.json + BoardDoc Loro doc
+  listBoards(): Promise<BoardSummary[]>;
+  readBoard(id: string): Promise<BoardFile>;
+  saveBoard(file: BoardFile): Promise<BoardSummary>;
+  createBoard(title?: string): Promise<BoardFile>;
+  deleteBoard(id: string): Promise<boolean>;
 }

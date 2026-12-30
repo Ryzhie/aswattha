@@ -296,3 +296,160 @@ fn thoughts_file_is_outside_notes_and_tolerates_blank_lines() {
     assert!(state.delete_thought(&t.id).unwrap());
     assert!(state.list_thoughts().unwrap().is_empty());
 }
+
+// ----- boards (edgeless canvas) ------------------------------------------
+
+fn board_file(id: &str, title: &str, items: serde_json::Value) -> aswattha_app::BoardFile {
+    aswattha_app::BoardFile {
+        schema: 1,
+        id: id.to_string(),
+        title: title.to_string(),
+        created_at_ms: 1000,
+        updated_at_ms: 0,
+        items: serde_json::from_value(items).unwrap(),
+    }
+}
+
+#[test]
+fn board_create_save_read_list_delete_round_trip() {
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+
+    let created = state.create_board(Some("Argument map")).unwrap();
+    assert!(created.id.starts_with("brd_"));
+    assert_eq!(created.title, "Argument map");
+    assert!(root.join("boards").join(format!("{}.json", created.id)).exists());
+    assert!(root
+        .join(".aswattha/sync/boards")
+        .join(format!("{}.loro", hex::encode(created.id.as_bytes())))
+        .exists());
+
+    let items = serde_json::json!({
+        "__meta__": {"id": "__meta__", "kind": "meta", "x": 0, "y": 0, "w": 0, "h": 0, "z": "", "payload": {"mode": "board"}},
+        "crd_1": {"id": "crd_1", "kind": "note", "x": 150, "y": 132, "w": 284, "h": 150, "z": "V", "payload": {"noteId": "n1"}},
+        "txt_1": {"id": "txt_1", "kind": "text", "x": 936, "y": 236, "w": 238, "h": 112, "z": "W", "payload": {"text": "Check it against the build."}},
+        "edg_1": {"id": "edg_1", "kind": "edge", "x": 0, "y": 0, "w": 0, "h": 0, "z": "X", "payload": {"from": "crd_1", "to": "txt_1", "label": "supports", "relation": "supports"}}
+    });
+    let summary = state
+        .save_board(board_file(&created.id, "Argument map v2", items.clone()))
+        .unwrap();
+    assert_eq!(summary.title, "Argument map v2");
+    assert_eq!(summary.item_count, 3);
+    assert_eq!(summary.mode, "board");
+    assert!(summary.updated_at_ms > 0);
+
+    // The projection on disk is the readable board file.
+    let raw = std::fs::read_to_string(root.join("boards").join(format!("{}.json", created.id))).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(parsed["schema"], 1);
+    assert_eq!(parsed["title"], "Argument map v2");
+    assert_eq!(parsed["items"]["txt_1"]["payload"]["text"], "Check it against the build.");
+    assert!(parsed["items"]["crd_1"].is_object());
+
+    // A fresh session reads the same records back.
+    let state2 = AppState::new();
+    state2.open(root.to_str().unwrap()).unwrap();
+    let read = state2.read_board(&created.id).unwrap();
+    assert_eq!(read.title, "Argument map v2");
+    assert_eq!(read.items.len(), 4);
+    assert_eq!(read.items["crd_1"]["x"], 150);
+    let list = state2.list_boards().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, created.id);
+    assert_eq!(list[0].item_count, 3);
+
+    // Deleting a record removes it from the doc and the projection.
+    let mut fewer = items.clone();
+    fewer.as_object_mut().unwrap().remove("txt_1");
+    fewer.as_object_mut().unwrap().remove("edg_1");
+    let summary = state2.save_board(board_file(&created.id, "Argument map v2", fewer)).unwrap();
+    assert_eq!(summary.item_count, 1);
+    assert_eq!(state2.read_board(&created.id).unwrap().items.len(), 2);
+
+    assert!(state2.delete_board(&created.id).unwrap());
+    assert!(!root.join("boards").join(format!("{}.json", created.id)).exists());
+    assert!(state2.read_board(&created.id).is_err());
+    assert!(state2.list_boards().unwrap().is_empty());
+}
+
+#[test]
+fn board_ids_are_validated_and_json_only_boards_are_adopted() {
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+
+    for bad in ["", "../escape", "a/b", "a\\b", "has space", "x.y"] {
+        let err = state.read_board(bad).unwrap_err().to_string();
+        assert!(err.contains("invalid board id"), "{bad}: {err}");
+    }
+    assert!(state.create_board(None).unwrap().title == "Untitled board");
+
+    // A hand-written projection (e.g. an imported JSON Canvas) is adopted
+    // into a Loro doc on first read.
+    std::fs::create_dir_all(root.join("boards")).unwrap();
+    let hand = serde_json::json!({
+        "schema": 1,
+        "id": "handwritten",
+        "title": "From Obsidian",
+        "items": {
+            "txt_a": {"id": "txt_a", "kind": "text", "x": 10, "y": 20, "w": 200, "h": 100, "z": "V", "payload": {"text": "hello"}}
+        }
+    });
+    std::fs::write(
+        root.join("boards/handwritten.json"),
+        serde_json::to_string_pretty(&hand).unwrap(),
+    )
+    .unwrap();
+    let read = state.read_board("handwritten").unwrap();
+    assert_eq!(read.title, "From Obsidian");
+    assert_eq!(read.items["txt_a"]["payload"]["text"], "hello");
+    assert!(root
+        .join(".aswattha/sync/boards")
+        .join(format!("{}.loro", hex::encode("handwritten")))
+        .exists());
+    assert_eq!(state.list_boards().unwrap().len(), 2);
+}
+
+#[test]
+fn board_docs_interop_with_aswattha_sync_boarddoc() {
+    use aswattha_sync::{BoardDoc, SyncStore};
+
+    let (_dir, root) = temp_vault();
+    let state = AppState::new();
+    state.create(root.to_str().unwrap(), None).unwrap();
+    let created = state.create_board(Some("Interop")).unwrap();
+    let items = serde_json::json!({
+        "crd_1": {"id": "crd_1", "kind": "note", "x": 1, "y": 2, "w": 284, "h": 150, "z": "V", "payload": {"noteId": "n1"}}
+    });
+    state.save_board(board_file(&created.id, "Interop", items)).unwrap();
+
+    // The sync crate reads the doc the app wrote, with the same records.
+    let store = SyncStore::open(&root).unwrap();
+    let doc: BoardDoc = store.board_doc(&created.id).unwrap();
+    assert_eq!(doc.title(), "Interop");
+    assert_eq!(doc.item("crd_1").unwrap()["x"], 1);
+    assert!(doc.items().contains_key("__meta__"));
+
+    // And a doc written through the sync crate is read back by the app.
+    let synced = store.create_board("from-sync", "Synced board", 5000).unwrap();
+    synced
+        .upsert_item(
+            "txt_s",
+            &serde_json::json!({"id": "txt_s", "kind": "text", "x": 5, "y": 6, "w": 210, "h": 90, "z": "V", "payload": {"text": "from sync"}}),
+            5001,
+        )
+        .unwrap();
+    store.save_board_doc(&synced).unwrap();
+    let read = state.read_board("from-sync").unwrap();
+    assert_eq!(read.title, "Synced board");
+    assert_eq!(read.items["txt_s"]["payload"]["text"], "from sync");
+
+    // Saving through the app keeps the sync doc's CRDT identity and updates it.
+    let mut updated = read.clone();
+    updated.title = "Synced board v2".into();
+    state.save_board(updated).unwrap();
+    let again = store.board_doc("from-sync").unwrap();
+    assert_eq!(again.title(), "Synced board v2");
+    assert_eq!(again.item("txt_s").unwrap()["payload"]["text"], "from sync");
+}

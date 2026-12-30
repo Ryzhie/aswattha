@@ -21,7 +21,7 @@ import type {
   VaultInfo,
 } from "../lib/types";
 
-export type TabKind = "home" | "explore" | "think" | "note" | "settings";
+export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board";
 export type AccentName = "indigo" | "violet" | "sky" | "emerald" | "amber" | "rose";
 
 export interface AppSettings {
@@ -40,14 +40,21 @@ export interface Tab {
   key: string;
   kind: TabKind;
   noteId?: string;
+  boardId?: string;
   title: string;
   closable: boolean;
+}
+
+export interface ToastAction {
+  label: string;
+  run: () => void;
 }
 
 export interface ToastMsg {
   id: number;
   text: string;
   kind?: "info" | "ok" | "error" | "violet";
+  action?: ToastAction;
 }
 
 export interface RailState {
@@ -106,6 +113,8 @@ interface AppStore {
   setSidebarWidth(width: number): void;
   updateSettings(patch: Partial<AppSettings>): void;
   openSurface(kind: "home" | "explore" | "think" | "settings", prefill?: string): void;
+  openBoard(boardId?: string, title?: string): Promise<void>;
+  setTabTitle(key: string, title: string): void;
   openNote(id: string, titleHint?: string): void;
   closeTab(key: string): void;
   cycleTab(dir: 1 | -1): void;
@@ -123,7 +132,7 @@ interface AppStore {
   refreshGraph(): Promise<void>;
   setRail(rail: RailState): void;
   toggleRail(tab: "note" | "history"): void;
-  toast(text: string, kind?: ToastMsg["kind"]): void;
+  toast(text: string, kind?: ToastMsg["kind"], action?: ToastAction): void;
   dismissToast(id: number): void;
   openVault(path: string): Promise<string | null>;
   createVault(path: string, name?: string): Promise<string | null>;
@@ -269,12 +278,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toastSeq = useRef(1);
   const refreshTimer = useRef<number | null>(null);
 
-  const toast = useCallback((text: string, kind: ToastMsg["kind"] = "info") => {
+  const toast = useCallback((text: string, kind: ToastMsg["kind"] = "info", action?: ToastAction) => {
     const id = toastSeq.current++;
-    setToasts((prev) => [...prev.slice(-2), { id, text, kind }]);
+    setToasts((prev) => [...prev.slice(-2), { id, text, kind, action }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    }, action ? 6000 : 3200);
   }, []);
 
   const dismissToast = useCallback((id: number) => {
@@ -428,6 +437,59 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setActiveKey(key);
     if (kind === "think") setThinkPrefill(prefill ?? null);
   }, []);
+
+  const setTabTitle = useCallback((key: string, title: string) => {
+    setTabs((prev) => {
+      const cur = prev.find((t) => t.key === key);
+      if (!cur || cur.title === title) return prev;
+      return prev.map((t) => (t.key === key ? { ...t, title } : t));
+    });
+  }, []);
+
+  const openBoard = useCallback(
+    async (boardId?: string, title?: string): Promise<void> => {
+      try {
+        let id = boardId;
+        let label = title;
+        if (!id) {
+          const boards = await backend.listBoards();
+          let last: string | null = null;
+          try {
+            last = localStorage.getItem("aswattha.board.last");
+          } catch {
+            /* ignore */
+          }
+          const pick = boards.find((b) => b.id === last) ?? boards[0];
+          if (pick) {
+            id = pick.id;
+            label = label ?? pick.title;
+          } else {
+            const created = await backend.createBoard("Argument map");
+            id = created.id;
+            label = label ?? created.title;
+          }
+        }
+        const key = `board:${id}`;
+        const tabTitle = label ?? "Board";
+        setTabs((prev) => {
+          if (prev.some((t) => t.key === key)) {
+            return prev.map((t) => (t.key === key ? { ...t, title: tabTitle } : t));
+          }
+          return [...prev, { key, kind: "board", boardId: id, title: tabTitle, closable: true }];
+        });
+        setActiveKey(key);
+        setPaletteOpen(false);
+        try {
+          localStorage.setItem("aswattha.board.last", id);
+        } catch {
+          /* ignore */
+        }
+      } catch (e) {
+        toast(`Could not open a board: ${String(e)}`, "error");
+      }
+    },
+    [backend, toast],
+  );
 
   const rememberRecent = useCallback((id: string) => {
     setRecentNoteIds((prev) => {
@@ -740,6 +802,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSidebarWidth,
     updateSettings,
     openSurface,
+    openBoard,
+    setTabTitle,
     openNote,
     closeTab,
     cycleTab,

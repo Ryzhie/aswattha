@@ -6,6 +6,7 @@ import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { BrandMark } from "./lib/icons";
+import { Board } from "./screens/Board";
 import { Explore } from "./screens/Explore";
 import { Home } from "./screens/Home";
 import { NoteEditor } from "./screens/NoteEditor";
@@ -78,6 +79,7 @@ export default function App() {
         return;
       }
       if (mod && e.key.toLowerCase() === "s") {
+        if (app.activeTab.kind === "board") return;
         e.preventDefault();
         if (app.activeTab.kind === "note" && app.activeTab.noteId) {
           window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: app.activeTab.noteId }));
@@ -99,6 +101,7 @@ export default function App() {
         return;
       }
       if (mod || e.altKey || isTyping(e.target)) return;
+      if (app.activeTab.kind === "board") return;
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
         void app.newNote();
@@ -161,6 +164,7 @@ export default function App() {
   const settingsOpen = tabs.some((t) => t.kind === "settings");
   const noteTabs = tabs.filter((t) => t.kind === "note");
   const appStyle = { "--sidebar-w": `${app.sidebarWidth}px` } as CSSProperties;
+  const boardTabs = tabs.filter((t) => t.kind === "board");
 
   return (
     <div className={`app ${sidebarCollapsed ? "sb-collapsed" : ""}`} style={appStyle}>
@@ -184,6 +188,16 @@ export default function App() {
               <Settings />
             </section>
           )}
+          {boardTabs.map((t) => (
+            <section
+              key={t.key}
+              className={`view view-board ${activeTab.key === t.key ? "active" : ""}`}
+              aria-label={t.title}
+              aria-hidden={activeTab.key !== t.key}
+            >
+              <Board boardId={t.boardId!} active={activeTab.key === t.key} />
+            </section>
+          ))}
           {noteTabs.map((t) => (
             <section
               key={t.key}

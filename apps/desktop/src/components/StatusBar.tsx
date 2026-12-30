@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { folderOf, fmt, readingMinutes, shortAgo, STATE_COLOR, noteState, timeAgo } from "../lib/format";
 import { Icon } from "../lib/icons";
+import { boardStatusText, useBoardStatus } from "../canvas/boardStatus";
 import { useApp } from "../state/store";
 
 function useTicker(ms: number) {
@@ -15,6 +16,7 @@ function useTicker(ms: number) {
 export function StatusBar() {
   const app = useApp();
   const { activeTab, notes, graph, home, thoughts, noteStatus, indexedAt, backend, vault } = app;
+  const boardStatus = useBoardStatus();
   const now = useTicker(15000);
 
   const nodes = graph?.nodes.length ?? 0;
@@ -67,6 +69,14 @@ export function StatusBar() {
         {syncItem}
         {branchItem}
         {indexedItem}
+      </>
+    );
+  } else if (activeTab.kind === "board") {
+    left = <span className="sitem">{boardStatusText(boardStatus)}</span>;
+    right = (
+      <>
+        {syncItem}
+        {branchItem}
       </>
     );
   } else if (activeTab.kind === "think") {

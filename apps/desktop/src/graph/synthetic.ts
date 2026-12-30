@@ -2,6 +2,7 @@
 // Enabled only with `?demoNodes=<n>` in the browser (e.g. ?demoNodes=5104); the
 // normal demo vault and the Tauri backend are untouched.
 
+import { createBoardDoc, deserializeBoard, serializeBoard, type BoardFile, type BoardSummary } from "../canvas/model";
 import { mulberry32 } from "../lib/format";
 import type {
   Backend,
@@ -247,6 +248,16 @@ export function createSyntheticBackend(count: number): Backend {
     index_path: "",
   };
   const sorted = [...notes].sort((a, b) => b.updated_ms - a.updated_ms);
+  const boardFiles: Record<string, BoardFile> = {};
+  let boardSeq = 1;
+  const seedBoard = serializeBoard(createBoardDoc("brd_synthetic", "Synthetic board"));
+  boardFiles[seedBoard.id] = seedBoard;
+  const summarizeBoard = (file: BoardFile): BoardSummary => {
+    const doc = deserializeBoard(file);
+    let itemCount = 0;
+    for (const it of Object.values(doc.items)) if (it.kind !== "meta") itemCount++;
+    return { id: doc.id, title: doc.title, mode: doc.mode, created_at_ms: doc.created_at_ms, updated_at_ms: doc.updated_at_ms, item_count: itemCount };
+  };
   const readNote = (id: string): NoteRead => {
     const n = byId.get(id) ?? sorted[0];
     return {
@@ -344,6 +355,32 @@ export function createSyntheticBackend(count: number): Backend {
     },
     async windowAction() {
       /* browser-only */
+    },
+    async listBoards() {
+      return Object.values(boardFiles)
+        .map(summarizeBoard)
+        .sort((a, b) => b.updated_at_ms - a.updated_at_ms || a.id.localeCompare(b.id));
+    },
+    async readBoard(id: string) {
+      const file = boardFiles[id];
+      if (!file) throw new Error(`board not found: ${id}`);
+      return file;
+    },
+    async saveBoard(file: BoardFile) {
+      const next = { ...file, updated_at_ms: Date.now() };
+      boardFiles[next.id] = next;
+      return summarizeBoard(next);
+    },
+    async createBoard(title?: string) {
+      const id = `brd_syn${String(boardSeq++).padStart(4, "0")}`;
+      const file = serializeBoard(createBoardDoc(id, title?.trim() || "Untitled board"));
+      boardFiles[file.id] = file;
+      return file;
+    },
+    async deleteBoard(id: string) {
+      if (!boardFiles[id]) return false;
+      delete boardFiles[id];
+      return true;
     },
   };
 }

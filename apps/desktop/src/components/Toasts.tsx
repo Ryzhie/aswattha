@@ -13,6 +13,18 @@ export function Toasts() {
     >
       <i />
       <span>{latest?.text ?? ""}</span>
+      {latest?.action && (
+        <button
+          className="toast-act"
+          onClick={(e) => {
+            e.stopPropagation();
+            latest.action?.run();
+            dismissToast(latest.id);
+          }}
+        >
+          {latest.action.label}
+        </button>
+      )}
     </div>
   );
 }

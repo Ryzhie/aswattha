@@ -110,6 +110,7 @@ export function Palette() {
       { id: "s:explore", label: "Explore", icon: "explore", run: () => app.openSurface("explore") },
       { id: "s:think", label: "Think", icon: "think", run: () => app.openSurface("think") },
       { id: "s:settings", label: "Settings", icon: "settings", run: () => app.openSurface("settings") },
+      { id: "s:board", label: "Board", icon: "frame", run: () => void app.openBoard() },
     ];
     for (const s of surfaces) {
       if (tokens.length && !matches(s.label, tokens)) continue;

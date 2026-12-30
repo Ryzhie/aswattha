@@ -15,9 +15,11 @@ use aswattha_core::Vault;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub mod boards;
 pub mod home;
 pub mod thoughts;
 
+pub use boards::{BoardFile, BoardSummary};
 pub use home::{HomeSummary, LastNote, TendIdea};
 pub use thoughts::Thought;
 
@@ -35,6 +37,12 @@ pub enum AppError {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    #[error("loro error: {0}")]
+    Loro(String),
+    #[error("board not found: {0}")]
+    BoardNotFound(String),
+    #[error("invalid board id: {0}")]
+    InvalidBoardId(String),
 }
 
 pub type AppResult<T> = Result<T, AppError>;
@@ -286,6 +294,28 @@ impl AppState {
             thoughts::delete(&root, id)?;
             Ok(summary)
         })
+    }
+
+    // ----- boards (edgeless canvas) --------------------------------------
+
+    pub fn list_boards(&self) -> AppResult<Vec<BoardSummary>> {
+        self.with_vault(|v| boards::list_boards(v.root()))
+    }
+
+    pub fn read_board(&self, id: &str) -> AppResult<BoardFile> {
+        self.with_vault(|v| boards::read_board(v.root(), id))
+    }
+
+    pub fn save_board(&self, file: BoardFile) -> AppResult<BoardSummary> {
+        self.with_vault(|v| boards::save_board(v.root(), file))
+    }
+
+    pub fn create_board(&self, title: Option<&str>) -> AppResult<BoardFile> {
+        self.with_vault(|v| boards::create_board(v.root(), title))
+    }
+
+    pub fn delete_board(&self, id: &str) -> AppResult<bool> {
+        self.with_vault(|v| boards::delete_board(v.root(), id))
     }
 
     pub fn home_summary(&self) -> AppResult<HomeSummary> {

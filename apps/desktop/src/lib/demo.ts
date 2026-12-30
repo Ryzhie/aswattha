@@ -3,6 +3,7 @@
 // dev / screenshot harness) so every surface can be exercised without a vault
 // on disk. The status bar labels it "demo vault".
 
+import { deserializeBoard, serializeBoard, type BoardDoc, type BoardFile, type BoardSummary } from "../canvas/model";
 import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
 import type {
   Backlink,
@@ -553,6 +554,79 @@ export function createDemoBackend(): Backend {
   const now = () => Date.now();
 
   let thoughts: Thought[] = loadThoughts();
+
+  // ── boards (edgeless canvas) ────────────────────────────────────────────
+  const BOARDS_KEY = "aswattha.demo.boards.v2";
+
+  function seedBoard(): Record<string, BoardFile> {
+    const t = now();
+    const noteId = (title: string) => notes.find((n) => n.title === title)?.id;
+    const items: BoardDoc["items"] = {
+      frm_1: { id: "frm_1", kind: "frame", x: 96, y: 70, w: 792, h: 498, z: "A", payload: { label: "Argument map" } },
+      crd_1: { id: "crd_1", kind: "note", x: 150, y: 132, w: 290, h: 158, z: "B", payload: { noteId: noteId("spec.ma") ?? "" } },
+      crd_2: { id: "crd_2", kind: "note", x: 548, y: 104, w: 290, h: 150, z: "C", payload: { noteId: noteId("Rebuilding the planner") ?? "" } },
+      crd_3: { id: "crd_3", kind: "note", x: 536, y: 356, w: 290, h: 146, z: "D", payload: { noteId: noteId("Permanent notes without a source") ?? "" } },
+      crd_4: { id: "crd_4", kind: "note", x: 150, y: 396, w: 276, h: 132, z: "E", payload: { noteId: noteId("Why notes die in folders") ?? "" } },
+      txt_1: { id: "txt_1", kind: "text", x: 936, y: 236, w: 238, h: 112, z: "F", payload: { text: "Does the spec earn its keep? Check it against the build." } },
+      edg_1: { id: "edg_1", kind: "edge", x: 0, y: 0, w: 0, h: 0, z: "G", payload: { from: "crd_1", to: "crd_2", fromSide: "right", toSide: "left", label: "supports", relation: "supports" } },
+      edg_2: { id: "edg_2", kind: "edge", x: 0, y: 0, w: 0, h: 0, z: "H", payload: { from: "crd_1", to: "crd_3", fromSide: "right", toSide: "left", label: "expands", relation: "expands" } },
+      edg_3: { id: "edg_3", kind: "edge", x: 0, y: 0, w: 0, h: 0, z: "I", payload: { from: "crd_4", to: "crd_1", fromSide: "top", toSide: "bottom", label: "example", relation: "example" } },
+    };
+    for (const [id, it] of Object.entries(items)) {
+      if (it.kind === "note" && !it.payload.noteId) delete items[id];
+    }
+    const doc: BoardDoc = {
+      schema: 1,
+      id: "brd_demo_argument",
+      title: "Argument map",
+      mode: "board",
+      created_at_ms: t - 3 * DAY,
+      updated_at_ms: t - HOUR,
+      items,
+    };
+    return { [doc.id]: serializeBoard(doc) };
+  }
+
+  function saveBoards(next: Record<string, BoardFile>) {
+    try {
+      localStorage.setItem(BOARDS_KEY, JSON.stringify({ boards: next }));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function loadBoards(): Record<string, BoardFile> {
+    try {
+      const raw = localStorage.getItem(BOARDS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { boards?: Record<string, BoardFile> };
+        if (parsed && parsed.boards && typeof parsed.boards === "object" && Object.keys(parsed.boards).length) {
+          return parsed.boards;
+        }
+      }
+    } catch {
+      /* storage unavailable — reseed */
+    }
+    const seeded = seedBoard();
+    saveBoards(seeded);
+    return seeded;
+  }
+
+  let boards: Record<string, BoardFile> = loadBoards();
+
+  function summarizeBoard(file: BoardFile): BoardSummary {
+    const doc = deserializeBoard(file);
+    let itemCount = 0;
+    for (const it of Object.values(doc.items)) if (it.kind !== "meta") itemCount++;
+    return {
+      id: doc.id,
+      title: doc.title,
+      mode: doc.mode,
+      created_at_ms: doc.created_at_ms,
+      updated_at_ms: doc.updated_at_ms,
+      item_count: itemCount,
+    };
+  }
 
   function loadThoughts(): Thought[] {
     const t = now();
@@ -1173,6 +1247,47 @@ export function createDemoBackend(): Backend {
     },
     async windowAction() {
       /* window controls are desktop-only */
+    },
+    async listBoards() {
+      return Object.values(boards)
+        .map(summarizeBoard)
+        .sort((a, b) => b.updated_at_ms - a.updated_at_ms || a.id.localeCompare(b.id));
+    },
+    async readBoard(id: string) {
+      const file = boards[id];
+      if (!file) throw new Error(`board not found: ${id}`);
+      return file;
+    },
+    async saveBoard(file: BoardFile) {
+      const next: BoardFile = { ...file, updated_at_ms: now() };
+      boards = { ...boards, [next.id]: next };
+      saveBoards(boards);
+      return summarizeBoard(next);
+    },
+    async createBoard(title?: string) {
+      const id = `brd_${now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const t = now();
+      const doc: BoardDoc = {
+        schema: 1,
+        id,
+        title: title?.trim() || "Untitled board",
+        mode: "board",
+        created_at_ms: t,
+        updated_at_ms: t,
+        items: {},
+      };
+      const file = serializeBoard(doc);
+      boards = { ...boards, [id]: file };
+      saveBoards(boards);
+      return file;
+    },
+    async deleteBoard(id: string) {
+      if (!boards[id]) return false;
+      const next = { ...boards };
+      delete next[id];
+      boards = next;
+      saveBoards(boards);
+      return true;
     },
   };
   return backend;

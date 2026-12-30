@@ -243,7 +243,10 @@ name = "aswattha-app"
 version = "0.1.0"
 dependencies = [
  "aswattha-core",
+ "aswattha-sync",
  "chrono",
+ "hex",
+ "loro",
  "serde",
  "serde_json",
  "tempfile",
