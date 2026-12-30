@@ -8,8 +8,9 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::json;
 
 use aswattha_core::{
-    AswatthaError, BlockKind, BlockTreeNode, BranchTier, Edge, EdgeKind, MarkKind, MomentKind,
-    NewNote, PruningPolicy, Result as CoreResult, SyncEvent, Vault, VaultOptions,
+    AswatthaError, BlockKind, BlockTreeNode, BondKind, BranchTier, EchoOptions, Edge, EdgeKind,
+    ExportOptions, ImportOptions, MarkKind, MomentKind, NewNote, PruningPolicy,
+    Result as CoreResult, SyncEvent, Vault, VaultOptions,
 };
 
 #[derive(Parser, Debug)]
@@ -57,8 +58,12 @@ pub enum Command {
         #[arg(long = "type")]
         note_type: Option<String>,
     },
-    /// Import Markdown files into the vault
-    Import { files: Vec<PathBuf> },
+    /// Import Markdown files, or a versioned vault bundle, into the vault
+    Import {
+        files: Vec<PathBuf>,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// List notes
     List,
     /// Show a note with its blocks and ids (--raw for the projected Markdown)
@@ -341,6 +346,66 @@ pub enum Command {
         prefix: String,
         #[arg(long, default_value_t = 20)]
         limit: usize,
+    },
+    /// Parse a note: parts of speech, connectives, reasoning chains
+    Parse {
+        note: String,
+        #[arg(long)]
+        block: Option<String>,
+    },
+    /// List auto-detected bonds between blocks (or explain one)
+    Bonds {
+        #[arg(long)]
+        note: Option<String>,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        min_score: Option<f64>,
+        #[arg(long)]
+        explain: Option<String>,
+        #[arg(long)]
+        recompute: bool,
+    },
+    /// List idea clusters (communities over the bond graph)
+    Clusters {
+        #[arg(long, default_value_t = 1)]
+        min_size: usize,
+    },
+    /// Echo: suggestions from your own writing for the text before the cursor
+    Suggest {
+        /// Text before the cursor (reads stdin when omitted)
+        context: Option<String>,
+        #[arg(long, default_value_t = 9)]
+        limit: usize,
+        #[arg(long)]
+        include_sources: bool,
+        #[arg(long)]
+        exclude: Vec<String>,
+        #[arg(long)]
+        accept: Option<String>,
+        #[arg(long)]
+        reject: Option<String>,
+        #[arg(long)]
+        stats: bool,
+    },
+    /// Time-travel: growth per day, or the vault as of a date (--at DATE)
+    Growth {
+        #[arg(long)]
+        from: Option<String>,
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long)]
+        at: Option<String>,
+    },
+    /// Show the vault as it was at a date (YYYY-MM-DD or RFC3339)
+    At { date: String },
+    /// Export the vault as a versioned aswattha-vault/1 bundle
+    Export {
+        path: PathBuf,
+        #[arg(long)]
+        no_store: bool,
+        #[arg(long)]
+        no_sidecars: bool,
     },
 }
 
@@ -671,14 +736,68 @@ pub fn run(cli: Cli) -> CliResult<()> {
             }
             Ok(())
         }
-        Command::Import { files } => {
+        Command::Import { files, dry_run } => {
             let mut vault = open_vault(&ctx)?;
+            let mut bundle_reports = Vec::new();
             let mut outcomes = Vec::new();
             for f in &files {
-                outcomes.push(vault.import_file(f)?);
+                if is_bundle_file(f) {
+                    let report = vault.import_bundle_with(
+                        f,
+                        &ImportOptions { dry_run },
+                    )?;
+                    if json {
+                        bundle_reports.push(report);
+                    } else {
+                        println!(
+                            "{} {} bundle{}{}",
+                            if dry_run { "Dry-run import of" } else { "Imported" },
+                            report.format,
+                            report
+                                .migrated_from
+                                .as_ref()
+                                .map(|from| format!(" (upgraded from {from})"))
+                                .unwrap_or_default(),
+                            if dry_run { " — nothing written" } else { "" }
+                        );
+                        println!(
+                            "  notes: +{} added, {} updated, {} unchanged, {} skipped",
+                            report.notes_added,
+                            report.notes_updated,
+                            report.notes_unchanged,
+                            report.notes_skipped
+                        );
+                        println!(
+                            "  boards: {} imported, {} unchanged, {} conflicted",
+                            report.boards_imported, report.boards_unchanged, report.boards_conflicted
+                        );
+                        println!(
+                            "  metadata: {} imported, {} unchanged, {} conflicted; {} tombstone(s); {} checksum(s) verified",
+                            report.metadata_imported,
+                            report.metadata_unchanged,
+                            report.metadata_conflicted,
+                            report.tombstones_imported,
+                            report.checksums_verified
+                        );
+                        for w in &report.warnings {
+                            println!("  warning: {w}");
+                        }
+                        for d in &report.dropped {
+                            println!("  dropped: {d}");
+                        }
+                    }
+                } else {
+                    outcomes.push(vault.import_file(f)?);
+                }
             }
             if json {
-                print_json(&outcomes)?;
+                if bundle_reports.is_empty() {
+                    print_json(&outcomes)?;
+                } else if outcomes.is_empty() && bundle_reports.len() == 1 {
+                    print_json(&bundle_reports[0])?;
+                } else {
+                    print_json(&json!({"bundles": bundle_reports, "markdown": outcomes}))?;
+                }
             } else {
                 for o in &outcomes {
                     println!(
@@ -1689,6 +1808,388 @@ pub fn run(cli: Cli) -> CliResult<()> {
             }
             Ok(())
         }
+        Command::Parse { note, block } => {
+            let mut vault = open_vault(&ctx)?;
+            if let Some(b) = block {
+                let analysis = vault.parse_block(&note, &b)?;
+                if json {
+                    print_json(&analysis)?;
+                } else {
+                    println!("block {}  role={}", analysis.block_id, analysis.role.map(|r| r.as_str()).unwrap_or("-"));
+                    for t in &analysis.tokens {
+                        println!(
+                            "  {:<11} {:<16} {}{}",
+                            t.pos.as_str(),
+                            t.text,
+                            if t.lemma != t.norm { format!("→{}", t.lemma) } else { String::new() },
+                            t.role.map(|r| format!("  [{}]", r.as_str())).unwrap_or_default()
+                        );
+                    }
+                    for c in &analysis.connectives {
+                        println!(
+                            "  connective: {}  ({})  [{}..{}]{}",
+                            c.text,
+                            c.role.as_str(),
+                            c.start,
+                            c.end,
+                            if c.initial { "  initial" } else { "" }
+                        );
+                    }
+                    if !analysis.noun_phrases.is_empty() {
+                        println!("  phrases: {}", analysis.noun_phrases.join(" · "));
+                    }
+                    for ch in &analysis.chains {
+                        println!(
+                            "  chain: {} {} -> {}  ({})",
+                            ch.role.as_str(),
+                            ch.block_id,
+                            ch.target_block_id.as_deref().unwrap_or("-"),
+                            ch.suggested_edge
+                                .as_ref()
+                                .map(|e| format!("{} -> {} [{}]", e.from, e.to, e.kind))
+                                .unwrap_or_else(|| "sentence-level".into())
+                        );
+                    }
+                }
+            } else {
+                let parse = vault.parse_note(&note)?;
+                if json {
+                    print_json(&parse)?;
+                } else {
+                    println!("{} — {} block(s), {} chain(s)", parse.title, parse.blocks.len(), parse.chains.len());
+                    for b in &parse.blocks {
+                        let counts = {
+                            let mut m: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+                            for t in &b.tokens {
+                                *m.entry(t.pos.as_str()).or_insert(0) += 1;
+                            }
+                            m.into_iter()
+                                .map(|(k, v)| format!("{k}:{v}"))
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        };
+                        println!(
+                            "  [{}] role={} kind={}  {}",
+                            b.block_id,
+                            b.role.map(|r| r.as_str()).unwrap_or("-"),
+                            b.kind_suggestion.map(|k| k.as_str()).unwrap_or("-"),
+                            preview(&b.text, 70)
+                        );
+                        println!("      {counts}");
+                        if !b.connectives.is_empty() {
+                            let cs: Vec<String> = b
+                                .connectives
+                                .iter()
+                                .map(|c| format!("{} ({})", c.text, c.role.as_str()))
+                                .collect();
+                            println!("      connectives: {}", cs.join(", "));
+                        }
+                    }
+                    for ch in &parse.chains {
+                        println!(
+                            "  chain: {} {} -> {}  ({})",
+                            ch.role.as_str(),
+                            ch.block_id,
+                            ch.target_block_id.as_deref().unwrap_or("-"),
+                            ch.suggested_edge
+                                .as_ref()
+                                .map(|e| format!("{} -> {} [{}]", e.from, e.to, e.kind))
+                                .unwrap_or_else(|| "sentence-level".into())
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
+        Command::Bonds {
+            note,
+            kind,
+            min_score,
+            explain,
+            recompute,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            if let Some(id) = explain {
+                let bond = vault.explain_bond(&id)?;
+                if json {
+                    print_json(&bond)?;
+                } else {
+                    println!(
+                        "{}  {}  score {:.2}  confidence {:.2}  {}",
+                        bond.id,
+                        bond.kind.as_str(),
+                        bond.score,
+                        bond.confidence,
+                        if bond.cross_note { "cross-note" } else { "same-note" }
+                    );
+                    println!("  {} ({}) -> {} ({})", bond.from_block_id, bond.from_note_id, bond.to_block_id, bond.to_note_id);
+                    println!("  why: {}", bond.evidence.explanation);
+                }
+                return Ok(());
+            }
+            if recompute {
+                let report = vault.recompute_bonds()?;
+                if json {
+                    print_json(&report)?;
+                } else {
+                    println!(
+                        "Recomputed bonds over {} block(s): {} bond(s) ({} same, {} similar, {} contrasts), {} cluster(s), provider {}",
+                        report.blocks,
+                        report.bonds,
+                        report.same,
+                        report.similar,
+                        report.contrasts,
+                        report.clusters,
+                        report.provider
+                    );
+                }
+                return Ok(());
+            }
+            let mut bonds = match &note {
+                Some(n) => vault.bonds_for_note(n)?,
+                None => vault.bonds()?,
+            };
+            if let Some(k) = &kind {
+                let want = BondKind::parse(k).ok_or_else(|| {
+                    CliError::Message(format!("unknown bond kind: {k} (bond|similar|contrasts)"))
+                })?;
+                bonds.retain(|b| b.kind == want);
+            }
+            if let Some(min) = min_score {
+                bonds.retain(|b| b.score >= min);
+            }
+            if json {
+                print_json(&bonds)?;
+            } else if bonds.is_empty() {
+                println!("No bonds.");
+            } else {
+                for b in &bonds {
+                    println!(
+                        "{}  {}  score {:.2}  conf {:.2}  {} -> {}  ({})",
+                        b.id,
+                        b.kind.as_str(),
+                        b.score,
+                        b.confidence,
+                        b.from_block_id,
+                        b.to_block_id,
+                        if b.cross_note { "cross-note" } else { "same-note" }
+                    );
+                    println!("  why: {}", b.evidence.explanation);
+                }
+            }
+            Ok(())
+        }
+        Command::Clusters { min_size } => {
+            let mut vault = open_vault(&ctx)?;
+            let clusters: Vec<_> = vault
+                .clusters()?
+                .into_iter()
+                .filter(|c| c.size >= min_size)
+                .collect();
+            if json {
+                print_json(&clusters)?;
+            } else if clusters.is_empty() {
+                println!("No clusters.");
+            } else {
+                for c in &clusters {
+                    println!(
+                        "{}  {} block(s)  {} note(s)  cohesion {:.2}  keywords: {}",
+                        c.id,
+                        c.size,
+                        c.note_ids.len(),
+                        c.cohesion,
+                        if c.keywords.is_empty() { "-".into() } else { c.keywords.join(", ") }
+                    );
+                    println!("  blocks: {}", c.block_ids.join(", "));
+                }
+            }
+            Ok(())
+        }
+        Command::Suggest {
+            context,
+            limit,
+            include_sources,
+            exclude,
+            accept,
+            reject,
+            stats,
+        } => {
+            let vault = open_vault(&ctx)?;
+            if let Some(text) = accept {
+                vault.echo_accept(&text)?;
+                if json {
+                    print_json(&json!({"accepted": text}))?;
+                } else {
+                    println!("Accepted '{text}'");
+                }
+                return Ok(());
+            }
+            if let Some(text) = reject {
+                vault.echo_reject(&text)?;
+                if json {
+                    print_json(&json!({"rejected": text}))?;
+                } else {
+                    println!("Rejected '{text}'");
+                }
+                return Ok(());
+            }
+            if stats {
+                let st = vault.echo_stats()?;
+                if json {
+                    print_json(&st)?;
+                } else {
+                    println!(
+                        "Echo is learning your voice — {} word(s) from {} note(s), {} block(s), {} phrase(s), {} n-gram(s) ({} source block(s) excluded)",
+                        st.words, st.notes, st.blocks, st.phrases, st.ngrams, st.source_blocks
+                    );
+                }
+                return Ok(());
+            }
+            let text = match context {
+                Some(c) => c,
+                None => {
+                    let mut buf = String::new();
+                    std::io::stdin().read_to_string(&mut buf)?;
+                    buf
+                }
+            };
+            let opts = EchoOptions {
+                limit,
+                include_sources,
+                exclude,
+            };
+            let suggestions = vault.echo_suggest_with(&text, &opts)?;
+            if json {
+                print_json(&suggestions)?;
+            } else if suggestions.is_empty() {
+                println!("No suggestions.");
+            } else {
+                for (i, s) in suggestions.iter().enumerate() {
+                    println!(
+                        "{}. {}  ({}, score {:.2}, n={}){}",
+                        i + 1,
+                        s.insert,
+                        s.kind,
+                        s.score,
+                        s.count,
+                        if s.replaces_partial {
+                            format!("  [completes: {}]", s.text)
+                        } else {
+                            String::new()
+                        }
+                    );
+                }
+            }
+            Ok(())
+        }
+        Command::Growth { from, to, at } => {
+            let mut vault = open_vault(&ctx)?;
+            if let Some(date) = at {
+                let view = vault.vault_at(&date)?;
+                if json {
+                    print_json(&view)?;
+                } else {
+                    println!(
+                        "Vault at {}: {} note(s), {} block(s), {} word(s), {} bond(s), {} cluster(s), {} concept(s)",
+                        view.date,
+                        view.counts.notes,
+                        view.counts.blocks,
+                        view.counts.words,
+                        view.counts.bonds,
+                        view.counts.clusters,
+                        view.counts.concepts
+                    );
+                    for n in &view.notes {
+                        println!("  {}  [{}]  {}  ({} blocks)", n.id, n.state, n.title, n.block_count);
+                    }
+                    for w in &view.warnings {
+                        println!("  warning: {w}");
+                    }
+                }
+                return Ok(());
+            }
+            let report = vault.growth_range(from.as_deref(), to.as_deref())?;
+            if json {
+                print_json(&report)?;
+            } else {
+                println!(
+                    "Growth: {} note(s), {} block(s), {} word(s), {} bond(s), {} cluster(s), {} concept(s)",
+                    report.totals.notes,
+                    report.totals.blocks,
+                    report.totals.words,
+                    report.totals.bonds,
+                    report.totals.clusters,
+                    report.totals.concepts
+                );
+                for d in &report.days {
+                    println!(
+                        "  {}  notes +{}  edited {}  blocks +{}  words +{}  bonds +{}  concepts +{}",
+                        d.date,
+                        d.notes_created,
+                        d.notes_edited,
+                        d.blocks_created,
+                        d.words_added,
+                        d.bonds_formed,
+                        d.concepts_reached
+                    );
+                }
+            }
+            Ok(())
+        }
+        Command::At { date } => {
+            let mut vault = open_vault(&ctx)?;
+            let view = vault.vault_at(&date)?;
+            if json {
+                print_json(&view)?;
+            } else {
+                println!(
+                    "Vault at {}: {} note(s), {} block(s), {} word(s), {} bond(s), {} cluster(s), {} concept(s)",
+                    view.date,
+                    view.counts.notes,
+                    view.counts.blocks,
+                    view.counts.words,
+                    view.counts.bonds,
+                    view.counts.clusters,
+                    view.counts.concepts
+                );
+                for n in &view.notes {
+                    println!("  {}  [{}]  {}  ({} blocks)", n.id, n.state, n.title, n.block_count);
+                }
+                for w in &view.warnings {
+                    println!("  warning: {w}");
+                }
+            }
+            Ok(())
+        }
+        Command::Export {
+            path,
+            no_store,
+            no_sidecars,
+        } => {
+            let mut vault = open_vault(&ctx)?;
+            let report = vault.export_bundle_with(
+                &path,
+                &ExportOptions {
+                    include_store: !no_store,
+                    include_sidecars: !no_sidecars,
+                },
+            )?;
+            if json {
+                print_json(&report)?;
+            } else {
+                println!(
+                    "Exported {} — {} file(s), {} note(s), {} block(s), {} document(s), {} board(s), {} bytes",
+                    report.path,
+                    report.files,
+                    report.notes,
+                    report.blocks,
+                    report.documents,
+                    report.boards,
+                    report.bytes
+                );
+            }
+            Ok(())
+        }
         Command::Note { .. } | Command::Version { .. } | Command::Index { .. } => {
             unreachable!("nested commands are normalized before dispatch")
         }
@@ -1743,6 +2244,21 @@ fn cmd_init(path: &Path, name: Option<&str>, json: bool) -> CliResult<()> {
         println!("  index: {}", vault.index_path().display());
     }
     Ok(())
+}
+
+/// A vault bundle is a tar archive (ustar magic at offset 257) or has a
+/// `.tar` / `.aswattha-vault` extension.
+fn is_bundle_file(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if name.ends_with(".tar") || name.ends_with(".aswattha-vault") || name.ends_with(".aswattha") {
+        return true;
+    }
+    if let Ok(bytes) = std::fs::read(path) {
+        if bytes.len() >= 263 && &bytes[257..262] == b"ustar" {
+            return true;
+        }
+    }
+    false
 }
 
 fn open_vault(ctx: &Ctx) -> CliResult<Vault> {

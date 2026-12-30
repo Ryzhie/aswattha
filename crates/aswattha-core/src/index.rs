@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 use crate::model::SearchHit;
 
-pub const INDEX_SCHEMA: &str = "2";
+pub const INDEX_SCHEMA: &str = "3";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexedLink {
@@ -41,6 +41,17 @@ pub struct IndexedToken {
     pub embedded: bool,
 }
 
+/// One block's current text plus the timestamps the Gardener derives from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexedBlockText {
+    pub block_id: String,
+    pub take_id: String,
+    pub text: String,
+    pub kind: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 #[derive(Debug, Clone)]
 pub struct IndexedNote {
     pub id: String,
@@ -52,11 +63,18 @@ pub struct IndexedNote {
     pub note_type: Option<String>,
     pub created: String,
     pub updated: String,
+    pub created_ms: i64,
     pub updated_ms: i64,
+    /// Unknown frontmatter fields (carries `state_history`, `rung`, ...).
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
+    /// Saved moment timestamps (block + note moments) for growth events.
+    pub moment_ms: Vec<i64>,
     pub content_hash: String,
     pub links: Vec<IndexedLink>,
     pub blocks: Vec<IndexedBlock>,
     pub tokens: Vec<IndexedToken>,
+    /// Current text of each placed block (no embedded content).
+    pub block_texts: Vec<IndexedBlockText>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,7 +129,7 @@ pub struct WordUsageRow {
 }
 
 pub struct Index {
-    conn: Connection,
+    pub(crate) conn: Connection,
     path: PathBuf,
 }
 
@@ -174,7 +192,111 @@ impl Index {
              CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
                id UNINDEXED, title, body, tags,
                tokenize = 'unicode61 remove_diacritics 2'
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS block_texts (
+               note_id TEXT NOT NULL,
+               block_id TEXT NOT NULL,
+               take_id TEXT NOT NULL,
+               text TEXT NOT NULL,
+               kind TEXT NOT NULL DEFAULT 'plain',
+               created_at INTEGER NOT NULL DEFAULT 0,
+               updated_at INTEGER NOT NULL DEFAULT 0,
+               text_hash TEXT NOT NULL DEFAULT '',
+               PRIMARY KEY (note_id, block_id)
+             );
+             CREATE INDEX IF NOT EXISTS block_texts_block_idx ON block_texts(block_id);
+             CREATE TABLE IF NOT EXISTS block_analysis (
+               note_id TEXT NOT NULL,
+               block_id TEXT NOT NULL,
+               take_id TEXT NOT NULL,
+               text_hash TEXT NOT NULL,
+               sentences_json TEXT NOT NULL,
+               pos_json TEXT NOT NULL,
+               connectives_json TEXT NOT NULL,
+               phrases_json TEXT NOT NULL,
+               chains_json TEXT NOT NULL,
+               kind_suggestion TEXT,
+               role TEXT,
+               updated_ms INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (note_id, block_id)
+             );
+             CREATE INDEX IF NOT EXISTS block_analysis_block_idx ON block_analysis(block_id);
+             CREATE TABLE IF NOT EXISTS reasoning_chains (
+               note_id TEXT NOT NULL,
+               block_id TEXT NOT NULL,
+               target_block_id TEXT,
+               sentence INTEGER NOT NULL DEFAULT 0,
+               target_sentence INTEGER,
+               role TEXT NOT NULL,
+               connective TEXT NOT NULL DEFAULT '',
+               start_byte INTEGER NOT NULL DEFAULT 0,
+               end_byte INTEGER NOT NULL DEFAULT 0,
+               edge_from TEXT,
+               edge_to TEXT,
+               edge_kind TEXT,
+               confidence REAL NOT NULL DEFAULT 0
+             );
+             CREATE INDEX IF NOT EXISTS reasoning_chains_note_idx ON reasoning_chains(note_id);
+             CREATE TABLE IF NOT EXISTS bonds (
+               id TEXT PRIMARY KEY,
+               from_block_id TEXT NOT NULL,
+               to_block_id TEXT NOT NULL,
+               from_note_id TEXT NOT NULL,
+               to_note_id TEXT NOT NULL,
+               kind TEXT NOT NULL,
+               score REAL NOT NULL,
+               confidence REAL NOT NULL,
+               evidence_json TEXT NOT NULL,
+               formed_at INTEGER NOT NULL DEFAULT 0,
+               cross_note INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE INDEX IF NOT EXISTS bonds_from_idx ON bonds(from_block_id);
+             CREATE INDEX IF NOT EXISTS bonds_to_idx ON bonds(to_block_id);
+             CREATE INDEX IF NOT EXISTS bonds_note_idx ON bonds(from_note_id);
+             CREATE INDEX IF NOT EXISTS bonds_formed_idx ON bonds(formed_at);
+             CREATE TABLE IF NOT EXISTS echo_ngrams (
+               note_id TEXT NOT NULL,
+               n INTEGER NOT NULL,
+               key TEXT NOT NULL,
+               next_norm TEXT NOT NULL,
+               next TEXT NOT NULL,
+               is_source INTEGER NOT NULL DEFAULT 0,
+               count INTEGER NOT NULL DEFAULT 1,
+               last_seen_ms INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (note_id, n, key, next_norm)
+             );
+             CREATE INDEX IF NOT EXISTS echo_ngrams_lookup ON echo_ngrams(n, key, next_norm);
+             CREATE INDEX IF NOT EXISTS echo_ngrams_next ON echo_ngrams(next_norm);
+             CREATE TABLE IF NOT EXISTS echo_phrases (
+               note_id TEXT NOT NULL,
+               phrase_norm TEXT NOT NULL,
+               surface TEXT NOT NULL,
+               words INTEGER NOT NULL DEFAULT 2,
+               is_source INTEGER NOT NULL DEFAULT 0,
+               count INTEGER NOT NULL DEFAULT 1,
+               last_seen_ms INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (note_id, phrase_norm)
+             );
+             CREATE INDEX IF NOT EXISTS echo_phrases_norm ON echo_phrases(phrase_norm);
+             CREATE TABLE IF NOT EXISTS echo_events (
+               suggestion_norm TEXT PRIMARY KEY,
+               text TEXT NOT NULL,
+               accepted INTEGER NOT NULL DEFAULT 0,
+               rejected INTEGER NOT NULL DEFAULT 0,
+               last_ms INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS events (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               kind TEXT NOT NULL,
+               target_id TEXT NOT NULL,
+               note_id TEXT,
+               at_ms INTEGER NOT NULL,
+               day TEXT NOT NULL,
+               meta TEXT NOT NULL DEFAULT '{}'
+             );
+             CREATE INDEX IF NOT EXISTS events_day_idx ON events(day, kind);
+             CREATE INDEX IF NOT EXISTS events_note_idx ON events(note_id);
+             CREATE INDEX IF NOT EXISTS events_at_idx ON events(at_ms);",
         )?;
         Ok(Index {
             conn,
@@ -213,6 +335,15 @@ impl Index {
         tx.execute("DELETE FROM blocks", [])?;
         tx.execute("DELETE FROM tokens", [])?;
         tx.execute("DELETE FROM notes_fts", [])?;
+        tx.execute("DELETE FROM block_texts", [])?;
+        tx.execute("DELETE FROM block_analysis", [])?;
+        tx.execute("DELETE FROM reasoning_chains", [])?;
+        tx.execute("DELETE FROM bonds", [])?;
+        tx.execute("DELETE FROM echo_ngrams", [])?;
+        tx.execute("DELETE FROM echo_phrases", [])?;
+        tx.execute("DELETE FROM echo_events", [])?;
+        tx.execute("DELETE FROM events", [])?;
+        tx.execute("DELETE FROM meta WHERE key LIKE 'bonds_%'", [])?;
         tx.commit()?;
         Ok(())
     }
@@ -303,6 +434,26 @@ impl Index {
             "INSERT INTO notes_fts (id, title, body, tags) VALUES (?1, ?2, ?3, ?4)",
             params![note.id, note.title, note.body, note.tags.join(" ")],
         )?;
+        tx.execute("DELETE FROM block_texts WHERE note_id = ?1", params![note.id])?;
+        for b in &note.block_texts {
+            tx.execute(
+                "INSERT INTO block_texts (note_id, block_id, take_id, text, kind, created_at, updated_at, text_hash)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    note.id,
+                    b.block_id,
+                    b.take_id,
+                    b.text,
+                    b.kind,
+                    b.created_at,
+                    b.updated_at,
+                    crate::store::sha256_hex(b.text.as_bytes())
+                ],
+            )?;
+        }
+        crate::parser::store_note_analysis(&tx, note)?;
+        crate::echo::store_note_echo(&tx, note)?;
+        crate::growth::store_note_events(&tx, note)?;
         tx.commit()?;
         Ok(())
     }
@@ -314,6 +465,17 @@ impl Index {
         tx.execute("DELETE FROM blocks WHERE note_id = ?1", params![id])?;
         tx.execute("DELETE FROM tokens WHERE note_id = ?1", params![id])?;
         tx.execute("DELETE FROM notes_fts WHERE id = ?1", params![id])?;
+        tx.execute("DELETE FROM block_texts WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM block_analysis WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM reasoning_chains WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM echo_ngrams WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM echo_phrases WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM events WHERE note_id = ?1", params![id])?;
+        tx.execute(
+            "DELETE FROM bonds WHERE from_note_id = ?1 OR to_note_id = ?1",
+            params![id],
+        )?;
+        tx.execute("DELETE FROM meta WHERE key LIKE 'bonds_%'", [])?;
         tx.commit()?;
         Ok(())
     }

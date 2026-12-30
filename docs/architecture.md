@@ -278,6 +278,34 @@ The full spec is [thought-stream.md](thought-stream.md); the summary:
   `embedders_of_block`, and `suggest_links` (autocomplete over all notes,
   headings, and block ids) are the operations.
 
+## Gardener engine (W14)
+
+Local, deterministic intelligence over the vault, persisted in the derived
+SQLite index (schema 3) and rebuildable with it — full API/CLI reference in
+`docs/gardener.md`:
+
+- **Parser**: sentence/word tokenisation with POS (common/proper noun, verb,
+  adjective, adverb, pronoun, determiner, preposition, conjunction, number),
+  connectives and reasoning-chain roles (`reason`/`implication`/`contrast`/…)
+  with suggested typed edges, noun phrases and block-kind suggestions
+  (`block_analysis`, `reasoning_chains`).
+- **Bonds & clusters**: `EmbeddingProvider` trait with a TF-IDF baseline and
+  an optional offline local word-vector provider; `bond` / `similar` /
+  `contrasts` edges with evidence (shared terms/phrases, cosine, Jaccard) and
+  deterministic Louvain clusters (`bonds` table; also in `Graph.bonds`,
+  `Graph.clusters` and aggregated note-level `Graph.edges`).
+- **Echo**: own-writing n-grams (orders 0–5) + phrases with interpolated
+  backoff, recency, acceptance learning and partial-word completion;
+  source notes excluded by default (`echo_ngrams`, `echo_phrases`,
+  `echo_events`).
+- **Time-travel**: derived growth `events` (`note_created`, `note_edited`,
+  `block_created`, `bond_formed`, `concept_reached`), per-day `growth()`, and
+  `vault_at(date)` for notes/blocks/bonds/clusters as of a date.
+- **Vault Archive**: `aswattha-vault/1` ustar tar bundle with manifest,
+  counts and SHA-256 checksums; export/import validates checksums, upgrades
+  v0 bundles, refuses newer majors, merges by ULID, preserves metadata,
+  never exports secrets, is idempotent and rebuilds the index on import.
+
 ## CLI
 
 `aswattha [--vault <path>] [--json] <command>`; the vault is discovered from
@@ -291,6 +319,7 @@ The full spec is [thought-stream.md](thought-stream.md); the summary:
 | History | `commit <note> [--block] [--label] [--kind manual\|auto]`, `restore <note> <block> <moment>`, `history <note> [--block]`, `diff <note> <block> --from <m\|now> [--to <m\|now>] [--format old\|new\|unified\|json]`, `version save\|list\|show\|diff\|restore`, `capture`, `sweep`, `backstop`, `prune` |
 | Query | `search <query> [--limit]`, `graph`, `backlinks <note>`, `links <note>` |
 | Thought stream | `tree <note> [--all]`, `branch <note> <parent> <text>`, `branch-span <note> <parent> <start> <end> <grain\|shoot> <text>`, `kind <note> <block> <kind>`, `indent`/`outdent <note> <block>`, `split-sentences`, `fold [--unfold]`, `mark`/`unmark`/`marks`, `tokens [--block] [--with-embeds]`, `word <word>`, `embed`/`embeds`, `resolve <note> <target>`, `embedders`, `embedders-of-block`, `link-suggest <prefix>` |
+| Gardener | `parse <note> [--block]`, `bonds [--note] [--kind] [--min-score] [--explain <id>] [--recompute]`, `clusters [--min-size]`, `suggest [<context>] [--limit] [--accept\|--reject\|--stats]`, `growth [--from] [--to] [--at <date>]`, `at <date>`, `export <path>`, `import <path> [--dry-run]` |
 
 Short aliases `new`, `list`, `show`, `edit`, `body`, and `delete` remain
 available at the top level for convenience.
@@ -342,3 +371,5 @@ CLI/API/MCP contract, and the app shell itself (W2+).
 - Projector idempotence and no-op re-import are asserted byte-for-byte.
 - Import compatibility was smoke-tested against 40 real notes copied from the
   existing original_intelligence vault (all imported, second rescan no-op).
+- W14 Gardener: +20 parser/bonds/echo/growth/bundle unit tests, +8 core
+  integration tests (`mind_tests.rs`), +1 CLI end-to-end test (`mind_cli.rs`).

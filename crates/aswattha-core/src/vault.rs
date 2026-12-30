@@ -11,7 +11,7 @@ use crate::frontmatter::{parse_note_file, ParsedFrontmatter};
 use crate::graph;
 use crate::history::{self, KEEP_AUTO_MOMENTS, QUIET_RETENTION_MS};
 use crate::index::{
-    Index, IndexedBlock, IndexedLink, IndexedNote, IndexedToken, INDEX_SCHEMA,
+    Index, IndexedBlock, IndexedBlockText, IndexedLink, IndexedNote, IndexedToken, INDEX_SCHEMA,
 };
 use crate::markdown::{
     char_to_byte, extract_frontmatter_relations, extract_references, first_heading,
@@ -2125,7 +2125,8 @@ impl Vault {
         let notes = self.index.all_notes()?;
         let links = self.index.all_links()?;
         let owners = self.block_owners()?;
-        Ok(graph::build_graph_with_blocks(&notes, &links, &owners))
+        let graph = graph::build_graph_with_blocks(&notes, &links, &owners);
+        self.attach_mind_to_graph(graph)
     }
 
     pub fn backlinks(&mut self, note_query: &str) -> Result<Vec<Backlink>> {
@@ -2170,6 +2171,7 @@ impl Vault {
         }
         self.index.set_meta("vault_id", &self.config.vault_id)?;
         self.index.set_meta("schema_version", INDEX_SCHEMA)?;
+        self.ensure_bonds()?;
         Ok(docs.len())
     }
 
@@ -2338,10 +2340,17 @@ impl Vault {
         let order = doc.order();
         let mut blocks = Vec::with_capacity(order.len());
         let mut tokens = Vec::new();
+        let mut block_texts = Vec::with_capacity(order.len());
         for (position, block_id) in order.iter().enumerate() {
-            let (parent, order_key) = match blocks_meta.get(block_id) {
-                Some(m) => (m.parent.clone(), m.order_key.clone()),
-                None => (None, String::new()),
+            let (parent, order_key, kind, created_at, updated_at) = match blocks_meta.get(block_id) {
+                Some(m) => (
+                    m.parent.clone(),
+                    m.order_key.clone(),
+                    m.kind.as_str().to_string(),
+                    m.created_at,
+                    m.updated_at,
+                ),
+                None => (None, String::new(), "plain".to_string(), 0, 0),
             };
             blocks.push(IndexedBlock {
                 id: block_id.clone(),
@@ -2352,6 +2361,15 @@ impl Vault {
             let Some(take_id) = history::chosen_take(&blocks_meta, &choices, block_id) else {
                 continue;
             };
+            let text = doc.take_text(&take_id).unwrap_or_default();
+            block_texts.push(IndexedBlockText {
+                block_id: block_id.clone(),
+                take_id: take_id.clone(),
+                text,
+                kind,
+                created_at,
+                updated_at,
+            });
             for (ordinal, t) in doc.take_tokens(&take_id).into_iter().enumerate() {
                 tokens.push(IndexedToken {
                     block_id: block_id.clone(),
@@ -2366,6 +2384,10 @@ impl Vault {
                 });
             }
         }
+        let mut moment_ms: Vec<i64> = doc.moments().iter().map(|m| m.created_at).collect();
+        moment_ms.extend(doc.note_moments().iter().map(|m| m.created_at));
+        moment_ms.sort_unstable();
+        moment_ms.dedup();
         Ok(IndexedNote {
             id: meta.id.clone(),
             path: meta.path.clone(),
@@ -2376,11 +2398,15 @@ impl Vault {
             note_type: meta.note_type.clone(),
             created: meta.created.clone(),
             updated: meta.updated.clone(),
+            created_ms: meta.created_ms,
             updated_ms: meta.updated_ms,
+            extra: meta.extra.clone(),
+            moment_ms,
             content_hash: sha256_hex(full.as_bytes()),
             links,
             blocks,
             tokens,
+            block_texts,
         })
     }
 }

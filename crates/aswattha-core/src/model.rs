@@ -522,11 +522,20 @@ pub struct SearchHit {
 }
 
 /// Derived knowledge-graph export.
+///
+/// `edges` carries wikilinks, typed frontmatter relations and aggregated
+/// note-level Gardener bonds (`bond` / `similar` / `contrasts`). `bonds`
+/// holds the block-level typed edges with their evidence; `clusters` holds
+/// the bond communities (ideas).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Graph {
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
     pub unresolved: Vec<UnresolvedLink>,
+    #[serde(default)]
+    pub bonds: Vec<crate::bonds::Bond>,
+    #[serde(default)]
+    pub clusters: Vec<crate::bonds::Cluster>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

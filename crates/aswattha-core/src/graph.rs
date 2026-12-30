@@ -183,6 +183,8 @@ pub fn build_graph_with_blocks(
         nodes,
         edges,
         unresolved,
+        bonds: Vec::new(),
+        clusters: Vec::new(),
     }
 }
 

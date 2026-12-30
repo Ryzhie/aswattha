@@ -11,18 +11,23 @@
 //! * `diff` — tokenized, budgeted Myers diff with space absorption.
 //! * `index` / `graph` — derived search and graph state (rebuildable).
 
+pub mod bonds;
+pub mod bundle;
 pub mod diff;
 pub mod doc;
+pub mod echo;
 pub mod embeds;
 pub mod error;
 pub mod fractional;
 pub mod frontmatter;
 pub mod graph;
+pub mod growth;
 pub mod history;
 pub mod index;
 pub mod markdown;
 pub mod marks;
 pub mod model;
+pub mod parser;
 pub mod projector;
 pub mod reference;
 pub mod sentences;
@@ -32,11 +37,28 @@ pub mod tree;
 pub mod ulid;
 pub mod vault;
 
+pub use bonds::{
+    Bond, BondConfig, BondEvidence, BondKind, BondReport, Cluster, EmbeddingProvider,
+    LocalEmbeddingProvider, NoteSimilarity, SharedTerm, TfIdfProvider,
+};
+pub use bundle::{
+    BundleCounts, BundleFormatVersion, BundleManifest, BundleVault, ExportOptions, ExportReport,
+    ImportOptions, ImportReport, BUNDLE_FORMAT,
+};
 pub use diff::{compare, compare_with_budget, DiffResult, DiffRun, DiffRunKind};
 pub use doc::NoteDoc;
+pub use echo::{EchoOptions, EchoStats, EchoSuggestion};
 pub use error::{AswatthaError, Result};
+pub use growth::{
+    BlockAtDate, GrowthDay, GrowthEvent, GrowthReport, GrowthTotals, NoteAtDate, VaultAtView,
+    VaultCounts,
+};
 pub use marks::{MarkKind, MarkSpan};
 pub use model::*;
+pub use parser::{
+    BlockAnalysis, ChainEdge, ChainLink, ChainRole, Connective, NoteParse, Pos, PosToken,
+    SentenceAnalysis, TextAnalysis,
+};
 pub use reference::{
     Anchor, EmbedBlock, EmbedView, Embedder, LinkSuggestion, Reference, ReferenceStatus,
     ResolvedReference,
