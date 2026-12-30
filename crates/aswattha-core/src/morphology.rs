@@ -923,7 +923,7 @@ fn doubles_final_consonant(lemma: &str) -> bool {
         return false;
     }
     let last = b[b.len() - 1];
-    if !last.is_ascii_alphabetic() || is_vowel(last) || matches!(last, b'w' | b'x' | b'y') {
+    if !last.is_ascii_alphabetic() || is_vowel(last) || matches!(last, b'w'..=b'y') {
         return false;
     }
     let prev = b[b.len() - 2];
