@@ -251,11 +251,12 @@ function loadRecent(): string[] {
   return [];
 }
 
-const BASE_TABS: Tab[] = [
+export const BASE_TABS: Tab[] = [
   { key: "home", kind: "home", title: "Home", closable: false },
   { key: "explore", kind: "explore", title: "Explore", closable: false },
   { key: "library", kind: "library", title: "Library", closable: false },
   { key: "lexicon", kind: "lexicon", title: "Lexicon", closable: false },
+  { key: "board", kind: "board", title: "Board", closable: false },
 ];
 
 export function AppProvider({ children }: { children: ReactNode }) {

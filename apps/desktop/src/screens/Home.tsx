@@ -110,7 +110,7 @@ export function Home() {
         <button className="subnav-tab" onClick={() => app.openSurface("practice")}>
           Practice
         </button>
-        <button className="subnav-tab" onClick={() => app.openSurface("wizard")}>
+        <button className="subnav-tab" onClick={() => app.openSurface("wizard")} title="Guided flow wizard">
           Flow
         </button>
         <button className="subnav-tab" onClick={() => app.openSurface("think")}>

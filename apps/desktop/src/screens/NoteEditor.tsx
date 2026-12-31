@@ -31,6 +31,7 @@ import { RelationsEditor, StateChipEditor } from "../zettel/NoteStatePanel";
 import { BlockRail } from "../history/BlockRail";
 import { HoldButton } from "../history/HoldButton";
 import { ThoughtEditor } from "../editor/ThoughtEditor";
+import { openNoteOnBoard } from "../canvas/noteBoard";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type {
@@ -811,6 +812,15 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                   Source
                 </button>
               </span>
+              <button
+                className="pill-ghost"
+                data-testid="note-edgeless"
+                onClick={() => void openNoteOnBoard(app, noteId)}
+                title="Open this note on an edgeless board"
+              >
+                <Icon name="frame" size={13} />
+                Edgeless
+              </button>
               <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over notes from here">
                 <Icon name="frame" size={13} />
                 Read

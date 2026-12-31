@@ -289,6 +289,46 @@ export function createBoardDoc(id: string, title: string, mode: BoardMode = "boa
   return { schema: 1, id, title, mode, created_at_ms: now, updated_at_ms: now, items: {} };
 }
 
+// ── Note cards (per-note Edgeless) ───────────────────────────────────────
+
+export function findNoteCard(items: ItemMap, noteId: string): NoteItem | null {
+  for (const item of sortedItems(items)) {
+    if (item.kind === "note" && item.payload.noteId === noteId) return item;
+  }
+  return null;
+}
+
+/** Where a newly placed note card goes: just right of the existing content. */
+export function nextNoteCardPlacement(items: ItemMap): Point {
+  const bounds = contentBounds(items);
+  if (!bounds) return { x: 96, y: 96 };
+  return { x: Math.round(bounds.x + bounds.w + 48), y: Math.round(bounds.y) };
+}
+
+/** Find the note card for `noteId` or add one; the doc is returned unchanged
+ *  when the card already exists. */
+export function ensureNoteCard(doc: BoardDoc, noteId: string): { doc: BoardDoc; itemId: string; created: boolean } {
+  const existing = findNoteCard(doc.items, noteId);
+  if (existing) return { doc, itemId: existing.id, created: false };
+  const id = makeId("crd");
+  const pos = nextNoteCardPlacement(doc.items);
+  const card: NoteItem = {
+    id,
+    kind: "note",
+    x: pos.x,
+    y: pos.y,
+    w: DEFAULT_SIZE.note.w,
+    h: DEFAULT_SIZE.note.h,
+    z: nextZ(doc.items),
+    payload: { noteId },
+  };
+  return {
+    doc: { ...doc, items: { ...doc.items, [id]: card }, updated_at_ms: Date.now() },
+    itemId: id,
+    created: true,
+  };
+}
+
 // ── Persistence (document scope) ──────────────────────────────────────────
 
 export function serializeBoard(doc: BoardDoc): BoardFile {

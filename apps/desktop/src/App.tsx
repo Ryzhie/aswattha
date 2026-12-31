@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { Grain } from "./components/Grain";
 import { Palette } from "./components/Palette";
 import { Sidebar } from "./components/Sidebar";
@@ -230,7 +230,7 @@ export default function App() {
 
 function Workspace() {
   const app = useApp();
-  const { activeTab, tabs, sidebarCollapsed } = app;
+  const { activeTab, tabs, sidebarCollapsed, openBoard } = app;
   const thinkOpen = tabs.some((t) => t.kind === "think");
   const settingsOpen = tabs.some((t) => t.kind === "settings");
   const cultivateOpen = tabs.some((t) => t.kind === "cultivate");
@@ -245,7 +245,16 @@ function Workspace() {
       delete document.documentElement.dataset.view;
     };
   }, [activeTab.kind]);
-  const boardTabs = tabs.filter((t) => t.kind === "board");
+  const baseBoardPending = activeTab.kind === "board" && !activeTab.boardId;
+  const baseBoardResolving = useRef(false);
+  useEffect(() => {
+    if (!baseBoardPending || baseBoardResolving.current) return;
+    baseBoardResolving.current = true;
+    void openBoard().finally(() => {
+      baseBoardResolving.current = false;
+    });
+  }, [baseBoardPending, openBoard]);
+  const boardTabs = tabs.filter((t) => t.kind === "board" && !!t.boardId);
   const historyTabs = tabs.filter((t) => t.kind === "history");
   const sourceTabs = tabs.filter((t) => t.kind === "source");
 

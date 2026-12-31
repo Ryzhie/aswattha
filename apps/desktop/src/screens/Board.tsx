@@ -61,6 +61,7 @@ import {
   type TextItem,
 } from "../canvas/model";
 import { canvasFileName, fromJsonCanvas, parseJsonCanvas, toJsonCanvas } from "../canvas/jsoncanvas";
+import { clearBoardFocus, useBoardFocus } from "../canvas/boardFocus";
 import { clearBoardStatus, setBoardStatus } from "../canvas/boardStatus";
 import { BoardIcon, type BoardIconName } from "../canvas/icons";
 import { drawBoard, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
@@ -279,6 +280,7 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [doc, setDoc] = useState<BoardDoc | null>(null);
   const docRef = useRef<BoardDoc | null>(null);
+  const focus = useBoardFocus();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -615,6 +617,57 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
       canvas.height = h;
     }
   }, [size]);
+
+  // Per-note Edgeless (W24): select and centre the requested card. If the card
+  // was persisted by another surface while this tab stayed mounted, merge it
+  // in from disk before selecting it.
+  useEffect(() => {
+    if (!active || loading || !focus || focus.boardId !== boardId) return;
+    const cur = docRef.current;
+    if (!cur) return;
+    const stage = stageRef.current;
+    const w = stage?.clientWidth ?? sizeRef.current.w;
+    const h = stage?.clientHeight ?? sizeRef.current.h;
+    const centreOn = (item: BoardItem) => {
+      setSelected(new Set([focus.itemId]));
+      setToolState("select");
+      setEditingId(null);
+      if (w > 0 && h > 0) {
+        const zoom = Math.min(1.25, Math.max(0.75, camRef.current.zoom || 1));
+        glideTo({
+          x: w / 2 - (item.x + item.w / 2) * zoom,
+          y: h / 2 - (item.y + item.h / 2) * zoom,
+          zoom,
+        });
+      }
+      clearBoardFocus(boardId, focus.itemId);
+    };
+    const local = cur.items[focus.itemId];
+    if (local) {
+      centreOn(local);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const file = await backend.readBoard(boardId);
+        if (cancelled) return;
+        const persisted = deserializeBoard(file);
+        const added = persisted.items[focus.itemId];
+        if (!added || !docRef.current) {
+          clearBoardFocus(boardId, focus.itemId);
+          return;
+        }
+        applyItems({ ...docRef.current.items, [focus.itemId]: added });
+        centreOn(added);
+      } catch {
+        clearBoardFocus(boardId, focus.itemId);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [active, applyItems, backend, boardId, focus, glideTo, loading]);
 
   // theme colours
   useEffect(() => {
@@ -2240,7 +2293,7 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
       <canvas ref={canvasRef} className="board-canvas" aria-hidden="true" />
 
       <div className="board-crumb" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
-        <span className="bc-folder">04 CANVASES</span>
+        <span className="bc-folder" data-testid="board-eyebrow">Board · edgeless</span>
         <span className="bc-sep">/</span>
         <button
           className="bc-titlebtn"

@@ -36,10 +36,12 @@ export function TitleBar() {
     setMenuOpen(false);
     if (key === activeKey) return;
     if (tab.kind === "note" && tab.noteId) app.openNote(tab.noteId);
-    else if (tab.kind === "board" && tab.boardId) void app.openBoard(tab.boardId, tab.title);
-    else if (tab.kind === "history" && tab.noteId) app.openHistory(tab.noteId);
+    else if (tab.kind === "board") {
+      if (tab.boardId) void app.openBoard(tab.boardId, tab.title);
+      else void app.openBoard();
+    } else if (tab.kind === "history" && tab.noteId) app.openHistory(tab.noteId);
     else if (tab.kind === "source" && tab.sourceId) app.openSource(tab.sourceId, tab.title);
-    else if (tab.kind !== "note" && tab.kind !== "board" && tab.kind !== "history" && tab.kind !== "source") app.openSurface(tab.kind);
+    else if (tab.kind !== "note" && tab.kind !== "history" && tab.kind !== "source") app.openSurface(tab.kind);
   };
 
   const measure = () => {
@@ -225,6 +227,15 @@ export function TitleBar() {
           <Icon name="search" size={12} />
           <kbd>Ctrl</kbd>
           <kbd>K</kbd>
+        </button>
+        <button
+          className="icon-btn"
+          data-testid="settings-btn"
+          onClick={() => app.openSurface("settings")}
+          title="Settings (Ctrl+,)"
+          aria-label="Settings"
+        >
+          <Icon name="settings" />
         </button>
         <button
           className="icon-btn"
