@@ -10,7 +10,8 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 
 /* ── mode bar (Books | Sources) ────────────────────────────────────────── */
 .bk-modebar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-.bk-modebar .seg { flex: none; }
+.bk-modebar .seg { flex: none; height: 28px; padding: 2px; }
+.bk-modebar .seg button { height: 22px; padding: 0 9px; font-size: 11.5px; }
 .bk-modehint { font: 400 11px/1.4 var(--font-mono); color: var(--faint); text-align: right; }
 .bk-modehint code, .bk-lib code, .bk-path code, .bk-file code, .bk-facts code, .bk-location code { font-family: var(--font-mono); font-size: .95em; color: var(--ink-2); }
 .bk-modehint code { color: var(--dim); background: var(--raise); border: 1px solid var(--edge-soft); border-radius: 5px; padding: 1px 5px; }
@@ -53,23 +54,24 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .bk-rail-row svg { width: 12px; height: 12px; color: var(--faint); flex: none; }
 .bk-rail-row:hover { background: var(--raise); color: var(--ink); }
 .bk-rail-row.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
-.bk-rail-row.on em { color: var(--accent-hi); }
+.bk-rail-row.on em { color: var(--ink-2); }
 .bk-rail-row.on svg { color: var(--accent-hi); }
-.bk-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--hue, var(--faint)); }
+.bk-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; background: var(--hue, var(--faint)); }
 .bk-dot-plain { background: var(--faint); }
-.bk-rail-row.on .bk-dot { box-shadow: 0 0 6px var(--hue, var(--accent)); }
 .bk-rail-del { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: var(--faint); opacity: 0; transition: opacity var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease); }
 .bk-rail-row-wrap:hover .bk-rail-del, .bk-rail-del:focus-visible { opacity: 1; }
 .bk-rail-del:hover { background: var(--rose-soft); color: var(--rose); }
 .bk-rail-input { height: 28px; padding: 0 8px; margin-top: 2px; border-radius: 8px; border: 1px solid var(--accent-line); background: var(--panel); font: 400 12px/1 var(--font-sans); color: var(--ink); box-shadow: 0 0 0 3px var(--accent-bloom); outline: none; }
 .bk-rail-add { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; margin-top: 2px; border-radius: 8px; font: 500 11.5px/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease); align-self: flex-start; }
 .bk-rail-add:hover { background: var(--raise); color: var(--ink); }
-.bk-tag-cloud { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 4px; }
-.bk-tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--raise); font: 500 10.5px/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
-.bk-tag em { font: 500 9.5px/1 var(--font-mono); font-style: normal; color: var(--faint); }
-.bk-tag:hover { color: var(--ink); border-color: var(--edge-strong); }
+.bk-tag-cloud { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
+.bk-tag { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent; font: 500 11.5px/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
+.bk-tag em { font: 500 10.5px/1 var(--font-mono); font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+.bk-tag:hover { color: var(--ink); border-color: var(--edge-strong); background: var(--raise); }
 .bk-tag.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
-.bk-tag.on em { color: var(--accent-hi); }
+.bk-tag.on em { color: var(--ink-2); }
+html[data-theme="day"] .bk-tag, html[data-theme="day"] .bk-tag em { color: var(--ink-2); }
+html[data-theme="day"] .bk-tag.on { color: var(--ink); }
 .bk-rail-note { padding: 10px 8px 0; border-top: 1px solid var(--edge-soft); font: 400 11px/1.55 var(--font-sans); color: var(--faint); }
 .bk-rail-note code { font-size: 10px; color: var(--dim); }
 
@@ -83,11 +85,12 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .bk-sort select { height: 30px; border: 0; outline: 0; background: transparent; font: 500 12.5px/1 var(--font-sans); color: var(--ink); padding-right: 2px; }
 .bk-sort select option { background: var(--panel-solid); color: var(--ink); }
 .bk-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
-.bk-filter-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 10px; border-radius: var(--r-pill); background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--ink); font: 500 11.5px/1 var(--font-sans); transition: background var(--t-1) var(--ease); }
-.bk-filter-chip:hover { background: var(--accent-bloom); }
+.bk-filter-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 9px; border-radius: var(--r-pill); background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--ink); font: 500 11.5px/1 var(--font-sans); transition: background var(--t-1) var(--ease); }
+.bk-filter-chip:hover { background: var(--raise); }
 .bk-filter-chip svg { color: var(--dim); }
-.bk-clear-filters { height: 26px; padding: 0 8px; border-radius: var(--r-pill); font: 500 11.5px/1 var(--font-sans); color: var(--dim); }
+.bk-clear-filters { height: 24px; padding: 0 8px; border-radius: var(--r-pill); font: 500 11.5px/1 var(--font-sans); color: var(--dim); }
 .bk-clear-filters:hover { color: var(--ink); background: var(--raise); }
+html[data-theme="day"] .bk-clear-filters { color: var(--ink-2); }
 .bk-count-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; font: 400 11.5px/1.3 var(--font-sans); color: var(--faint); }
 .bk-libpath { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .bk-libpath code { color: var(--faint); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -118,8 +121,8 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .bk-card-series { font: 400 10.5px/1.2 var(--font-sans); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── status chip ──────────────────────────────────────────────────────── */
-.bk-status-chip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: var(--r-pill); background: var(--hue-soft); border: 1px solid var(--hue-line); color: var(--hue-hi); font: 600 9.5px/1 var(--font-sans); letter-spacing: .055em; text-transform: uppercase; white-space: nowrap; flex: none; }
-.bk-status-chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue); box-shadow: 0 0 6px var(--hue); flex: none; }
+.bk-status-chip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: var(--r-pill); background: var(--raise); border: 1px solid var(--edge); color: var(--ink-2); font: 600 9.5px/1 var(--font-sans); letter-spacing: .055em; text-transform: uppercase; white-space: nowrap; flex: none; }
+.bk-status-chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue); flex: none; }
 .bk-status-chip.sm { height: 18px; padding: 0 6px; font-size: 9px; }
 
 /* ── empty + loading ──────────────────────────────────────────────────── */
@@ -178,11 +181,11 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 
 /* status buttons */
 .bk-status-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-.bk-status-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 9px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent; color: var(--dim); font: 500 11.5px/1 var(--font-sans); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
-.bk-status-btn i { width: 6px; height: 6px; border-radius: 50%; background: var(--hue); opacity: .55; flex: none; transition: opacity var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
+.bk-status-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent; color: var(--dim); font: 500 11.5px/1 var(--font-sans); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
+.bk-status-btn i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue); opacity: .6; flex: none; transition: opacity var(--t-1) var(--ease); }
 .bk-status-btn:hover { color: var(--ink); border-color: var(--edge-strong); background: var(--raise); }
-.bk-status-btn.on { background: var(--hue-soft); border-color: var(--hue-line); color: var(--ink); box-shadow: 0 0 0 3px var(--hue-soft); }
-.bk-status-btn.on i { opacity: 1; box-shadow: 0 0 7px var(--hue); }
+.bk-status-btn.on { background: var(--raise-2); border-color: var(--edge-strong); color: var(--ink); }
+.bk-status-btn.on i { opacity: 1; }
 .bk-status-btn:disabled { opacity: .6; cursor: default; }
 
 /* progress */
@@ -191,7 +194,6 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .bk-progress-val { font: 600 15px/1 var(--font-display); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bk-progress input[type="range"] { width: 100%; height: 22px; margin: 8px 0 2px; accent-color: var(--accent); cursor: pointer; }
 .bk-progress-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.bk-progress-quick .chip.subtle { height: 26px; padding: 0 10px; font-size: 11.5px; }
 .bk-page-input { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font: 400 11.5px/1 var(--font-sans); color: var(--dim); }
 .bk-page-input input { width: 62px; height: 28px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg-1); color: var(--ink); font: 500 12px/1 var(--font-mono); text-align: center; outline: none; }
 .bk-page-input input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-bloom); }
@@ -201,15 +203,16 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 /* collections */
 .bk-collections-h { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--edge-soft); }
 .bk-collection-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.bk-collection-pick { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 6px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent; color: var(--ink-2); font: 500 11.5px/1 var(--font-sans); transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
-.bk-collection-pick em { font: 500 10px/1 var(--font-mono); font-style: normal; color: var(--faint); }
+.bk-collection-pick { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 5px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent; color: var(--ink-2); font: 500 11.5px/1 var(--font-sans); transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
+.bk-collection-pick em { font: 500 10.5px/1 var(--font-mono); font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
 .bk-collection-pick:hover { border-color: var(--edge-strong); background: var(--raise); }
 .bk-collection-pick.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
+.bk-collection-pick.on em { color: var(--ink-2); }
 .bk-check { width: 15px; height: 15px; border-radius: 4px; border: 1px solid var(--edge-strong); display: grid; place-items: center; flex: none; color: transparent; transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
 .bk-collection-pick.on .bk-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.bk-collection-add { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: var(--r-pill); border: 1px dashed var(--edge-strong); background: transparent; color: var(--dim); font: 500 11.5px/1 var(--font-sans); transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), background var(--t-1) var(--ease); }
+.bk-collection-add { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: var(--r-pill); border: 1px dashed var(--edge-strong); background: transparent; color: var(--dim); font: 500 11.5px/1 var(--font-sans); transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), background var(--t-1) var(--ease); }
 .bk-collection-add:hover { color: var(--ink); border-color: var(--accent-line); background: var(--raise); }
-.bk-inline-input { height: 28px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--accent-line); background: var(--panel); color: var(--ink); font: 400 11.5px/1 var(--font-sans); box-shadow: 0 0 0 3px var(--accent-bloom); outline: none; min-width: 150px; }
+.bk-inline-input { height: 26px; padding: 0 9px; border-radius: var(--r-pill); border: 1px solid var(--accent-line); background: var(--panel); color: var(--ink); font: 400 11.5px/1 var(--font-sans); box-shadow: 0 0 0 3px var(--accent-bloom); outline: none; min-width: 150px; }
 
 /* highlights */
 .bk-hl-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
