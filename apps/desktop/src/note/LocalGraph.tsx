@@ -6,13 +6,13 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../state/store";
+import { relationInfo } from "../zettel/relationModel";
 import { relationsFromExtra } from "../zettel/states";
 import type { Backlink, LinkRef, NoteView } from "../lib/types";
 import {
   buildNeighbourhood,
   layoutLocalGraph,
   loadExpanded,
-  RELATION_COLOR,
   ROLE_COLOR,
   ROLE_LABEL,
   saveExpanded,
@@ -60,6 +60,11 @@ const DAY_MAP: Record<string, string> = {
   "#7c83ff": "#4F55E0",
   "#6f7489": "#6F7489",
   "#3fd4c4": "#0E8A80",
+  "#ff7a5c": "#C9502F",
+  "#e06cff": "#A63FC7",
+  "#4d9dff": "#2563EB",
+  "#9aa0ff": "#4F55E0",
+  "#b9c1e6": "#8B97B5",
 };
 
 function dayCol(hex: string, day: boolean): string {
@@ -188,7 +193,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     const toNode = nodeById.get(e.to);
     if (!a || !b || !fromNode || !toNode) continue;
     let color: string;
-    if (e.kind === "relation") color = dayCol(RELATION_COLOR, day);
+    if (e.kind === "relation") color = dayCol(relationInfo(e.label ?? "").hex, day);
     else if (e.kind === "source") color = dayCol(SOURCE_LINK_COLOR, day);
     else if (e.kind === "branch") color = dayCol(toNode.roleColor, day);
     else color = dayCol((e.from === nh.centre.id ? toNode : fromNode).roleColor, day);
