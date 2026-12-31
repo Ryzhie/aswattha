@@ -158,6 +158,31 @@ pub struct ReindexReport {
     pub indexed_at_ms: i64,
 }
 
+/// Result of `infer_kind`: the proposed block form with confidence and cue.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InferredKind {
+    pub kind: String,
+    pub confidence: f32,
+    pub reason: String,
+}
+
+/// A suggested note-level relation type and the reason behind it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelationSuggestion {
+    pub type_id: String,
+    pub reason: String,
+}
+
+/// Infer a block's form from its sentence (W34 §4.5 cue table).
+pub fn infer_block_kind(text: &str) -> InferredKind {
+    let (kind, confidence, reason) = aswattha_core::links::infer_kind(text);
+    InferredKind {
+        kind: kind.as_str().to_string(),
+        confidence,
+        reason: reason.to_string(),
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     session: Arc<Mutex<Option<Vault>>>,
@@ -907,6 +932,63 @@ impl AppState {
         value: Option<serde_json::Value>,
     ) -> AppResult<NoteSummary> {
         self.with_vault(|v| Ok(v.set_extra(query, key, value)?))
+    }
+
+    // ----- W34: block links, annotations, relation suggestion -----------
+
+    pub fn block_links(&self, query: &str) -> AppResult<Vec<BlockLinkView>> {
+        self.with_vault(|v| Ok(v.block_links(query)?))
+    }
+
+    pub fn set_block_link(
+        &self,
+        query: &str,
+        from: &str,
+        to: &str,
+        kind: EdgeKind,
+        origin: LinkOrigin,
+    ) -> AppResult<BlockLinkView> {
+        self.with_vault(|v| Ok(v.set_block_link(query, from, to, kind, origin)?))
+    }
+
+    pub fn clear_block_link(&self, query: &str, from: &str, kind: EdgeKind) -> AppResult<bool> {
+        self.with_vault(|v| Ok(v.clear_block_link(query, from, kind)?))
+    }
+
+    pub fn confirm_block_link(&self, query: &str, edge_id: &str) -> AppResult<BlockLinkView> {
+        self.with_vault(|v| Ok(v.confirm_block_link(query, edge_id)?))
+    }
+
+    pub fn infer_block_links(&self, query: &str) -> AppResult<Vec<BlockLinkView>> {
+        self.with_vault(|v| Ok(v.infer_block_links(query)?))
+    }
+
+    pub fn suggest_block_target(
+        &self,
+        query: &str,
+        from: &str,
+        kind: EdgeKind,
+    ) -> AppResult<Option<aswattha_core::links::Suggestion>> {
+        self.with_vault(|v| Ok(v.suggest_block_target(query, from, kind)?))
+    }
+
+    pub fn block_annotations(
+        &self,
+        query: &str,
+    ) -> AppResult<std::collections::BTreeMap<String, Vec<aswattha_core::sources::AnnotationView>>>
+    {
+        self.with_vault(|v| Ok(v.block_annotations(query)?))
+    }
+
+    pub fn suggest_relation_type(
+        &self,
+        from_note: &str,
+        to_note: &str,
+    ) -> AppResult<RelationSuggestion> {
+        self.with_vault(|v| {
+            let (type_id, reason) = v.suggest_relation(from_note, to_note)?;
+            Ok(RelationSuggestion { type_id, reason })
+        })
     }
 
     // ----- guided flow drafts -------------------------------------------

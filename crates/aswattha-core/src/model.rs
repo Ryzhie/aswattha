@@ -268,6 +268,10 @@ pub struct BlockMeta {
     pub step: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch_of: Option<BranchAnchor>,
+    /// Blocks that quote or cite a source passage carry the source reference
+    /// so annotations can find the note block they bear on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_refs: Vec<SourceRef>,
 }
 
 impl BlockMeta {
@@ -284,6 +288,7 @@ impl BlockMeta {
             kind: BlockKind::Plain,
             step: None,
             branch_of: None,
+            source_refs: Vec::new(),
         }
     }
 
@@ -357,14 +362,21 @@ pub struct NoteMoment {
     pub entries: Vec<NoteMomentEntry>,
 }
 
-/// Block-lineage edge kind (Variorum `derived_from` / `version_of`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Block-lineage edge kind (Variorum `derived_from` / `version_of`) plus the
+/// five block-to-block flow links (W34).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EdgeKind {
     DerivedFrom,
     VersionOf,
     /// Parent → child chain link (framework structural `branch` bond).
     Branch,
+    // Block links (W34 §4.1 / §10.1).
+    Opposes,
+    Questions,
+    Supports,
+    Defines,
+    Answers,
 }
 
 impl EdgeKind {
@@ -373,20 +385,68 @@ impl EdgeKind {
             EdgeKind::DerivedFrom => "derived_from",
             EdgeKind::VersionOf => "version_of",
             EdgeKind::Branch => "branch",
+            EdgeKind::Opposes => "opposes",
+            EdgeKind::Questions => "questions",
+            EdgeKind::Supports => "supports",
+            EdgeKind::Defines => "defines",
+            EdgeKind::Answers => "answers",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+            "derived_from" | "derivedfrom" => Some(EdgeKind::DerivedFrom),
+            "version_of" | "versionof" => Some(EdgeKind::VersionOf),
+            "branch" => Some(EdgeKind::Branch),
+            "opposes" | "oppose" => Some(EdgeKind::Opposes),
+            "questions" | "question" => Some(EdgeKind::Questions),
+            "supports" | "support" => Some(EdgeKind::Supports),
+            "defines" | "define" => Some(EdgeKind::Defines),
+            "answers" | "answer" => Some(EdgeKind::Answers),
+            _ => None,
+        }
+    }
+
+    /// True for the five block-to-block flow links; false for lineage edges.
+    pub fn is_block_link(&self) -> bool {
+        matches!(
+            self,
+            EdgeKind::Opposes
+                | EdgeKind::Questions
+                | EdgeKind::Supports
+                | EdgeKind::Defines
+                | EdgeKind::Answers
+        )
+    }
+}
+
+/// Whether a block link was made by the writer or proposed by inference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkOrigin {
+    #[default]
+    Explicit,
+    Inferred,
+}
+
+impl LinkOrigin {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            LinkOrigin::Explicit => "explicit",
+            LinkOrigin::Inferred => "inferred",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "derived_from" => Some(EdgeKind::DerivedFrom),
-            "version_of" => Some(EdgeKind::VersionOf),
-            "branch" => Some(EdgeKind::Branch),
+            "explicit" | "confirmed" => Some(LinkOrigin::Explicit),
+            "inferred" | "suggested" => Some(LinkOrigin::Inferred),
             _ => None,
         }
     }
 }
 
-/// A block-lineage edge stored in the note document.
+/// A block-lineage or block-link edge stored in the note document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Edge {
     pub id: String,
@@ -395,6 +455,82 @@ pub struct Edge {
     #[serde(rename = "type")]
     pub kind: EdgeKind,
     pub created_at: i64,
+    #[serde(default)]
+    pub origin: LinkOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl Edge {
+    /// A lineage edge (always explicit, no confidence/reason).
+    pub fn lineage(id: impl Into<String>, from: impl Into<String>, to: impl Into<String>, kind: EdgeKind, created_at: i64) -> Self {
+        Self {
+            id: id.into(),
+            from: from.into(),
+            to: to.into(),
+            kind,
+            created_at,
+            origin: LinkOrigin::Explicit,
+            confidence: None,
+            reason: None,
+        }
+    }
+}
+
+/// A block link as the view layer consumes it. `stale` marks an explicit
+/// link whose target block no longer exists in the note.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BlockLinkView {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    #[serde(rename = "type")]
+    pub kind: EdgeKind,
+    #[serde(default)]
+    pub origin: LinkOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub created_at: i64,
+    #[serde(default)]
+    pub stale: bool,
+}
+
+impl BlockLinkView {
+    pub fn from_edge(edge: &Edge, placed: &std::collections::HashSet<String>) -> Self {
+        let stale = !placed.contains(&edge.from) || !placed.contains(&edge.to);
+        Self {
+            id: edge.id.clone(),
+            from: edge.from.clone(),
+            to: edge.to.clone(),
+            kind: edge.kind,
+            origin: edge.origin,
+            confidence: edge.confidence,
+            reason: edge.reason.clone(),
+            created_at: edge.created_at,
+            stale,
+        }
+    }
+}
+
+/// A reference from a note block to a source passage. Annotations resolve
+/// their target block through these when `target_block_id` is absent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SourceRef {
+    pub source_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine_index: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plate: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<u64>,
 }
 
 /// A take with its current text and moment count, for read views.
@@ -432,6 +568,11 @@ pub struct BlockView {
     pub step: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch_of: Option<BranchAnchor>,
+    /// Block links incident to this block (outgoing and incoming).
+    #[serde(default)]
+    pub links: Vec<BlockLinkView>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_refs: Vec<SourceRef>,
 }
 
 /// A note read out in full. `embeds` holds every embed reference in the note
@@ -514,6 +655,9 @@ pub struct ImportOutcome {
     pub blocks_updated: usize,
     pub blocks_removed: usize,
     pub moments_added: usize,
+    /// Non-fatal warnings (e.g. dropped frontmatter block_links).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// Events produced when reconciling files on disk with the vault documents.

@@ -317,6 +317,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
       order_key: block.order_key ?? "",
       kind: blockKind(block),
       step: blockStep(block),
+      links: [],
     };
   }
 

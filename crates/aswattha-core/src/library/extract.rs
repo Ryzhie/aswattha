@@ -612,23 +612,23 @@ fn parse_attrs(src: &str) -> Vec<(String, String)> {
 
 // ----- minimal ZIP reader (stored + deflate) --------------------------------
 
-struct ZipEntry {
-    name: String,
+pub(crate) struct ZipEntry {
+    pub(crate) name: String,
     method: u16,
     comp_size: u32,
     uncomp_size: u32,
     local_offset: u32,
 }
 
-struct ZipArchive<'a> {
+pub(crate) struct ZipArchive<'a> {
     data: &'a [u8],
-    entries: Vec<ZipEntry>,
+    pub(crate) entries: Vec<ZipEntry>,
 }
 
 const MAX_ENTRY_BYTES: u32 = 64 * 1024 * 1024;
 
 impl<'a> ZipArchive<'a> {
-    fn open(data: &'a [u8]) -> Result<Self> {
+    pub(crate) fn open(data: &'a [u8]) -> Result<Self> {
         let len = data.len();
         if len < 22 {
             return Err(AswatthaError::InvalidArgument("not a zip archive (too short)".into()));
@@ -681,7 +681,7 @@ impl<'a> ZipArchive<'a> {
         Ok(Self { data, entries })
     }
 
-    fn find(&self, name: &str) -> Option<&ZipEntry> {
+    pub(crate) fn find(&self, name: &str) -> Option<&ZipEntry> {
         let wanted = name.trim_start_matches('/');
         self.entries
             .iter()
@@ -689,7 +689,7 @@ impl<'a> ZipArchive<'a> {
             .or_else(|| self.entries.iter().find(|e| e.name.eq_ignore_ascii_case(wanted)))
     }
 
-    fn read(&self, name: &str) -> Result<Vec<u8>> {
+    pub(crate) fn read(&self, name: &str) -> Result<Vec<u8>> {
         let entry = self
             .find(name)
             .ok_or_else(|| AswatthaError::InvalidArgument(format!("missing zip entry: {name}")))?;
@@ -733,7 +733,7 @@ impl<'a> ZipArchive<'a> {
     }
 }
 
-fn resolve_href(base_dir: &str, href: &str) -> String {
+pub(crate) fn resolve_href(base_dir: &str, href: &str) -> String {
     let href = href.split('#').next().unwrap_or(href);
     let decoded = percent_decode(href);
     if decoded.starts_with('/') {
@@ -752,7 +752,7 @@ fn resolve_href(base_dir: &str, href: &str) -> String {
     parts.join("/")
 }
 
-fn dirname_of(path: &str) -> String {
+pub(crate) fn dirname_of(path: &str) -> String {
     match path.rsplit_once('/') {
         Some((dir, _)) => dir.to_string(),
         None => String::new(),
@@ -1101,7 +1101,7 @@ pub fn extract_epub(bytes: &[u8]) -> Result<ExtractedMeta> {
     Ok(meta)
 }
 
-fn find_opf_path(zip: &ZipArchive<'_>) -> Result<String> {
+pub(crate) fn find_opf_path(zip: &ZipArchive<'_>) -> Result<String> {
     if let Ok(container) = zip.read("META-INF/container.xml") {
         let text = String::from_utf8_lossy(&container).to_string();
         let dom = parse_xml(&text);
@@ -1143,12 +1143,13 @@ fn extract_year(s: &str) -> Option<i64> {
     let bytes = s.as_bytes();
     let mut i = 0;
     while i + 4 <= bytes.len() {
-        if bytes[i..i + 4].iter().all(|b| b.is_ascii_digit()) {
-            if (i == 0 || !bytes[i - 1].is_ascii_digit()) && (i + 4 == bytes.len() || !bytes[i + 4].is_ascii_digit()) {
-                if let Ok(y) = s[i..i + 4].parse::<i64>() {
-                    if (1000..=2200).contains(&y) {
-                        return Some(y);
-                    }
+        if bytes[i..i + 4].iter().all(|b| b.is_ascii_digit())
+            && (i == 0 || !bytes[i - 1].is_ascii_digit())
+            && (i + 4 == bytes.len() || !bytes[i + 4].is_ascii_digit())
+        {
+            if let Ok(y) = s[i..i + 4].parse::<i64>() {
+                if (1000..=2200).contains(&y) {
+                    return Some(y);
                 }
             }
         }
@@ -1367,8 +1368,10 @@ fn read_pdf_literal(s: &str, open_idx: usize) -> (String, usize) {
 fn decode_pdf_bytes(raw: &[u8]) -> String {
     if raw.len() >= 2 && raw[0] == 0xFE && raw[1] == 0xFF {
         let units: Vec<u16> = raw[2..]
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
             .collect();
         String::from_utf16_lossy(&units).trim_matches('\0').trim().to_string()
     } else if raw.len() >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF {

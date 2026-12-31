@@ -20,6 +20,7 @@ pub mod embeds;
 pub mod error;
 pub mod etymology;
 pub mod fields;
+pub mod formats;
 pub mod fractional;
 pub mod frontmatter;
 pub mod graph;
@@ -28,6 +29,7 @@ pub mod history;
 pub mod index;
 pub mod lexicon;
 pub mod library;
+pub mod links;
 pub mod markdown;
 pub mod marks;
 pub mod model;
@@ -61,6 +63,11 @@ pub use growth::{
     BlockAtDate, GrowthDay, GrowthEvent, GrowthReport, GrowthTotals, NoteAtDate, VaultAtView,
     VaultCounts,
 };
+pub use links::{
+    block_link_views, clear_link, confirm_link, infer_kind, infer_kind_in_context, infer_links,
+    links_for_block, parse_inline_block_links, reconcile_links, set_link, suggest_relation_type,
+    suggest_target, Suggestion,
+};
 pub use marks::{MarkKind, MarkSpan};
 pub use model::*;
 pub use parser::{
@@ -84,10 +91,18 @@ pub use lexicon::{
     WordSummary,
 };
 pub use morphology::WordPos;
+pub use formats::{
+    audio_duration_from_path, audio_duration_ms, extract_epub_spine, extract_epub_text,
+    extract_pdf_layout, find_pdf_rects, image_dimensions, parse_ffprobe_duration_ms,
+    parse_pdfinfo_pages, parse_pdftotext_bbox, pdf_page_count, wav_duration_ms, PdfPageLayout,
+    PdfWordBox,
+};
 pub use sources::{
-    Annotation, AnnotationKind, KeyPhrase, LibraryView, MirrorTerm, MirrorView, NewSource, ReadingState,
-    Shelf, Source, SourceChain, SourceChunk, SourceCluster, SourceDNA, SourceDetail, SourceKind,
-    SourcePatch, SourceSection, VocabularyFingerprint,
+    Annotation, AnnotationKind, AnnotationPatch, AnnotationRelation, AnnotationView, KeyPhrase,
+    LibraryView, Locator, MirrorTerm, MirrorView, NewSource, ReadingState, Shelf, Source,
+    SourceChain, SourceChunk, SourceCluster, SourceDNA, SourceDetail, SourceFormat,
+    SourceFormatKind, SourceKind, SourcePatch, SourceSection, SpineChapter, Transcript,
+    TranscriptSegment, VocabularyFingerprint,
 };
 pub use tokenize::{Token, TokenKind};
 pub use tree::{BlockMarks, BlockTokens, BlockTreeNode, BlockTreeView, WordUsage};

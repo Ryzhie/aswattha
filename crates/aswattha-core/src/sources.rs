@@ -25,6 +25,7 @@ use serde_json::json;
 
 use crate::error::{AswatthaError, Result};
 use crate::lexicon::{is_literature_note, is_source_note, GrowthPoint};
+use crate::model::SourceRef;
 use crate::markdown::{render_outline_blocks, slugify, OutlineBlock};
 use crate::morphology;
 use crate::projector::write_atomic;
@@ -36,6 +37,7 @@ use crate::vault::Vault;
 
 pub const SOURCE_SCHEMA: u32 = 1;
 pub const DNA_SCHEMA: u32 = 1;
+pub const ANNOTATION_SCHEMA: u32 = 2;
 
 // ----- enums / metadata ----------------------------------------------------
 
@@ -185,6 +187,15 @@ pub struct Source {
     pub path: String,
     #[serde(default)]
     pub coverage: f32,
+    /// Original format files stored beside the source sidecar (W34 §10.3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formats: Vec<SourceFormat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spine: Vec<SpineChapter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -214,6 +225,10 @@ pub struct NewSource {
     pub admitted_by: Option<String>,
     #[serde(default)]
     pub reading_state: Option<String>,
+    /// Allow an empty text note (image/audio sources whose text comes from a
+    /// transcript or is not extracted yet).
+    #[serde(default)]
+    pub allow_empty_text: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -259,6 +274,207 @@ pub struct LibraryView {
     pub counts: LibraryCounts,
 }
 
+// ----- formats, locators, transcripts (W34 §5.4 / §10.3) -----------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceFormatKind {
+    Pdf,
+    Epub,
+    Image,
+    Audio,
+}
+
+impl SourceFormatKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            SourceFormatKind::Pdf => "pdf",
+            SourceFormatKind::Epub => "epub",
+            SourceFormatKind::Image => "image",
+            SourceFormatKind::Audio => "audio",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "pdf" => Some(SourceFormatKind::Pdf),
+            "epub" => Some(SourceFormatKind::Epub),
+            "image" | "img" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "tif" | "tiff" | "svg" => {
+                Some(SourceFormatKind::Image)
+            }
+            "audio" | "mp3" | "wav" | "m4a" | "aac" | "ogg" | "flac" | "opus" | "aiff" | "aif" => {
+                Some(SourceFormatKind::Audio)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn from_extension(ext: &str) -> Option<Self> {
+        Self::parse(ext)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceFormat {
+    pub kind: SourceFormatKind,
+    /// Vault-relative path of the stored original bytes.
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    pub added_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpineChapter {
+    /// 1-based spine position (display key, matches `Locator::Epub`).
+    pub index: u32,
+    pub href: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idref: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscriptSegment {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct Transcript {
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub segments: Vec<TranscriptSegment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnnotationRelation {
+    Challenges,
+    Questions,
+    Contradicts,
+    Supports,
+    Expands,
+}
+
+impl AnnotationRelation {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AnnotationRelation::Challenges => "challenges",
+            AnnotationRelation::Questions => "questions",
+            AnnotationRelation::Contradicts => "contradicts",
+            AnnotationRelation::Supports => "supports",
+            AnnotationRelation::Expands => "expands",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "challenges" | "challenge" => Some(AnnotationRelation::Challenges),
+            "questions" | "question" => Some(AnnotationRelation::Questions),
+            "contradicts" | "contradict" => Some(AnnotationRelation::Contradicts),
+            "supports" | "support" => Some(AnnotationRelation::Supports),
+            "expands" | "expand" => Some(AnnotationRelation::Expands),
+            _ => None,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            AnnotationRelation::Challenges => "Challenges",
+            AnnotationRelation::Questions => "Questions",
+            AnnotationRelation::Contradicts => "Contradicts",
+            AnnotationRelation::Supports => "Supports",
+            AnnotationRelation::Expands => "Expands",
+        }
+    }
+}
+
+/// A format-specific, stable anchor for an annotation (§5.4). `page`, `plate`
+/// and `spine_index` are 1-based; `rects` and `region` are normalised 0–1.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "format", rename_all = "snake_case")]
+pub enum Locator {
+    Pdf {
+        page: u32,
+        #[serde(default)]
+        rects: Vec<[f64; 4]>,
+        #[serde(default)]
+        char_start: usize,
+        #[serde(default)]
+        char_end: usize,
+    },
+    Epub {
+        spine_index: u32,
+        href: String,
+        #[serde(default)]
+        char_start: usize,
+        #[serde(default)]
+        char_end: usize,
+    },
+    Image {
+        plate: u32,
+        region: Vec<[f64; 2]>,
+    },
+    Audio {
+        start_ms: u64,
+        end_ms: u64,
+    },
+}
+
+impl Locator {
+    pub fn format(&self) -> &'static str {
+        match self {
+            Locator::Pdf { .. } => "pdf",
+            Locator::Epub { .. } => "epub",
+            Locator::Image { .. } => "image",
+            Locator::Audio { .. } => "audio",
+        }
+    }
+
+    /// Convert to the block-level source reference used for target lookup.
+    pub fn to_source_ref(&self, source_id: &str) -> SourceRef {
+        let mut r = SourceRef {
+            source_id: source_id.to_string(),
+            ..Default::default()
+        };
+        match self {
+            Locator::Pdf { page, .. } => r.page = Some(*page),
+            Locator::Epub { spine_index, .. } => r.spine_index = Some(*spine_index),
+            Locator::Image { plate, .. } => r.plate = Some(*plate),
+            Locator::Audio { start_ms, end_ms } => {
+                r.start_ms = Some(*start_ms);
+                r.end_ms = Some(*end_ms);
+            }
+        }
+        r
+    }
+
+    /// Whether a block's `source_refs` entry cites this locator's position.
+    pub fn matches_ref(&self, r: &SourceRef) -> bool {
+        match self {
+            Locator::Pdf { page, .. } => r.page == Some(*page),
+            Locator::Epub { spine_index, .. } => r.spine_index == Some(*spine_index),
+            Locator::Image { plate, .. } => r.plate == Some(*plate),
+            Locator::Audio { start_ms, end_ms } => match (r.start_ms, r.end_ms) {
+                (Some(s), Some(e)) => s < *end_ms && e > *start_ms,
+                (Some(s), None) => s >= *start_ms && s <= *end_ms,
+                _ => false,
+            },
+        }
+    }
+}
+
 // ----- annotations ---------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,6 +509,21 @@ pub struct Annotation {
     pub color: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    // v2 (all serde(default) so v1 files load unchanged)
+    #[serde(default)]
+    pub schema: u32,
+    #[serde(default)]
+    pub relation: Option<AnnotationRelation>,
+    /// The note block the passage bears on.
+    #[serde(default)]
+    pub target_block_id: Option<String>,
+    #[serde(default)]
+    pub locator: Option<Locator>,
+    /// Thread reply: the annotation this replies to.
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub resolved: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -309,6 +540,42 @@ pub struct NewAnnotation {
     pub note: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub relation: Option<AnnotationRelation>,
+    #[serde(default)]
+    pub target_block_id: Option<String>,
+    #[serde(default)]
+    pub locator: Option<Locator>,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+}
+
+/// Partial update for an annotation.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AnnotationPatch {
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub relation: Option<AnnotationRelation>,
+    #[serde(default)]
+    pub target_block_id: Option<String>,
+    #[serde(default)]
+    pub locator: Option<Locator>,
+    #[serde(default)]
+    pub resolved: Option<bool>,
+}
+
+/// An annotation projected onto one note block, with its source title.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnotationView {
+    #[serde(flatten)]
+    pub annotation: Annotation,
+    pub source_title: String,
+    #[serde(default)]
+    pub source_author: Option<String>,
+    pub source_kind: SourceKind,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -319,6 +586,10 @@ pub struct QuoteToNoteInput {
     pub end: usize,
     #[serde(default)]
     pub note: Option<String>,
+    #[serde(default)]
+    pub relation: Option<AnnotationRelation>,
+    #[serde(default)]
+    pub locator: Option<Locator>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -487,6 +758,14 @@ pub struct SourceDetail {
     pub annotations: Vec<Annotation>,
     pub dna: SourceDNA,
     pub shelves: Vec<Shelf>,
+    #[serde(default)]
+    pub formats: Vec<SourceFormat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_count: Option<u32>,
+    #[serde(default)]
+    pub spine: Vec<SpineChapter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
 }
 
 // ----- mirror --------------------------------------------------------------
@@ -563,6 +842,10 @@ pub fn annotations_path(root: &Path, id: &str) -> PathBuf {
     sources_dir(root).join(format!("{id}.annotations.json"))
 }
 
+pub fn transcript_path(root: &Path, id: &str) -> PathBuf {
+    sources_dir(root).join(format!("{id}.transcript.json"))
+}
+
 pub fn shelves_path(root: &Path) -> PathBuf {
     sources_dir(root).join("shelves.json")
 }
@@ -612,18 +895,83 @@ fn load_shelves(root: &Path) -> Vec<Shelf> {
     shelves
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct AnnotationFile {
+    schema: u32,
+    annotations: Vec<Annotation>,
+}
+
+/// Load annotations from either the v2 wrapper `{ schema: 2, annotations }` or
+/// the bare v1 array. v1 entries are tagged `schema: 1` until the next save
+/// rewrites the file as v2.
 fn load_annotations(root: &Path, source_id: &str) -> Vec<Annotation> {
     let path = annotations_path(root, source_id);
     let Ok(raw) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
-    let mut list: Vec<Annotation> = serde_json::from_str(&raw).unwrap_or_default();
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return Vec::new();
+    };
+    let (file_schema, mut list): (u32, Vec<Annotation>) = if value.is_array() {
+        (1, serde_json::from_value(value).unwrap_or_default())
+    } else if let Some(arr) = value.get("annotations") {
+        let schema = value
+            .get("schema")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(ANNOTATION_SCHEMA as u64) as u32;
+        (schema, serde_json::from_value(arr.clone()).unwrap_or_default())
+    } else {
+        (ANNOTATION_SCHEMA, Vec::new())
+    };
+    for a in &mut list {
+        if a.schema == 0 {
+            a.schema = file_schema;
+        }
+    }
     list.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.created_at.cmp(&b.created_at)));
     list
 }
 
+/// Persist annotations in the v2 wrapper, upgrading every entry to schema 2.
 fn save_annotations(root: &Path, source_id: &str, list: &[Annotation]) -> Result<()> {
-    write_json(&annotations_path(root, source_id), &list)
+    let mut normalized = list.to_vec();
+    for a in &mut normalized {
+        a.schema = ANNOTATION_SCHEMA;
+    }
+    let file = AnnotationFile {
+        schema: ANNOTATION_SCHEMA,
+        annotations: normalized,
+    };
+    write_json(&annotations_path(root, source_id), &file)
+}
+
+/// Load the transcript segments for an audio source (`<id>.transcript.json`).
+pub fn load_transcript(root: &Path, source_id: &str) -> Option<Transcript> {
+    let raw = std::fs::read_to_string(transcript_path(root, source_id)).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    if value.is_array() {
+        let segments: Vec<TranscriptSegment> = serde_json::from_value(value).ok()?;
+        Some(Transcript {
+            source_id: source_id.to_string(),
+            segments,
+        })
+    } else {
+        let mut t: Transcript = serde_json::from_value(value).ok()?;
+        if t.source_id.is_empty() {
+            t.source_id = source_id.to_string();
+        }
+        Some(t)
+    }
+}
+
+/// Save transcript segments for an audio source.
+pub fn save_transcript(root: &Path, source_id: &str, segments: &[TranscriptSegment]) -> Result<Transcript> {
+    let transcript = Transcript {
+        source_id: source_id.to_string(),
+        segments: segments.to_vec(),
+    };
+    write_json(&transcript_path(root, source_id), &transcript)?;
+    Ok(transcript)
 }
 
 fn load_dna_file(root: &Path, source_id: &str) -> Option<SourceDNA> {
@@ -1494,7 +1842,7 @@ impl Vault {
     pub fn create_source(&mut self, input: NewSource) -> Result<SourceDetail> {
         let now = now_ms();
         let paragraphs = normalise_paragraphs(&input.text);
-        if paragraphs.is_empty() {
+        if paragraphs.is_empty() && !input.allow_empty_text {
             return Err(AswatthaError::InvalidArgument(
                 "a source needs some text".into(),
             ));
@@ -1529,7 +1877,11 @@ impl Vault {
             .iter()
             .map(|p| OutlineBlock::plain(p.clone(), 0))
             .collect();
-        let body = render_outline_blocks(&outline);
+        let body = if outline.is_empty() {
+            String::new()
+        } else {
+            render_outline_blocks(&outline)
+        };
         let mut extra: BTreeMap<String, serde_json::Value> = BTreeMap::new();
         extra.insert("source_id".into(), json!(source_id));
         extra.insert("source_kind".into(), json!(kind.as_str()));
@@ -1584,6 +1936,10 @@ impl Vault {
             tags: Vec::new(),
             path: note.path.clone(),
             coverage: 0.0,
+            formats: Vec::new(),
+            page_count: None,
+            spine: Vec::new(),
+            duration_ms: None,
         };
         write_json(&source_path(self.root(), &source_id), &source)?;
         let view = self.get_source(&source_id)?;
@@ -1613,12 +1969,20 @@ impl Vault {
         let annotations = load_annotations(self.root(), &source.id);
         let dna = self.source_dna_inner(&mut source, &blocks, false)?;
         let shelves = load_shelves(self.root());
+        let formats = source.formats.clone();
+        let page_count = source.page_count;
+        let spine = source.spine.clone();
+        let duration_ms = source.duration_ms;
         Ok(SourceDetail {
             source,
             blocks,
             annotations,
             dna,
             shelves,
+            formats,
+            page_count,
+            spine,
+            duration_ms,
         })
     }
 
@@ -1746,10 +2110,15 @@ impl Vault {
             source_path(self.root(), source_id),
             dna_path(self.root(), source_id),
             annotations_path(self.root(), source_id),
+            transcript_path(self.root(), source_id),
         ] {
             if p.exists() {
                 std::fs::remove_file(p)?;
             }
+        }
+        let asset_dir = sources_dir(self.root()).join(source_id);
+        if asset_dir.is_dir() {
+            std::fs::remove_dir_all(asset_dir)?;
         }
         Ok(true)
     }
@@ -1794,6 +2163,63 @@ impl Vault {
 
     // ----- annotations --------------------------------------------------
 
+    /// Resolve the note block an annotation bears on when `target_block_id`
+    /// is absent: first a block whose `source_refs` cite this source at the
+    /// locator's page/time, else the block that quotes this quote.
+    fn resolve_annotation_target(
+        &self,
+        source_id: &str,
+        locator: Option<&Locator>,
+        quote: &str,
+    ) -> Option<String> {
+        let quote_norm = collapse_ws(quote).to_lowercase();
+        let doc_ids = self.all_doc_ids().ok()?;
+        let mut quote_match: Option<String> = None;
+        for id in doc_ids {
+            let Ok(doc) = self.load_doc(&id) else {
+                continue;
+            };
+            let Ok(meta) = doc.meta() else {
+                continue;
+            };
+            if is_source_note(meta.note_type.as_deref(), &meta.path) {
+                continue;
+            }
+            let order = doc.order();
+            let blocks = doc.blocks();
+            let choices = doc.choices();
+            if let Some(loc) = locator {
+                for block_id in &order {
+                    let Some(bm) = blocks.get(block_id) else {
+                        continue;
+                    };
+                    if bm
+                        .source_refs
+                        .iter()
+                        .any(|r| r.source_id == source_id && loc.matches_ref(r))
+                    {
+                        return Some(block_id.clone());
+                    }
+                }
+            }
+            if quote_match.is_none() && quote_norm.chars().count() >= 8 {
+                for block_id in &order {
+                    let Some(bm) = blocks.get(block_id) else {
+                        continue;
+                    };
+                    let take_id = crate::history::chosen_take(&blocks, &choices, block_id)
+                        .unwrap_or_else(|| bm.default_take.clone());
+                    let text = doc.take_text(&take_id).unwrap_or_default();
+                    if collapse_ws(&text).to_lowercase().contains(&quote_norm) {
+                        quote_match = Some(block_id.clone());
+                        break;
+                    }
+                }
+            }
+        }
+        quote_match
+    }
+
     pub fn add_annotation(&mut self, input: NewAnnotation) -> Result<Annotation> {
         let sources = load_sources(self.root());
         let source = sources
@@ -1819,6 +2245,22 @@ impl Vault {
         if kind == AnnotationKind::Note && note.is_none() {
             return Err(AswatthaError::InvalidArgument("a note annotation needs a note".into()));
         }
+        let target_block_id = match input
+            .target_block_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
+            Some(id) => Some(id),
+            None => self.resolve_annotation_target(
+                &input.source_id,
+                input.locator.as_ref(),
+                &quote,
+            ),
+        };
+        let parent_id = input
+            .parent_id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         let now = now_ms();
         let annotation = Annotation {
             id: new_prefixed("ann_"),
@@ -1832,11 +2274,56 @@ impl Vault {
             color: input.color.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
             created_at: now,
             updated_at: now,
+            schema: ANNOTATION_SCHEMA,
+            relation: input.relation,
+            target_block_id,
+            locator: input.locator,
+            parent_id,
+            resolved: false,
         };
         let mut list = load_annotations(self.root(), &input.source_id);
         list.push(annotation.clone());
         save_annotations(self.root(), &input.source_id, &list)?;
         Ok(annotation)
+    }
+
+    pub fn patch_annotation(
+        &mut self,
+        source_id: &str,
+        annotation_id: &str,
+        patch: AnnotationPatch,
+    ) -> Result<Annotation> {
+        let mut list = load_annotations(self.root(), source_id);
+        let Some(a) = list.iter_mut().find(|a| a.id == annotation_id) else {
+            return Err(AswatthaError::InvalidArgument(format!("annotation not found: {annotation_id}")));
+        };
+        if let Some(n) = patch.note {
+            let n = n.trim().to_string();
+            a.note = if n.is_empty() { None } else { Some(n) };
+            if a.note.is_some() {
+                a.kind = AnnotationKind::Note;
+            }
+        }
+        if let Some(c) = patch.color {
+            a.color = Some(c.trim().to_string()).filter(|c| !c.is_empty());
+        }
+        if let Some(r) = patch.relation {
+            a.relation = Some(r);
+        }
+        if let Some(t) = patch.target_block_id {
+            let t = t.trim().to_string();
+            a.target_block_id = if t.is_empty() { None } else { Some(t) };
+        }
+        if let Some(l) = patch.locator {
+            a.locator = Some(l);
+        }
+        if let Some(r) = patch.resolved {
+            a.resolved = r;
+        }
+        a.updated_at = now_ms();
+        let out = a.clone();
+        save_annotations(self.root(), source_id, &list)?;
+        Ok(out)
     }
 
     pub fn update_annotation(
@@ -1846,30 +2333,54 @@ impl Vault {
         note: Option<String>,
         color: Option<String>,
     ) -> Result<Annotation> {
-        let mut list = load_annotations(self.root(), source_id);
-        let Some(a) = list.iter_mut().find(|a| a.id == annotation_id) else {
-            return Err(AswatthaError::InvalidArgument(format!("annotation not found: {annotation_id}")));
-        };
-        if let Some(n) = note {
-            let n = n.trim().to_string();
-            a.note = if n.is_empty() { None } else { Some(n) };
-            if a.note.is_some() {
-                a.kind = AnnotationKind::Note;
-            }
-        }
-        if let Some(c) = color {
-            a.color = Some(c.trim().to_string()).filter(|c| !c.is_empty());
-        }
-        a.updated_at = now_ms();
-        let out = a.clone();
-        save_annotations(self.root(), source_id, &list)?;
-        Ok(out)
+        self.patch_annotation(
+            source_id,
+            annotation_id,
+            AnnotationPatch {
+                note,
+                color,
+                ..Default::default()
+            },
+        )
     }
 
+    /// Set or clear an annotation's resolved flag.
+    pub fn resolve_annotation(
+        &mut self,
+        source_id: &str,
+        annotation_id: &str,
+        resolved: bool,
+    ) -> Result<Annotation> {
+        self.patch_annotation(
+            source_id,
+            annotation_id,
+            AnnotationPatch {
+                resolved: Some(resolved),
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Delete an annotation and every reply beneath it (cascade).
     pub fn delete_annotation(&mut self, source_id: &str, annotation_id: &str) -> Result<bool> {
         let mut list = load_annotations(self.root(), source_id);
+        let mut remove_ids: HashSet<String> = HashSet::new();
+        remove_ids.insert(annotation_id.to_string());
+        loop {
+            let before = remove_ids.len();
+            for a in &list {
+                if let Some(pid) = &a.parent_id {
+                    if remove_ids.contains(pid) {
+                        remove_ids.insert(a.id.clone());
+                    }
+                }
+            }
+            if remove_ids.len() == before {
+                break;
+            }
+        }
         let before = list.len();
-        list.retain(|a| a.id != annotation_id);
+        list.retain(|a| !remove_ids.contains(&a.id));
         if list.len() == before {
             return Ok(false);
         }
@@ -1916,6 +2427,12 @@ impl Vault {
         let mut extra: BTreeMap<String, serde_json::Value> = BTreeMap::new();
         extra.insert("source_id".into(), json!(source.id));
         extra.insert("quote".into(), json!(quote));
+        if let Some(rel) = input.relation {
+            extra.insert("source_relation".into(), json!(rel.as_str()));
+        }
+        if let Some(loc) = &input.locator {
+            extra.insert("source_locator".into(), json!(loc));
+        }
         let note = self.create_note(crate::model::NewNote {
             title,
             body: render_outline_blocks(&outline),
@@ -1925,6 +2442,30 @@ impl Vault {
             extra,
             path: None,
         })?;
+        let quote_block_id = self
+            .read_note(&note.id)
+            .ok()
+            .and_then(|v| v.blocks.first().map(|b| b.id.clone()));
+        if let Some(block_id) = quote_block_id.clone() {
+            let sref = match &input.locator {
+                Some(loc) => loc.to_source_ref(&source.id),
+                None => SourceRef {
+                    source_id: source.id.clone(),
+                    ..Default::default()
+                },
+            };
+            let doc = self.load_doc(&note.id)?;
+            if let Some(mut bm) = doc.blocks().get(&block_id).cloned() {
+                if !bm.source_refs.iter().any(|r| r == &sref) {
+                    bm.source_refs.push(sref);
+                    doc.put_block_meta(&bm)?;
+                    doc.commit();
+                    self.save_doc(&doc)?;
+                    self.project_doc_checked(&doc)?;
+                    self.index_doc(&doc)?;
+                }
+            }
+        }
         let existing = load_annotations(self.root(), &source.id);
         let dup = existing.iter().any(|a| {
             a.block_id == input.block_id && a.start == input.start && a.end == input.end && a.note.as_deref() == Some(format!("Quoted in [[{}]]", note.title).as_str())
@@ -1944,10 +2485,152 @@ impl Vault {
                 color: None,
                 created_at: now,
                 updated_at: now,
+                schema: ANNOTATION_SCHEMA,
+                relation: input.relation,
+                target_block_id: quote_block_id,
+                locator: input.locator.clone(),
+                parent_id: None,
+                resolved: false,
             });
             save_annotations(self.root(), &source.id, &list)?;
         }
         Ok(note)
+    }
+
+    // ----- block annotations projection (W34 §10.2) ---------------------
+
+    /// Project source annotations onto the blocks of one note:
+    /// `block_id -> Vec<AnnotationView>` (source chips in the stream).
+    pub fn block_annotations(
+        &mut self,
+        note_query: &str,
+    ) -> Result<BTreeMap<String, Vec<AnnotationView>>> {
+        let note_id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&note_id)?;
+        let placed: HashSet<String> = doc.order().into_iter().collect();
+        let sources = load_sources(self.root());
+        let mut map: BTreeMap<String, Vec<AnnotationView>> = BTreeMap::new();
+        for source in sources {
+            let annotations = load_annotations(self.root(), &source.id);
+            for ann in annotations {
+                let Some(target) = ann.target_block_id.as_deref() else {
+                    continue;
+                };
+                if !placed.contains(target) {
+                    continue;
+                }
+                map.entry(target.to_string()).or_default().push(AnnotationView {
+                    annotation: ann,
+                    source_title: source.title.clone(),
+                    source_author: source.author.clone(),
+                    source_kind: source.kind,
+                });
+            }
+        }
+        for list in map.values_mut() {
+            list.sort_by(|a, b| {
+                a.annotation
+                    .created_at
+                    .cmp(&b.annotation.created_at)
+                    .then_with(|| a.annotation.id.cmp(&b.annotation.id))
+            });
+        }
+        Ok(map)
+    }
+
+    // ----- source formats & transcripts (W34 §10.3) ---------------------
+
+    fn require_source(&self, source_id: &str) -> Result<Source> {
+        load_sources(self.root())
+            .into_iter()
+            .find(|s| s.id == source_id)
+            .ok_or_else(|| AswatthaError::InvalidArgument(format!("source not found: {source_id}")))
+    }
+
+    /// Store the original bytes under `.aswattha/sources/<id>/original.<ext>`
+    /// and return the vault-relative path.
+    pub fn store_source_original(
+        &mut self,
+        source_id: &str,
+        ext: &str,
+        bytes: &[u8],
+    ) -> Result<String> {
+        self.require_source(source_id)?;
+        let ext = ext.trim().trim_start_matches('.').to_lowercase();
+        let ext = if ext.is_empty() { "bin".to_string() } else { ext };
+        let dir = sources_dir(self.root()).join(source_id);
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("original.{ext}"));
+        crate::projector::write_atomic(&path, bytes)?;
+        Ok(format!(".aswattha/sources/{source_id}/original.{ext}"))
+    }
+
+    /// Attach a format entry (and known page count / spine / duration) to a
+    /// source's sidecar.
+    pub fn add_source_format(
+        &mut self,
+        source_id: &str,
+        format: SourceFormat,
+        page_count: Option<u32>,
+        spine: Vec<SpineChapter>,
+        duration_ms: Option<u64>,
+    ) -> Result<Source> {
+        let mut sources = load_sources(self.root());
+        let source = sources
+            .iter_mut()
+            .find(|s| s.id == source_id)
+            .ok_or_else(|| AswatthaError::InvalidArgument(format!("source not found: {source_id}")))?;
+        source.formats.retain(|f| f.kind != format.kind);
+        source.formats.push(format);
+        if let Some(p) = page_count {
+            source.page_count = Some(p);
+        }
+        if !spine.is_empty() {
+            source.spine = spine;
+        }
+        if let Some(d) = duration_ms {
+            source.duration_ms = Some(d);
+        }
+        source.updated_at = now_ms();
+        let out = source.clone();
+        write_json(&source_path(self.root(), source_id), &out)?;
+        Ok(out)
+    }
+
+    /// Read the stored original bytes of a source format, if present.
+    pub fn source_format_bytes(
+        &self,
+        source_id: &str,
+        kind: SourceFormatKind,
+    ) -> Result<Option<Vec<u8>>> {
+        let sources = load_sources(self.root());
+        let Some(source) = sources.iter().find(|s| s.id == source_id) else {
+            return Err(AswatthaError::InvalidArgument(format!("source not found: {source_id}")));
+        };
+        let Some(fmt) = source.formats.iter().rev().find(|f| f.kind == kind) else {
+            return Ok(None);
+        };
+        let path = self.root().join(&fmt.path);
+        if !path.exists() {
+            return Ok(None);
+        }
+        Ok(Some(std::fs::read(path)?))
+    }
+
+    /// The transcript segments of an audio source, if a transcript exists.
+    pub fn source_transcript(&self, source_id: &str) -> Result<Option<Transcript>> {
+        self.require_source(source_id)?;
+        Ok(load_transcript(self.root(), source_id))
+    }
+
+    /// Save transcript segments to `<id>.transcript.json`.
+    pub fn save_source_transcript(
+        &mut self,
+        source_id: &str,
+        segments: Vec<TranscriptSegment>,
+    ) -> Result<Transcript> {
+        self.require_source(source_id)?;
+        save_transcript(self.root(), source_id, &segments)
     }
 
     // ----- the mirror ---------------------------------------------------

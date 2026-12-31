@@ -321,13 +321,14 @@ impl Vault {
     /// Read the note as a sentence-block tree.
     pub fn tree(&mut self, note_query: &str) -> Result<BlockTreeView> {
         let id = self.resolve_note_id(note_query)?;
-        let doc = self.load_doc(&id)?;
+        let doc = self.load_doc_with_links(&id)?;
         let meta = doc.meta()?;
         let order = doc.order();
         let blocks = doc.blocks();
         let choices = doc.choices();
         let moments = doc.moments();
         let placed: HashSet<String> = order.iter().cloned().collect();
+        let all_links = crate::links::block_link_views(&doc.edges(), &placed);
         let folded_set: HashSet<String> = load_view_state(self)
             .folded
             .get(&id)
@@ -371,6 +372,8 @@ impl Vault {
                         kind: meta.kind,
                         step: meta.step,
                         branch_of: meta.branch_of.clone(),
+                        links: crate::links::links_for_block(&all_links, block_id),
+                        source_refs: meta.source_refs.clone(),
                     },
                 );
             }
@@ -999,12 +1002,12 @@ fn add_branch_edge(doc: &NoteDoc, parent: &str, child: &str, now: i64) -> Result
     if exists {
         return Ok(());
     }
-    let edge = Edge {
-        id: crate::ulid::new_prefixed("edg_"),
-        from: parent.to_string(),
-        to: child.to_string(),
-        kind: EdgeKind::Branch,
-        created_at: now,
-    };
+    let edge = Edge::lineage(
+        crate::ulid::new_prefixed("edg_"),
+        parent,
+        child,
+        EdgeKind::Branch,
+        now,
+    );
     doc.add_edge(&edge)
 }

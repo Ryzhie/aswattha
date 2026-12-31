@@ -97,10 +97,42 @@ pub fn frontmatter_for(meta: &NoteMeta) -> Frontmatter {
     }
 }
 
+/// Explicit block links as frontmatter JSON: `[{from, to, type}]`.
+/// Inferred links are never written — they are recomputed on open.
+pub fn explicit_block_links_json(doc: &NoteDoc) -> Option<serde_json::Value> {
+    let edges: Vec<crate::model::Edge> = doc
+        .edges()
+        .into_iter()
+        .filter(|e| e.kind.is_block_link() && e.origin == crate::model::LinkOrigin::Explicit)
+        .collect();
+    if edges.is_empty() {
+        return None;
+    }
+    let items: Vec<serde_json::Value> = edges
+        .into_iter()
+        .map(|e| {
+            serde_json::json!({
+                "from": e.from,
+                "to": e.to,
+                "type": e.kind.as_str(),
+            })
+        })
+        .collect();
+    Some(serde_json::Value::Array(items))
+}
+
 /// Render the complete canonical note file (frontmatter + body).
 pub fn render_note(doc: &NoteDoc) -> Result<String> {
     let meta = doc.meta()?;
-    let fm = frontmatter_for(&meta);
+    let mut fm = frontmatter_for(&meta);
+    match explicit_block_links_json(doc) {
+        Some(links) => {
+            fm.extra.insert("block_links".into(), links);
+        }
+        None => {
+            fm.extra.remove("block_links");
+        }
+    }
     let body = render_body(doc);
     Ok(render_file(&fm, &body))
 }

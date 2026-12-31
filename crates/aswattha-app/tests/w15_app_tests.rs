@@ -118,6 +118,8 @@ fn app_library_lexicon_mirror_flow() {
             start,
             end: start + "a derivative is built".len(),
             note: None,
+            relation: None,
+            locator: None,
         })
         .unwrap();
     assert_eq!(quoted.note_type.as_deref(), Some("literature"));

@@ -66,6 +66,7 @@ struct ApplyStats {
     updated: usize,
     removed: usize,
     moments_added: usize,
+    warnings: Vec<String>,
 }
 
 impl Vault {
@@ -486,9 +487,9 @@ impl Vault {
             extra: new.extra,
             path: rel,
         };
-        let doc = NoteDoc::new(&meta)?;
+        let mut doc = NoteDoc::new(&meta)?;
         let blocks = parse_outline(&new.body);
-        self.apply_body_import(&doc, &blocks, now, "initial")?;
+        self.apply_body_import(&mut doc, &blocks, now, "initial")?;
         if doc.note_moments().is_empty() {
             history::capture_note_moment(&doc, MomentKind::Auto, Some("initial"), now)?;
         }
@@ -504,10 +505,10 @@ impl Vault {
     /// unchanged and in-place-edited blocks (same alignment as file import).
     pub fn set_body(&mut self, note_query: &str, body: &str) -> Result<ImportOutcome> {
         let id = self.resolve_note_id(note_query)?;
-        let doc = self.load_doc(&id)?;
+        let mut doc = self.load_doc(&id)?;
         let blocks = parse_outline(body);
         let now = now_ms();
-        let stats = self.apply_body_import(&doc, &blocks, now, "edited")?;
+        let stats = self.apply_body_import(&mut doc, &blocks, now, "edited")?;
         let meta = doc.meta()?;
         if stats.added == 0 && stats.updated == 0 && stats.removed == 0 {
             return Ok(ImportOutcome {
@@ -519,6 +520,7 @@ impl Vault {
                 blocks_updated: 0,
                 blocks_removed: 0,
                 moments_added: 0,
+                warnings: stats.warnings,
             });
         }
         doc.touch(now)?;
@@ -535,6 +537,7 @@ impl Vault {
             blocks_updated: stats.updated,
             blocks_removed: stats.removed,
             moments_added: stats.moments_added,
+            warnings: stats.warnings,
         })
     }
 
@@ -884,16 +887,25 @@ impl Vault {
 
     pub fn read_note(&mut self, note_query: &str) -> Result<NoteView> {
         let id = self.resolve_note_id(note_query)?;
-        let doc = self.load_doc(&id)?;
+        let doc = self.load_doc_with_links(&id)?;
         let meta = doc.meta()?;
         let order = doc.order();
         let blocks = doc.blocks();
         let choices = doc.choices();
         let moments = doc.moments();
+        let placed: HashSet<String> = order.iter().cloned().collect();
+        let all_links = crate::links::block_link_views(&doc.edges(), &placed);
         let mut views = Vec::with_capacity(order.len());
         for (position, block_id) in order.iter().enumerate() {
-            if let Some(v) = build_block_view(&doc, block_id, position, &blocks, &choices, &moments)
-            {
+            if let Some(v) = build_block_view(
+                &doc,
+                block_id,
+                position,
+                &blocks,
+                &choices,
+                &moments,
+                &all_links,
+            ) {
                 views.push(v);
             }
         }
@@ -911,6 +923,18 @@ impl Vault {
         })
     }
 
+    /// Load a document and reconcile its block links (inferred links are
+    /// recomputed; explicit links are kept). Saves only when edges changed.
+    pub(crate) fn load_doc_with_links(&mut self, id: &str) -> Result<NoteDoc> {
+        let mut doc = self.load_doc(id)?;
+        let before = doc.edges();
+        crate::links::reconcile_links(&mut doc)?;
+        if doc.edges() != before {
+            self.save_doc(&doc)?;
+        }
+        Ok(doc)
+    }
+
     pub(crate) fn block_view_for(&self, doc: &NoteDoc, block_id: &str) -> Result<BlockView> {
         let order = doc.order();
         let position = order
@@ -920,7 +944,9 @@ impl Vault {
         let blocks = doc.blocks();
         let choices = doc.choices();
         let moments = doc.moments();
-        build_block_view(doc, block_id, position, &blocks, &choices, &moments)
+        let placed: HashSet<String> = order.iter().cloned().collect();
+        let all_links = crate::links::block_link_views(&doc.edges(), &placed);
+        build_block_view(doc, block_id, position, &blocks, &choices, &moments, &all_links)
             .ok_or_else(|| AswatthaError::BlockNotFound(block_id.to_string()))
     }
 
@@ -967,7 +993,7 @@ impl Vault {
 
         if let Some(id) = existing_id.clone() {
             if self.doc_exists(&id)? {
-                let doc = self.load_doc(&id)?;
+                let mut doc = self.load_doc(&id)?;
                 let meta = doc.meta()?;
                 let target_rel = match rel_path {
                     Some(p) => normalize_note_path(p)?,
@@ -988,9 +1014,10 @@ impl Vault {
                         blocks_updated: 0,
                         blocks_removed: 0,
                         moments_added: 0,
+                        warnings: Vec::new(),
                     });
                 }
-                return self.import_into_doc(&doc, parsed.as_ref(), &blocks, &target_rel, now);
+                return self.import_into_doc(&mut doc, parsed.as_ref(), &blocks, &target_rel, now);
             }
         }
 
@@ -1011,6 +1038,8 @@ impl Vault {
             .and_then(|p| p.created.clone())
             .filter(|s| !s.trim().is_empty());
         let created_ms = parse_rfc3339_ms(created_raw.as_deref()).unwrap_or(now);
+        let mut extra = parsed.as_ref().map(|p| p.extra.clone()).unwrap_or_default();
+        let raw_block_links = extra.remove("block_links");
         let meta = NoteMeta {
             id,
             title,
@@ -1024,11 +1053,15 @@ impl Vault {
             updated: format_rfc3339(now),
             created_ms,
             updated_ms: now,
-            extra: parsed.as_ref().map(|p| p.extra.clone()).unwrap_or_default(),
+            extra,
             path: rel.clone(),
         };
-        let doc = NoteDoc::new(&meta)?;
-        let stats = self.apply_body_import(&doc, &blocks, now, "imported")?;
+        let mut doc = NoteDoc::new(&meta)?;
+        let mut stats = self.apply_body_import(&mut doc, &blocks, now, "imported")?;
+        let mut warnings = std::mem::take(&mut stats.warnings);
+        if parse_frontmatter_block_links(&doc, raw_block_links.as_ref(), &mut warnings)? {
+            crate::links::reconcile_links(&mut doc)?;
+        }
         if doc.note_moments().is_empty() {
             history::capture_note_moment(&doc, MomentKind::Auto, Some("initial"), now)?;
         }
@@ -1045,12 +1078,13 @@ impl Vault {
             blocks_updated: stats.updated,
             blocks_removed: stats.removed,
             moments_added: stats.moments_added,
+            warnings,
         })
     }
 
     fn import_into_doc(
         &mut self,
-        doc: &NoteDoc,
+        doc: &mut NoteDoc,
         parsed: Option<&ParsedFrontmatter>,
         blocks: &[OutlineBlock],
         rel_path: &str,
@@ -1058,6 +1092,8 @@ impl Vault {
     ) -> Result<ImportOutcome> {
         let mut meta = doc.meta()?;
         let old_path = meta.path.clone();
+        let mut raw_block_links = None;
+        let has_frontmatter = parsed.is_some();
         if let Some(p) = parsed {
             if let Some(title) = p.title.clone().filter(|t| !t.trim().is_empty()) {
                 meta.title = title;
@@ -1065,7 +1101,9 @@ impl Vault {
             meta.note_type = p.note_type.clone();
             meta.tags = p.tags.clone();
             meta.aliases = p.aliases.clone();
-            meta.extra = p.extra.clone();
+            let mut extra = p.extra.clone();
+            raw_block_links = extra.remove("block_links");
+            meta.extra = extra;
             if let Some(created) = p.created.clone().filter(|s| !s.trim().is_empty()) {
                 if let Some(ms) = parse_rfc3339_ms(Some(&created)) {
                     meta.created_ms = ms;
@@ -1078,6 +1116,18 @@ impl Vault {
         meta.updated_ms = now;
 
         let stats = self.apply_body_import(doc, blocks, now, "imported")?;
+        if has_frontmatter {
+            for e in doc.edges() {
+                if e.kind.is_block_link() && e.origin == LinkOrigin::Explicit {
+                    doc.remove_edge(&e.id)?;
+                }
+            }
+        }
+        let mut warnings = stats.warnings;
+        let restored = parse_frontmatter_block_links(doc, raw_block_links.as_ref(), &mut warnings)?;
+        if restored || has_frontmatter {
+            crate::links::reconcile_links(doc)?;
+        }
         doc.write_meta(&meta)?;
         doc.commit();
         self.save_doc(doc)?;
@@ -1098,16 +1148,92 @@ impl Vault {
             blocks_updated: stats.updated,
             blocks_removed: stats.removed,
             moments_added: stats.moments_added,
+            warnings,
         })
     }
 
     fn apply_body_import(
         &self,
-        doc: &NoteDoc,
+        doc: &mut NoteDoc,
         new_blocks: &[OutlineBlock],
         now: i64,
         label: &str,
     ) -> Result<ApplyStats> {
+        // Inline block-link shorthand (`opposes [[Block text]]`): resolve the
+        // target against the other blocks of the same note, strip the
+        // shorthand from the block text and record an explicit edge.
+        let mut outline: Vec<OutlineBlock> = new_blocks.to_vec();
+        let mut pending_inline: Vec<(usize, EdgeKind, usize)> = Vec::new();
+        let mut inline_warnings: Vec<String> = Vec::new();
+        {
+            type ParsedBlock = (String, Vec<(EdgeKind, String)>, String);
+            let parsed_blocks: Vec<ParsedBlock> = outline
+                .iter()
+                .map(|b| {
+                    let (cleaned, links) = crate::links::parse_inline_block_links(&b.text);
+                    (cleaned, links, b.text.clone())
+                })
+                .collect();
+            let normalized: Vec<String> = parsed_blocks
+                .iter()
+                .map(|(cleaned, _, _)| normalize_link_target_text(cleaned))
+                .collect();
+            for i in 0..outline.len() {
+                let (cleaned, links, original) = &parsed_blocks[i];
+                if links.is_empty() {
+                    continue;
+                }
+                let mut resolved: Vec<(EdgeKind, usize)> = Vec::with_capacity(links.len());
+                let mut all_ok = true;
+                for (kind, target_text) in links {
+                    let want = normalize_link_target_text(target_text);
+                    let mut found: Option<usize> = None;
+                    if !want.is_empty() {
+                        for (j, text) in normalized.iter().enumerate() {
+                            if j != i && !text.is_empty() && *text == want {
+                                found = Some(j);
+                                break;
+                            }
+                        }
+                        if found.is_none() {
+                            let prefix: Vec<usize> = normalized
+                                .iter()
+                                .enumerate()
+                                .filter(|(j, text)| {
+                                    *j != i
+                                        && !text.is_empty()
+                                        && (text.starts_with(&want) || want.starts_with(text.as_str()))
+                                })
+                                .map(|(j, _)| j)
+                                .collect();
+                            if prefix.len() == 1 {
+                                found = Some(prefix[0]);
+                            }
+                        }
+                    }
+                    match found {
+                        Some(j) => resolved.push((*kind, j)),
+                        None => {
+                            all_ok = false;
+                            inline_warnings.push(format!(
+                                "inline link target not found in note: “{target_text}”"
+                            ));
+                            break;
+                        }
+                    }
+                }
+                if all_ok {
+                    outline[i].text = cleaned.clone();
+                    for (kind, j) in resolved {
+                        pending_inline.push((i, kind, j));
+                    }
+                } else {
+                    outline[i].text = original.clone();
+                }
+            }
+        }
+        let new_blocks = outline;
+
         let old_order = doc.order();
         let blocks_meta = doc.blocks();
         let choices = doc.choices();
@@ -1124,11 +1250,13 @@ impl Vault {
         let mut new_order: Vec<String> = Vec::with_capacity(new_blocks.len());
         let mut new_depths: Vec<usize> = Vec::with_capacity(new_blocks.len());
         let mut new_outline: Vec<OutlineBlock> = Vec::with_capacity(new_blocks.len());
+        let mut new_index_ids: Vec<Option<String>> = vec![None; new_blocks.len()];
         let mut stats = ApplyStats {
             added: 0,
             updated: 0,
             removed: 0,
             moments_added: 0,
+            warnings: inline_warnings,
         };
         for a in align {
             match a {
@@ -1136,6 +1264,7 @@ impl Vault {
                     new_order.push(old_order[old].clone());
                     new_depths.push(new_blocks[new].depth);
                     new_outline.push(new_blocks[new].clone());
+                    new_index_ids[new] = Some(old_order[old].clone());
                 }
                 BlockAlign::Replace { old, new } => {
                     let block_id = old_order[old].clone();
@@ -1163,9 +1292,10 @@ impl Vault {
                         stats.updated += 1;
                         stats.moments_added += 1;
                     }
-                    new_order.push(block_id);
+                    new_order.push(block_id.clone());
                     new_depths.push(new_blocks[new].depth);
                     new_outline.push(new_blocks[new].clone());
+                    new_index_ids[new] = Some(block_id);
                 }
                 BlockAlign::Delete { old } => {
                     let block_id = old_order[old].clone();
@@ -1184,9 +1314,10 @@ impl Vault {
                         Some(label),
                         now,
                     )?;
-                    new_order.push(meta.id);
+                    new_order.push(meta.id.clone());
                     new_depths.push(new_blocks[new].depth);
                     new_outline.push(new_blocks[new].clone());
+                    new_index_ids[new] = Some(meta.id);
                     stats.added += 1;
                     stats.moments_added += 1;
                 }
@@ -1249,6 +1380,25 @@ impl Vault {
             }
         }
         reseed_order_keys(doc)?;
+        for (from_idx, kind, to_idx) in pending_inline {
+            if let (Some(from_id), Some(to_id)) = (
+                new_index_ids[from_idx].clone(),
+                new_index_ids[to_idx].clone(),
+            ) {
+                if from_id != to_id {
+                    crate::links::set_link(
+                        doc,
+                        &from_id,
+                        &to_id,
+                        kind,
+                        LinkOrigin::Explicit,
+                        None,
+                        Some("inline shorthand".to_string()),
+                    )?;
+                }
+            }
+        }
+        crate::links::reconcile_links(doc)?;
         if stats.added > 0 || stats.removed > 0 {
             history::capture_note_moment(doc, MomentKind::Auto, Some(label), now)?;
         }
@@ -1372,7 +1522,7 @@ impl Vault {
             match existing_id {
                 Some(id) => {
                     handled_ids.insert(id.clone());
-                    let doc = match self.load_doc(&id) {
+                    let mut doc = match self.load_doc(&id) {
                         Ok(d) => d,
                         Err(e) => {
                             events.push(SyncEvent::Error {
@@ -1408,7 +1558,7 @@ impl Vault {
                     } else {
                         let blocks = parse_outline(&f.body);
                         let outcome =
-                            self.import_into_doc(&doc, f.parsed.as_ref(), &blocks, &f.rel, now)?;
+                            self.import_into_doc(&mut doc, f.parsed.as_ref(), &blocks, &f.rel, now)?;
                         if path_changed {
                             events.push(SyncEvent::Moved {
                                 note_id: id.clone(),
@@ -1443,6 +1593,12 @@ impl Vault {
                         .and_then(|p| p.created.clone())
                         .filter(|s| !s.trim().is_empty());
                     let created_ms = parse_rfc3339_ms(created_raw.as_deref()).unwrap_or(now);
+                    let mut extra = f
+                        .parsed
+                        .as_ref()
+                        .map(|p| p.extra.clone())
+                        .unwrap_or_default();
+                    let raw_block_links = extra.remove("block_links");
                     let meta = NoteMeta {
                         id: id.clone(),
                         title,
@@ -1461,16 +1617,16 @@ impl Vault {
                         updated: format_rfc3339(now),
                         created_ms,
                         updated_ms: now,
-                        extra: f
-                            .parsed
-                            .as_ref()
-                            .map(|p| p.extra.clone())
-                            .unwrap_or_default(),
+                        extra,
                         path: f.rel.clone(),
                     };
-                    let doc = NoteDoc::new(&meta)?;
+                    let mut doc = NoteDoc::new(&meta)?;
                     let blocks = parse_outline(&f.body);
-                    self.apply_body_import(&doc, &blocks, now, "imported")?;
+                    self.apply_body_import(&mut doc, &blocks, now, "imported")?;
+                    let mut warnings = Vec::new();
+                    if parse_frontmatter_block_links(&doc, raw_block_links.as_ref(), &mut warnings)? {
+                        crate::links::reconcile_links(&mut doc)?;
+                    }
                     if doc.note_moments().is_empty() {
                         history::capture_note_moment(&doc, MomentKind::Auto, Some("initial"), now)?;
                     }
@@ -2329,17 +2485,126 @@ impl Vault {
         let doc = self.load_doc(&id)?;
         let from_id = resolve_any_block_id(&doc, from)?;
         let to_id = resolve_any_block_id(&doc, to)?;
-        let edge = Edge {
-            id: new_prefixed("edg_"),
-            from: from_id,
-            to: to_id,
-            kind,
-            created_at: now_ms(),
-        };
+        let edge = Edge::lineage(new_prefixed("edg_"), from_id, to_id, kind, now_ms());
         doc.add_edge(&edge)?;
         doc.commit();
         self.save_doc(&doc)?;
         Ok(edge)
+    }
+
+    // ----- block links (W34 §10.1) --------------------------------------
+
+    fn save_link_change(&mut self, doc: &NoteDoc) -> Result<()> {
+        let mut meta = doc.meta()?;
+        let now = now_ms();
+        meta.updated = format_rfc3339(now);
+        meta.updated_ms = now;
+        doc.write_meta(&meta)?;
+        doc.touch(now)?;
+        doc.commit();
+        self.save_doc(doc)?;
+        self.project_doc_checked(doc)?;
+        self.index_doc(doc)?;
+        Ok(())
+    }
+
+    /// All block links of a note (explicit and inferred), with stale flags.
+    pub fn block_links(&mut self, note_query: &str) -> Result<Vec<BlockLinkView>> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc_with_links(&id)?;
+        let placed: HashSet<String> = doc.order().into_iter().collect();
+        Ok(crate::links::block_link_views(&doc.edges(), &placed))
+    }
+
+    /// Set a block link. An explicit link replaces any existing link of the
+    /// same `(from, kind)`; an inferred link never overwrites an explicit one.
+    pub fn set_block_link(
+        &mut self,
+        note_query: &str,
+        from: &str,
+        to: &str,
+        kind: EdgeKind,
+        origin: LinkOrigin,
+    ) -> Result<BlockLinkView> {
+        let id = self.resolve_note_id(note_query)?;
+        let mut doc = self.load_doc(&id)?;
+        crate::links::reconcile_links(&mut doc)?;
+        let from_id = resolve_block_id(&doc, from)?;
+        let to_id = resolve_block_id(&doc, to)?;
+        let edge = crate::links::set_link(&doc, &from_id, &to_id, kind, origin, None, None)?;
+        self.save_link_change(&doc)?;
+        let placed: HashSet<String> = doc.order().into_iter().collect();
+        Ok(BlockLinkView::from_edge(&edge, &placed))
+    }
+
+    /// Clear the block link of `(from, kind)`.
+    pub fn clear_block_link(
+        &mut self,
+        note_query: &str,
+        from: &str,
+        kind: EdgeKind,
+    ) -> Result<bool> {
+        let id = self.resolve_note_id(note_query)?;
+        let mut doc = self.load_doc(&id)?;
+        crate::links::reconcile_links(&mut doc)?;
+        let from_id = resolve_block_id(&doc, from)?;
+        let removed = crate::links::clear_link(&doc, &from_id, kind)?;
+        if removed {
+            self.save_link_change(&doc)?;
+        }
+        Ok(removed)
+    }
+
+    /// Confirm an inferred link: flips its origin to explicit and persists it.
+    pub fn confirm_block_link(&mut self, note_query: &str, edge_id: &str) -> Result<BlockLinkView> {
+        let id = self.resolve_note_id(note_query)?;
+        let mut doc = self.load_doc(&id)?;
+        crate::links::reconcile_links(&mut doc)?;
+        let edge = crate::links::confirm_link(&doc, edge_id)?;
+        self.save_link_change(&doc)?;
+        let placed: HashSet<String> = doc.order().into_iter().collect();
+        Ok(BlockLinkView::from_edge(&edge, &placed))
+    }
+
+    /// Re-run inference for a note and return its links.
+    pub fn infer_block_links(&mut self, note_query: &str) -> Result<Vec<BlockLinkView>> {
+        let id = self.resolve_note_id(note_query)?;
+        let mut doc = self.load_doc(&id)?;
+        crate::links::reconcile_links(&mut doc)?;
+        self.save_link_change(&doc)?;
+        let placed: HashSet<String> = doc.order().into_iter().collect();
+        Ok(crate::links::block_link_views(&doc.edges(), &placed))
+    }
+
+    /// The target suggestion for one block and link kind.
+    pub fn suggest_block_target(
+        &mut self,
+        note_query: &str,
+        from: &str,
+        kind: EdgeKind,
+    ) -> Result<Option<crate::links::Suggestion>> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc_with_links(&id)?;
+        let from_id = resolve_block_id(&doc, from)?;
+        let views = crate::links::doc_block_views(&doc);
+        Ok(crate::links::suggest_target(&views, &from_id, kind))
+    }
+
+    /// Suggest a note-level relation type for the Relations popover.
+    pub fn suggest_relation(
+        &mut self,
+        from_query: &str,
+        to_query: &str,
+    ) -> Result<(String, String)> {
+        let from_id = self.resolve_note_id(from_query)?;
+        let to_id = self.resolve_note_id(to_query)?;
+        let from_doc = self.load_doc(&from_id)?;
+        let to_doc = self.load_doc(&to_id)?;
+        let from_meta = from_doc.meta()?;
+        let to_meta = to_doc.meta()?;
+        let from_text = format!("{}\n{}", from_meta.title, projector::render_body(&from_doc));
+        let to_text = format!("{}\n{}", to_meta.title, projector::render_body(&to_doc));
+        Ok(crate::links::suggest_relation_type(&from_text, &to_text))
     }
 
     // ----- lifecycle states, relations, extra metadata ------------------
@@ -3319,6 +3584,75 @@ impl Vault {
 
 // ----- free helpers -----------------------------------------------------
 
+fn normalize_link_target_text(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// Restore explicit block links from frontmatter `block_links`. Entries whose
+/// from/to is missing or unknown are dropped with a warning.
+fn parse_frontmatter_block_links(
+    doc: &NoteDoc,
+    raw: Option<&serde_json::Value>,
+    warnings: &mut Vec<String>,
+) -> Result<bool> {
+    let Some(raw) = raw else {
+        return Ok(false);
+    };
+    let Some(items) = raw.as_array() else {
+        warnings.push("block_links frontmatter is not a list; ignored".to_string());
+        return Ok(false);
+    };
+    let blocks = doc.blocks();
+    let placed: HashSet<String> = doc.order().into_iter().collect();
+    let mut any = false;
+    for (idx, item) in items.iter().enumerate() {
+        let from = item
+            .get("from")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let to = item
+            .get("to")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let kind_raw = item
+            .get("type")
+            .or_else(|| item.get("kind"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        if from.is_empty() || to.is_empty() {
+            warnings.push(format!("block_links[{idx}]: missing from/to; dropped"));
+            continue;
+        }
+        let Some(kind) = EdgeKind::parse(kind_raw).filter(|k| k.is_block_link()) else {
+            warnings.push(format!("block_links[{idx}]: unknown type “{kind_raw}”; dropped"));
+            continue;
+        };
+        if from == to {
+            warnings.push(format!("block_links[{idx}]: self link dropped"));
+            continue;
+        }
+        if !blocks.contains_key(&from)
+            || !blocks.contains_key(&to)
+            || !placed.contains(&from)
+            || !placed.contains(&to)
+        {
+            warnings.push(format!("block_links[{idx}]: block {from} → {to} not found; dropped"));
+            continue;
+        }
+        crate::links::set_link(doc, &from, &to, kind, LinkOrigin::Explicit, None, None)?;
+        any = true;
+    }
+    Ok(any)
+}
+
 pub(crate) fn normalize_block_kind(kind: BlockKind, text: &str) -> BlockKind {
     if block_heading(text).is_some() {
         BlockKind::Heading
@@ -3653,6 +3987,7 @@ fn build_block_view(
     blocks: &BTreeMap<String, BlockMeta>,
     choices: &BTreeMap<String, String>,
     moments: &[Moment],
+    all_links: &[BlockLinkView],
 ) -> Option<BlockView> {
     let meta = blocks.get(block_id)?;
     let chosen = history::chosen_take(blocks, choices, block_id)?;
@@ -3686,5 +4021,7 @@ fn build_block_view(
         kind: meta.kind,
         step: meta.step,
         branch_of: meta.branch_of.clone(),
+        links: crate::links::links_for_block(all_links, block_id),
+        source_refs: meta.source_refs.clone(),
     })
 }

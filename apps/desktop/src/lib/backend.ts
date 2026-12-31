@@ -9,6 +9,10 @@ import type { BoardFile, BoardSummary } from "../canvas/model";
 import type { ThoughtBackend } from "../editor/types";
 import type {
   Annotation,
+  AnnotationView,
+  BlockLinkKind,
+  BlockLinkView,
+  BlockSuggestion,
   BookCollection,
   BookDetail,
   BookHighlight,
@@ -42,6 +46,8 @@ import type {
   HistoryView,
   HomeSummary,
   ImportSourceInput,
+  InferredKind,
+  LinkOrigin,
   Judgement,
   JudgementInput,
   Lens,
@@ -65,8 +71,11 @@ import type {
   NoteRead,
   NoteSummary,
   NoteWriteResult,
+  PdfPageLayout,
   PracticeStore,
   QuoteToNoteInput,
+  RelationSuggestion,
+  ResolveAnnotationInput,
   RelationInput,
   SearchHit,
   SheetPaper,
@@ -78,6 +87,9 @@ import type {
   SourceDNA,
   SourcePatch,
   SourceReadingInput,
+  SourceRectInput,
+  Transcript,
+  TranscriptInput,
   Thought,
   ThoughtPatch,
   UpdateAnnotationInput,
@@ -201,6 +213,21 @@ function createTauriBackend(): Backend {
       call<NoteSummary>("note_set_relations", { query: id, relations }),
     setNoteExtra: (id: string, key: string, value: unknown) =>
       call<NoteSummary>("note_set_extra", { query: id, key, value: value ?? null }),
+    blockLinks: (id: string) => call<BlockLinkView[]>("block_links", { query: id }),
+    setBlockLink: (id: string, from: string, to: string, kind: BlockLinkKind, origin: LinkOrigin = "explicit") =>
+      call<BlockLinkView>("set_block_link", { query: id, from, to, kind, origin }),
+    clearBlockLink: (id: string, from: string, kind: BlockLinkKind) =>
+      call<boolean>("clear_block_link", { query: id, from, kind }),
+    confirmBlockLink: (id: string, edgeId: string) =>
+      call<BlockLinkView>("confirm_block_link", { query: id, edgeId }),
+    inferBlockLinks: (id: string) => call<BlockLinkView[]>("infer_block_links", { query: id }),
+    suggestBlockTarget: (id: string, from: string, kind: BlockLinkKind) =>
+      call<BlockSuggestion | null>("suggest_block_target", { query: id, from, kind }),
+    inferBlockKind: (text: string) => call<InferredKind>("infer_block_kind", { text }),
+    blockAnnotations: (id: string) =>
+      call<Record<string, AnnotationView[]>>("block_annotations", { query: id }),
+    suggestRelationType: (fromNote: string, toNote: string) =>
+      call<RelationSuggestion>("suggest_relation_type", { fromNote, toNote }),
     flowDrafts: () => call<FlowDraft[]>("flow_drafts_list"),
     flowDraftSave: (draft: FlowDraft) => call<FlowDraft>("flow_draft_save", { draft }),
     flowDraftDelete: (id: string) => call<boolean>("flow_draft_delete", { id }),
@@ -233,7 +260,15 @@ function createTauriBackend(): Backend {
     sourceDelete: (id: string) => call<boolean>("source_delete", { id }),
     sourceAnnotate: (input: NewAnnotation) => call<Annotation>("source_annotate", { input }),
     sourceUpdateAnnotation: (input: UpdateAnnotationInput) => call<Annotation>("source_update_annotation", { input }),
+    sourceResolveAnnotation: (input: ResolveAnnotationInput) =>
+      call<Annotation>("source_resolve_annotation", { input }),
     sourceDeleteAnnotation: (input: AnnotationRef) => call<boolean>("source_delete_annotation", { input }),
+    sourcePdfLayout: (id: string) => call<PdfPageLayout[]>("source_pdf_layout", { id }),
+    sourcePdfRects: (input: SourceRectInput) =>
+      call<[number, number, number, number][]>("source_pdf_rects", { input }),
+    sourceTranscript: (id: string) => call<Transcript | null>("source_transcript", { id }),
+    sourceSaveTranscript: (input: TranscriptInput) =>
+      call<Transcript>("source_save_transcript", { input }),
     sourceQuoteToNote: (input: QuoteToNoteInput) => call<NoteSummary>("source_quote_to_note", { input }),
     sourceMirror: (id: string) => call<MirrorView>("source_mirror", { id }),
     sourceDna: (id: string) => call<SourceDNA>("source_dna", { id }),

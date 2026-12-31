@@ -10,6 +10,8 @@ import type { ThoughtBackend } from "../editor/types";
 import type {
   Attempt,
   Backend,
+  BlockLinkKind,
+  BlockLinkView,
   BlockView,
   Bootstrap,
   CommitResult,
@@ -23,6 +25,7 @@ import type {
   Highlight,
   HistoryView,
   HomeSummary,
+  InferredKind,
   Judgement,
   Lens,
   Moment,
@@ -31,6 +34,7 @@ import type {
   NoteRead,
   NoteSummary,
   PracticeStore,
+  RelationSuggestion,
   SearchHit,
   Thought,
   VaultInfo,
@@ -293,6 +297,7 @@ export function createSyntheticBackend(count: number): Backend {
     takes: [],
     moment_count: 0,
     updated_at: 0,
+    links: [],
   });
   const readOnly = (what: string): never => {
     throw new Error(`Synthetic vault is read-only (${what})`);
@@ -593,6 +598,44 @@ export function createSyntheticBackend(count: number): Backend {
       if (!boardFiles[id]) return false;
       delete boardFiles[id];
       return true;
+    },
+    async blockLinks() {
+      return [];
+    },
+    async setBlockLink(
+      _id: string,
+      from: string,
+      to: string,
+      kind: BlockLinkKind,
+      origin: "explicit" | "inferred" = "explicit",
+    ): Promise<BlockLinkView> {
+      return { id: `edg_syn_${Date.now()}`, from, to, type: kind, origin, created_at: Date.now(), stale: false };
+    },
+    async clearBlockLink() {
+      return false;
+    },
+    async confirmBlockLink() {
+      return readOnly("confirm block link");
+    },
+    async inferBlockLinks() {
+      return [];
+    },
+    async suggestBlockTarget() {
+      return null;
+    },
+    async inferBlockKind(text: string): Promise<InferredKind> {
+      const t = text.trim();
+      if (!t) return { kind: "plain", confidence: 0, reason: "empty" };
+      if (t.startsWith("# ")) return { kind: "heading", confidence: 0.95, reason: "starts with “#”" };
+      if (t.endsWith("?")) return { kind: "question", confidence: 0.92, reason: "ends with “?”" };
+      if (t.split(/\s+/).length > 5) return { kind: "claim", confidence: 0.65, reason: "a bare declarative sentence" };
+      return { kind: "plain", confidence: 0.5, reason: "a short fragment" };
+    },
+    async blockAnnotations() {
+      return {};
+    },
+    async suggestRelationType(): Promise<RelationSuggestion> {
+      return { type_id: "extends", reason: "no strong cue — the default associative link" };
     },
   };
 }

@@ -621,6 +621,7 @@ impl BookLibrary {
             .into_iter()
             .find(|b| b.id == id)
             .ok_or_else(|| AswatthaError::InvalidArgument(format!("book not found: {id}")))?;
+        #[allow(clippy::type_complexity)]
         let (description, publisher, published_date, isbn10, isbn13): (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>) = conn
             .query_row(
                 "SELECT description, publisher, published_date, isbn10, isbn13 FROM books WHERE id = ?1",
@@ -1713,6 +1714,7 @@ fn link_metadata(tx: &rusqlite::Transaction<'_>, book_id: i64, meta: &ExtractedM
 }
 
 fn write_opf_for(conn: &Connection, root: &Path, book_id: i64) -> Result<()> {
+    #[allow(clippy::type_complexity)]
     let (uuid, title, sort_title, subtitle, description, publisher, published_date, isbn10, isbn13, path, cover, rating, page_count, series_name, series_index): (
         String, String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, String, Option<String>, Option<i64>, Option<i64>, Option<String>, Option<f64>,
     ) = conn.query_row(
@@ -2076,7 +2078,7 @@ fn facet_counts<I: Iterator<Item = String>>(items: I) -> Vec<FacetCount> {
         entry.1 += 1;
     }
     let mut list: Vec<FacetCount> = map.into_values().map(|(name, count)| FacetCount { name, count }).collect();
-    list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    list.sort_by_key(|a| a.name.to_lowercase());
     list
 }
 

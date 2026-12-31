@@ -18,14 +18,16 @@ use aswattha_app::capture::{
 };
 use aswattha_app::lexicon_api::{LexiconAddInput, LexiconGlossInput, LexiconIgnoreInput};
 use aswattha_app::library::{
-    AnnotationRef, ImportSourceInput, SourceReadingInput, UpdateAnnotationInput,
+    AnnotationRef, ImportSourceInput, ResolveAnnotationInput, SourceReadingInput, SourceRectInput,
+    TranscriptInput, UpdateAnnotationInput,
 };
 use aswattha_app::{
     AppError, AppSettings, AppState, Attempt, AttemptInput, BoardFile, BoardSummary,
     CrystallizeOptions, CrystallizePreview, FlowCommitInput, FlowDraft, FlowRelationInput, Highlight,
-    HomeSummary, Judgement, JudgementInput, NewNoteInput, NoteRead, NoteWriteResult, PairingView,
-    PracticeStore, PublishNoteView, PublishOverview, PublishResponse, ReindexReport, SettingsStore,
-    SyncService, SyncView, Thought, ThoughtPatch, UnpublishResponse, VaultInfo,
+    HomeSummary, InferredKind, Judgement, JudgementInput, NewNoteInput, NoteRead, NoteWriteResult,
+    PairingView, PracticeStore, PublishNoteView, PublishOverview, PublishResponse, ReindexReport,
+    RelationSuggestion, SettingsStore, SyncService, SyncView, Thought, ThoughtPatch,
+    UnpublishResponse, VaultInfo,
 };
 use aswattha_core::diff::DiffResult;
 use aswattha_core::fields::CaptureSheet;
@@ -38,12 +40,13 @@ use aswattha_core::lexicon::{
     LexiconReviewInput, WordCard,
 };
 use aswattha_core::model::{
-    Backlink, BlockView, CommitResult, Fork, Graph, HistoryView, Lens, LinkRef, Moment, NoteAtView,
-    NoteMoment, NoteSummary, SearchHit, TagCount, TagDeleteResult, TagRenameResult, VaultTree,
+    Backlink, BlockLinkView, BlockView, CommitResult, EdgeKind, Fork, Graph, HistoryView, Lens,
+    LinkOrigin, LinkRef, Moment, NoteAtView, NoteMoment, NoteSummary, SearchHit, TagCount,
+    TagDeleteResult, TagRenameResult, VaultTree,
 };
 use aswattha_core::sources::{
-    Annotation, LibraryView, MirrorView, NewAnnotation, NewSource, QuoteToNoteInput, Shelf,
-    SourceDetail, SourceDNA, SourcePatch,
+    Annotation, AnnotationView, LibraryView, MirrorView, NewAnnotation, NewSource,
+    QuoteToNoteInput, Shelf, SourceDetail, SourceDNA, SourcePatch, Transcript,
 };
 use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, ResolvedReference};
 use serde::{Deserialize, Serialize};
@@ -1363,8 +1366,52 @@ async fn source_update_annotation(
     state: State<'_, AppState>,
     input: UpdateAnnotationInput,
 ) -> Result<Annotation, String> {
+    state.source_patch_annotation(input).map_err(err)
+}
+
+#[tauri::command]
+async fn source_resolve_annotation(
+    state: State<'_, AppState>,
+    input: ResolveAnnotationInput,
+) -> Result<Annotation, String> {
     state
-        .source_update_annotation(&input.source_id, &input.annotation_id, input.note, input.color)
+        .source_resolve_annotation(&input.source_id, &input.annotation_id, input.resolved)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn source_pdf_layout(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<aswattha_core::formats::PdfPageLayout>, String> {
+    state.source_pdf_layout(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn source_pdf_rects(
+    state: State<'_, AppState>,
+    input: SourceRectInput,
+) -> Result<Vec<[f32; 4]>, String> {
+    state
+        .source_pdf_rects(&input.source_id, input.page, &input.quote)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn source_transcript(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<Transcript>, String> {
+    state.source_transcript(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn source_save_transcript(
+    state: State<'_, AppState>,
+    input: TranscriptInput,
+) -> Result<Transcript, String> {
+    state
+        .source_save_transcript(&input.source_id, input.segments)
         .map_err(err)
 }
 
@@ -1524,6 +1571,104 @@ async fn capture_update_blocks(
     state.capture_update_blocks(input).map_err(err)
 }
 
+// ----- W43: block links, annotations, locators, relation suggestion ------
+
+#[tauri::command]
+async fn block_links(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<BlockLinkView>, String> {
+    state.block_links(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn set_block_link(
+    state: State<'_, AppState>,
+    query: String,
+    from: String,
+    to: String,
+    kind: String,
+    origin: Option<String>,
+) -> Result<BlockLinkView, String> {
+    let parsed_kind = EdgeKind::parse(&kind)
+        .filter(|k| k.is_block_link())
+        .ok_or_else(|| format!("unknown block link kind: {kind}"))?;
+    let parsed_origin = match origin.as_deref() {
+        Some(s) if !s.trim().is_empty() => {
+            LinkOrigin::parse(s).ok_or_else(|| format!("unknown link origin: {s}"))?
+        }
+        _ => LinkOrigin::Explicit,
+    };
+    state
+        .set_block_link(&query, &from, &to, parsed_kind, parsed_origin)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn clear_block_link(
+    state: State<'_, AppState>,
+    query: String,
+    from: String,
+    kind: String,
+) -> Result<bool, String> {
+    let parsed_kind = EdgeKind::parse(&kind)
+        .filter(|k| k.is_block_link())
+        .ok_or_else(|| format!("unknown block link kind: {kind}"))?;
+    state.clear_block_link(&query, &from, parsed_kind).map_err(err)
+}
+
+#[tauri::command]
+async fn confirm_block_link(
+    state: State<'_, AppState>,
+    query: String,
+    edge_id: String,
+) -> Result<BlockLinkView, String> {
+    state.confirm_block_link(&query, &edge_id).map_err(err)
+}
+
+#[tauri::command]
+async fn infer_block_links(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<BlockLinkView>, String> {
+    state.infer_block_links(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn suggest_block_target(
+    state: State<'_, AppState>,
+    query: String,
+    from: String,
+    kind: String,
+) -> Result<Option<aswattha_core::links::Suggestion>, String> {
+    let parsed_kind = EdgeKind::parse(&kind)
+        .filter(|k| k.is_block_link())
+        .ok_or_else(|| format!("unknown block link kind: {kind}"))?;
+    state.suggest_block_target(&query, &from, parsed_kind).map_err(err)
+}
+
+#[tauri::command]
+fn infer_block_kind(text: String) -> InferredKind {
+    aswattha_app::infer_block_kind(&text)
+}
+
+#[tauri::command]
+async fn block_annotations(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<std::collections::BTreeMap<String, Vec<AnnotationView>>, String> {
+    state.block_annotations(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn suggest_relation_type(
+    state: State<'_, AppState>,
+    from_note: String,
+    to_note: String,
+) -> Result<RelationSuggestion, String> {
+    state.suggest_relation_type(&from_note, &to_note).map_err(err)
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -1680,7 +1825,12 @@ fn main() {
             source_delete,
             source_annotate,
             source_update_annotation,
+            source_resolve_annotation,
             source_delete_annotation,
+            source_pdf_layout,
+            source_pdf_rects,
+            source_transcript,
+            source_save_transcript,
             source_quote_to_note,
             source_mirror,
             source_dna,
@@ -1704,6 +1854,15 @@ fn main() {
             capture_list,
             capture_get,
             capture_update_blocks,
+            block_links,
+            set_block_link,
+            clear_block_link,
+            confirm_block_link,
+            infer_block_links,
+            suggest_block_target,
+            infer_block_kind,
+            block_annotations,
+            suggest_relation_type,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Aswattha");

@@ -102,7 +102,12 @@ type LibraryMethods = Pick<
   | "sourceDelete"
   | "sourceAnnotate"
   | "sourceUpdateAnnotation"
+  | "sourceResolveAnnotation"
   | "sourceDeleteAnnotation"
+  | "sourcePdfLayout"
+  | "sourcePdfRects"
+  | "sourceTranscript"
+  | "sourceSaveTranscript"
   | "sourceQuoteToNote"
   | "sourceMirror"
   | "sourceDna"
@@ -165,7 +170,12 @@ export function emptyLibraryBackend(): LibraryMethods {
     sourceDelete: async () => false,
     sourceAnnotate: async () => fail(),
     sourceUpdateAnnotation: async () => fail(),
+    sourceResolveAnnotation: async () => fail(),
     sourceDeleteAnnotation: async () => false,
+    sourcePdfLayout: async () => [],
+    sourcePdfRects: async () => [],
+    sourceTranscript: async () => null,
+    sourceSaveTranscript: async () => fail(),
     sourceQuoteToNote: async () => fail(),
     sourceMirror: async () => fail(),
     sourceDna: async () => fail(),
@@ -1882,6 +1892,12 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
         color: input.color?.trim() || null,
         created_at: now,
         updated_at: now,
+        schema: 2,
+        relation: input.relation ?? null,
+        target_block_id: input.target_block_id ?? null,
+        locator: input.locator ?? null,
+        parent_id: input.parent_id ?? null,
+        resolved: false,
       };
       const list = annotations.get(rec.source.id) ?? [];
       list.push(ann);
@@ -1899,15 +1915,57 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
         if (ann.note) ann.kind = "note";
       }
       if (input.color !== undefined) ann.color = input.color?.trim() || null;
+      if (input.relation !== undefined) ann.relation = input.relation;
+      if (input.target_block_id !== undefined) ann.target_block_id = input.target_block_id?.trim() || null;
+      if (input.locator !== undefined) ann.locator = input.locator;
+      if (input.resolved !== undefined && input.resolved !== null) ann.resolved = input.resolved;
+      ann.schema = 2;
+      ann.updated_at = ctx.now();
+      return ann;
+    },
+
+    async sourceResolveAnnotation(input) {
+      const list = annotations.get(input.source_id) ?? [];
+      const ann = list.find((a) => a.id === input.annotation_id);
+      if (!ann) throw new Error("annotation not found");
+      ann.resolved = input.resolved;
+      ann.schema = 2;
       ann.updated_at = ctx.now();
       return ann;
     },
 
     async sourceDeleteAnnotation(input: AnnotationRef): Promise<boolean> {
       const list = annotations.get(input.source_id) ?? [];
-      const next = list.filter((a) => a.id !== input.annotation_id);
+      const removeIds = new Set<string>([input.annotation_id]);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const a of list) {
+          if (a.parent_id && removeIds.has(a.parent_id) && !removeIds.has(a.id)) {
+            removeIds.add(a.id);
+            grew = true;
+          }
+        }
+      }
+      const next = list.filter((a) => !removeIds.has(a.id));
       annotations.set(input.source_id, next);
       return next.length !== list.length;
+    },
+
+    async sourcePdfLayout() {
+      return [];
+    },
+
+    async sourcePdfRects() {
+      return [];
+    },
+
+    async sourceTranscript() {
+      return null;
+    },
+
+    async sourceSaveTranscript(input) {
+      return { source_id: input.source_id, segments: input.segments.map((s) => ({ ...s })) };
     },
 
     async sourceQuoteToNote(input: QuoteToNoteInput): Promise<NoteSummary> {
@@ -1940,6 +1998,12 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
           color: null,
           created_at: now,
           updated_at: now,
+          schema: 2,
+          relation: input.relation ?? null,
+          target_block_id: null,
+          locator: input.locator ?? null,
+          parent_id: null,
+          resolved: false,
         });
         annotations.set(rec.source.id, list);
       }

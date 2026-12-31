@@ -37,6 +37,60 @@ export interface TakeView {
   updated_at: number;
 }
 
+export type BlockLinkKind = "opposes" | "questions" | "supports" | "defines" | "answers";
+export type LinkOrigin = "explicit" | "inferred";
+export type BlockKindName =
+  | "plain"
+  | "branch"
+  | "branch_span"
+  | "question"
+  | "claim"
+  | "definition"
+  | "evidence"
+  | "contrast"
+  | "fleeting"
+  | "aside"
+  | "step"
+  | "heading";
+
+export interface BlockLinkView {
+  id: string;
+  from: string;
+  to: string;
+  type: BlockLinkKind;
+  origin: LinkOrigin;
+  confidence?: number | null;
+  reason?: string | null;
+  created_at: number;
+  stale?: boolean;
+}
+
+export interface SourceRef {
+  source_id: string;
+  page?: number | null;
+  spine_index?: number | null;
+  plate?: number | null;
+  start_ms?: number | null;
+  end_ms?: number | null;
+}
+
+export interface BlockSuggestion {
+  to: string;
+  confidence: number;
+  reason: string;
+}
+
+export interface InferredKind {
+  kind: BlockKindName;
+  confidence: number;
+  reason: string;
+}
+
+export interface RelationSuggestion {
+  type_id: string;
+  reason: string;
+}
+
 export interface BlockView {
   id: string;
   position: number;
@@ -48,6 +102,10 @@ export interface BlockView {
   parent?: string | null;
   depth?: number;
   order_key?: string;
+  kind?: BlockKindName;
+  step?: number | null;
+  links?: BlockLinkView[];
+  source_refs?: SourceRef[];
 }
 
 export interface Edge {
@@ -56,6 +114,9 @@ export interface Edge {
   to: string;
   type: string;
   created_at: number;
+  origin?: LinkOrigin;
+  confidence?: number | null;
+  reason?: string | null;
 }
 
 export interface NoteView extends NoteSummary {
@@ -118,6 +179,7 @@ export interface ImportOutcome {
   blocks_updated: number;
   blocks_removed: number;
   moments_added: number;
+  warnings?: string[];
 }
 
 export interface NoteWriteResult {
@@ -513,6 +575,16 @@ export interface Backend {
   setNoteState(id: string, to: string, reason?: string): Promise<NoteSummary>;
   setNoteRelations(id: string, relations: RelationInput[]): Promise<NoteSummary>;
   setNoteExtra(id: string, key: string, value: unknown): Promise<NoteSummary>;
+  // W43 — block links, inference, annotations, source formats
+  blockLinks(id: string): Promise<BlockLinkView[]>;
+  setBlockLink(id: string, from: string, to: string, kind: BlockLinkKind, origin?: LinkOrigin): Promise<BlockLinkView>;
+  clearBlockLink(id: string, from: string, kind: BlockLinkKind): Promise<boolean>;
+  confirmBlockLink(id: string, edgeId: string): Promise<BlockLinkView>;
+  inferBlockLinks(id: string): Promise<BlockLinkView[]>;
+  suggestBlockTarget(id: string, from: string, kind: BlockLinkKind): Promise<BlockSuggestion | null>;
+  inferBlockKind(text: string): Promise<InferredKind>;
+  blockAnnotations(id: string): Promise<Record<string, AnnotationView[]>>;
+  suggestRelationType(fromNote: string, toNote: string): Promise<RelationSuggestion>;
   flowDrafts(): Promise<FlowDraft[]>;
   flowDraftSave(draft: FlowDraft): Promise<FlowDraft>;
   flowDraftDelete(id: string): Promise<boolean>;
@@ -541,7 +613,12 @@ export interface Backend {
   sourceDelete(id: string): Promise<boolean>;
   sourceAnnotate(input: NewAnnotation): Promise<Annotation>;
   sourceUpdateAnnotation(input: UpdateAnnotationInput): Promise<Annotation>;
+  sourceResolveAnnotation(input: ResolveAnnotationInput): Promise<Annotation>;
   sourceDeleteAnnotation(input: AnnotationRef): Promise<boolean>;
+  sourcePdfLayout(id: string): Promise<PdfPageLayout[]>;
+  sourcePdfRects(input: SourceRectInput): Promise<[number, number, number, number][]>;
+  sourceTranscript(id: string): Promise<Transcript | null>;
+  sourceSaveTranscript(input: TranscriptInput): Promise<Transcript>;
   sourceQuoteToNote(input: QuoteToNoteInput): Promise<NoteSummary>;
   sourceMirror(id: string): Promise<MirrorView>;
   sourceDna(id: string): Promise<SourceDNA>;
@@ -602,6 +679,49 @@ export interface Shelf {
   created_at: number;
 }
 
+export type SourceFormatKind = "pdf" | "epub" | "image" | "audio";
+
+export interface SourceFormat {
+  kind: SourceFormatKind;
+  path: string;
+  pages?: number | null;
+  sha256?: string | null;
+  added_at: number;
+  width?: number | null;
+  height?: number | null;
+  duration_ms?: number | null;
+}
+
+export interface SpineChapter {
+  index: number;
+  href: string;
+  title: string;
+  idref?: string | null;
+}
+
+export interface TranscriptSegment {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+}
+
+export interface Transcript {
+  source_id: string;
+  segments: TranscriptSegment[];
+}
+
+export interface PdfWordBox {
+  text: string;
+  rect: [number, number, number, number];
+}
+
+export interface PdfPageLayout {
+  page: number;
+  width: number;
+  height: number;
+  words: PdfWordBox[];
+}
+
 export interface Source {
   id: string;
   note_id: string;
@@ -623,6 +743,10 @@ export interface Source {
   tags: string[];
   path: string;
   coverage: number;
+  formats?: SourceFormat[];
+  page_count?: number | null;
+  spine?: SpineChapter[];
+  duration_ms?: number | null;
 }
 
 export interface LibraryCounts {
@@ -687,6 +811,14 @@ export interface SourceReadingInput {
   progress?: number | null;
 }
 
+export type AnnotationRelation = "challenges" | "questions" | "contradicts" | "supports" | "expands";
+
+export type Locator =
+  | { format: "pdf"; page: number; rects?: [number, number, number, number][]; char_start?: number; char_end?: number }
+  | { format: "epub"; spine_index: number; href: string; char_start?: number; char_end?: number }
+  | { format: "image"; plate: number; region: [number, number][] }
+  | { format: "audio"; start_ms: number; end_ms: number };
+
 export interface Annotation {
   id: string;
   source_id: string;
@@ -699,6 +831,18 @@ export interface Annotation {
   color?: string | null;
   created_at: number;
   updated_at: number;
+  schema?: number;
+  relation?: AnnotationRelation | null;
+  target_block_id?: string | null;
+  locator?: Locator | null;
+  parent_id?: string | null;
+  resolved?: boolean;
+}
+
+export interface AnnotationView extends Annotation {
+  source_title: string;
+  source_author?: string | null;
+  source_kind: SourceKind;
 }
 
 export interface NewAnnotation {
@@ -710,6 +854,10 @@ export interface NewAnnotation {
   kind?: "highlight" | "note" | null;
   note?: string | null;
   color?: string | null;
+  relation?: AnnotationRelation | null;
+  target_block_id?: string | null;
+  locator?: Locator | null;
+  parent_id?: string | null;
 }
 
 export interface AnnotationRef {
@@ -717,11 +865,32 @@ export interface AnnotationRef {
   annotation_id: string;
 }
 
+export interface ResolveAnnotationInput {
+  source_id: string;
+  annotation_id: string;
+  resolved: boolean;
+}
+
 export interface UpdateAnnotationInput {
   source_id: string;
   annotation_id: string;
   note?: string | null;
   color?: string | null;
+  relation?: AnnotationRelation | null;
+  target_block_id?: string | null;
+  locator?: Locator | null;
+  resolved?: boolean | null;
+}
+
+export interface SourceRectInput {
+  source_id: string;
+  page: number;
+  quote?: string;
+}
+
+export interface TranscriptInput {
+  source_id: string;
+  segments: TranscriptSegment[];
 }
 
 export interface QuoteToNoteInput {
@@ -730,6 +899,8 @@ export interface QuoteToNoteInput {
   start: number;
   end: number;
   note?: string | null;
+  relation?: AnnotationRelation | null;
+  locator?: Locator | null;
 }
 
 export interface SourceBlock {
@@ -873,6 +1044,10 @@ export interface SourceDetail {
   annotations: Annotation[];
   dna: SourceDNA;
   shelves: Shelf[];
+  formats?: SourceFormat[];
+  page_count?: number | null;
+  spine?: SpineChapter[];
+  duration_ms?: number | null;
 }
 
 export interface MirrorContext {

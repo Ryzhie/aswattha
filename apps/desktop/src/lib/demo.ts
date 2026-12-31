@@ -14,10 +14,14 @@ import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor
 import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
 import type { BlockKind } from "../editor/sigils";
 import type {
+  AnnotationView,
   Attempt,
   AttemptInput,
   Backlink,
   Backend,
+  BlockLinkKind,
+  BlockLinkView,
+  BlockSuggestion,
   BlockView,
   Bootstrap,
   CommitResult,
@@ -33,9 +37,11 @@ import type {
   Highlight,
   HistoryView,
   HomeSummary,
+  InferredKind,
   Judgement,
   JudgementInput,
   Lens,
+  LinkOrigin,
   LinkRef,
   Moment,
   NewNoteInput,
@@ -50,6 +56,7 @@ import type {
   NoteWriteResult,
   PracticeStore,
   RelationInput,
+  RelationSuggestion,
   SearchHit,
   TagCount,
   TagDeleteResult,
@@ -942,6 +949,32 @@ function pathSlug(path: string): string {
   return base.replace(/\.md$/, "");
 }
 
+function demoInferKind(text: string): InferredKind {
+  const t = text.trim();
+  if (!t) return { kind: "plain", confidence: 0, reason: "empty" };
+  if (t.startsWith("# ")) return { kind: "heading", confidence: 0.95, reason: "starts with “#”" };
+  if (t.endsWith("?")) return { kind: "question", confidence: 0.92, reason: "ends with “?”" };
+  if (t.includes(" : ") || t.includes(" = ") || /\bmeans\b/i.test(t) || /\bis defined as\b/i.test(t))
+    return { kind: "definition", confidence: 0.85, reason: "“: / = / means / is defined as”" };
+  if (/^[“"]/.test(t)) return { kind: "evidence", confidence: 0.86, reason: "opens with a quote mark" };
+  if (
+    /^(but|yet|however|vs\.?|not|instead|unlike)\b/i.test(t) ||
+    t.includes(", not ") ||
+    t.includes(" — it's ") ||
+    t.includes(" — it’s ")
+  )
+    return { kind: "contrast", confidence: 0.8, reason: "starts with a contrast cue" };
+  if (/^(maybe|perhaps|possibly|might)\b/i.test(t) || t.includes("~"))
+    return { kind: "fleeting", confidence: 0.8, reason: "starts with “maybe / perhaps / possibly / might”" };
+  if (t.startsWith("(") && t.endsWith(")")) return { kind: "aside", confidence: 0.86, reason: "parenthetical" };
+  if (/^\d+[.)]\s/.test(t) || /^(first|then|next|finally)\b/i.test(t))
+    return { kind: "step", confidence: 0.84, reason: "numbered or ordinal step" };
+  if (text.startsWith("\t") || t.startsWith(">") || t.startsWith("↳"))
+    return { kind: "branch", confidence: 0.8, reason: "indented or branched" };
+  if (t.split(/\s+/).length > 5) return { kind: "claim", confidence: 0.65, reason: "a bare declarative sentence" };
+  return { kind: "plain", confidence: 0.5, reason: "a short fragment" };
+}
+
 export function createDemoBackend(): Backend {
   let notes = makeVault();
   let counter = 9000;
@@ -949,6 +982,7 @@ export function createDemoBackend(): Backend {
   const now = () => Date.now();
 
   let thoughts: Thought[] = loadThoughts();
+  const noteLinks = new Map<string, BlockLinkView[]>();
 
   // ── boards (edgeless canvas) ────────────────────────────────────────────
   const BOARDS_KEY = "aswattha.demo.boards.v2";
@@ -1316,6 +1350,7 @@ export function createDemoBackend(): Backend {
       })),
       moment_count: moments.length,
       updated_at: block.updated_at,
+      links: [],
     };
   }
 
@@ -2853,6 +2888,59 @@ export function createDemoBackend(): Backend {
     },
     async setNoteExtra(id: string, key: string, value: unknown) {
       return setNoteExtra(id, key, value);
+    },
+    async blockLinks(id: string) {
+      return (noteLinks.get(id) ?? []).slice();
+    },
+    async setBlockLink(
+      id: string,
+      from: string,
+      to: string,
+      kind: BlockLinkKind,
+      origin: LinkOrigin = "explicit",
+    ): Promise<BlockLinkView> {
+      const list = (noteLinks.get(id) ?? []).filter((l) => !(l.from === from && l.type === kind));
+      const link: BlockLinkView = {
+        id: nextId("edg"),
+        from,
+        to,
+        type: kind,
+        origin,
+        created_at: now(),
+        stale: false,
+      };
+      noteLinks.set(id, [...list, link]);
+      return link;
+    },
+    async clearBlockLink(id: string, from: string, kind: BlockLinkKind) {
+      const list = noteLinks.get(id) ?? [];
+      const next = list.filter((l) => !(l.from === from && l.type === kind));
+      noteLinks.set(id, next);
+      return next.length !== list.length;
+    },
+    async confirmBlockLink(id: string, edgeId: string) {
+      const list = (noteLinks.get(id) ?? []).slice();
+      const idx = list.findIndex((l) => l.id === edgeId);
+      if (idx < 0) throw new Error(`link not found: ${edgeId}`);
+      const updated: BlockLinkView = { ...list[idx], origin: "explicit", confidence: null };
+      list[idx] = updated;
+      noteLinks.set(id, list);
+      return updated;
+    },
+    async inferBlockLinks(id: string) {
+      return (noteLinks.get(id) ?? []).slice();
+    },
+    async suggestBlockTarget(): Promise<BlockSuggestion | null> {
+      return null;
+    },
+    async inferBlockKind(text: string): Promise<InferredKind> {
+      return demoInferKind(text);
+    },
+    async blockAnnotations(): Promise<Record<string, AnnotationView[]>> {
+      return {};
+    },
+    async suggestRelationType(): Promise<RelationSuggestion> {
+      return { type_id: "extends", reason: "no strong cue — the default associative link" };
     },
     async flowDrafts() {
       return drafts.slice().sort((a, b) => b.updated_at - a.updated_at);

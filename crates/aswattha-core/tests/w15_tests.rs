@@ -64,6 +64,7 @@ fn source_lifecycle_metadata_shelves_and_dna() {
             tags: vec!["maths".into()],
             admitted_by: Some("F1".into()),
             reading_state: Some("reading".into()),
+            allow_empty_text: false,
         })
         .unwrap();
     let src = &detail.source;
@@ -239,6 +240,8 @@ fn annotations_anchor_to_source_text_and_quote_creates_literature_note() {
             start,
             end,
             note: None,
+            relation: None,
+            locator: None,
         })
         .unwrap();
     assert_eq!(note.note_type.as_deref(), Some("literature"));

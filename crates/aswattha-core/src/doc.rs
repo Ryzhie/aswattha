@@ -458,6 +458,17 @@ impl NoteDoc {
         Ok(())
     }
 
+    pub fn remove_edge(&self, edge_id: &str) -> Result<bool> {
+        let existed = self.edges().iter().any(|e| e.id == edge_id);
+        if !existed {
+            return Ok(false);
+        }
+        self.map(EDGES)
+            .delete(edge_id)
+            .map_err(AswatthaError::loro)?;
+        Ok(true)
+    }
+
     // ----- lenses / forks -----------------------------------------------
 
     pub fn lenses(&self) -> Vec<Lens> {

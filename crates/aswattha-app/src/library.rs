@@ -3,13 +3,16 @@
 
 use std::process::Command;
 
+use aswattha_core::formats::{self, PdfPageLayout};
 use aswattha_core::lexicon::GrowthPoint;
 use aswattha_core::model::NoteSummary;
 use aswattha_core::sources::{
-    Annotation, LibraryView, MirrorView, NewAnnotation, NewSource, QuoteToNoteInput, Shelf, Source,
-    SourceDetail, SourceDNA, SourcePatch,
+    Annotation, AnnotationPatch, AnnotationRelation, LibraryView, Locator, MirrorView,
+    NewAnnotation, NewSource, QuoteToNoteInput, Shelf, Source, SourceDetail, SourceDNA,
+    SourceFormat, SourceFormatKind, SourcePatch, Transcript, TranscriptSegment,
 };
-use aswattha_core::ulid::new_prefixed;
+use aswattha_core::store::sha256_hex;
+use aswattha_core::ulid::{new_prefixed, now_ms};
 use serde::{Deserialize, Serialize};
 
 use crate::{AppError, AppResult, AppState};
@@ -31,12 +34,42 @@ pub struct UpdateAnnotationInput {
     pub note: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub relation: Option<AnnotationRelation>,
+    #[serde(default)]
+    pub target_block_id: Option<String>,
+    #[serde(default)]
+    pub locator: Option<Locator>,
+    #[serde(default)]
+    pub resolved: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct AnnotationRef {
     pub source_id: String,
     pub annotation_id: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ResolveAnnotationInput {
+    pub source_id: String,
+    pub annotation_id: String,
+    pub resolved: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SourceRectInput {
+    pub source_id: String,
+    pub page: u32,
+    #[serde(default)]
+    pub quote: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TranscriptInput {
+    pub source_id: String,
+    #[serde(default)]
+    pub segments: Vec<TranscriptSegment>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -62,6 +95,8 @@ pub struct ImportSourceInput {
     pub tags: Vec<String>,
     #[serde(default)]
     pub admitted_by: Option<String>,
+    #[serde(default)]
+    pub transcript: Option<Vec<TranscriptSegment>>,
 }
 
 fn strip_data_url(s: &str) -> &str {
@@ -261,18 +296,54 @@ impl AppState {
     }
 
     pub fn source_import_file(&self, input: ImportSourceInput) -> AppResult<SourceDetail> {
+        let ext = input
+            .filename
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_lowercase();
+        let format_kind = SourceFormatKind::from_extension(&ext);
+        let bytes: Option<Vec<u8>> = match input.data_base64.as_deref() {
+            Some(b64) if !b64.trim().is_empty() => Some(decode_base64(b64)?),
+            _ => None,
+        };
+        let transcript = input.transcript.clone().filter(|t| !t.is_empty());
+        let transcript_text = transcript
+            .as_ref()
+            .map(|segs| {
+                segs.iter()
+                    .map(|s| s.text.trim())
+                    .filter(|t| !t.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            })
+            .unwrap_or_default();
         let text = match input.text.as_ref().map(|t| t.trim()).filter(|t| !t.is_empty()) {
             Some(t) => t.to_string(),
-            None => {
-                let b64 = input
-                    .data_base64
-                    .as_deref()
-                    .ok_or_else(|| AppError::Invalid("no file data or text was provided".into()))?;
-                let bytes = decode_base64(b64)?;
-                extract_text_from_bytes(&input.filename, &bytes)?
-            }
+            None => match (&bytes, format_kind) {
+                (Some(b), Some(SourceFormatKind::Pdf)) => extract_pdf_text(b)?,
+                (Some(b), Some(SourceFormatKind::Epub)) => formats::extract_epub_text(b)?,
+                (Some(_), Some(SourceFormatKind::Audio)) => transcript_text.clone(),
+                (Some(_), Some(SourceFormatKind::Image)) => String::new(),
+                (Some(b), _) => extract_text_from_bytes(&input.filename, b)?,
+                (None, _) => {
+                    if !transcript_text.is_empty() {
+                        transcript_text.clone()
+                    } else {
+                        return Err(AppError::Invalid(
+                            "no file data or text was provided".into(),
+                        ));
+                    }
+                }
+            },
         };
-        if text.trim().is_empty() {
+        let allow_empty = text.trim().is_empty()
+            && bytes.is_some()
+            && matches!(
+                format_kind,
+                Some(SourceFormatKind::Image) | Some(SourceFormatKind::Audio)
+            );
+        if text.trim().is_empty() && !allow_empty {
             return Err(AppError::Invalid("the imported file contained no text".into()));
         }
         let heading = text
@@ -288,15 +359,12 @@ impl AppState {
             .filter(|t| !t.trim().is_empty())
             .or(heading)
             .unwrap_or_else(|| title_from_filename(&input.filename));
-        let kind = input.kind.clone().or_else(|| {
-            let ext = input.filename.rsplit('.').next().unwrap_or("").to_lowercase();
-            match ext.as_str() {
-                "pdf" => Some("pdf".to_string()),
-                "epub" => Some("epub".to_string()),
-                _ => None,
-            }
+        let kind = input.kind.clone().or_else(|| match format_kind {
+            Some(SourceFormatKind::Pdf) => Some("pdf".to_string()),
+            Some(SourceFormatKind::Epub) => Some("epub".to_string()),
+            _ => None,
         });
-        self.source_create(NewSource {
+        let detail = self.source_create(NewSource {
             title,
             author: input.author,
             kind,
@@ -307,7 +375,62 @@ impl AppState {
             tags: input.tags,
             admitted_by: input.admitted_by,
             reading_state: None,
-        })
+            allow_empty_text: allow_empty,
+        })?;
+        let source_id = detail.source.id.clone();
+        if let (Some(bytes), Some(format_kind)) = (bytes.as_ref(), format_kind) {
+            let store_ext = if ext.is_empty() {
+                format_kind.as_str().to_string()
+            } else {
+                ext.clone()
+            };
+            let rel_path = self
+                .with_vault(|v| Ok(v.store_source_original(&source_id, &store_ext, bytes)?))?;
+            let mut pages = None;
+            let mut spine = Vec::new();
+            let mut width = None;
+            let mut height = None;
+            let mut duration_ms = None;
+            match format_kind {
+                SourceFormatKind::Pdf => {
+                    let layout = formats::extract_pdf_layout(bytes).ok();
+                    pages = formats::pdf_page_count(bytes)
+                        .ok()
+                        .or_else(|| layout.as_ref().map(|l| l.len() as u32));
+                }
+                SourceFormatKind::Epub => {
+                    spine = formats::extract_epub_spine(bytes).unwrap_or_default();
+                }
+                SourceFormatKind::Image => {
+                    if let Some((w, h)) = formats::image_dimensions(bytes) {
+                        width = Some(w);
+                        height = Some(h);
+                    }
+                }
+                SourceFormatKind::Audio => {
+                    duration_ms = formats::audio_duration_ms(bytes);
+                }
+            }
+            let format = SourceFormat {
+                kind: format_kind,
+                path: rel_path,
+                pages,
+                sha256: Some(sha256_hex(bytes)),
+                added_at: now_ms(),
+                width,
+                height,
+                duration_ms,
+            };
+            self.with_vault(|v| {
+                Ok(v.add_source_format(&source_id, format, pages, spine, duration_ms)?)
+            })?;
+            if format_kind == SourceFormatKind::Audio {
+                if let Some(segs) = transcript {
+                    self.with_vault(|v| Ok(v.save_source_transcript(&source_id, segs)?))?;
+                }
+            }
+        }
+        self.source_get(&source_id)
     }
 
     pub fn source_get(&self, id: &str) -> AppResult<SourceDetail> {
@@ -349,8 +472,65 @@ impl AppState {
         self.with_vault(|v| Ok(v.update_annotation(source_id, annotation_id, note, color)?))
     }
 
+    pub fn source_patch_annotation(&self, input: UpdateAnnotationInput) -> AppResult<Annotation> {
+        self.with_vault(|v| {
+            Ok(v.patch_annotation(
+                &input.source_id,
+                &input.annotation_id,
+                AnnotationPatch {
+                    note: input.note,
+                    color: input.color,
+                    relation: input.relation,
+                    target_block_id: input.target_block_id,
+                    locator: input.locator,
+                    resolved: input.resolved,
+                },
+            )?)
+        })
+    }
+
+    pub fn source_resolve_annotation(
+        &self,
+        source_id: &str,
+        annotation_id: &str,
+        resolved: bool,
+    ) -> AppResult<Annotation> {
+        self.with_vault(|v| Ok(v.resolve_annotation(source_id, annotation_id, resolved)?))
+    }
+
     pub fn source_delete_annotation(&self, source_id: &str, annotation_id: &str) -> AppResult<bool> {
         self.with_vault(|v| Ok(v.delete_annotation(source_id, annotation_id)?))
+    }
+
+    pub fn source_pdf_layout(&self, id: &str) -> AppResult<Vec<PdfPageLayout>> {
+        self.with_vault(|v| {
+            let bytes = v
+                .source_format_bytes(id, SourceFormatKind::Pdf)?
+                .ok_or_else(|| AppError::Invalid("no stored PDF original for this source".into()))?;
+            Ok(formats::extract_pdf_layout(&bytes)?)
+        })
+    }
+
+    pub fn source_pdf_rects(
+        &self,
+        id: &str,
+        page: u32,
+        quote: &str,
+    ) -> AppResult<Vec<[f32; 4]>> {
+        let layout = self.source_pdf_layout(id)?;
+        Ok(formats::find_pdf_rects(&layout, page, quote))
+    }
+
+    pub fn source_transcript(&self, id: &str) -> AppResult<Option<Transcript>> {
+        self.with_vault(|v| Ok(v.source_transcript(id)?))
+    }
+
+    pub fn source_save_transcript(
+        &self,
+        id: &str,
+        segments: Vec<TranscriptSegment>,
+    ) -> AppResult<Transcript> {
+        self.with_vault(|v| Ok(v.save_source_transcript(id, segments)?))
     }
 
     pub fn source_quote_to_note(&self, input: QuoteToNoteInput) -> AppResult<NoteSummary> {
