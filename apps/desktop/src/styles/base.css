@@ -20,6 +20,31 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 input, textarea { font: inherit; color: inherit; }
 ::selection { background: var(--accent-soft); color: var(--ink); }
 svg { display: block; flex: none; }
+
+/* ── Native-app chrome: no text selection, no drag ghosts ───────────────── */
+/* Chrome never selects; notes, editors, readers, library/lexicon text and
+   inputs opt back in below. */
+html, body { -webkit-user-select: none; user-select: none; }
+input, textarea, select,
+[contenteditable="true"], [contenteditable=""],
+.cm-editor, .cm-content,
+.note-wrap .ts-content, .note-wrap .ts-edit,
+.view-reader .zt-chapter-body, .view-reader .zt-reader-excerpt, .view-reader .zt-reader-seed .zt-h1,
+.view-source .reader-title-row h1, .view-source .reader-byline, .view-source .reader-block, .view-source .rail-body > *,
+.view-history .mread, .view-history .cmp-text,
+.view-library .lib-main, .view-lexicon .lex-grid,
+.pd-preview {
+  -webkit-user-select: text;
+  user-select: text;
+}
+button, [role="tab"], [role="button"], [role="option"], [role="menuitem"],
+.pill-ink, .pill-ghost, .icon-btn, .chip, .state-chip, .tag, .stream-chip,
+kbd, label, .titlebar, .sidebar, .statusbar, .palette, .toasts, .toast,
+.zt-eyebrow, .t-eyebrow, .snav, .snav *, .tabs, .tab, .crumb, .props {
+  -webkit-user-select: none;
+  user-select: none;
+}
+a, img, svg, button, [role="button"], [role="tab"] { -webkit-user-drag: none; }
 h1, h2, h3, h4, p { margin: 0; }
 a { color: inherit; }
 

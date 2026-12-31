@@ -42,6 +42,16 @@ function isTyping(target: EventTarget | null): boolean {
   return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable === true;
 }
 
+const TEXT_TARGETS = "input, textarea, select, [contenteditable='true'], [contenteditable=''], .cm-editor";
+
+function zoomCommand(e: KeyboardEvent): "in" | "out" | "reset" | null {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return null;
+  if (e.key === "=" || e.key === "+" || e.code === "Equal" || e.code === "NumpadAdd") return "in";
+  if (e.key === "-" || e.key === "_" || e.code === "Minus" || e.code === "NumpadSubtract") return "out";
+  if (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0") return "reset";
+  return null;
+}
+
 export default function App() {
   const app = useApp();
   const { booting, vault, paletteOpen } = app;
@@ -62,25 +72,14 @@ export default function App() {
           return;
         }
       }
-      if (mod && !e.altKey) {
-        if (e.key === "=" || e.key === "+" || e.code === "NumpadAdd") {
-          e.preventDefault();
-          e.stopPropagation();
-          app.zoomIn();
-          return;
-        }
-        if (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract") {
-          e.preventDefault();
-          e.stopPropagation();
-          app.zoomOut();
-          return;
-        }
-        if (e.key === "0" || e.code === "Numpad0") {
-          e.preventDefault();
-          e.stopPropagation();
-          app.resetZoom();
-          return;
-        }
+      const zoom = zoomCommand(e);
+      if (zoom) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (zoom === "in") app.zoomIn();
+        else if (zoom === "out") app.zoomOut();
+        else app.resetZoom();
+        return;
       }
       if (mod && e.key === ",") {
         e.preventDefault();
@@ -201,8 +200,9 @@ export default function App() {
     };
   }, [app]);
 
-  // Keep the webview itself at 100%: Ctrl+wheel and trackpad pinch never zoom
-  // the whole page (chrome included) — content zoom is app-level (Ctrl +/-/0).
+  // Keep the webview itself at 100%: Ctrl+wheel, trackpad pinch and Safari-style
+  // gesture events never zoom the whole page (chrome included) — content zoom is
+  // app-level (Ctrl +/-/0) and scales content surfaces only.
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
@@ -210,14 +210,37 @@ export default function App() {
         e.stopPropagation();
       }
     };
-    const onGesture = (e: Event) => e.preventDefault();
+    const onGesture = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const gestures = ["gesturestart", "gesturechange", "gestureend"];
     window.addEventListener("wheel", onWheel, { passive: false, capture: true });
-    window.addEventListener("gesturestart", onGesture, { passive: false });
-    window.addEventListener("gesturechange", onGesture, { passive: false });
+    for (const name of gestures) window.addEventListener(name, onGesture, { passive: false, capture: true });
     return () => {
       window.removeEventListener("wheel", onWheel, { capture: true });
-      window.removeEventListener("gesturestart", onGesture);
-      window.removeEventListener("gesturechange", onGesture);
+      for (const name of gestures) window.removeEventListener(name, onGesture, { capture: true });
+    };
+  }, []);
+
+  // Native-app chrome: no browser context menu outside editable text, and no
+  // drag ghost from links, images or buttons (explicitly draggable rows still drag).
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest(TEXT_TARGETS)) e.preventDefault();
+    };
+    const onDragStart = (e: DragEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[draggable='true'], .cm-editor, input, textarea, [contenteditable='true']")) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("contextmenu", onContextMenu, true);
+    window.addEventListener("dragstart", onDragStart, true);
+    return () => {
+      window.removeEventListener("contextmenu", onContextMenu, true);
+      window.removeEventListener("dragstart", onDragStart, true);
     };
   }, []);
 

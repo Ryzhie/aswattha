@@ -205,8 +205,13 @@ html[data-serif="1"] .ts-content,
 html[data-serif="1"] .ts-edit { font-family: var(--font-serif); font-size: 18.5px; line-height: 1.6; letter-spacing: 0; }
 
 /* ── Content zoom (app-level; chrome stays fixed) ───────────────────────── */
-.view-home .home, .view-cultivate .cultivate, .view-think .think, .view-note .note-wrap,
-.view-history .hist-wrap, .view-settings .settings { zoom: calc(var(--content-zoom, 1) * var(--font-scale, 1)); }
+.view-home .home, .view-think .think, .view-note .note-wrap,
+.view-history .hist-wrap, .view-settings .settings,
+.view-library .library, .view-lexicon .lexicon { zoom: calc(var(--content-zoom, 1) * var(--font-scale, 1)); }
+/* Full-height screens keep their scroll container at 100% and scale the content inside. */
+.view-reader .zt-screen > *, .view-cultivate .zt-screen > *, .view-practice .zt-screen > *,
+.view-wizard .zt-screen > *, .view-source .reader-top, .view-source .reader-block,
+.view-source .rail-body > * { zoom: calc(var(--content-zoom, 1) * var(--font-scale, 1)); }
 
 /* ── Status bar glyph matrix (framework §16.1) ──────────────────────────── */
 .dmatrix-wrap { display: inline-flex; align-items: center; padding: 0 2px 0 0; }

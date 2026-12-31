@@ -319,11 +319,13 @@ version = "0.2.0"
 dependencies = [
  "aswattha-app",
  "aswattha-core",
+ "gtk",
  "rfd",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+ "webkit2gtk",
 ]
 
 [[package]]

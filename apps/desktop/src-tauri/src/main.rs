@@ -52,6 +52,9 @@ use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, ResolvedReference}
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
+#[cfg(target_os = "linux")]
+mod webview_lock;
+
 struct PrefsState {
     store: Arc<SettingsStore>,
 }
@@ -1682,6 +1685,21 @@ fn main() {
                 store: Arc::new(SettingsStore::load(config_dir.join("app-settings.json"))),
             });
             app.manage(Arc::new(SyncService::new()));
+            let window = tauri::WebviewWindowBuilder::new(
+                app,
+                "main",
+                tauri::WebviewUrl::App("index.html".into()),
+            )
+            .title("Aswattha")
+            .inner_size(1440.0, 900.0)
+            .min_inner_size(1100.0, 700.0)
+            .decorations(false)
+            .resizable(true)
+            .center()
+            .zoom_hotkeys_enabled(false)
+            .build()?;
+            #[cfg(target_os = "linux")]
+            webview_lock::lock_zoom(&window);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
