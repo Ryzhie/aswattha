@@ -4,6 +4,7 @@
 
 import { folderOf, hashString, mulberry32, noteState } from "../lib/format";
 import type { Graph, GraphEdge, GraphNode, NoteState, NoteSummary } from "../lib/types";
+import { isRelationKind, relationInfo } from "../zettel/relationModel";
 
 export const REGION_COLORS = ["#5cc8ff", "#58e08c", "#ffc857", "#b78cff", "#ff7ab8", "#4d9dff", "#ff7a5c", "#e06cff", "#3fd4c4", "#9be564"];
 const FIELD_COLOR = "#b9c1e6";
@@ -47,6 +48,8 @@ export interface LayoutEdge {
   alpha: number;
   w: number;
   bridge: boolean;
+  /** Canonical relation id when the edge is a typed relation, else null. */
+  relation: string | null;
 }
 
 export interface LayoutRegion {
@@ -260,26 +263,39 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
     n.t = 0.12 + 0.88 * ((n.createdMs - minCreated) / (maxCreated - minCreated));
   }
 
-  // Edges.
+  // Edges. Typed relations keep their relation colour (and win over a plain
+  // wikilink between the same pair).
   const edges: LayoutEdge[] = [];
-  const edgeKey = new Set<string>();
+  const edgeIndex = new Map<string, number>();
   for (const e of graph.edges as GraphEdge[]) {
     const a = byId.get(e.from);
     const b = byId.get(e.to);
     if (a === undefined || b === undefined || a === b) continue;
     const key = a < b ? `${a}:${b}` : `${b}:${a}`;
-    if (edgeKey.has(key)) continue;
-    edgeKey.add(key);
+    const rel = isRelationKind(e.kind) ? relationInfo(e.kind) : null;
+    const existing = edgeIndex.get(key);
+    if (existing !== undefined) {
+      const prev = edges[existing];
+      if (!prev.relation && rel) {
+        prev.relation = rel.id;
+        prev.color = rel.hex;
+        prev.alpha = prev.bridge ? 0.34 : 0.3;
+        prev.w = 1.05;
+      }
+      continue;
+    }
     const na = nodes[a];
     const nb = nodes[b];
     const bridge = na.region !== nb.region;
+    edgeIndex.set(key, edges.length);
     edges.push({
       a,
       b,
-      color: bridge ? "#9aa0ff" : na.color,
-      alpha: bridge ? 0.2 : na.region === -1 ? 0.1 : 0.13,
-      w: bridge ? 0.95 : 0.75,
+      color: rel ? rel.hex : bridge ? "#9aa0ff" : na.color,
+      alpha: rel ? (bridge ? 0.34 : 0.3) : bridge ? 0.2 : na.region === -1 ? 0.1 : 0.13,
+      w: rel ? 1.05 : bridge ? 0.95 : 0.75,
       bridge,
+      relation: rel ? rel.id : null,
     });
     na.adj.push(b);
     nb.adj.push(a);

@@ -34,7 +34,8 @@ import {
 } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
-import { RelationsEditor, StateChipEditor } from "../zettel/NoteStatePanel";
+import { StateChipEditor } from "../zettel/NoteStatePanel";
+import { Relations, RelationsRailSection } from "../zettel/Relations";
 import { BlockRail } from "../history/BlockRail";
 import { NoteTags } from "../components/TagEditor";
 import { extractInlineTags } from "../lib/tags";
@@ -199,6 +200,7 @@ function NoteRail({
                 })
               )}
             </div>
+            <RelationsRailSection note={meta} extra={meta.extra} />
           </>
         ) : (
           <div className="rail-section">
@@ -975,7 +977,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               </button>
             </span>
           </div>
-          <RelationsEditor note={meta} extra={meta.extra} onChanged={onMetaChanged} />
+          <Relations note={meta} extra={meta.extra} body={markdown} dirty={dirty} onChanged={onMetaChanged} />
 
           <div className={`editor-shell ${mode === "stream" ? "stream-mode" : ""}`}>
             {mode === "stream" ? (

@@ -250,6 +250,26 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M8.4 4.6 11.4 7.6" />
     </>
   ),
+  relSupports: (
+    <>
+      <circle cx="8" cy="8" r="5.2" />
+      <path d="M5.4 8.2 7.2 10l3.4-3.8" />
+    </>
+  ),
+  relContradicts: P("M8.9 2.3 4.5 8.7h3.2l-.6 5 4.5-6.4H8.3z"),
+  relQuestions: (
+    <>
+      <path d="M5.7 6.1a2.35 2.35 0 1 1 3.5 2c-.8.5-1.2 1.1-1.2 2" />
+      <circle cx="8" cy="12.4" r=".65" fill="currentColor" stroke="none" />
+    </>
+  ),
+  relExample: (
+    <>
+      <path d="M8 2.8 13.2 8 8 13.2 2.8 8z" />
+      <circle cx="8" cy="8" r="1.25" />
+    </>
+  ),
+  relImplements: P("M5.8 5.1 2.9 8l2.9 2.9M10.2 5.1 13.1 8l-2.9 2.9M9 4.2 7 11.8"),
 };
 
 export type IconName = keyof typeof GLYPHS;

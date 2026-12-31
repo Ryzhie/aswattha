@@ -8,6 +8,7 @@ import { clamp, fmt, STATE_HUE, STATE_LABEL, timeAgo } from "../lib/format";
 import { normalizeTag } from "../lib/tags";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
+import { nodeRelations } from "../zettel/relationModel";
 
 interface Answer {
   eyebrow: string;
@@ -725,6 +726,14 @@ export function Explore({ active }: { active: boolean }) {
 
   const nodes = layout?.nodes ?? [];
   const hoverNode = hover >= 0 ? nodes[hover] : null;
+  const hoverRels =
+    hoverNode && graph
+      ? nodeRelations(hoverNode.id, graph.edges, (id) => {
+          const idx = layout?.byId.get(id);
+          if (idx !== undefined && layout) return layout.nodes[idx]?.title;
+          return app.notes.find((n) => n.id === id)?.title;
+        })
+      : null;
   const visibleCount = layout ? nodes.filter((n) => n.t <= scrub + 1e-6).length : 0;
   const scrubMs = layout ? layout.minCreated + (layout.maxCreated - layout.minCreated) * scrub : 0;
   const scrubDate = scrub >= 0.999 ? "Now" : new Date(scrubMs).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
@@ -771,7 +780,7 @@ export function Explore({ active }: { active: boolean }) {
     hoverLeft = hoverPos.x + 20;
     if (hoverLeft + 314 > stageSize.w - 12) hoverLeft = hoverPos.x - 324;
     hoverLeft = clamp(hoverLeft, 12, Math.max(12, stageSize.w - 316));
-    hoverTop = clamp(hoverPos.y - 46, 128, Math.max(128, stageSize.h - 250));
+    hoverTop = clamp(hoverPos.y - 46, 128, Math.max(128, stageSize.h - 350));
   }
 
   return (
@@ -1043,6 +1052,49 @@ export function Explore({ active }: { active: boolean }) {
                   {hoverNode.tags.slice(0, 4).map((t) => (
                     <span key={t}>#{t}</span>
                   ))}
+                </div>
+              )}
+              {hoverRels && (hoverRels.outgoing.length > 0 || hoverRels.incoming.length > 0) && (
+                <div className="hc-rels" data-testid="hover-relations">
+                  {hoverRels.outgoing.slice(0, 4).map((r) => (
+                    <button
+                      key={`out-${r.meta.id}-${r.noteId}`}
+                      type="button"
+                      className="hc-rel"
+                      style={{ ["--c" as string]: r.meta.hue }}
+                      title={`Open “${r.title}”`}
+                      onClick={() => {
+                        hideHover();
+                        app.openNote(r.noteId);
+                      }}
+                    >
+                      <Icon name={r.meta.icon} size={11} />
+                      <span className="hc-rel-verb">{r.meta.verb}</span>
+                      <span className="hc-rel-title">{r.title}</span>
+                    </button>
+                  ))}
+                  {hoverRels.incoming.slice(0, 4).map((r) => (
+                    <button
+                      key={`in-${r.meta.id}-${r.noteId}`}
+                      type="button"
+                      className="hc-rel"
+                      style={{ ["--c" as string]: r.meta.hue }}
+                      title={`Open “${r.title}”`}
+                      onClick={() => {
+                        hideHover();
+                        app.openNote(r.noteId);
+                      }}
+                    >
+                      <Icon name={r.meta.icon} size={11} />
+                      <span className="hc-rel-verb">{r.meta.inverse}</span>
+                      <span className="hc-rel-title">{r.title}</span>
+                    </button>
+                  ))}
+                  {hoverRels.outgoing.length + hoverRels.incoming.length > 8 && (
+                    <span className="hc-rel-more">
+                      +{hoverRels.outgoing.length + hoverRels.incoming.length - 8} more
+                    </span>
+                  )}
                 </div>
               )}
               <div className="hc-foot">
