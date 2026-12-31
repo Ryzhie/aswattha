@@ -178,6 +178,16 @@ export function Palette() {
           void w12.updateSettings({ theme_mode: next });
         },
       },
+      {
+        id: "a:canopy",
+        label: "Show in Canopy",
+        icon: "explore",
+        run: () => {
+          const noteId = app.activeTab.kind === "note" ? app.activeTab.noteId : app.recentNoteIds[0];
+          if (noteId) app.showInCanopy(noteId);
+          else app.openSurface("explore");
+        },
+      },
       { id: "a:sidebar", label: "Toggle sidebar", icon: "sidebar", keys: ["Ctrl", "\\"], run: app.toggleSidebar },
       { id: "a:zin", label: "Zoom in", icon: "plus", keys: ["Ctrl", "="], run: app.zoomIn },
       { id: "a:zout", label: "Zoom out", icon: "minimize", keys: ["Ctrl", "−"], run: app.zoomOut },

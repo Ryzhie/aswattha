@@ -1,26 +1,55 @@
-// Canvas2D label overlay (region names + node titles) drawn from last-frame
-// projections, never from the DOM. Collision-rejected; capped at 40 labels.
+// ZettelFlow graph overlay — ported from the plugin's `drawOverlay` / `B2e` /
+// `H2e` / `$2e` / `ckt` / `jSt` (main.js, ZettelFlow 3.8.5).
+//
+// Drawn on a 2D canvas above the graph: role glyphs (root ring / fruit diamond),
+// hover/marked rings, 900 ms appearing rings, rounded node-label pills (up to
+// 34, collision-rejected) and uppercase region labels in the community colour.
+// Aswattha's optional fresh-note rings use ZF's mini-graph breathing ring
+// (3 + u·7 px, alpha .5·(1-u)).
 
-import { clamp } from "../lib/format";
-import { ANCHOR_X, ANCHOR_Y, projectVPTo, z2v, type Cam2, type Cam3 } from "./camera";
-import type { GraphLayout, LayoutNode } from "./layout";
-import type { GraphOptions, GraphViewState } from "./view";
+import { paletteColour, rgbaCss, type ZfTheme } from "./color";
+import { projectPoint, type Cam3 } from "./camera";
+import type { Bounds, ZfScene } from "./layout";
+import type { Nebulae, PaintBuffers } from "./paint";
 
-const REGION_FONT = '600 10px "JetBrains Mono", monospace';
-const TITLE_FONT = '500 11px "Inter", sans-serif';
-const MAX_LABELS = 40;
+const LABEL_H = 19;
+const LABEL_PAD = 12;
+const EDGE_MARGIN = 4;
+const LABEL_FONT_PX = 11.5;
+const REGION_FONT_PX = 10.5;
+const MAX_LABEL_CHARS = 34;
 
-export interface LabelFrame {
-  mode: "2d" | "3d";
-  cam2: Cam2;
-  cam3: Cam3;
-  W: number;
-  H: number;
-  vp: Float32Array | null;
-  projX: Float32Array;
-  projY: Float32Array;
-  projR: Float32Array;
-  projValid: Uint8Array;
+const DENSITY = {
+  few: { answer: 7, rest: 6 },
+  more: { answer: 16, rest: 14 },
+} as const;
+
+export type LabelDensity = "few" | "more" | "off";
+
+export interface OverlayFrame {
+  width: number;
+  height: number;
+  dpr: number;
+  theme: ZfTheme;
+  camera: Cam3;
+  matrix: Float32Array;
+  scene: ZfScene | null;
+  positions: Float32Array;
+  paint: PaintBuffers;
+  bounds: Bounds | null;
+  nebulae: Nebulae;
+  hover: number | null;
+  marked: Set<number>;
+  ranked: number[];
+  hubs: number[];
+  density: LabelDensity;
+  appearing: Map<number, number>;
+  time: number;
+  reduced: boolean;
+  fontFamily: string;
+  fresh: { i: number; seed: number }[];
+  rings: boolean;
+  now: number;
 }
 
 interface Rect {
@@ -30,16 +59,54 @@ interface Rect {
   h: number;
 }
 
+interface PlacedLabel extends Rect {
+  index: number;
+  text: string;
+  strong: boolean;
+}
+
+function truncateLabel(s: string): string {
+  return s.length > MAX_LABEL_CHARS ? `${s.slice(0, MAX_LABEL_CHARS - 1)}…` : s;
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function labelOrder(args: {
+  hover: number | null;
+  marked: Set<number>;
+  ranked: number[] | null;
+  hubs: number[];
+  extra: number[];
+  density: "few" | "more";
+}): { index: number; strong: boolean }[] {
+  const out: { index: number; strong: boolean }[] = [];
+  const seen = new Set<number>();
+  const add = (index: number, strong: boolean) => {
+    if (seen.has(index)) return;
+    seen.add(index);
+    out.push({ index, strong });
+  };
+  if (args.hover !== null) add(args.hover, true);
+  for (const i of args.marked) add(i, true);
+  const table = DENSITY[args.density];
+  const rest = args.ranked ? args.ranked.slice(0, table.answer) : args.hubs.slice(0, table.rest);
+  for (const i of rest) add(i, false);
+  for (const i of args.extra) add(i, false);
+  return out;
+}
+
 export class LabelRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private W = 1200;
-  private H = 834;
   private DPR = 1;
-  private placed: Rect[] = [];
-  private cands: { i: number; x: number; y: number; pr: number; prio: number; r: number; title: string }[] = [];
-  private seen = new Set<string>();
-  private scratch = new Float32Array(3);
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -47,128 +114,215 @@ export class LabelRenderer {
   }
 
   resize(W: number, H: number, DPR: number): void {
-    this.W = W;
-    this.H = H;
     this.DPR = DPR;
-    this.canvas.width = Math.round(W * DPR);
-    this.canvas.height = Math.round(H * DPR);
+    const w = Math.max(1, Math.round(W * DPR));
+    const h = Math.max(1, Math.round(H * DPR));
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
   }
 
-  private fits(x: number, y: number, w: number, h: number): boolean {
-    const W = this.W;
-    const H = this.H;
-    if (x < 6 || y < 6 || x + w > W - 6 || y + h > H - 6) return false;
-    for (const r of this.placed) {
-      if (x < r.x + r.w + 4 && x + w + 4 > r.x && y < r.y + r.h + 3 && y + h + 3 > r.y) return false;
-    }
-    return true;
-  }
-
-  draw(layout: GraphLayout, state: GraphViewState, options: GraphOptions, frame: LabelFrame): void {
+  draw(f: OverlayFrame): void {
     const ctx = this.ctx;
-    const W = frame.W;
-    const H = frame.H;
+    const { width: W, height: H, theme, camera, matrix, scene, positions, paint } = f;
     ctx.setTransform(this.DPR, 0, 0, this.DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (options.labels === "off") return;
+    if (!scene) return;
 
-    const day = state.day;
-    this.placed.length = 0;
-    const placed = this.placed;
-    const halo = day ? "rgba(245,241,232,.92)" : "rgba(5,5,5,.88)";
-    const inkCol = day ? "#1a1712" : "#f4f1eb";
-    const dimCol = day ? "rgba(58,52,43,.85)" : "rgba(216,212,203,.82)";
-    const drawText = (text: string, x: number, y: number, font: string, fill: string) => {
-      ctx.font = font;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = halo;
-      ctx.lineJoin = "round";
-      ctx.strokeText(text, x, y);
-      ctx.fillStyle = fill;
-      ctx.fillText(text, x, y);
+    const projectNode = (i: number): { x: number; y: number; r: number } | null => {
+      if (paint.nodeColor[i * 4 + 3] <= 0.004) return null;
+      const p = projectPoint(matrix, camera, positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], W, H);
+      if (!p) return null;
+      const scale = camera.flat
+        ? Math.min(1.5, Math.max(0.55, p.scale * 1.05))
+        : Math.min(1.7, Math.max(0.45, p.scale * 1.15));
+      return { x: p.x, y: p.y, r: paint.nodeSize[i] * scale };
     };
 
-    const zoomK = frame.mode === "2d" ? frame.cam2.zoom : 820 / frame.cam3.dist;
-
-    // Region labels
-    const showRegions =
-      options.labels === "always" ||
-      (frame.mode === "2d" ? zoomK >= 1.0 : zoomK >= 1.35) ||
-      state.mode === "region";
-    if (showRegions && state.mode !== "node" && state.mode !== "ask") {
-      const z2 = frame.mode === "2d" ? z2v(frame.cam2.zoom, W, H) : 0;
-      for (let ri = 0; ri < layout.regions.length; ri++) {
-        const reg = layout.regions[ri];
-        let x = 0;
-        let y = 0;
-        if (frame.mode === "2d") {
-          x = W * ANCHOR_X + (reg.cx - frame.cam2.x) * z2;
-          y = H * ANCHOR_Y + (reg.cy - 26 - frame.cam2.y) * z2;
+    // Role glyphs: roots (sources) wear a ring, fruit (outputs) a diamond.
+    if (scene.role) {
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < scene.n; i++) {
+        const r = scene.role[i];
+        if (r === 0) continue;
+        const a = paint.nodeColor[i * 4 + 3];
+        if (a <= 0.02) continue;
+        const p = projectNode(i);
+        if (!p) continue;
+        ctx.strokeStyle = rgbaCss(theme.role[r], 0.9 * a);
+        ctx.beginPath();
+        if (r === 1) {
+          ctx.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2);
         } else {
-          if (!frame.vp) continue;
-          if (!projectVPTo(frame.vp, reg.cx, -reg.cy + 34, reg.cz, W, H, this.scratch)) continue;
-          x = this.scratch[0];
-          y = this.scratch[1];
+          const d = p.r + 4.5;
+          ctx.moveTo(p.x, p.y - d);
+          ctx.lineTo(p.x + d, p.y);
+          ctx.lineTo(p.x, p.y + d);
+          ctx.lineTo(p.x - d, p.y);
+          ctx.closePath();
         }
-        const vis = state.mode === "region" && state.region !== ri ? 0.25 : 1;
-        ctx.globalAlpha = vis;
-        ctx.font = REGION_FONT;
-        const w = ctx.measureText(reg.name).width + 8;
-        if (this.fits(x - w / 2, y - 8, w, 16)) {
-          placed.push({ x: x - w / 2, y: y - 8, w, h: 16 });
-          drawText(reg.name, x, y, REGION_FONT, dimCol);
-        }
-        ctx.globalAlpha = 1;
-        if (placed.length >= MAX_LABELS) break;
+        ctx.stroke();
       }
+      ctx.lineWidth = 1.5;
     }
 
-    // Node titles
-    const showTitles = options.labels === "always" || zoomK >= 2.1;
-    if (placed.length < MAX_LABELS && (state.mode === "node" || (showTitles && state.mode !== "region" && state.mode !== "ask"))) {
-      const cands = this.cands;
-      cands.length = 0;
-      for (let i = 0; i < layout.nodes.length; i++) {
-        const n = layout.nodes[i];
-        if (n.t > state.scrub + 1e-6) continue;
-        if (state.mode === "node") {
-          if (!(state.highlight && state.highlight.has(i))) continue;
-        } else if (!(n.kind === "hub" || n.fresh || (n.kind === "node" && n.i % 5 === 0))) {
+    // Hover + marked rings.
+    const ringed = new Set(f.marked);
+    if (f.hover !== null) ringed.add(f.hover);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = rgbaCss(theme.text, 0.85);
+    for (const i of ringed) {
+      const p = projectNode(i);
+      if (!p) continue;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Appearing rings (900 ms) from the time scrubber.
+    for (const [i, t0] of f.appearing) {
+      const v = (f.now - t0) / 900;
+      const p = projectNode(i);
+      if (v >= 1 || !p) {
+        f.appearing.delete(i);
+        continue;
+      }
+      const col = paletteColour(theme, scene.community[i]);
+      ctx.strokeStyle = rgbaCss(col, 0.7 * (1 - v));
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + v * 16, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Optional fresh-note breathing rings (ZF mini graph's fresh halo).
+    if (f.rings && !f.reduced) {
+      for (const fr of f.fresh) {
+        const p = projectNode(fr.i);
+        if (!p) continue;
+        const u = 0.5 + 0.5 * Math.sin((f.now / 1000) * 2 + fr.seed * Math.PI * 2);
+        const col = paletteColour(theme, scene.community[fr.i]);
+        ctx.strokeStyle = rgbaCss(col, 0.5 * (1 - u));
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.5, 3 + u * 7), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1.5;
+    }
+
+    if (f.density === "off") return;
+
+    const focusOrLit = f.ranked.length > 0;
+
+    // Node labels: rounded pills.
+    ctx.font = `500 ${LABEL_FONT_PX}px ${f.fontFamily}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "start";
+    const placed: PlacedLabel[] = [];
+    const extra: number[] = [];
+    if (scene.tree && scene.role) {
+      const roles: number[] = [];
+      for (let i = 0; i < scene.n; i++) if (scene.role[i] !== 0) roles.push(i);
+      roles.sort((a, b) => scene.degree[b] - scene.degree[a] || a - b);
+      for (const i of roles.slice(0, 12)) extra.push(i);
+    }
+    const order = labelOrder({
+      hover: f.hover,
+      marked: f.marked,
+      ranked: focusOrLit ? f.ranked : null,
+      hubs: f.hubs,
+      extra,
+      density: f.density,
+    });
+    for (const item of order) {
+      const p = projectNode(item.index);
+      if (!p) continue;
+      const text = truncateLabel(scene.names[item.index] ?? "");
+      if (!text) continue;
+      const w = ctx.measureText(text).width + LABEL_PAD;
+      // Tree layout: labels sit to the right of the node (the trunk is a
+      // vertical spine, so stacked-above labels would collide with it); ZF's
+      // above-the-node pill is kept for the force cloud.
+      let x: number;
+      let y: number;
+      if (scene.tree) {
+        x = p.x + p.r + 8;
+        if (x + w > W - EDGE_MARGIN) x = p.x - p.r - 8 - w;
+        y = p.y - LABEL_H / 2;
+      } else {
+        x = p.x - w / 2;
+        y = p.y - p.r - 16;
+      }
+      if (
+        x < EDGE_MARGIN ||
+        x + w > W - EDGE_MARGIN ||
+        y < EDGE_MARGIN ||
+        y + LABEL_H > H - EDGE_MARGIN ||
+        placed.some((q) => x < q.x + q.w && x + w > q.x && y < q.y + q.h && y + LABEL_H > q.y)
+      ) {
+        continue;
+      }
+      placed.push({ index: item.index, text, x, y, w, h: LABEL_H, strong: item.strong });
+    }
+    for (const q of placed) {
+      ctx.fillStyle = rgbaCss(theme.bg, q.strong ? 0.95 : 0.74);
+      roundRect(ctx, q.x, q.y, q.w, q.h, 9);
+      ctx.fill();
+      ctx.fillStyle = rgbaCss(q.strong ? theme.text : theme.muted, 1);
+      ctx.fillText(q.text, q.x + 6, q.y + q.h / 2 + 0.5);
+    }
+
+    // Region labels: uppercase, community colour, only when nothing is lit.
+    const bounds = f.bounds;
+    if (bounds && !focusOrLit) {
+      ctx.font = `600 ${REGION_FONT_PX}px ${f.fontFamily}`;
+      const maxSpan = Math.min(W, H) * 0.3;
+      const regions: { index: number; text: string; x: number; y: number; w: number; h: number }[] = [];
+      for (let slot = 0; slot < scene.communities.length; slot++) {
+        if (!(f.nebulae.radius[slot] > 0)) continue;
+        const cx0 = bounds.cx[slot * 3];
+        const cz0 = bounds.cx[slot * 3 + 2];
+        let cx = cx0;
+        let cy = bounds.cx[slot * 3 + 1];
+        let cz = cz0;
+        if (scene.tree) {
+          if (camera.flat) {
+            const len = Math.hypot(cx0, cz0) || 1;
+            cx = cx0 + (cx0 / len) * bounds.spread[slot] * 1.7;
+            cz = cz0 + (cz0 / len) * bounds.spread[slot] * 1.7;
+          } else {
+            cy -= bounds.spread[slot] * 1.6;
+          }
+        } else {
+          cy += camera.flat ? 0 : bounds.spread[slot] * 1.6;
+          cz -= camera.flat ? bounds.spread[slot] * 1.7 : 0;
+        }
+        const p = projectPoint(matrix, camera, cx, cy, cz, W, H);
+        if (!p) continue;
+        if (bounds.spread[slot] * p.scale > maxSpan) continue;
+        const text = (scene.communities[slot].name ?? "").toUpperCase();
+        if (!text) continue;
+        const w = ctx.measureText(text).width + 8;
+        const h = 16;
+        const x = p.x - w / 2;
+        const y = p.y - 8;
+        if (
+          x < 2 ||
+          x + w > W - 2 ||
+          y < 2 ||
+          y + h > H - 2 ||
+          placed.some((q) => x < q.x + q.w && x + w > q.x && y < q.y + q.h && y + h > q.y) ||
+          regions.some((q) => x < q.x + q.w && x + w > q.x && y < q.y + q.h && y + h > q.y)
+        ) {
           continue;
         }
-        if (!frame.projValid[i]) continue;
-        const x = frame.projX[i];
-        const y = frame.projY[i];
-        if (x < 20 || x > W - 20 || y < 20 || y > H - 20) continue;
-        cands.push({
-          i,
-          x,
-          y,
-          pr: frame.projR[i],
-          prio: i === state.focus ? 3 : n.kind === "hub" ? 2 : 1,
-          r: n.r,
-          title: n.title,
-        });
+        regions.push({ index: slot, text, x, y, w, h });
       }
-      cands.sort((a, b) => b.prio - a.prio || b.r - a.r);
-      ctx.font = TITLE_FONT;
-      const seen = this.seen;
-      seen.clear();
-      for (const c of cands) {
-        if (placed.length >= MAX_LABELS) break;
-        if (seen.has(c.title)) continue;
-        const w = ctx.measureText(c.title).width;
-        const lx = clamp(c.x, 8 + w / 2, W - 8 - w / 2);
-        const ly = c.y - Math.max(9, c.pr + 10);
-        if (!this.fits(lx - w / 2, ly - 8, w, 16)) continue;
-        seen.add(c.title);
-        placed.push({ x: lx - w / 2, y: ly - 8, w, h: 16 });
-        drawText(c.title, lx, ly, TITLE_FONT, inkCol);
+      ctx.textAlign = "center";
+      for (const q of regions) {
+        ctx.fillStyle = rgbaCss(paletteColour(theme, q.index), 0.9);
+        ctx.fillText(q.text, q.x + q.w / 2, q.y + 8);
       }
+      ctx.textAlign = "start";
     }
   }
 }
-
-export type { LayoutNode };

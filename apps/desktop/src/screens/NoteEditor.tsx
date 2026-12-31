@@ -967,6 +967,15 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 Cultivate
               </button>
               <button
+                className="pill-ghost"
+                data-testid="note-canopy-btn"
+                onClick={() => app.showInCanopy(noteId)}
+                title="Show in Canopy — focus this note's neighbourhood"
+              >
+                <Icon name="explore" size={13} />
+                Canopy
+              </button>
+              <button
                 className={`pill-ghost ${focusMode ? "on" : ""}`}
                 data-testid="note-focus-btn"
                 aria-pressed={focusMode}

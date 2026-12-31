@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./../graph/explore.css";
+import { buildTheme, paletteHex, roleHex, ROLE_CONCEPT, ROLE_IDS, ROLE_NAMES, ROLE_OUTPUT, ROLE_SOURCE } from "../graph/color";
 import type { LayoutNode } from "../graph/layout";
 import { useGraphLayout } from "../graph/useLayout";
 import { useGraphRenderer } from "../graph/useGraphRenderer";
-import { DEFAULT_OPTIONS, type GraphMode, type GraphOptions, type GraphViewState } from "../graph/view";
+import { DEFAULT_OPTIONS, type GraphMode, type GraphOptions, type GraphViewState, type LayoutMode } from "../graph/view";
 import { clamp, fmt, STATE_HUE, STATE_LABEL, timeAgo } from "../lib/format";
 import { normalizeTag } from "../lib/tags";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
-import { nodeRelations } from "../zettel/relationModel";
+import { isRelationKind, relationInfo } from "../zettel/relationModel";
 
 interface Answer {
   eyebrow: string;
@@ -18,11 +19,15 @@ interface Answer {
   samples: number[];
 }
 
-type Mode = "all" | "region" | "node" | "ask" | "tag";
+type Mode = "all" | "region" | "node" | "ask" | "role" | "tag";
+
+const ROLE_TITLES = ["Trunk & branches — concept notes", "Roots — sources & literature notes", "Leaves — outputs (evergreen, published pieces)"];
+const ROLE_COLOUR_IDS = [ROLE_CONCEPT, ROLE_SOURCE, ROLE_OUTPUT];
 
 export function Explore({ active }: { active: boolean }) {
   const app = useApp();
-  const layout = useGraphLayout();
+  const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_OPTIONS);
+  const layout = useGraphLayout(graphOpts.layout);
   const { graph } = app;
   const toast = app.toast;
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -40,6 +45,7 @@ export function Explore({ active }: { active: boolean }) {
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const tagFilterRef = useRef<string | null>(null);
   const [region, setRegion] = useState(-1);
+  const [roleSel, setRoleSel] = useState(-1);
   const [node, setNode] = useState(-1);
   const [highlight, setHighlight] = useState<Set<number> | null>(null);
   const [askKind, setAskKind] = useState("");
@@ -51,12 +57,18 @@ export function Explore({ active }: { active: boolean }) {
   const [query, setQuery] = useState("");
   const [stageSize, setStageSize] = useState({ w: 1200, h: 834 });
   const [graphMode, setGraphModeState] = useState<GraphMode>("3d");
-  const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_OPTIONS);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [pinned, setPinned] = useState(-1);
   const hoverRef = useRef(-1);
   hoverRef.current = hover;
+  const roleSelRef = useRef(-1);
+  roleSelRef.current = roleSel;
+  const askKindRef = useRef("");
+  askKindRef.current = askKind;
+  const highlightRef = useRef<Set<number> | null>(null);
+  highlightRef.current = highlight;
+  const filterHits = useRef<number[]>([]);
   const hoverPosRef = useRef<{ x: number; y: number } | null>(null);
   hoverPosRef.current = hoverPos;
   const pinnedRef = useRef(-1);
@@ -171,10 +183,12 @@ export function Explore({ active }: { active: boolean }) {
     tagFilterRef.current = null;
     setTagFilter(null);
     setRegion(-1);
+    setRoleSel(-1);
     setNode(-1);
     setHighlight(null);
     setAskKind("");
     setAnswer(null);
+    filterHits.current = [];
     hideHover();
   }, [hideHover]);
 
@@ -187,6 +201,7 @@ export function Explore({ active }: { active: boolean }) {
       setMode("node");
       setNode(i);
       setRegion(-1);
+      setRoleSel(-1);
       setAskKind("");
       setHighlight(new Set([i, ...n.adj]));
       setAnswer(null);
@@ -223,6 +238,7 @@ export function Explore({ active }: { active: boolean }) {
     setTagFilter(null);
     setMode("region");
     setRegion(i);
+    setRoleSel(-1);
     setNode(-1);
     setHighlight(null);
     setAskKind("");
@@ -231,12 +247,60 @@ export function Explore({ active }: { active: boolean }) {
     rendererRef.current?.flyToRegion(i);
   }, [clearIsolation, hideHover]);
 
+  const selectRole = useCallback(
+    (roleId: number) => {
+      if (stateRef.current.mode === "role" && roleSelRef.current === roleId) {
+        clearIsolation();
+        return;
+      }
+      const set = new Set<number>();
+      for (const n of layoutRef.current?.nodes ?? []) if (n.role === ROLE_IDS[roleId]) set.add(n.i);
+      setMode("role");
+      setRoleSel(roleId);
+      setRegion(-1);
+      setNode(-1);
+      setAskKind("");
+      setAnswer(null);
+      setHighlight(set);
+      hideHover();
+    },
+    [clearIsolation, hideHover],
+  );
+
+  const chooseLayout = useCallback(
+    (next: LayoutMode) => {
+      setGraphOpts((o) => (o.layout === next ? o : { ...o, layout: next, colourBy: next === "force" ? "region" : "role" }));
+      clearIsolation();
+      setQuery("");
+    },
+    [clearIsolation],
+  );
+
+  // Walk the graph: follow a bond in the card to its note, pinning that note's
+  // card and isolating its neighbourhood.
+  const walkTo = useCallback(
+    (j: number) => {
+      const n = layoutRef.current?.nodes[j];
+      if (!n) return;
+      focusNode(j, true);
+      pinHover(j);
+      const pos = rendererRef.current?.nodeScreenPosition(j) ?? nodePositions.current.get(j);
+      if (pos) {
+        nodePositions.current.set(j, pos);
+        nodePosRef.current = pos;
+        setHoverPos(pos);
+      }
+    },
+    [focusNode, pinHover],
+  );
+
   const showAnswer = useCallback((kind: string, a: Answer, set: Set<number>) => {
     tagFilterRef.current = null;
     setTagFilter(null);
     setMode("ask");
     setAskKind(kind);
     setRegion(-1);
+    setRoleSel(-1);
     setNode(-1);
     setHighlight(set);
     setAnswer(a);
@@ -285,6 +349,7 @@ export function Explore({ active }: { active: boolean }) {
       }
       tagFilterRef.current = tag;
       setTagFilter(tag);
+      setQuery("");
       const lay = layoutRef.current;
       if (!lay) return;
       const t0 = performance.now();
@@ -309,6 +374,64 @@ export function Explore({ active }: { active: boolean }) {
     },
     [clearIsolation, hideHover, samplesFrom],
   );
+
+  const roleCounts = useMemo(() => {
+    const counts = [0, 0, 0];
+    if (layout) {
+      for (const n of layout.nodes) {
+        const k = ROLE_IDS.indexOf(n.role);
+        if (k >= 0) counts[k]++;
+      }
+    }
+    return counts;
+  }, [layout]);
+
+  // Live search: typing in the ask bar filters the graph as you type.
+  useEffect(() => {
+    if (!layout) return;
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      if (stateRef.current.mode === "ask" && askKindRef.current === "filter") clearIsolation();
+      filterHits.current = [];
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const hits: { i: number; rank: number }[] = [];
+      for (const n of layout.nodes) {
+        const reg = n.region >= 0 ? layout.regions[n.region]?.name ?? "" : "";
+        const hay = `${n.title} ${n.path} ${n.tags.join(" ")} ${n.state} ${reg}`.toLowerCase();
+        if (!tokens.every((tok) => hay.includes(tok))) continue;
+        const title = n.title.toLowerCase();
+        const rank = title === q ? 0 : title.startsWith(q) ? 1 : title.includes(q) ? 2 : 3;
+        hits.push({ i: n.i, rank });
+      }
+      hits.sort((a, b) => a.rank - b.rank || layout.nodes[b.i].degree - layout.nodes[a.i].degree || a.i - b.i);
+      filterHits.current = hits.map((h) => h.i);
+      setMode("ask");
+      setAskKind("filter");
+      setRegion(-1);
+      setRoleSel(-1);
+      setNode(-1);
+      setHighlight(new Set(filterHits.current));
+      setAnswer(null);
+      hideHover();
+    }, 110);
+    return () => window.clearTimeout(timer);
+  }, [query, layout, clearIsolation, hideHover]);
+
+  // "Show in Canopy" from a note: focus that note's neighbourhood and frame it.
+  useEffect(() => {
+    if (!active || !layout || !app.canopyFocus) return;
+    const req = app.canopyFocus;
+    const idx = layout.byId.get(req.id);
+    app.clearCanopyFocus();
+    if (idx === undefined) return;
+    setQuery("");
+    focusNode(idx);
+    rendererRef.current?.flyToNeighbourhood(idx);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, layout, app.canopyFocus]);
 
   const runAskKind = useCallback(
     (kind: "bridge" | "orphans" | "alone" | "fleeting" | "permanent") => {
@@ -513,9 +636,11 @@ export function Explore({ active }: { active: boolean }) {
       hover,
       day: app.theme === "day",
       reduced,
+      edgeAsk: mode === "ask" && askKind === "bridge" ? "bridges" : null,
     }),
-    [mode, region, node, highlight, scrub, hover, app.theme, reduced],
+    [mode, region, node, highlight, scrub, hover, app.theme, reduced, askKind],
   );
+  const zfTheme = useMemo(() => buildTheme(app.theme === "day"), [app.theme]);
 
   const callbacks = {
     onHover: (i: number, pos: { x: number; y: number } | null) => {
@@ -589,7 +714,7 @@ export function Explore({ active }: { active: boolean }) {
       clearIsolation();
       if (!silent) {
         const count = layoutRef.current?.nodes.length ?? 0;
-        toast(graphModeRef.current === "2d" ? `Framed all · ${fmt(count)} notes` : "Camera reset · yaw 0.6 · pitch −0.32 · dist 820");
+        toast(`Framed all · ${fmt(count)} notes`);
       }
     },
     onSpaceTap: () => setPlaying((p) => !p),
@@ -683,6 +808,11 @@ export function Explore({ active }: { active: boolean }) {
           hideHover();
           return;
         }
+        if (stateRef.current.mode === "ask" && askKindRef.current === "filter") {
+          clearIsolation();
+          setQuery("");
+          return;
+        }
         clearIsolation();
       }
     };
@@ -726,14 +856,35 @@ export function Explore({ active }: { active: boolean }) {
 
   const nodes = layout?.nodes ?? [];
   const hoverNode = hover >= 0 ? nodes[hover] : null;
-  const hoverRels =
-    hoverNode && graph
-      ? nodeRelations(hoverNode.id, graph.edges, (id) => {
-          const idx = layout?.byId.get(id);
-          if (idx !== undefined && layout) return layout.nodes[idx]?.title;
-          return app.notes.find((n) => n.id === id)?.title;
-        })
-      : null;
+  const hoverLinks = useMemo(() => {
+    if (!hoverNode || !layout) return [] as { j: number; dir: "out" | "in"; kind: string }[];
+    const i = hoverNode.i;
+    const map = new Map<number, { j: number; dir: "out" | "in"; kind: string }>();
+    for (const e of layout.edges) {
+      if (e.from === i) {
+        const j = e.to;
+        const cur = map.get(j);
+        if (!cur) map.set(j, { j, dir: "out", kind: e.type });
+        else {
+          cur.dir = "out";
+          if (cur.kind === "link" && e.type !== "link") cur.kind = e.type;
+        }
+      } else if (e.to === i) {
+        const j = e.from;
+        const cur = map.get(j);
+        if (!cur) map.set(j, { j, dir: "in", kind: e.type });
+        else if (cur.kind === "link" && e.type !== "link") cur.kind = e.type;
+      }
+    }
+    const arr = [...map.values()];
+    arr.sort(
+      (a, b) =>
+        (a.dir === b.dir ? 0 : a.dir === "out" ? -1 : 1) ||
+        layout.nodes[b.j].degree - layout.nodes[a.j].degree ||
+        layout.nodes[a.j].title.localeCompare(layout.nodes[b.j].title),
+    );
+    return arr;
+  }, [hoverNode, layout]);
   const visibleCount = layout ? nodes.filter((n) => n.t <= scrub + 1e-6).length : 0;
   const scrubMs = layout ? layout.minCreated + (layout.maxCreated - layout.minCreated) * scrub : 0;
   const scrubDate = scrub >= 0.999 ? "Now" : new Date(scrubMs).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
@@ -741,12 +892,16 @@ export function Explore({ active }: { active: boolean }) {
 
   const focusChip =
     mode === "region" && layout && region >= 0 && layout.regions[region]
-      ? { label: "Region", name: layout.regions[region].name, count: layout.regions[region].count }
-      : mode === "tag" && tagFilter
-        ? { label: "Tag", name: `#${tagFilter}`, count: highlight?.size ?? 0 }
-        : mode === "node" && nodes[node]
-          ? { label: "Focused on", name: nodes[node].title, count: 0 }
-          : null;
+      ? { label: "Branch", name: layout.regions[region].name, count: layout.regions[region].count }
+      : mode === "role" && roleSel >= 0
+        ? { label: "Role", name: ROLE_NAMES[roleSel as 0 | 1 | 2], count: highlight?.size ?? 0 }
+        : mode === "tag" && tagFilter
+          ? { label: "Tag", name: `#${tagFilter}`, count: highlight?.size ?? 0 }
+          : mode === "ask" && askKind === "filter" && highlight
+            ? { label: "Filter", name: `“${query.trim()}”`, count: highlight.size }
+            : mode === "node" && nodes[node]
+              ? { label: "Focused on", name: nodes[node].title, count: 0 }
+              : null;
 
   const regionOfNode = (n: LayoutNode) => {
     if (!layout || n.region < 0) return "notes";
@@ -780,7 +935,7 @@ export function Explore({ active }: { active: boolean }) {
     hoverLeft = hoverPos.x + 20;
     if (hoverLeft + 314 > stageSize.w - 12) hoverLeft = hoverPos.x - 324;
     hoverLeft = clamp(hoverLeft, 12, Math.max(12, stageSize.w - 316));
-    hoverTop = clamp(hoverPos.y - 46, 128, Math.max(128, stageSize.h - 350));
+    hoverTop = clamp(hoverPos.y - 46, 128, Math.max(128, stageSize.h - (hoverLinks.length ? 372 : 250)));
   }
 
   return (
@@ -813,7 +968,17 @@ export function Explore({ active }: { active: boolean }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void runTextAsk(query);
+                  if (e.key === "Enter") {
+                    if (askKindRef.current === "filter" && filterHits.current.length > 0) {
+                      const n = layoutRef.current?.nodes[filterHits.current[0]];
+                      if (n) {
+                        hideHover();
+                        app.openNote(n.id);
+                        return;
+                      }
+                    }
+                    void runTextAsk(query);
+                  }
                 }}
               />
               <kbd>/</kbd>
@@ -860,8 +1025,22 @@ export function Explore({ active }: { active: boolean }) {
             <div className="graph-menu" id="graphMenu" role="menu" aria-label="Graph options" style={{ right: menuPos.right, top: menuPos.top }}>
               <div className="pop-title">Graph options</div>
               <div className="pop-row">
+                <span>Layout</span>
+                <div className="seg" id="gmLayout">
+                  <button className={graphOpts.layout === "tree" ? "on" : ""} onClick={() => chooseLayout("tree")}>
+                    Tree
+                  </button>
+                  <button className={graphOpts.layout === "force" ? "on" : ""} onClick={() => chooseLayout("force")}>
+                    Force
+                  </button>
+                </div>
+              </div>
+              <div className="pop-row">
                 <span>Colour by</span>
                 <div className="seg" id="gmColour">
+                  <button className={graphOpts.colourBy === "role" ? "on" : ""} onClick={() => setGraphOpts((o) => ({ ...o, colourBy: "role" }))}>
+                    Role
+                  </button>
                   <button className={graphOpts.colourBy === "region" ? "on" : ""} onClick={() => setGraphOpts((o) => ({ ...o, colourBy: "region" }))}>
                     Region
                   </button>
@@ -873,9 +1052,9 @@ export function Explore({ active }: { active: boolean }) {
               <div className="pop-row">
                 <span>Labels</span>
                 <div className="seg" id="gmLabels">
-                  {(["auto", "always", "off"] as const).map((l) => (
+                  {(["few", "more", "off"] as const).map((l) => (
                     <button key={l} className={graphOpts.labels === l ? "on" : ""} onClick={() => setGraphOpts((o) => ({ ...o, labels: l }))}>
-                      {l === "auto" ? "Auto" : l === "always" ? "Always" : "Off"}
+                      {l === "few" ? "Fewer" : l === "more" ? "More" : "Off"}
                     </button>
                   ))}
                 </div>
@@ -935,12 +1114,28 @@ export function Explore({ active }: { active: boolean }) {
 
           <div className="regions">
             <div className="regions-eyebrow">
-              REGIONS <i /> <b>{fmt(nodes.length)}</b> NOTES
+              CANOPY <i /> <b>{fmt(nodes.length)}</b> NOTES
             </div>
+            <div className="role-legend">
+              {ROLE_IDS.map((r, k) => (
+                <button
+                  key={r}
+                  className={`role-row ${mode === "role" && roleSel === k ? "on" : ""}`}
+                  onClick={() => selectRole(k)}
+                  title={ROLE_TITLES[k]}
+                  data-role={r}
+                >
+                  <i className={`role-glyph role-${r}`} style={{ ["--c" as string]: roleHex(zfTheme, ROLE_COLOUR_IDS[k]) }} />
+                  <span>{ROLE_NAMES[k as 0 | 1 | 2]}</span>
+                  <em>{fmt(roleCounts[k])}</em>
+                </button>
+              ))}
+            </div>
+            <div className="regions-eyebrow regions-sub">BRANCHES</div>
             <div>
               {layout?.regions.map((reg, i) => (
                 <button key={reg.name} className={`region ${mode === "region" && region === i ? "on" : ""}`} onClick={() => selectRegion(i)}>
-                  <i style={{ ["--c" as string]: reg.color }} />
+                  <i style={{ ["--c" as string]: paletteHex(zfTheme, i) }} />
                   <span>{reg.name}</span>
                   <em>{fmt(reg.count)}</em>
                 </button>
@@ -988,7 +1183,7 @@ export function Explore({ active }: { active: boolean }) {
                         app.openNote(n.id);
                       }}
                     >
-                      <i style={{ ["--c" as string]: n.color }} />
+                      <i style={{ ["--c" as string]: paletteHex(zfTheme, n.region) }} />
                       <span>{n.title}</span>
                     </button>
                   );
@@ -1054,47 +1249,32 @@ export function Explore({ active }: { active: boolean }) {
                   ))}
                 </div>
               )}
-              {hoverRels && (hoverRels.outgoing.length > 0 || hoverRels.incoming.length > 0) && (
-                <div className="hc-rels" data-testid="hover-relations">
-                  {hoverRels.outgoing.slice(0, 4).map((r) => (
-                    <button
-                      key={`out-${r.meta.id}-${r.noteId}`}
-                      type="button"
-                      className="hc-rel"
-                      style={{ ["--c" as string]: r.meta.hue }}
-                      title={`Open “${r.title}”`}
-                      onClick={() => {
-                        hideHover();
-                        app.openNote(r.noteId);
-                      }}
-                    >
-                      <Icon name={r.meta.icon} size={11} />
-                      <span className="hc-rel-verb">{r.meta.verb}</span>
-                      <span className="hc-rel-title">{r.title}</span>
-                    </button>
-                  ))}
-                  {hoverRels.incoming.slice(0, 4).map((r) => (
-                    <button
-                      key={`in-${r.meta.id}-${r.noteId}`}
-                      type="button"
-                      className="hc-rel"
-                      style={{ ["--c" as string]: r.meta.hue }}
-                      title={`Open “${r.title}”`}
-                      onClick={() => {
-                        hideHover();
-                        app.openNote(r.noteId);
-                      }}
-                    >
-                      <Icon name={r.meta.icon} size={11} />
-                      <span className="hc-rel-verb">{r.meta.inverse}</span>
-                      <span className="hc-rel-title">{r.title}</span>
-                    </button>
-                  ))}
-                  {hoverRels.outgoing.length + hoverRels.incoming.length > 8 && (
-                    <span className="hc-rel-more">
-                      +{hoverRels.outgoing.length + hoverRels.incoming.length - 8} more
-                    </span>
-                  )}
+              {hoverLinks.length > 0 && (
+                <div className="hc-rels" data-testid="hover-links">
+                  {hoverLinks.slice(0, 6).map((l) => {
+                    const nb = nodes[l.j];
+                    if (!nb) return null;
+                    const rel = isRelationKind(l.kind) ? relationInfo(l.kind) : null;
+                    const verb = rel ? (l.dir === "out" ? rel.verb : rel.inverse) : l.dir === "out" ? "links to" : "linked from";
+                    return (
+                      <button
+                        key={l.j}
+                        type="button"
+                        className="hc-rel"
+                        data-testid="hover-link"
+                        style={{ ["--c" as string]: rel ? rel.hue : "var(--dim)" }}
+                        title={`${l.dir === "out" ? "Links to" : "Linked from"} ${nb.title} · ${l.kind}`}
+                        onClick={() => walkTo(l.j)}
+                      >
+                        <Icon name={rel ? rel.icon : "link"} size={11} />
+                        <span className="hc-rel-verb">{verb}</span>
+                        <span className="hc-rel-title">{nb.title}</span>
+                      </button>
+                    );
+                  })}
+                  {hoverLinks.length > 6 && <span className="hc-rel-more">+{hoverLinks.length - 6} more bonds</span>}
+                </div>
+              )}
                 </div>
               )}
               <div className="hc-foot">

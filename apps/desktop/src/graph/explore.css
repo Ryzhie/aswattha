@@ -110,7 +110,7 @@
   right: 24px;
   top: 74px;
   z-index: 30;
-  width: 240px;
+  width: 264px;
   border-radius: var(--r-md);
   padding: 12px;
   background: var(--panel-solid);
@@ -214,3 +214,50 @@ html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgb
 @media (max-width: 980px) {
   .explore-stage .zoom-ctl { right: 16px; }
 }
+
+/* Canopy role legend (roots / concepts / outputs) + branch list. */
+.explore-stage .role-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0 9px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--edge-soft);
+}
+.explore-stage .role-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 8px;
+  text-align: left;
+  font: 400 12px/1 var(--font-sans);
+  color: var(--ink-2);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
+}
+.explore-stage .role-row:hover { background: var(--raise); color: var(--ink); }
+.explore-stage .role-row.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
+.explore-stage .role-row em {
+  margin-left: auto;
+  font: 500 11px/1 var(--font-mono);
+  font-style: normal;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.explore-stage .role-row.on em { color: var(--accent-hi); }
+.explore-stage .role-glyph {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  display: inline-block;
+  position: relative;
+  box-sizing: border-box;
+}
+.explore-stage .role-glyph.role-source { border: 1.5px solid var(--c); border-radius: 50%; }
+.explore-stage .role-glyph.role-concept { background: var(--c); border-radius: 50%; box-shadow: 0 0 8px var(--c); }
+html[data-theme="day"] .explore-stage .role-glyph.role-concept { box-shadow: none; }
+.explore-stage .role-glyph.role-output { border: 1.5px solid var(--c); transform: rotate(45deg); width: 7px; height: 7px; margin: 0 1px; }
+.explore-stage .regions-sub { padding-top: 1px; padding-bottom: 7px; }
+

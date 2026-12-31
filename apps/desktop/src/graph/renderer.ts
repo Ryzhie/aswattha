@@ -1,43 +1,53 @@
-// Framework-agnostic GraphRenderer: owns the two cameras, the single exponential
-// settle, pointer/wheel/pinch/Space-drag controls, the rAF loop (or on-demand
-// rendering under prefers-reduced-motion), hit testing, labels and the
-// WebGL2 → Canvas2D fallback. React talks to it through useGraphRenderer().
+// GraphRenderer — ported from ZettelFlow's `wV` graph view component (main.js,
+// ZettelFlow 3.8.5): owns the ZF camera + exponential ease, idle spin, hover
+// picking (`V2e`), drag/orbit/pan/pinch/wheel, time-scrub appearing rings,
+// layout ticking, the WebGL2 → Canvas2D fallback and the label overlay.
+//
+// React talks to it through useGraphRenderer(); Explore keeps its hover card,
+// isolation, time slider, legend and 2D/Canopy toggle on top of this API.
 
-import { clamp, easeOutCubic } from "../lib/format";
 import {
-  ANCHOR_X,
-  ANCHOR_Y,
-  CAM2_DEFAULT,
-  CAM2_MAX,
-  CAM2_MIN,
-  CAM3_DEFAULT,
-  DIST_MAX,
-  DIST_MIN,
-  FOV,
-  PITCH_LIMIT,
-  camBasis,
-  cloneCam2,
-  cloneCam3,
-  computeCam3,
-  makeMatrices,
-  projectVPTo,
-  z2v,
-  type Cam2,
+  buildMatrix,
+  clamp,
+  cloneCam,
+  defaultCamera,
+  dragCamera,
+  easeCamera,
+  frameCamera,
+  frameTree,
+  layoutRadius,
+  maxDistFor,
+  projectPoint,
+  spinCamera,
+  zoomCamera,
   type Cam3,
-  type CamMatrices,
+  type CamGoal,
 } from "./camera";
-import { Canvas2DRenderer } from "./canvas2d";
-import { Gl3dRenderer } from "./gl3d";
-import { LabelRenderer } from "./labels";
-import type { GraphLayout } from "./layout";
+import { buildTheme, type ZfTheme } from "./color";
+import { createC2dBackend, type Canvas2DRenderer } from "./canvas2d";
+import { createGlBackend, type Gl3dRenderer, type GlFrame } from "./gl3d";
+import { LabelRenderer, type OverlayFrame } from "./labels";
 import {
-  DEFAULT_OPTIONS,
-  DEFAULT_VIEW,
-  multFor,
-  type GraphMode,
-  type GraphOptions,
-  type GraphViewState,
-} from "./view";
+  computeBounds,
+  createForceLayout,
+  type Bounds,
+  type ForceLayout,
+  type GraphLayout,
+  type ZfScene,
+} from "./layout";
+import {
+  computePaint,
+  createBuffers,
+  emptyBuffers,
+  emptyNebulae,
+  pickNode,
+  rankNodes,
+  updateNebulae,
+  type Nebulae,
+  type PaintBuffers,
+  type PaintState,
+} from "./paint";
+import { DEFAULT_OPTIONS, DEFAULT_VIEW, type GraphMode, type GraphOptions, type GraphViewState } from "./view";
 
 export interface GraphStats {
   fps: number;
@@ -73,12 +83,17 @@ export interface GraphRendererInit {
 }
 
 interface DragState {
-  type: "orbit" | "pan";
   x: number;
   y: number;
+  from: Cam3;
   moved: boolean;
+  pan: boolean;
   id: number;
 }
+
+const EMPTY_EDGE = new Uint32Array(0);
+const SPIN_WINDOW_MS = 20_000;
+const FRAME_MARGIN = 300;
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -92,26 +107,60 @@ export class GraphRenderer {
   private stage: HTMLElement;
   private overlaySelector: string;
   private callbacks: GraphCallbacks;
-  private c2: Canvas2DRenderer;
-  private gl: Gl3dRenderer;
+  private c2: Canvas2DRenderer | null;
+  private gl: Gl3dRenderer | null;
   private labels: LabelRenderer;
-  private glOk = false;
+  private glOk: boolean;
   private mode: GraphMode;
-  private layout: GraphLayout | null = null;
-  private state: GraphViewState = { ...DEFAULT_VIEW };
-  private options: GraphOptions = { ...DEFAULT_OPTIONS };
 
-  private cam3: Cam3 = cloneCam3(CAM3_DEFAULT);
-  private g3: Cam3 = cloneCam3(CAM3_DEFAULT);
-  private cam2: Cam2 = cloneCam2(CAM2_DEFAULT);
-  private g2: Cam2 = cloneCam2(CAM2_DEFAULT);
-  private mats: CamMatrices = makeMatrices();
-  private scratch = new Float32Array(3);
-  private W = 1200;
-  private H = 834;
-  private DPR = 1;
-  private bloom = 1;
-  private viewStart = 0;
+  private layout: GraphLayout | null = null;
+  private scene: ZfScene | null = null;
+  private positions: Float32Array = new Float32Array(0);
+  private positionsVersion = 0;
+  private paint: PaintBuffers = emptyBuffers();
+  private paintVersion = 0;
+  private paintDirty = false;
+  private edgeIndex = new Uint32Array(0);
+  private edgeVersion = 0;
+  private nebulae: Nebulae = emptyNebulae();
+  private bounds: Bounds | null = null;
+  private force: ForceLayout | null = null;
+  private layoutRunning = false;
+  private frameBuf: Float32Array = new Float32Array(0);
+  private freshRings: { i: number; seed: number }[] = [];
+
+  private view: GraphViewState = { ...DEFAULT_VIEW };
+  private options: GraphOptions = { ...DEFAULT_OPTIONS };
+  private paintState: PaintState = {
+    lit: null,
+    focus: null,
+    fade: 0,
+    colorBy: "role",
+    timeCursor: Infinity,
+    edgeAsk: null,
+    hubs: new Set(),
+    tree: true,
+  };
+  private fade = 0;
+  private ranked: number[] = [];
+  private hover: number | null = null;
+  private marked = new Set<number>();
+  private appearing = new Map<number, number>();
+  private theme: ZfTheme = buildTheme(false);
+  private fontFamilyCache = "";
+
+  private camera: Cam3 = defaultCamera(false);
+  private goal: CamGoal | null = null;
+  private matrix = new Float32Array(16);
+  private spinUntil = 0;
+  private spinInit = false;
+  private framedOnce = false;
+  private ownerFramed = false;
+
+  private width = 1;
+  private height = 1;
+  private dpr = 1;
+  private reduced = false;
   private active = false;
   private raf = 0;
   private lastT = 0;
@@ -119,24 +168,16 @@ export class GraphRenderer {
   private fpsAcc = 0;
   private lastReadout = "";
   private drawCalls = 0;
+  private rendering = false;
+  private needRender = false;
 
-  private projX = new Float32Array(0);
-  private projY = new Float32Array(0);
-  private projR = new Float32Array(0);
-  private projValid = new Uint8Array(0);
-  private hitR = new Float32Array(0);
-  private score = new Float32Array(0);
-
-  // Pointer controls
   private attached = false;
   private drag: DragState | null = null;
   private pointers = new Map<number, { x: number; y: number }>();
-  private pinch: { dist: number; cx: number; cy: number } | null = null;
+  private pinch: { d: number; dist: number } | null = null;
   private space = false;
   private spaceUsed = false;
-  private hoverSent = -1;
-  private hoverSentX = 0;
-  private hoverSentY = 0;
+  private pendingPointer: { x: number; y: number } | null = null;
   private clickTimer = 0;
   private pendingClick = -1;
 
@@ -146,18 +187,21 @@ export class GraphRenderer {
     this.stage = init.stage;
     this.overlaySelector = init.overlaySelector;
     this.callbacks = init.callbacks ?? {};
-    this.c2 = new Canvas2DRenderer(init.canvas2d);
-    this.gl = new Gl3dRenderer(init.canvas3d);
     this.labels = new LabelRenderer(init.labels);
-    this.glOk = this.gl.isOk();
+    this.c2 = createC2dBackend(init.canvas2d);
+    this.gl = createGlBackend(init.canvas3d);
+    this.glOk = !!this.gl;
     this.mode = this.glOk ? "3d" : "2d";
+    this.camera = defaultCamera(this.mode === "2d");
     this.canvas3d.addEventListener("webglcontextlost", this.onContextLost);
   }
 
-  private onContextLost = (ev: Event) => {
+  private onContextLost = (ev: Event): void => {
     ev.preventDefault();
     this.glOk = false;
     this.mode = "2d";
+    this.camera.flat = true;
+    this.goal = null;
     this.callbacks.onFallback?.();
     this.requestRender();
   };
@@ -179,18 +223,19 @@ export class GraphRenderer {
   }
 
   getZoomReadout(): string {
-    const z = this.mode === "2d" || !this.glOk ? this.cam2.zoom : 820 / this.cam3.dist;
+    const z = 820 / Math.max(1, this.camera.dist);
     return `${z.toFixed(1)}×`;
   }
 
   getCamera() {
+    const g = this.goal ?? {};
     return {
       mode: this.mode,
-      cam3: { ...this.cam3 },
-      goal3: { ...this.g3 },
-      cam2: { ...this.cam2 },
-      goal2: { ...this.g2 },
-      size: [this.W, this.H] as [number, number],
+      cam3: { ...this.camera },
+      goal3: { ...this.camera, ...g },
+      cam2: { x: this.camera.tx, y: this.camera.tz, zoom: 820 / Math.max(1, this.camera.dist) },
+      goal2: { x: g.tx ?? this.camera.tx, y: g.tz ?? this.camera.tz, zoom: 820 / Math.max(1, g.dist ?? this.camera.dist) },
+      size: [this.width, this.height] as [number, number],
     };
   }
 
@@ -198,46 +243,91 @@ export class GraphRenderer {
 
   setLayout(layout: GraphLayout | null): void {
     this.layout = layout;
+    this.force = null;
+    this.layoutRunning = false;
+    this.ownerFramed = false;
     if (!layout) {
-      this.projX = new Float32Array(0);
-      this.projY = new Float32Array(0);
-      this.projR = new Float32Array(0);
-      this.projValid = new Uint8Array(0);
-      this.hitR = new Float32Array(0);
-      this.score = new Float32Array(0);
+      this.scene = null;
+      this.positions = new Float32Array(0);
+      this.paint = emptyBuffers();
+      this.edgeIndex = new Uint32Array(0);
+      this.nebulae = emptyNebulae();
+      this.bounds = null;
+      this.positionsVersion++;
+      this.edgeVersion++;
+      this.paintVersion++;
+      this.paintDirty = false;
       this.requestRender();
       return;
     }
-    const n = layout.nodes.length;
-    this.projX = new Float32Array(n);
-    this.projY = new Float32Array(n);
-    this.projR = new Float32Array(n);
-    this.projValid = new Uint8Array(n);
-    this.hitR = new Float32Array(n);
-    this.score = new Float32Array(n);
-    this.bloom = clamp(Math.sqrt(1600 / Math.max(1, n)), 0.5, 1);
-    this.gl.setLayout(layout);
-    this.c2.setLayout(layout);
-    this.viewStart = performance.now();
-    this.resize();
+    const scene = layout.scene;
+    this.scene = scene;
+    this.positions = layout.positions;
+    this.positionsVersion++;
+    this.paint = createBuffers(scene.n, scene.edges.length / 2, 0);
+    this.paintVersion++;
+    this.paintDirty = true;
+    this.edgeIndex = scene.edges.slice();
+    this.edgeVersion++;
+    this.frameBuf = new Float32Array(Math.max(3, scene.n * 3));
+    this.paintState = { ...this.paintState, hubs: new Set(scene.hubs.slice(0, 14)), tree: layout.tree };
+    this.hover = null;
+    this.marked.clear();
+    this.ranked = [];
+    this.appearing.clear();
+    this.freshRings = layout.nodes.filter((n) => n.fresh).map((n) => ({ i: n.i, seed: n.freshSeed }));
+    if (!this.framedOnce) {
+      this.camera.dist = layoutRadius(scene.n) * 2.6;
+      this.framedOnce = true;
+    }
+    if (layout.needsSim) {
+      this.force = createForceLayout({
+        n: scene.n,
+        edges: scene.edges,
+        community: scene.community,
+        communityCount: scene.communities.length,
+        initial: this.positions,
+        alpha: 1,
+        seed: layout.seed,
+      });
+      this.layoutRunning = true;
+      this.updateBounds();
+    } else {
+      this.updateBounds();
+      this.settled(false);
+    }
+    this.applyView();
+    this.requestRender();
   }
 
   setView(partial: Partial<GraphViewState>): void {
-    const prev = this.state;
-    this.state = { ...prev, ...partial };
-    if (this.state.hover !== prev.hover && this.state.hover < 0) {
-      this.hoverSent = -1;
+    const prev = this.view;
+    this.view = { ...prev, ...partial };
+    if (this.view.day !== prev.day) {
+      this.theme = buildTheme(this.view.day);
+      this.paintDirty = true;
     }
-    if (this.state.reduced && !prev.reduced) {
-      this.stop();
-    } else if (!this.state.reduced && prev.reduced && this.active) {
-      this.start();
+    if (this.view.reduced !== prev.reduced) {
+      this.reduced = this.view.reduced;
+      if (this.reduced) {
+        this.stop();
+      } else if (this.active) {
+        this.start();
+      }
     }
+    this.applyView();
     this.requestRender();
   }
 
   setOptions(partial: Partial<GraphOptions>): void {
-    this.options = { ...this.options, ...partial };
+    const prev = this.options;
+    this.options = { ...prev, ...partial };
+    if (this.options.colourBy !== prev.colourBy) {
+      this.paintState = { ...this.paintState, colorBy: this.options.colourBy };
+      this.paintDirty = true;
+      this.refreshNebulae();
+    }
+    if (this.options.edges !== prev.edges) this.edgeVersion++;
     this.requestRender();
   }
 
@@ -245,7 +335,13 @@ export class GraphRenderer {
     if (mode === "3d" && !this.glOk) return false;
     if (this.mode === mode) return true;
     this.mode = mode;
-    this.viewStart = performance.now();
+    const flat = mode === "2d";
+    if (this.camera.flat !== flat) {
+      this.camera.flat = flat;
+      this.goal = null;
+      this.spinUntil = 0;
+      this.frameAll(true);
+    }
     this.lastReadout = "";
     this.requestRender();
     return true;
@@ -257,8 +353,11 @@ export class GraphRenderer {
     if (active) {
       this.attach();
       this.resize();
-      this.viewStart = performance.now();
-      if (this.state.reduced) this.renderOnce();
+      if (!this.reduced && !this.spinInit) {
+        this.spinInit = true;
+        this.spinUntil = performance.now() + SPIN_WINDOW_MS;
+      }
+      if (this.reduced) this.renderOnce();
       else this.start();
     } else {
       this.stop();
@@ -266,98 +365,166 @@ export class GraphRenderer {
     }
   }
 
+  private applyView(): void {
+    const v = this.view;
+    const scene = this.scene;
+    const layout = this.layout;
+    let lit: Set<number> | null = null;
+    let focus: Set<number> | null = null;
+    let edgeAsk: "bridges" | "contradicts" | null = null;
+    if (scene && layout) {
+      if (v.mode === "region" && v.region >= 0 && layout.regions[v.region]) {
+        lit = new Set(layout.regions[v.region].members);
+      } else if (v.mode === "node" && v.focus >= 0 && v.focus < scene.n) {
+        focus = new Set([v.focus, ...layout.nodes[v.focus].adj]);
+      } else if ((v.mode === "ask" || v.mode === "role" || v.mode === "tag") && v.highlight) {
+        lit = v.highlight;
+        edgeAsk = v.edgeAsk ?? null;
+      }
+    }
+    const timeCursor = scene && layout ? (v.scrub >= 0.999 ? Infinity : layout.minCreated + (layout.maxCreated - layout.minCreated) * v.scrub) : Infinity;
+    const prevCursor = this.paintState.timeCursor;
+    if (scene && !v.reduced && timeCursor > prevCursor) {
+      const now = performance.now();
+      for (let i = 0; i < scene.n; i++) {
+        const c = scene.created[i];
+        if (c > prevCursor && c <= timeCursor) this.appearing.set(i, now);
+      }
+    }
+    this.paintState = { ...this.paintState, lit, focus, edgeAsk, timeCursor };
+    const rankedSet = focus ?? lit;
+    this.ranked = rankedSet && scene ? rankNodes(rankedSet, scene.degree) : [];
+    this.paintDirty = true;
+    this.refreshNebulae();
+  }
+
   // ── Sizing / loop ────────────────────────────────────────────────────────
 
   resize(): void {
     const rect = this.stage.getBoundingClientRect();
-    this.W = Math.max(360, Math.round(rect.width));
-    this.H = Math.max(260, Math.round(rect.height));
-    this.DPR = Math.min(window.devicePixelRatio || 1, 2);
-    this.c2.resize(this.W, this.H, this.DPR);
-    this.gl.resize(this.W, this.H, this.DPR);
-    this.labels.resize(this.W, this.H, this.DPR);
+    this.width = Math.max(1, Math.round(rect.width));
+    this.height = Math.max(1, Math.round(rect.height));
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.c2?.resize(this.width, this.height, this.dpr);
+    this.gl?.resize(this.width, this.height, this.dpr);
+    this.labels.resize(this.width, this.height, this.dpr);
+    this.fontFamilyCache = "";
     this.requestRender();
   }
 
   start(): void {
-    if (this.raf || !this.active || this.state.reduced) return;
-    this.lastT = performance.now();
+    if (this.raf || !this.active || this.reduced) return;
+    this.lastT = 0;
     this.raf = requestAnimationFrame(this.frame);
   }
 
   stop(): void {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.lastT = 0;
   }
 
   private requestRender(): void {
     if (!this.active) return;
-    if (this.state.reduced) {
+    if (this.reduced) {
+      if (this.rendering) {
+        this.needRender = true;
+        return;
+      }
       this.renderOnce();
-    } else if (!this.raf) {
-      this.start();
+      return;
     }
+    if (!this.raf) this.start();
   }
 
   private renderOnce(): void {
-    this.snapCameras();
-    const now = performance.now();
-    this.renderFrame(now);
-    this.updateReadout();
-    const layout = this.layout;
-    this.callbacks.onStats?.({
-      fps: 0,
-      mode: this.mode,
-      renderer: this.mode === "3d" && this.glOk ? "WebGL2" : "Canvas2D",
-      drawCalls: this.drawCalls,
-      nodes: layout?.nodes.length ?? 0,
-      edges: layout?.edges.length ?? 0,
-      reduced: true,
-    });
+    if (!this.active) return;
+    let guard = 0;
+    do {
+      this.needRender = false;
+      this.rendering = true;
+      if (this.pendingPointer) {
+        const p = this.pendingPointer;
+        this.pendingPointer = null;
+        this.setHoverInternal(this.pickAt(p.x, p.y));
+      }
+      if (this.goal) {
+        easeCamera(this.camera, this.goal, 1e6, true);
+        this.goal = null;
+      }
+      this.fade = this.paintState.focus || this.paintState.lit ? 1 : 0;
+      if (this.layoutRunning && this.force) {
+        let n = 0;
+        while (!this.force.settled() && n++ < 600) this.force.tick();
+        this.positionsVersion++;
+        this.updateBounds();
+        this.layoutRunning = false;
+        this.force = null;
+        this.settled(true);
+      }
+      this.renderNow(0);
+      this.rendering = false;
+    } while (this.needRender && guard++ < 3);
+    this.emitStats(true);
   }
 
   private frame = (now: number): void => {
+    if (!this.active) return;
     this.raf = requestAnimationFrame(this.frame);
-    const dt = clamp(now - this.lastT, 1, 80);
+    const dt = this.lastT ? Math.min(64, Math.max(0, now - this.lastT)) : 16;
     this.lastT = now;
-    this.stepCameras(dt);
-    this.renderFrame(now);
-    this.updateReadout();
+    this.tickStep(dt, now);
     this.fpsFrames++;
     this.fpsAcc += dt;
     if (this.fpsAcc >= 500) {
       const fps = Math.round((1000 * this.fpsFrames) / this.fpsAcc);
       this.fpsFrames = 0;
       this.fpsAcc = 0;
-      const layout = this.layout;
-      this.callbacks.onStats?.({
-        fps,
-        mode: this.mode,
-        renderer: this.mode === "3d" && this.glOk ? "WebGL2" : "Canvas2D",
-        drawCalls: this.drawCalls,
-        nodes: layout?.nodes.length ?? 0,
-        edges: layout?.edges.length ?? 0,
-        reduced: false,
-      });
+      this.emitStats(false, fps);
     }
   };
 
-  private stepCameras(dt: number): void {
-    const k = this.state.reduced ? 1 : 1 - Math.pow(0.0022, dt / 1000);
-    this.cam3.yaw += (this.g3.yaw - this.cam3.yaw) * k;
-    this.cam3.pitch += (this.g3.pitch - this.cam3.pitch) * k;
-    this.cam3.dist += (this.g3.dist - this.cam3.dist) * k;
-    this.cam3.tx += (this.g3.tx - this.cam3.tx) * k;
-    this.cam3.ty += (this.g3.ty - this.cam3.ty) * k;
-    this.cam3.tz += (this.g3.tz - this.cam3.tz) * k;
-    this.cam2.x += (this.g2.x - this.cam2.x) * k;
-    this.cam2.y += (this.g2.y - this.cam2.y) * k;
-    this.cam2.zoom += (this.g2.zoom - this.cam2.zoom) * k;
+  private tickStep(dt: number, now: number): void {
+    if (this.pendingPointer) {
+      const p = this.pendingPointer;
+      this.pendingPointer = null;
+      this.setHoverInternal(this.pickAt(p.x, p.y));
+    }
+    if (this.goal) this.goal = easeCamera(this.camera, this.goal, dt, false);
+    if (this.spinUntil > now && !this.camera.flat && !this.drag) spinCamera(this.camera, dt);
+    const target = this.paintState.focus || this.paintState.lit ? 1 : 0;
+    if (Math.abs(this.fade - target) > 0.002) {
+      this.fade += (target - this.fade) * Math.min(1, dt / 160);
+      this.paintDirty = true;
+    } else if (this.fade !== target) {
+      this.fade = target;
+      this.paintDirty = true;
+    }
+    if (this.layoutRunning && this.force) {
+      const t0 = performance.now();
+      while (performance.now() - t0 < 6 && !this.force.settled()) this.force.tick();
+      this.positionsVersion++;
+      this.updateBounds();
+      if (this.force.settled()) {
+        this.layoutRunning = false;
+        this.force = null;
+        this.settled(false);
+      }
+    }
+    this.renderNow(this.reduced ? 0 : now);
   }
 
-  private snapCameras(): void {
-    Object.assign(this.cam3, this.g3);
-    Object.assign(this.cam2, this.g2);
+  private emitStats(reduced: boolean, fps?: number): void {
+    const layout = this.layout;
+    this.callbacks.onStats?.({
+      fps: reduced ? 0 : fps ?? this.getFps(),
+      mode: this.mode,
+      renderer: this.mode === "3d" && this.glOk ? "WebGL2" : "Canvas2D",
+      drawCalls: this.drawCalls,
+      nodes: layout?.nodes.length ?? 0,
+      edges: layout?.edges.length ?? 0,
+      reduced,
+    });
   }
 
   private updateReadout(): void {
@@ -368,244 +535,249 @@ export class GraphRenderer {
     }
   }
 
-  private renderFrame(now: number): void {
-    const layout = this.layout;
-    if (!layout) return;
-    const W = this.W;
-    const H = this.H;
-    const use3d = this.mode === "3d" && this.glOk;
-    if (use3d) {
-      computeCam3(this.cam3, W, H, this.mats);
-      const k = this.state.reduced ? 1 : clamp((now - this.viewStart) / 900, 0, 1);
-      const scale = 1 + 0.035 * (1 - easeOutCubic(k));
-      this.gl.render(this.cam3, this.state, this.options, this.mats, { now, scale, bloom: this.bloom });
-      this.drawCalls = this.gl.lastDrawCalls;
-      this.project3D();
+  private updateBounds(): void {
+    if (!this.scene) return;
+    this.bounds = computeBounds(this.scene, this.positions);
+    this.refreshNebulae();
+  }
+
+  private refreshNebulae(): void {
+    if (!this.scene || !this.bounds) return;
+    this.nebulae = updateNebulae(this.nebulae, this.scene, this.bounds, this.theme, this.paintState, this.fade);
+  }
+
+  private settled(instant: boolean): void {
+    if (this.ownerFramed) return;
+    this.ownerFramed = true;
+    this.frameAll(instant);
+  }
+
+  private frameIndices(indices: number[] | null, opts: { min?: number; instant?: boolean }): void {
+    const scene = this.scene;
+    if (!scene) return;
+    let arr = this.positions;
+    let count = scene.n;
+    if (indices) {
+      count = 0;
+      if (this.frameBuf.length < Math.max(3, indices.length * 3)) this.frameBuf = new Float32Array(indices.length * 3);
+      for (const i of indices) {
+        if (i < 0 || i >= scene.n) continue;
+        this.frameBuf[count * 3] = this.positions[i * 3];
+        this.frameBuf[count * 3 + 1] = this.positions[i * 3 + 1];
+        this.frameBuf[count * 3 + 2] = this.positions[i * 3 + 2];
+        count++;
+      }
+      arr = this.frameBuf;
+    }
+    const goal = this.layout?.tree
+      ? frameTree(this.camera, arr, count, this.width, this.height, { min: opts.min })
+      : frameCamera(this.camera, arr, count, { min: opts.min });
+    if (!goal) return;
+    this.ownerFramed = true;
+    this.spinUntil = 0;
+    if (opts.instant || this.reduced) {
+      easeCamera(this.camera, goal, 1e6, true);
+      this.goal = null;
     } else {
-      this.c2.render(this.cam2, this.state, this.options, { now, W, H });
-      this.drawCalls = 0;
-      this.project2D();
+      this.goal = goal;
     }
-    this.labels.draw(layout, this.state, this.options, {
-      mode: use3d ? "3d" : "2d",
-      cam2: this.cam2,
-      cam3: this.cam3,
-      W,
-      H,
-      vp: use3d ? this.mats.vp : null,
-      projX: this.projX,
-      projY: this.projY,
-      projR: this.projR,
-      projValid: this.projValid,
-    });
+    this.requestRender();
   }
 
-  private project3D(): void {
-    const layout = this.layout;
-    if (!layout) return;
-    const M = this.mats;
-    const W = this.W;
-    const H = this.H;
-    const view = M.view;
-    const scrub = this.state.scrub;
-    for (let i = 0; i < layout.nodes.length; i++) {
-      const n = layout.nodes[i];
-      if (n.t > scrub + 1e-6) {
-        this.projValid[i] = 0;
-        continue;
-      }
-      if (!projectVPTo(M.vp, n.wx, n.wy, n.wz, W, H, this.scratch)) {
-        this.projValid[i] = 0;
-        continue;
-      }
-      const vz = view[2] * n.wx + view[6] * n.wy + view[10] * n.wz + view[14];
-      const depth = Math.max(10, -vz);
-      const pr = (n.r * (1 + 3.6 * n.glow) * M.f) / depth * 0.55;
-      this.projX[i] = this.scratch[0];
-      this.projY[i] = this.scratch[1];
-      this.projR[i] = pr;
-      this.projValid[i] = 1;
-      this.hitR[i] = Math.max(12, pr * 1.2 + 6);
-      this.score[i] = depth / 1000;
-    }
+  private frameAll(instant = false): void {
+    this.frameIndices(null, { min: FRAME_MARGIN, instant });
   }
 
-  private project2D(): void {
-    const layout = this.layout;
-    if (!layout) return;
-    const W = this.W;
-    const H = this.H;
-    const z = z2v(this.cam2.zoom, W, H);
-    const cx = W * ANCHOR_X;
-    const cy = H * ANCHOR_Y;
-    const scrub = this.state.scrub;
-    for (let i = 0; i < layout.nodes.length; i++) {
-      const n = layout.nodes[i];
-      if (n.t > scrub + 1e-6) {
-        this.projValid[i] = 0;
-        continue;
+  private fontFamily(): string {
+    if (!this.fontFamilyCache) {
+      try {
+        this.fontFamilyCache = window.getComputedStyle(this.stage).fontFamily || "sans-serif";
+      } catch {
+        this.fontFamilyCache = "sans-serif";
       }
-      this.projX[i] = cx + (n.x - this.cam2.x) * z;
-      this.projY[i] = cy + (n.y - this.cam2.y) * z;
-      this.projR[i] = n.r * z;
-      this.projValid[i] = 1;
-      this.hitR[i] = Math.max(13, n.r * z * 2.4 + 6);
-      this.score[i] = 0;
     }
+    return this.fontFamilyCache;
   }
 
-  // ── Hit testing / camera actions ─────────────────────────────────────────
+  private effectiveHover(): number | null {
+    const scene = this.scene;
+    if (!scene) return null;
+    if (this.view.hover >= 0 && this.view.hover < scene.n) return this.view.hover;
+    return this.hover;
+  }
+
+  private renderNow(time: number): void {
+    const scene = this.scene;
+    if (this.paintDirty && scene) {
+      computePaint(scene, this.theme, { ...this.paintState, fade: this.fade }, this.paint);
+      this.paintVersion++;
+      this.paintDirty = false;
+      this.refreshNebulae();
+    }
+    buildMatrix(this.camera, this.width, this.height, this.matrix);
+    const frame: GlFrame = {
+      width: this.width,
+      height: this.height,
+      dpr: this.dpr,
+      camera: this.camera,
+      matrix: this.matrix,
+      theme: this.theme,
+      n: scene ? scene.n : 0,
+      positions: this.positions,
+      positionsVersion: this.positionsVersion,
+      paint: this.paint,
+      paintVersion: this.paintVersion,
+      edgeIndex: this.options.edges ? this.edgeIndex : EMPTY_EDGE,
+      edgeVersion: this.edgeVersion,
+      nebulae: this.nebulae,
+      stars: this.theme.dark,
+      time,
+    };
+    if (this.mode === "3d" && this.glOk && this.gl && this.gl.isLost) {
+      this.glOk = false;
+      this.mode = "2d";
+      this.camera.flat = true;
+      this.callbacks.onFallback?.();
+    }
+    let draws = 0;
+    try {
+      if (this.mode === "3d" && this.glOk && this.gl) {
+        this.gl.render(frame);
+        draws = this.gl.drawCalls;
+      } else if (this.c2) {
+        this.c2.render(frame);
+        draws = this.c2.drawCalls;
+      }
+    } catch (err) {
+      console.warn("[graph] frame failed; using the 2D canvas", err);
+      this.glOk = false;
+      this.mode = "2d";
+      this.camera.flat = true;
+      this.callbacks.onFallback?.();
+    }
+    this.drawCalls = draws;
+
+    const overlay: OverlayFrame = {
+      width: this.width,
+      height: this.height,
+      dpr: this.dpr,
+      theme: this.theme,
+      camera: this.camera,
+      matrix: this.matrix,
+      scene,
+      positions: this.positions,
+      paint: this.paint,
+      bounds: this.bounds,
+      nebulae: this.nebulae,
+      hover: this.effectiveHover(),
+      marked: this.marked,
+      ranked: this.ranked,
+      hubs: scene ? scene.hubs : [],
+      density: this.options.labels,
+      appearing: this.appearing,
+      time,
+      reduced: this.reduced,
+      fontFamily: this.fontFamily(),
+      fresh: this.freshRings,
+      rings: this.options.rings,
+      now: time,
+    };
+    this.labels.draw(overlay);
+    this.updateReadout();
+  }
+
+  // ── Picking / camera actions ─────────────────────────────────────────────
+
+  private pickAt(px: number, py: number): number | null {
+    const scene = this.scene;
+    if (!scene) return null;
+    buildMatrix(this.camera, this.width, this.height, this.matrix);
+    const litFilter = this.paintState.focus === null && this.paintState.lit !== null && this.fade > 0.5 ? this.paintState.lit : null;
+    return pickNode(
+      this.matrix,
+      this.camera,
+      this.positions,
+      this.paint.nodeColor,
+      scene.degree,
+      scene.n,
+      px,
+      py,
+      this.width,
+      this.height,
+      litFilter,
+    );
+  }
 
   hitTest(clientX: number, clientY: number): number {
-    const layout = this.layout;
-    if (!layout) return -1;
     const rect = this.stage.getBoundingClientRect();
-    const mx = clientX - rect.left;
-    const my = clientY - rect.top;
-    const use3d = this.mode === "3d" && this.glOk;
-    let best = -1;
-    let bestScore = Infinity;
-    for (let i = 0; i < layout.nodes.length; i++) {
-      if (!this.projValid[i]) continue;
-      if (multFor(layout.nodes[i], this.state) < 0.4) continue;
-      const dx = this.projX[i] - mx;
-      const dy = this.projY[i] - my;
-      const d = Math.hypot(dx, dy);
-      const th = this.hitR[i];
-      if (d >= th) continue;
-      const score = use3d ? this.score[i] + (d / th) * 0.3 : d / th;
-      if (score < bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    }
-    return best;
+    const hit = this.pickAt(clientX - rect.left, clientY - rect.top);
+    return hit === null ? -1 : hit;
   }
 
   nodeScreenPosition(i: number): { x: number; y: number } | null {
-    if (i < 0 || i >= this.projValid.length || !this.projValid[i]) return null;
-    return { x: this.projX[i], y: this.projY[i] };
+    const scene = this.scene;
+    if (!scene || i < 0 || i >= scene.n) return null;
+    buildMatrix(this.camera, this.width, this.height, this.matrix);
+    const p = projectPoint(this.matrix, this.camera, this.positions[i * 3], this.positions[i * 3 + 1], this.positions[i * 3 + 2], this.width, this.height);
+    return p ? { x: p.x, y: p.y } : null;
   }
 
   orbitBy(dx: number, dy: number): void {
     this.callbacks.onCameraMove?.();
-    this.g3.yaw -= dx * 0.0055;
-    this.g3.pitch = clamp(this.g3.pitch + dy * 0.0055, -PITCH_LIMIT, PITCH_LIMIT);
+    dragCamera(this.camera, cloneCam(this.camera), dx, dy, false);
+    this.goal = null;
     this.requestRender();
   }
 
   panBy(dx: number, dy: number): void {
     this.callbacks.onCameraMove?.();
-    if (this.mode === "2d" || !this.glOk) {
-      const z = z2v(this.g2.zoom, this.W, this.H);
-      this.g2.x -= dx / z;
-      this.g2.y -= dy / z;
-    } else {
-      camBasis(this.g3, this.mats);
-      const b = this.mats;
-      const wpp = (2 * this.g3.dist * Math.tan(FOV / 2)) / this.H;
-      this.g3.tx += -b.right[0] * dx * wpp + b.up[0] * dy * wpp;
-      this.g3.ty += -b.right[1] * dx * wpp + b.up[1] * dy * wpp;
-      this.g3.tz += -b.right[2] * dx * wpp + b.up[2] * dy * wpp;
-    }
-    this.requestRender();
-  }
-
-  zoomAt(mx: number, my: number, scale: number): void {
-    this.callbacks.onCameraMove?.();
-    if (this.mode === "2d" || !this.glOk) {
-      const W = this.W;
-      const H = this.H;
-      const z = z2v(this.g2.zoom, W, H);
-      const wx = this.g2.x + (mx - W * ANCHOR_X) / z;
-      const wy = this.g2.y + (my - H * ANCHOR_Y) / z;
-      const nz = clamp(this.g2.zoom * scale, CAM2_MIN, CAM2_MAX);
-      this.g2.zoom = nz;
-      this.g2.x = wx - (mx - W * ANCHOR_X) / z2v(nz, W, H);
-      this.g2.y = wy - (my - H * ANCHOR_Y) / z2v(nz, W, H);
-    } else {
-      const W = this.W;
-      const H = this.H;
-      camBasis(this.g3, this.mats);
-      const b = this.mats;
-      const tan = Math.tan(FOV / 2);
-      const aspect = W / H;
-      const nx = ((mx / W) * 2 - 1) * aspect * tan;
-      const ny = (1 - (my / H) * 2) * tan;
-      let rdx = b.fwd[0] + b.right[0] * nx + b.up[0] * ny;
-      let rdy = b.fwd[1] + b.right[1] * nx + b.up[1] * ny;
-      let rdz = b.fwd[2] + b.right[2] * nx + b.up[2] * ny;
-      const rl = Math.hypot(rdx, rdy, rdz) || 1;
-      rdx /= rl;
-      rdy /= rl;
-      rdz /= rl;
-      const denom = rdx * b.fwd[0] + rdy * b.fwd[1] + rdz * b.fwd[2];
-      const t = this.g3.dist / Math.max(0.15, denom);
-      const px = b.eye[0] + rdx * t;
-      const py = b.eye[1] + rdy * t;
-      const pz = b.eye[2] + rdz * t;
-      const s = clamp(this.g3.dist / scale, DIST_MIN, DIST_MAX) / this.g3.dist;
-      this.g3.tx = px + (this.g3.tx - px) * s;
-      this.g3.ty = py + (this.g3.ty - py) * s;
-      this.g3.tz = pz + (this.g3.tz - pz) * s;
-      this.g3.dist *= s;
-    }
+    dragCamera(this.camera, cloneCam(this.camera), dx, dy, true);
+    this.goal = null;
     this.requestRender();
   }
 
   zoomStep(factor: number): void {
-    this.zoomAt(this.W / 2, this.H / 2, factor);
+    this.callbacks.onCameraMove?.();
+    this.goal = null;
+    this.spinUntil = 0;
+    zoomCamera(this.camera, factor, maxDistFor(this.scene?.n ?? 100));
+    this.requestRender();
   }
 
   resetView(silent = false): void {
     this.callbacks.onCameraMove?.();
-    Object.assign(this.g3, CAM3_DEFAULT);
-    Object.assign(this.g2, CAM2_DEFAULT);
-    this.emitHover(-1, null);
+    this.setHoverInternal(null);
     this.callbacks.onReset?.(silent);
-    this.requestRender();
+    this.goal = null;
+    this.frameAll(false);
   }
 
   flyToNode(i: number): void {
-    const n = this.layout?.nodes[i];
-    if (!n) return;
     this.callbacks.onCameraMove?.();
-    if (this.mode === "2d" || !this.glOk) {
-      this.g2.x = n.x;
-      this.g2.y = n.y;
-      this.g2.zoom = 3.2;
-    } else {
-      this.g3.tx = n.wx;
-      this.g3.ty = n.wy;
-      this.g3.tz = n.wz;
-      this.g3.dist = 280;
-    }
-    this.requestRender();
+    this.frameIndices([i], { min: FRAME_MARGIN });
   }
 
   flyToRegion(i: number): void {
-    const reg = this.layout?.regions[i];
-    if (!reg) return;
     this.callbacks.onCameraMove?.();
-    if (this.mode === "2d" || !this.glOk) {
-      this.g2.x = reg.cx;
-      this.g2.y = reg.cy;
-      this.g2.zoom = 1.9;
-    } else {
-      this.g3.tx = reg.cx;
-      this.g3.ty = -reg.cy;
-      this.g3.tz = reg.cz;
-      this.g3.dist = 360;
-    }
-    this.requestRender();
+    const reg = this.layout?.regions[i];
+    if (!reg || reg.members.length === 0) return;
+    this.frameIndices(reg.members, { min: 360 });
+  }
+
+  /** Frame a note and its direct bonds — the local neighbourhood. */
+  flyToNeighbourhood(i: number): void {
+    this.callbacks.onCameraMove?.();
+    const n = this.layout?.nodes[i];
+    if (!n) return;
+    this.frameIndices([i, ...n.adj], { min: 420 });
   }
 
   exportPng(): string | null {
-    if (!this.layout) return null;
+    if (!this.scene) return null;
     try {
-      this.renderFrame(performance.now());
-      if (this.mode === "3d" && this.glOk) return this.canvas3d.toDataURL("image/png");
-      return this.canvas2d.toDataURL("image/png");
+      this.renderNow(performance.now());
+      const canvas = this.mode === "3d" && this.glOk ? this.canvas3d : this.canvas2d;
+      return canvas.toDataURL("image/png");
     } catch {
       return null;
     }
@@ -618,134 +790,118 @@ export class GraphRenderer {
     return !!(el && el.closest && el.closest(this.overlaySelector));
   }
 
-  private eventPos(ev: { clientX: number; clientY: number }): { x: number; y: number } {
-    const r = this.stage.getBoundingClientRect();
-    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
-  }
-
-  private emitHover(index: number, pos: { x: number; y: number } | null): void {
-    if (index === this.hoverSent && index < 0) return;
-    this.hoverSent = index;
-    this.hoverSentX = pos?.x ?? 0;
-    this.hoverSentY = pos?.y ?? 0;
-    this.stage.style.cursor = index >= 0 ? "pointer" : "";
-    this.callbacks.onHover?.(index, pos);
+  private setHoverInternal(index: number | null): void {
+    if (index === this.hover) return;
+    this.hover = index;
+    this.stage.style.cursor = index !== null ? "pointer" : "";
+    const pos = index !== null ? this.nodeScreenPosition(index) : null;
+    this.callbacks.onHover?.(index === null ? -1 : index, pos);
+    this.requestRender();
   }
 
   private onPointerDown = (ev: PointerEvent): void => {
     if (this.inOverlay(ev.target)) return;
     try {
-      this.stage.setPointerCapture(ev.pointerId);
+      this.stage.setPointerCapture?.(ev.pointerId);
     } catch {
       /* synthetic pointers have no capture */
     }
     this.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    this.spinUntil = 0;
+    this.goal = null;
     if (this.pointers.size === 2) {
       const pts = [...this.pointers.values()];
-      this.pinch = {
-        dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
-        cx: (pts[0].x + pts[1].x) / 2,
-        cy: (pts[0].y + pts[1].y) / 2,
-      };
+      this.pinch = { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), dist: this.camera.dist };
       this.drag = null;
       return;
     }
-    const panMode = ev.button === 2 || ev.button === 1 || this.space;
+    const pan = ev.shiftKey || ev.button === 1 || ev.button === 2 || this.space;
     if (this.space) this.spaceUsed = true;
-    const type: "orbit" | "pan" = this.mode === "2d" || !this.glOk || panMode ? "pan" : "orbit";
-    this.drag = { type, x: ev.clientX, y: ev.clientY, moved: false, id: ev.pointerId };
+    this.drag = { x: ev.clientX, y: ev.clientY, from: cloneCam(this.camera), moved: false, pan, id: ev.pointerId };
   };
 
   private onPointerMove = (ev: PointerEvent): void => {
-    if (!this.drag && this.pointers.size === 0 && this.inOverlay(ev.target)) {
-      const el = ev.target as Element | null;
-      const overCard = !!(el && el.closest && el.closest(".hover-card"));
-      if (this.hoverSent >= 0 && !overCard) this.emitHover(-1, null);
-      return;
-    }
     if (this.pointers.has(ev.pointerId)) this.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    if (this.pointers.size === 2 && this.pinch) {
+    if (this.pinch && this.pointers.size === 2) {
       const pts = [...this.pointers.values()];
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const cx = (pts[0].x + pts[1].x) / 2;
-      const cy = (pts[0].y + pts[1].y) / 2;
-      const r = this.stage.getBoundingClientRect();
-      if (this.pinch.dist > 0) this.zoomAt(cx - r.left, cy - r.top, dist / this.pinch.dist);
-      this.panBy(cx - this.pinch.cx, cy - this.pinch.cy);
-      this.pinch = { dist, cx, cy };
-      this.emitHover(-1, null);
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      this.camera.dist = this.pinch.dist;
+      zoomCamera(this.camera, this.pinch.d / d, maxDistFor(this.scene?.n ?? 100));
+      this.callbacks.onCameraMove?.();
+      this.requestRender();
       return;
     }
     if (this.drag) {
       const dx = ev.clientX - this.drag.x;
       const dy = ev.clientY - this.drag.y;
-      if (!this.drag.moved && Math.hypot(dx, dy) > 3) {
-        this.drag.moved = true;
-        this.emitHover(-1, null);
-      }
+      if (Math.abs(dx) + Math.abs(dy) > 3) this.drag.moved = true;
       if (this.drag.moved) {
-        if (this.drag.type === "orbit") this.orbitBy(dx, dy);
-        else this.panBy(dx, dy);
-        this.drag.x = ev.clientX;
-        this.drag.y = ev.clientY;
+        dragCamera(this.camera, this.drag.from, dx, dy, this.drag.pan);
+        this.stage.classList.add("graph-dragging");
+        if (this.hover !== null) this.setHoverInternal(null);
+        this.callbacks.onCameraMove?.();
+        this.requestRender();
       }
       return;
     }
-    const hit = this.hitTest(ev.clientX, ev.clientY);
-    if (hit !== this.hoverSent) {
-      this.emitHover(hit, hit >= 0 ? this.nodeScreenPosition(hit) : null);
-    } else if (hit >= 0) {
-      const p = this.nodeScreenPosition(hit);
-      if (p && (Math.abs(p.x - this.hoverSentX) > 3 || Math.abs(p.y - this.hoverSentY) > 3)) {
-        this.emitHover(hit, p);
-      }
+    if (this.inOverlay(ev.target)) {
+      const el = ev.target as Element | null;
+      const overCard = !!(el && el.closest && el.closest(".hover-card"));
+      if (!overCard && this.hover !== null) this.setHoverInternal(null);
+      return;
     }
+    const r = this.stage.getBoundingClientRect();
+    this.pendingPointer = { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    this.requestRender();
   };
 
   private onPointerUp = (ev: PointerEvent): void => {
-    const wasClick = !!(this.drag && !this.drag.moved && this.drag.id === ev.pointerId);
+    const drag = this.drag;
+    const wasClick = !!(drag && !drag.moved && drag.id === ev.pointerId && ev.type === "pointerup" && ev.button !== 2);
     this.pointers.delete(ev.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
-    if (wasClick) {
-      const hit = this.hitTest(ev.clientX, ev.clientY);
-      if (hit >= 0) {
-        // Wait out the double-click window: a single click opens the note,
-        // a double-click cancels it and flies in instead.
-        this.pendingClick = hit;
-        if (this.clickTimer) window.clearTimeout(this.clickTimer);
-        this.clickTimer = window.setTimeout(() => {
-          this.clickTimer = 0;
-          const idx = this.pendingClick;
-          this.pendingClick = -1;
-          if (idx >= 0) this.callbacks.onClickNode?.(idx);
-        }, 250);
-      } else if (this.callbacks.onEmptyClick) {
-        this.callbacks.onEmptyClick();
-      } else if (this.state.mode !== "all") {
-        this.callbacks.onClearIsolation?.();
-      }
+    this.stage.classList.remove("graph-dragging");
+    if (drag && drag.id === ev.pointerId) this.drag = null;
+    if (!wasClick) return;
+    const rect = this.stage.getBoundingClientRect();
+    const hit = this.pickAt(ev.clientX - rect.left, ev.clientY - rect.top);
+    if (hit !== null) {
+      this.pendingClick = hit;
+      if (this.clickTimer) window.clearTimeout(this.clickTimer);
+      this.clickTimer = window.setTimeout(() => {
+        this.clickTimer = 0;
+        const idx = this.pendingClick;
+        this.pendingClick = -1;
+        if (idx >= 0) this.callbacks.onClickNode?.(idx);
+      }, 250);
+    } else if (this.callbacks.onEmptyClick) {
+      this.callbacks.onEmptyClick();
+    } else if (this.view.mode !== "all") {
+      this.callbacks.onClearIsolation?.();
     }
-    if (this.drag && this.drag.id === ev.pointerId) this.drag = null;
   };
 
   private onPointerCancel = (ev: PointerEvent): void => {
     this.pointers.delete(ev.pointerId);
     this.pinch = null;
     this.drag = null;
+    this.stage.classList.remove("graph-dragging");
   };
 
   private onPointerLeave = (): void => {
-    if (!this.drag) this.emitHover(-1, null);
+    if (!this.drag) this.setHoverInternal(null);
   };
 
   private onWheel = (ev: WheelEvent): void => {
     if (this.inOverlay(ev.target)) return;
     ev.preventDefault();
-    const pos = this.eventPos(ev);
+    this.goal = null;
+    this.spinUntil = 0;
     const d = ev.deltaMode === 1 ? ev.deltaY * 18 : ev.deltaY;
-    const f = Math.exp(-clamp(d, -280, 280) * (ev.ctrlKey ? 0.011 : 0.0014));
-    this.zoomAt(pos.x, pos.y, f);
-    this.emitHover(-1, null);
+    zoomCamera(this.camera, Math.exp(clamp(d, -400, 400) * 0.0012), maxDistFor(this.scene?.n ?? 100));
+    if (this.hover !== null) this.setHoverInternal(null);
+    this.callbacks.onCameraMove?.();
+    this.requestRender();
   };
 
   private onContextMenu = (ev: MouseEvent): void => {
@@ -763,11 +919,12 @@ export class GraphRenderer {
       this.clickTimer = 0;
     }
     this.pendingClick = -1;
-    const hit = this.hitTest(ev.clientX, ev.clientY);
-    if (hit >= 0) {
+    const rect = this.stage.getBoundingClientRect();
+    const hit = this.pickAt(ev.clientX - rect.left, ev.clientY - rect.top);
+    if (hit !== null) {
       this.flyToNode(hit);
       this.callbacks.onFlyIn?.(hit);
-      this.emitHover(-1, null);
+      this.setHoverInternal(null);
     } else {
       this.resetView(true);
     }
@@ -834,6 +991,7 @@ export class GraphRenderer {
     this.pointers.clear();
     this.pinch = null;
     this.space = false;
+    this.stage.classList.remove("graph-dragging");
     this.stage.style.cursor = "";
   }
 
@@ -844,7 +1002,10 @@ export class GraphRenderer {
     this.stop();
     this.detach();
     this.canvas3d.removeEventListener("webglcontextlost", this.onContextLost);
-    this.gl.dispose();
+    this.gl?.dispose();
+    this.c2?.dispose();
+    this.gl = null;
+    this.c2 = null;
     this.callbacks = {};
   }
 }

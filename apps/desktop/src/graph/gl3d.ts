@@ -1,697 +1,587 @@
-// WebGL2 additive-glow graph renderer (the 3D map).
+// ZettelFlow WebGL2 graph renderer — ported from the plugin's `Dee` class and
+// its four shader pairs `NSt`/`FSt` (nodes), `zSt`/`BSt` (edges), `HSt`/`$St`
+// (nebulae), `qSt`/`VSt` (stars) (main.js, ZettelFlow 3.8.5).
 //
-// Instanced quads for every shape — nodes, edge light pulses, fresh rings,
-// nebulae, hover halo/ring — plus instanced edge quads with a travelling pulse
-// in the fragment shader. Depth-sorted back to front with a reused index array;
-// no per-frame allocations and no depth buffer (painter's order + additive).
-//
-// Draw calls per frame (max 8): edges, nebula, node glow, node core, pulse
-// glow, pulse core, fresh rings, hover ring. One program switch (edge → sprite).
+// The shaders and attribute layouts are verbatim. Instanced quads for nodes,
+// edges and nebulae; 260 point stars; painter order: nebula → stars → edges →
+// node glow (additive, no depth) → node cores (depth-tested LEQUAL). The
+// camera matrix is ZF's own view-projection; positions are world-space.
 
-import { clamp } from "../lib/format";
-import { colOf, rgb01 } from "./color";
-import type { Cam3, CamMatrices } from "./camera";
-import type { GraphLayout } from "./layout";
-import { multFor, nodeBaseHex, type GraphOptions, type GraphViewState } from "./view";
+import type { Cam3 } from "./camera";
+import { focalForView } from "./camera";
+import type { ZfTheme } from "./color";
+import type { Nebulae, PaintBuffers } from "./paint";
 
-const INST_FLOATS = 10;
-const INST_BYTES = INST_FLOATS * 4;
-const EDGE_FLOATS = 13;
-const EDGE_BYTES = EDGE_FLOATS * 4;
-
-// Per-kind glow alpha — the design lesson from the prototype: at 5,104 nodes
-// the old .62/.78/.42 accumulation blew the centre out to white.
-const GLOW_HUB = 0.36;
-const GLOW_CLUSTER = 0.24;
-const GLOW_FIELD = 0.46;
-
-const VS_SPR = `#version 300 es
+export const VS_NODE = `#version 300 es
 precision highp float;
-layout(location=0) in vec3 a_pos;
-layout(location=1) in vec3 a_col;
-layout(location=2) in float a_glowA;
-layout(location=3) in float a_coreA;
-layout(location=4) in float a_size;
-layout(location=5) in float a_glow;
-layout(location=6) in vec2 a_corner;
-uniform mat4 u_view;
-uniform mat4 u_proj;
-uniform vec2 u_res;
+layout(location=0) in vec2 a_corner;
+layout(location=1) in vec3 a_pos;
+layout(location=2) in vec4 a_color;
+layout(location=3) in float a_size;
+layout(location=4) in float a_glow;
+uniform mat4 u_m;
+uniform vec2 u_view;
 uniform float u_focal;
-uniform float u_pass;
-uniform float u_scale;
+uniform float u_flat;
+uniform float u_glowPass;
 out vec2 v_uv;
-out vec3 v_col;
-out float v_glowA;
-out float v_coreA;
-out float v_pass;
+out vec4 v_color;
+out float v_glow;
 void main() {
-  vec4 vp = u_view * vec4(a_pos * u_scale, 1.0);
-  vec4 cp = u_proj * vp;
-  float depth = -vp.z;
-  if (depth < 16.0 || cp.w <= 0.001) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    v_uv = vec2(0.0); v_col = vec3(0.0); v_glowA = 0.0; v_coreA = 0.0; v_pass = 0.0;
-    return;
-  }
-  float r = a_size;
-  if (u_pass < 0.5) r *= 1.0 + 3.6 * a_glow;
-  float px = r * u_focal / depth;
-  cp.xy += a_corner * px * 2.0 / u_res * cp.w;
-  gl_Position = cp;
-  v_uv = a_corner;
-  v_col = a_col;
-  v_glowA = a_glowA;
-  v_coreA = a_coreA;
-  v_pass = u_pass;
+    vec4 clip = u_m * vec4(a_pos, 1.0);
+    float scale = u_flat > 0.5 ? u_focal : u_focal / max(clip.w, 1.0);
+    float r = a_size * (u_flat > 0.5 ? clamp(scale * 1.05, 0.55, 1.5) : clamp(scale * 1.15, 0.45, 1.7));
+    if (u_glowPass > 0.5) r *= 1.0 + 3.6 * a_glow;
+    if (a_color.a < 0.004 || r < 0.05 || (u_glowPass > 0.5 && a_glow <= 0.0) || (u_flat < 0.5 && clip.w < 4.0)) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    vec2 offset = a_corner * r * 2.0 / u_view;
+    gl_Position = vec4(clip.xy + offset * clip.w, clip.z, clip.w);
+    v_uv = a_corner;
+    v_color = a_color;
+    v_glow = a_glow;
 }`;
 
-const FS_SPR = `#version 300 es
+export const FS_NODE = `#version 300 es
 precision highp float;
 in vec2 v_uv;
-in vec3 v_col;
-in float v_glowA;
-in float v_coreA;
-in float v_pass;
+in vec4 v_color;
+in float v_glow;
+uniform float u_glowPass;
 uniform float u_dark;
-uniform float u_bloom;
-uniform float u_glowFade;
-out vec4 outColor;
+out vec4 o;
 void main() {
-  float d = length(v_uv);
-  float a = 0.0;
-  if (v_pass < 0.5) {
-    float g = exp(-d * d * 4.5) * (1.0 - smoothstep(0.7, 1.0, d));
-    a = g * v_glowA * (u_dark > 0.5 ? 0.62 : 0.30) * u_bloom;
-  } else if (v_pass < 1.5) {
-    a = (1.0 - smoothstep(0.42, 1.0, d)) * v_coreA;
-  } else if (v_pass < 2.5) {
-    float ring = smoothstep(0.6, 0.72, d) * (1.0 - smoothstep(0.84, 0.98, d));
-    a = ring * v_glowA;
-  } else {
-    float g = exp(-d * d * 2.4) * (1.0 - smoothstep(0.55, 1.0, d));
-    a = g * v_glowA * (u_dark > 0.5 ? 1.0 : 0.55) * u_bloom * u_glowFade;
-  }
-  // Clamp the bloom so overlapping sprites stay coloured instead of clipping to white.
-  a = clamp(a, 0.0, 0.92);
-  if (a <= 0.001) discard;
-  outColor = vec4(v_col * a, a);
+    float d = length(v_uv);
+    if (d > 1.0) discard;
+    if (u_glowPass > 0.5) {
+        float g = exp(-d * d * 4.5) * (1.0 - smoothstep(0.7, 1.0, d));
+        float a = g * v_color.a * (u_dark > 0.5 ? 0.62 : 0.3) * min(1.0, v_glow);
+        o = u_dark > 0.5 ? vec4(v_color.rgb * a, 0.0) : vec4(v_color.rgb * a, a);
+        return;
+    }
+    float a = (1.0 - smoothstep(0.76, 1.0, d)) * v_color.a;
+    if (a < 0.01) discard;
+    o = vec4(v_color.rgb * a, a);
 }`;
 
-const VS_EDGE = `#version 300 es
+export const VS_EDGE = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_corner;
 layout(location=1) in vec3 a_a;
 layout(location=2) in vec3 a_b;
-layout(location=3) in vec3 a_col;
-layout(location=4) in float a_alpha;
-layout(location=5) in float a_width;
-layout(location=6) in float a_pulse;
-layout(location=7) in float a_seed;
-uniform mat4 u_view;
-uniform mat4 u_proj;
-uniform vec2 u_res;
-uniform float u_scale;
-out vec3 v_col;
-out float v_alpha;
-out float v_across;
+layout(location=3) in vec4 a_color;
+layout(location=4) in float a_width;
+layout(location=5) in float a_flags;
+uniform mat4 u_m;
+uniform vec2 u_view;
+uniform float u_flat;
+out vec4 v_color;
 out float v_t;
-out float v_pulse;
+out float v_len;
+out float v_side;
+out float v_half;
+out float v_flags;
 out float v_seed;
 void main() {
-  vec4 ca = u_proj * u_view * vec4(a_a * u_scale, 1.0);
-  vec4 cb = u_proj * u_view * vec4(a_b * u_scale, 1.0);
-  float eps = 0.08;
-  if (ca.w < eps && cb.w < eps) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    v_col = a_col; v_alpha = 0.0; v_across = 0.0; v_t = 0.0; v_pulse = 0.0; v_seed = 0.0;
-    return;
-  }
-  if (ca.w < eps) ca = mix(ca, cb, (eps - ca.w) / (cb.w - ca.w));
-  else if (cb.w < eps) cb = mix(cb, ca, (eps - cb.w) / (ca.w - cb.w));
-  vec2 sa = ca.xy / ca.w * u_res * 0.5;
-  vec2 sb = cb.xy / cb.w * u_res * 0.5;
-  vec2 dir = sb - sa;
-  float len = length(dir);
-  dir = len > 0.0001 ? dir / len : vec2(1.0, 0.0);
-  vec2 nrm = vec2(-dir.y, dir.x);
-  float along = a_corner.y;
-  vec4 c = mix(ca, cb, along);
-  vec2 sp = mix(sa, sb, along) + nrm * a_corner.x * a_width * 0.5;
-  c.xy = sp * 2.0 / u_res * c.w;
-  gl_Position = c;
-  v_col = a_col;
-  v_alpha = a_alpha;
-  v_across = a_corner.x;
-  v_t = along;
-  v_pulse = a_pulse;
-  v_seed = a_seed;
+    vec4 ca = u_m * vec4(a_a, 1.0);
+    vec4 cb = u_m * vec4(a_b, 1.0);
+    // Behind the camera is a 3D notion: the flat sheet's w is always 1.
+    if (a_color.a < 0.004 || a_width <= 0.0 || (u_flat < 0.5 && (ca.w < 4.0 || cb.w < 4.0))) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    vec2 half_view = u_view * 0.5;
+    vec2 sa = ca.xy / ca.w * half_view;
+    vec2 sb = cb.xy / cb.w * half_view;
+    vec2 dir = sb - sa;
+    float len = max(length(dir), 0.0001);
+    dir /= len;
+    vec2 nrm = vec2(-dir.y, dir.x);
+    float w = a_width * 0.5 + 1.0;
+    vec2 s = mix(sa, sb, a_corner.x) + nrm * a_corner.y * w;
+    float z = mix(ca.z / ca.w, cb.z / cb.w, a_corner.x);
+    gl_Position = vec4(s / half_view, z, 1.0);
+    v_color = a_color;
+    v_t = a_corner.x;
+    v_len = len;
+    v_side = a_corner.y * w;
+    v_half = a_width * 0.5;
+    v_flags = a_flags;
+    v_seed = float(gl_InstanceID);
 }`;
 
-const FS_EDGE = `#version 300 es
+export const FS_EDGE = `#version 300 es
 precision highp float;
-in vec3 v_col;
-in float v_alpha;
-in float v_across;
+in vec4 v_color;
 in float v_t;
-in float v_pulse;
+in float v_len;
+in float v_side;
+in float v_half;
+in float v_flags;
 in float v_seed;
 uniform float u_time;
-uniform float u_dark;
-out vec4 outColor;
+uniform vec3 u_light;
+out vec4 o;
 void main() {
-  float edge = 1.0 - smoothstep(0.42, 1.0, abs(v_across));
-  float a = v_alpha * edge;
-  vec3 col = v_col;
-  if (v_pulse > 0.5) {
-    float u = fract(u_time / 2600.0 + v_seed * 0.137);
-    float u2 = fract(u + 0.5);
-    float w = 0.06;
-    float d1 = (v_t - u) / w;
-    float d2 = (v_t - u2) / w;
-    float p = clamp(exp(-d1 * d1) + exp(-d2 * d2), 0.0, 1.0);
-    col = mix(col, vec3(1.0), 0.55 * p);
-    a = max(a, p * edge * (u_dark > 0.5 ? 0.8 : 0.5));
-  }
-  if (a <= 0.001) discard;
-  outColor = vec4(col * a, a);
+    float dashed = mod(v_flags, 2.0);
+    float travel = mod(floor(v_flags / 2.0), 2.0);
+    float alpha = v_color.a * (1.0 - smoothstep(v_half, v_half + 0.9, abs(v_side)));
+    if (dashed > 0.5 && mod(v_t * v_len, 9.0) > 4.5) discard;
+    vec3 rgb = v_color.rgb;
+    if (travel > 0.5) {
+        float u1 = fract(u_time / 2600.0 + v_seed * 0.137);
+        float u2 = fract(u1 + 0.5);
+        float k = v_len / 10.0;
+        float glow = exp(-pow((v_t - u1) * k, 2.0)) + exp(-pow((v_t - u2) * k, 2.0));
+        rgb = mix(rgb, u_light, clamp(glow, 0.0, 1.0) * 0.65);
+        alpha = min(1.0, alpha + glow * 0.55);
+    }
+    if (alpha < 0.004) discard;
+    o = vec4(rgb * alpha, alpha);
 }`;
 
-function pushInst(
-  arr: Float32Array,
-  o: number,
-  x: number,
-  y: number,
-  z: number,
-  r: number,
-  g: number,
-  b: number,
-  glowA: number,
-  coreA: number,
-  size: number,
-  glow: number,
-): number {
-  arr[o++] = x;
-  arr[o++] = y;
-  arr[o++] = z;
-  arr[o++] = r;
-  arr[o++] = g;
-  arr[o++] = b;
-  arr[o++] = glowA;
-  arr[o++] = coreA;
-  arr[o++] = size;
-  arr[o++] = glow;
-  return o;
+export const VS_NEBULA = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_corner;
+layout(location=1) in vec3 a_centre;
+layout(location=2) in float a_radius;
+layout(location=3) in vec4 a_color;
+uniform mat4 u_m;
+uniform vec2 u_view;
+uniform float u_focal;
+uniform float u_flat;
+out vec2 v_uv;
+out vec4 v_color;
+void main() {
+    vec4 clip = u_m * vec4(a_centre, 1.0);
+    if ((u_flat < 0.5 && clip.w < 4.0) || a_color.a < 0.002 || a_radius <= 0.0) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    float scale = u_flat > 0.5 ? u_focal : u_focal / clip.w;
+    vec2 offset = a_corner * a_radius * scale * 2.0 / u_view;
+    gl_Position = vec4(clip.xy + offset * clip.w, clip.z, clip.w);
+    v_uv = a_corner;
+    v_color = a_color;
+}`;
+
+export const FS_NEBULA = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+in vec4 v_color;
+uniform float u_dark;
+out vec4 o;
+void main() {
+    float d = length(v_uv);
+    if (d > 1.0) discard;
+    float a = v_color.a * exp(-d * d * 2.4) * (1.0 - smoothstep(0.72, 1.0, d));
+    o = u_dark > 0.5 ? vec4(v_color.rgb * a, 0.0) : vec4(v_color.rgb * a, a);
+}`;
+
+export const VS_STAR = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 a_star;
+uniform mat4 u_m;
+uniform vec3 u_target;
+uniform float u_dpr;
+out float v_b;
+void main() {
+    gl_Position = u_m * vec4(a_star.xyz + u_target, 1.0);
+    gl_PointSize = (a_star.w < 0.9 ? 1.0 : 1.7) * u_dpr;
+    v_b = 0.12 + a_star.w * 0.3;
+}`;
+
+export const FS_STAR = `#version 300 es
+precision highp float;
+in float v_b;
+uniform vec3 u_star;
+out vec4 o;
+void main() {
+    o = vec4(u_star * v_b, 0.0);
+}`;
+
+export const STAR_COUNT = 260;
+
+/** Sprite quad for nodes/nebulae/stars: `a_corner` spans [-1, 1] on both axes. */
+export const SPRITE_QUAD = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+/** Edge quad: `a_corner.x` runs 0→1 along the bond, `a_corner.y` is ±1 across it (ZF `FSt`). */
+export const EDGE_QUAD = new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]);
+
+/** Star sphere (`USt`): deterministic LCG, radius 1500·(1..1.7). */
+export function makeStars(count = STAR_COUNT, radius = 1500): Float32Array {
+  const out = new Float32Array(count * 4);
+  let r = 99;
+  const next = () => {
+    r = (Math.imul(r, 1664525) + 1013904223) >>> 0;
+    return r / 4294967296;
+  };
+  for (let i = 0; i < count; i++) {
+    const a = next() * Math.PI * 2;
+    const s = Math.acos(2 * next() - 1);
+    const l = radius * (1 + next() * 0.7);
+    out[i * 4] = Math.cos(a) * Math.sin(s) * l;
+    out[i * 4 + 1] = Math.cos(s) * l;
+    out[i * 4 + 2] = Math.sin(a) * Math.sin(s) * l;
+    out[i * 4 + 3] = next();
+  }
+  return out;
 }
 
 export interface GlFrame {
-  now: number;
-  /** World scale for the 900 ms entrance settle (1 = settled). */
-  scale: number;
-  /** Accumulation clamp in [0.55, 1]; drops as node count grows. */
-  bloom: number;
+  width: number;
+  height: number;
+  dpr: number;
+  camera: Cam3;
+  matrix: Float32Array;
+  theme: ZfTheme;
+  n: number;
+  positions: Float32Array;
+  positionsVersion: number;
+  paint: PaintBuffers;
+  paintVersion: number;
+  edgeIndex: Uint32Array;
+  edgeVersion: number;
+  nebulae: Nebulae;
+  stars: boolean;
+  time: number;
+}
+
+interface Program {
+  program: WebGLProgram;
+  uniforms: Record<string, WebGLUniformLocation | null>;
+}
+
+function compileProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string, names: string[]): Program {
+  const make = (type: number, src: string) => {
+    const sh = gl.createShader(type);
+    if (!sh) throw new Error("could not create a shader");
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(sh);
+      gl.deleteShader(sh);
+      throw new Error(`shader: ${log ?? "unknown error"}`);
+    }
+    return sh;
+  };
+  const v = make(gl.VERTEX_SHADER, vsSrc);
+  const f = make(gl.FRAGMENT_SHADER, fsSrc);
+  const program = gl.createProgram();
+  if (!program) throw new Error("could not create a program");
+  gl.attachShader(program, v);
+  gl.attachShader(program, f);
+  gl.linkProgram(program);
+  gl.deleteShader(v);
+  gl.deleteShader(f);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(program);
+    gl.deleteProgram(program);
+    throw new Error(`program: ${log ?? "unknown error"}`);
+  }
+  const uniforms: Record<string, WebGLUniformLocation | null> = {};
+  for (const n of names) uniforms[n] = gl.getUniformLocation(program, n);
+  return { program, uniforms };
 }
 
 export class Gl3dRenderer {
   readonly canvas: HTMLCanvasElement;
-  private gl: WebGL2RenderingContext | null = null;
-  private ok = false;
-  private spriteProg: WebGLProgram | null = null;
-  private edgeProg: WebGLProgram | null = null;
-  private spriteLoc: Record<string, WebGLUniformLocation | null> = {};
-  private edgeLoc: Record<string, WebGLUniformLocation | null> = {};
-  private quadBuf: WebGLBuffer | null = null;
-  private nodeBuf: WebGLBuffer | null = null;
-  private dynBuf: WebGLBuffer | null = null;
-  private ringBuf: WebGLBuffer | null = null;
-  private nebBuf: WebGLBuffer | null = null;
-  private edgeBuf: WebGLBuffer | null = null;
-  private hoverBuf: WebGLBuffer | null = null;
-  private nodeVao: WebGLVertexArrayObject | null = null;
-  private dynVao: WebGLVertexArrayObject | null = null;
-  private ringVao: WebGLVertexArrayObject | null = null;
-  private nebVao: WebGLVertexArrayObject | null = null;
-  private edgeVao: WebGLVertexArrayObject | null = null;
-  private hoverVao: WebGLVertexArrayObject | null = null;
+  private gl: WebGL2RenderingContext;
+  readonly kind = "webgl2" as const;
+  drawCalls = 0;
+  private buffers: WebGLBuffer[] = [];
+  private vaos: WebGLVertexArrayObject[] = [];
+  private programs: Program[] = [];
+  private nodes: Program;
+  private edges: Program;
+  private nebula: Program;
+  private star: Program;
+  private bPos: WebGLBuffer;
+  private bColor: WebGLBuffer;
+  private bSize: WebGLBuffer;
+  private bGlow: WebGLBuffer;
+  private bEdgeA: WebGLBuffer;
+  private bEdgeB: WebGLBuffer;
+  private bEdgeColor: WebGLBuffer;
+  private bEdgeWidth: WebGLBuffer;
+  private bEdgeFlags: WebGLBuffer;
+  private bNebCentre: WebGLBuffer;
+  private bNebRadius: WebGLBuffer;
+  private bNebColor: WebGLBuffer;
+  private bStars: WebGLBuffer;
+  private vaoNodes: WebGLVertexArrayObject;
+  private vaoEdges: WebGLVertexArrayObject;
+  private vaoNebula: WebGLVertexArrayObject;
+  private vaoStars: WebGLVertexArrayObject;
+  private starCount = 0;
+  private seen = { positions: -1, paint: -1, edges: -1, nebulae: -1, n: -1 };
+  private edgeA = new Float32Array(0);
+  private edgeB = new Float32Array(0);
+  private lost = false;
+  private onLost = (ev: Event) => {
+    ev.preventDefault();
+    this.lost = true;
+  };
+  onContextLost?: () => void;
 
-  private layout: GraphLayout | null = null;
-  private nodeInst = new Float32Array(0);
-  private edgeInst = new Float32Array(0);
-  private dynInst = new Float32Array(0);
-  private ringInst = new Float32Array(0);
-  private nebInst = new Float32Array(0);
-  private hoverInst = new Float32Array(INST_FLOATS);
-  private order = new Uint32Array(0);
-  private depth = new Float32Array(0);
-  private fresh: number[] = [];
-  private pulseSeed = new Map<string, number>();
-  private nebCount = 0;
-  private W = 1200;
-  private H = 834;
-  private cmp = (a: number, b: number) => this.depth[a] - this.depth[b];
-  lastDrawCalls = 0;
-
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.canvas = canvas;
-    let gl: WebGL2RenderingContext | null = null;
-    try {
-      gl = canvas.getContext("webgl2", {
-        antialias: false,
-        alpha: true,
-        premultipliedAlpha: true,
-        preserveDrawingBuffer: true,
-      }) as WebGL2RenderingContext | null;
-    } catch {
-      gl = null;
-    }
-    if (!gl) return;
     this.gl = gl;
-    const compile = (type: number, src: string) => {
-      const sh = gl.createShader(type);
-      if (!sh) return null;
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        console.error("[graph3d] shader:", gl.getShaderInfoLog(sh));
-        gl.deleteShader(sh);
-        return null;
-      }
-      return sh;
-    };
-    const program = (vs: string, fs: string) => {
-      const v = compile(gl.VERTEX_SHADER, vs);
-      const f = compile(gl.FRAGMENT_SHADER, fs);
-      if (!v || !f) {
-        if (v) gl.deleteShader(v);
-        if (f) gl.deleteShader(f);
-        return null;
-      }
-      const p = gl.createProgram();
-      if (!p) return null;
-      gl.attachShader(p, v);
-      gl.attachShader(p, f);
-      gl.linkProgram(p);
-      gl.deleteShader(v);
-      gl.deleteShader(f);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-        console.error("[graph3d] link:", gl.getProgramInfoLog(p));
-        gl.deleteProgram(p);
-        return null;
-      }
-      return p;
-    };
-    this.spriteProg = program(VS_SPR, FS_SPR);
-    this.edgeProg = program(VS_EDGE, FS_EDGE);
-    if (!this.spriteProg || !this.edgeProg) return;
-    for (const u of ["u_view", "u_proj", "u_res", "u_focal", "u_pass", "u_dark", "u_scale", "u_bloom", "u_glowFade"]) {
-      this.spriteLoc[u] = gl.getUniformLocation(this.spriteProg, u);
-    }
-    for (const u of ["u_view", "u_proj", "u_res", "u_scale", "u_time", "u_dark"]) {
-      this.edgeLoc[u] = gl.getUniformLocation(this.edgeProg, u);
-    }
-    this.quadBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    this.ok = true;
-  }
+    this.nodes = compileProgram(gl, VS_NODE, FS_NODE, ["u_m", "u_view", "u_focal", "u_flat", "u_glowPass", "u_dark"]);
+    this.edges = compileProgram(gl, VS_EDGE, FS_EDGE, ["u_m", "u_view", "u_flat", "u_time", "u_light"]);
+    this.nebula = compileProgram(gl, VS_NEBULA, FS_NEBULA, ["u_m", "u_view", "u_focal", "u_flat", "u_dark"]);
+    this.star = compileProgram(gl, VS_STAR, FS_STAR, ["u_m", "u_target", "u_dpr", "u_star"]);
+    this.programs = [this.nodes, this.edges, this.nebula, this.star];
 
-  isOk(): boolean {
-    return this.ok;
-  }
-
-  private makeSpriteVao(buf: WebGLBuffer): WebGLVertexArrayObject | null {
-    const gl = this.gl;
-    if (!gl) return null;
-    const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
-    gl.enableVertexAttribArray(6);
-    gl.vertexAttribPointer(6, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    const stride = INST_BYTES;
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
-    gl.vertexAttribDivisor(0, 1);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
-    gl.vertexAttribDivisor(1, 1);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, stride, 24);
-    gl.vertexAttribDivisor(2, 1);
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 28);
-    gl.vertexAttribDivisor(3, 1);
-    gl.enableVertexAttribArray(4);
-    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, stride, 32);
-    gl.vertexAttribDivisor(4, 1);
-    gl.enableVertexAttribArray(5);
-    gl.vertexAttribPointer(5, 1, gl.FLOAT, false, stride, 36);
-    gl.vertexAttribDivisor(5, 1);
-    gl.bindVertexArray(null);
-    return vao;
-  }
-
-  private disposeBuffers(): void {
-    const gl = this.gl;
-    if (!gl) return;
-    for (const b of [this.nodeBuf, this.dynBuf, this.ringBuf, this.nebBuf, this.edgeBuf, this.hoverBuf]) {
-      if (b) gl.deleteBuffer(b);
-    }
-    for (const v of [this.nodeVao, this.dynVao, this.ringVao, this.nebVao, this.edgeVao, this.hoverVao]) {
-      if (v) gl.deleteVertexArray(v);
-    }
-    this.nodeBuf = this.dynBuf = this.ringBuf = this.nebBuf = this.edgeBuf = this.hoverBuf = null;
-    this.nodeVao = this.dynVao = this.ringVao = this.nebVao = this.edgeVao = this.hoverVao = null;
-  }
-
-  setLayout(layout: GraphLayout): void {
-    this.layout = layout;
-    const n = layout.nodes.length;
-    const e = layout.edges.length;
-    this.nodeInst = new Float32Array(Math.max(1, n) * INST_FLOATS);
-    this.edgeInst = new Float32Array(Math.max(1, e) * EDGE_FLOATS);
-    this.dynInst = new Float32Array((layout.pulses.length * 2 + 2) * INST_FLOATS);
-    this.order = new Uint32Array(n);
-    this.depth = new Float32Array(n);
-    this.fresh = [];
-    this.pulseSeed.clear();
-    for (const pe of layout.pulses) {
-      const key = pe.a < pe.b ? `${pe.a}:${pe.b}` : `${pe.b}:${pe.a}`;
-      this.pulseSeed.set(key, pe.seed);
-    }
-    for (const node of layout.nodes) if (node.fresh) this.fresh.push(node.i);
-    this.ringInst = new Float32Array((this.fresh.length + 1) * INST_FLOATS);
-    this.nebInst = new Float32Array((layout.regions.length + 2) * INST_FLOATS);
-
-    const gl = this.gl;
-    if (!gl || !this.ok) return;
-    this.disposeBuffers();
-    const alloc = (bytes: number, usage: number) => {
+    const buffer = () => {
       const b = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      gl.bufferData(gl.ARRAY_BUFFER, Math.max(4, bytes), usage);
+      if (!b) throw new Error("could not create a buffer");
+      this.buffers.push(b);
       return b;
     };
-    this.nodeBuf = alloc(n * INST_BYTES, gl.DYNAMIC_DRAW);
-    this.dynBuf = alloc(this.dynInst.byteLength, gl.DYNAMIC_DRAW);
-    this.ringBuf = alloc(this.ringInst.byteLength, gl.DYNAMIC_DRAW);
-    this.nebBuf = alloc(this.nebInst.byteLength, gl.STATIC_DRAW);
-    this.edgeBuf = alloc(e * EDGE_BYTES, gl.DYNAMIC_DRAW);
-    this.hoverBuf = alloc(INST_BYTES, gl.DYNAMIC_DRAW);
-    this.nodeVao = this.makeSpriteVao(this.nodeBuf);
-    this.dynVao = this.makeSpriteVao(this.dynBuf);
-    this.ringVao = this.makeSpriteVao(this.ringBuf);
-    this.nebVao = this.makeSpriteVao(this.nebBuf);
-    this.hoverVao = this.makeSpriteVao(this.hoverBuf);
-
-    // Edge VAO: quad corner (loc 0) + 13-float instance.
-    this.edgeVao = gl.createVertexArray();
-    gl.bindVertexArray(this.edgeVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeBuf);
-    const stride = EDGE_BYTES;
-    const attr = (loc: number, size: number, offset: number) => {
+    const vao = () => {
+      const v = gl.createVertexArray();
+      if (!v) throw new Error("could not create a vertex array");
+      this.vaos.push(v);
+      return v;
+    };
+    const spriteQuad = buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, spriteQuad);
+    gl.bufferData(gl.ARRAY_BUFFER, SPRITE_QUAD, gl.STATIC_DRAW);
+    const edgeQuad = buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, edgeQuad);
+    gl.bufferData(gl.ARRAY_BUFFER, EDGE_QUAD, gl.STATIC_DRAW);
+    const attrib = (loc: number, buf: WebGLBuffer, size: number, divisor: number) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
-      gl.vertexAttribDivisor(loc, 1);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(loc, divisor);
     };
-    attr(1, 3, 0);
-    attr(2, 3, 12);
-    attr(3, 3, 24);
-    attr(4, 1, 36);
-    attr(5, 1, 40);
-    attr(6, 1, 44);
-    attr(7, 1, 48);
+
+    this.bPos = buffer();
+    this.bColor = buffer();
+    this.bSize = buffer();
+    this.bGlow = buffer();
+    this.vaoNodes = vao();
+    gl.bindVertexArray(this.vaoNodes);
+    attrib(0, spriteQuad, 2, 0);
+    attrib(1, this.bPos, 3, 1);
+    attrib(2, this.bColor, 4, 1);
+    attrib(3, this.bSize, 1, 1);
+    attrib(4, this.bGlow, 1, 1);
+
+    this.bEdgeA = buffer();
+    this.bEdgeB = buffer();
+    this.bEdgeColor = buffer();
+    this.bEdgeWidth = buffer();
+    this.bEdgeFlags = buffer();
+    this.vaoEdges = vao();
+    gl.bindVertexArray(this.vaoEdges);
+    attrib(0, edgeQuad, 2, 0);
+    attrib(1, this.bEdgeA, 3, 1);
+    attrib(2, this.bEdgeB, 3, 1);
+    attrib(3, this.bEdgeColor, 4, 1);
+    attrib(4, this.bEdgeWidth, 1, 1);
+    attrib(5, this.bEdgeFlags, 1, 1);
+
+    this.bNebCentre = buffer();
+    this.bNebRadius = buffer();
+    this.bNebColor = buffer();
+    this.vaoNebula = vao();
+    gl.bindVertexArray(this.vaoNebula);
+    attrib(0, spriteQuad, 2, 0);
+    attrib(1, this.bNebCentre, 3, 1);
+    attrib(2, this.bNebRadius, 1, 1);
+    attrib(3, this.bNebColor, 4, 1);
+
+    this.bStars = buffer();
+    this.vaoStars = vao();
+    gl.bindVertexArray(this.vaoStars);
+    attrib(0, this.bStars, 4, 0);
     gl.bindVertexArray(null);
 
-    // Static nebula instances: one billboard per region + two cool washes.
-    let o = 0;
-    for (const reg of layout.regions) {
-      const c = rgb01(reg.color);
-      o = pushInst(this.nebInst, o, reg.cx, -reg.cy, reg.cz, c[0], c[1], c[2], 0.17, 0, 150, 1);
-    }
-    const accentHex = (typeof document !== "undefined" && getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()) || "#7c83ff";
-    let c = rgb01(accentHex);
-    o = pushInst(this.nebInst, o, -130, 120, -60, c[0], c[1], c[2], 0.09, 0, 420, 1);
-    c = rgb01("#efe6d6");
-    o = pushInst(this.nebInst, o, 150, -130, 80, c[0], c[1], c[2], 0.055, 0, 400, 1);
-    this.nebCount = o / INST_FLOATS;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.nebBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.nebInst, 0, o);
+    canvas.addEventListener("webglcontextlost", this.onLost);
   }
 
-  resize(W: number, H: number, DPR: number): void {
-    this.W = W;
-    this.H = H;
-    this.canvas.width = Math.round(W * DPR);
-    this.canvas.height = Math.round(H * DPR);
-    if (this.gl) this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+  get isLost(): boolean {
+    return this.lost;
   }
 
-  render(cam: Cam3, state: GraphViewState, options: GraphOptions, M: CamMatrices, frame: GlFrame): number {
-    const gl = this.gl;
-    const layout = this.layout;
-    if (!gl || !this.ok || !layout) return 0;
-    const nodes = layout.nodes;
-    const day = state.day;
-    const W = this.W;
-    const H = this.H;
-    const sc = frame.scale;
-    let draws = 0;
-    const additiveBlend = () => {
-      if (day) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      else gl.blendFunc(gl.ONE, gl.ONE);
-    };
-    const coreBlend = () => {
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    };
+  resize(width: number, height: number, dpr: number): void {
+    const w = Math.max(1, Math.round(width * dpr));
+    const h = Math.max(1, Math.round(height * dpr));
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
+  }
 
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    gl.enable(gl.BLEND);
-    additiveBlend();
-
-    // View-space depth for the painter's sort.
-    const view = M.view;
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i];
-      this.depth[i] = view[2] * n.wx + view[6] * n.wy + view[10] * n.wz + view[14];
-      this.order[i] = i;
+  private upload(e: GlFrame): void {
+    const { gl } = this;
+    const { n, positions, paint, edgeIndex } = e;
+    const s = edgeIndex.length / 2;
+    const layoutChanged = this.seen.n !== n || this.seen.edges !== e.edgeVersion;
+    if (this.edgeA.length !== s * 3) {
+      this.edgeA = new Float32Array(s * 3);
+      this.edgeB = new Float32Array(s * 3);
     }
-
-    // 1. Edges (instanced quads, 0.75–0.95 px wide, pulse light in the fragment shader).
-    if (options.edges && layout.edges.length) {
-      let o = 0;
-      const ei = this.edgeInst;
-      for (let k = 0; k < layout.edges.length; k++) {
-        const e = layout.edges[k];
-        const a = nodes[e.a];
-        const b = nodes[e.b];
-        const m = Math.min(multFor(a, state), multFor(b, state));
-        if (m <= 0) continue;
-        const col = rgb01(colOf(e.color, day));
-        const alpha = clamp(e.alpha * (day ? 1.5 : 1) * m * m, 0, 1);
-        const key = e.a < e.b ? `${e.a}:${e.b}` : `${e.b}:${e.a}`;
-        const seed = this.pulseSeed.get(key);
-        ei[o++] = a.wx;
-        ei[o++] = a.wy;
-        ei[o++] = a.wz;
-        ei[o++] = b.wx;
-        ei[o++] = b.wy;
-        ei[o++] = b.wz;
-        ei[o++] = col[0];
-        ei[o++] = col[1];
-        ei[o++] = col[2];
-        ei[o++] = alpha;
-        ei[o++] = e.w * (day ? 1.15 : 1.0);
-        ei[o++] = seed !== undefined && !state.reduced ? 1 : 0;
-        ei[o++] = seed ?? 0;
+    if (layoutChanged || this.seen.positions !== e.positionsVersion) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bPos);
+      gl.bufferData(gl.ARRAY_BUFFER, positions.subarray(0, n * 3), gl.DYNAMIC_DRAW);
+      for (let c = 0; c < s; c++) {
+        const a = edgeIndex[c * 2] * 3;
+        const b = edgeIndex[c * 2 + 1] * 3;
+        this.edgeA[c * 3] = positions[a];
+        this.edgeA[c * 3 + 1] = positions[a + 1];
+        this.edgeA[c * 3 + 2] = positions[a + 2];
+        this.edgeB[c * 3] = positions[b];
+        this.edgeB[c * 3 + 1] = positions[b + 1];
+        this.edgeB[c * 3 + 2] = positions[b + 2];
       }
-      const edgeCount = o / EDGE_FLOATS;
-      if (edgeCount > 0) {
-        gl.useProgram(this.edgeProg);
-        gl.uniformMatrix4fv(this.edgeLoc.u_view, false, M.view);
-        gl.uniformMatrix4fv(this.edgeLoc.u_proj, false, M.proj);
-        gl.uniform2f(this.edgeLoc.u_res, W, H);
-        gl.uniform1f(this.edgeLoc.u_scale, sc);
-        gl.uniform1f(this.edgeLoc.u_time, state.reduced ? 0 : frame.now);
-        gl.uniform1f(this.edgeLoc.u_dark, day ? 0 : 1);
-        gl.bindVertexArray(this.edgeVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeBuf);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ei, 0, o);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, edgeCount);
-        draws++;
-      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bEdgeA);
+      gl.bufferData(gl.ARRAY_BUFFER, this.edgeA, gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bEdgeB);
+      gl.bufferData(gl.ARRAY_BUFFER, this.edgeB, gl.DYNAMIC_DRAW);
+      this.seen.positions = e.positionsVersion;
     }
-
-    gl.useProgram(this.spriteProg);
-    gl.uniformMatrix4fv(this.spriteLoc.u_view, false, M.view);
-    gl.uniformMatrix4fv(this.spriteLoc.u_proj, false, M.proj);
-    gl.uniform2f(this.spriteLoc.u_res, W, H);
-    gl.uniform1f(this.spriteLoc.u_focal, M.f);
-    gl.uniform1f(this.spriteLoc.u_dark, day ? 0 : 1);
-    gl.uniform1f(this.spriteLoc.u_bloom, frame.bloom);
-    const glowFade = clamp((cam.dist - 120) / 560, 0.16, 1);
-
-    // 2. Nebula billboards (unscaled during the entrance; fade out as the camera closes in).
-    if (this.nebCount > 0) {
-      gl.uniform1f(this.spriteLoc.u_glowFade, glowFade);
-      gl.uniform1f(this.spriteLoc.u_scale, 1);
-      gl.uniform1f(this.spriteLoc.u_pass, 3);
-      gl.bindVertexArray(this.nebVao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nebCount);
-      draws++;
+    if (layoutChanged || this.seen.paint !== e.paintVersion) {
+      const put = (buf: WebGLBuffer, data: Float32Array) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      };
+      put(this.bColor, paint.nodeColor.subarray(0, n * 4));
+      put(this.bSize, paint.nodeSize.subarray(0, n));
+      put(this.bGlow, paint.nodeGlow.subarray(0, n));
+      put(this.bEdgeColor, paint.edgeColor.subarray(0, s * 4));
+      put(this.bEdgeWidth, paint.edgeWidth.subarray(0, s));
+      put(this.bEdgeFlags, paint.edgeFlags.subarray(0, s));
+      this.seen.paint = e.paintVersion;
     }
-    gl.uniform1f(this.spriteLoc.u_glowFade, 1);
-
-    // 3–4. Nodes, depth-sorted back to front (farthest / most negative view-z first).
-    this.order.sort(this.cmp);
-    const ni = this.nodeInst;
-    let o = 0;
-    const lodThin = cam.dist > 1400 && nodes.length > 2500;
-    for (let q = 0; q < nodes.length; q++) {
-      const n = nodes[this.order[q]];
-      const m = multFor(n, state);
-      if (m <= 0) continue;
-      if (lodThin && n.kind === "field" && !n.fresh && (n.i & 1) === 1) continue;
-      const baseHex = nodeBaseHex(n, options.colourBy);
-      const coreCol = rgb01(colOf(baseHex, day), day ? 0 : n.kind === "field" ? 0.28 : 0.36);
-      const gk = n.kind === "hub" ? GLOW_HUB : n.kind === "field" ? GLOW_FIELD : GLOW_CLUSTER;
-      const baseA = n.alpha * m;
-      const glowA = clamp(baseA * (day ? 0.9 : gk) * glowFade, 0, 1);
-      const coreA = clamp(baseA * (day ? 1 : 0.96), 0, 1);
-      o = pushInst(ni, o, n.wx, n.wy, n.wz, coreCol[0], coreCol[1], coreCol[2], glowA, coreA, n.r, n.glow);
+    if (this.seen.nebulae !== e.nebulae.version) {
+      const c = e.nebulae;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bNebCentre);
+      gl.bufferData(gl.ARRAY_BUFFER, c.centre.subarray(0, c.count * 3), gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bNebRadius);
+      gl.bufferData(gl.ARRAY_BUFFER, c.radius.subarray(0, c.count), gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bNebColor);
+      gl.bufferData(gl.ARRAY_BUFFER, c.color.subarray(0, c.count * 4), gl.DYNAMIC_DRAW);
+      this.seen.nebulae = c.version;
     }
-    const nodeCount = o / INST_FLOATS;
-    gl.uniform1f(this.spriteLoc.u_scale, sc);
-    gl.bindVertexArray(this.nodeVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.nodeBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ni, 0, o);
-    gl.uniform1f(this.spriteLoc.u_pass, 0);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nodeCount);
-    draws++;
-    // Cores occlude rather than add: overlapping cores keep their hue instead of clipping to white.
-    coreBlend();
-    gl.uniform1f(this.spriteLoc.u_pass, 1);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nodeCount);
-    draws++;
-    additiveBlend();
+    this.seen.n = n;
+    this.seen.edges = e.edgeVersion;
+  }
 
-    // 5–6. Edge light pulses (2600 ms, two per edge half a cycle apart) + hover halo.
-    const di = this.dynInst;
+  render(e: GlFrame): void {
+    if (this.lost) return;
+    const { gl } = this;
+    this.upload(e);
+    const { theme, camera, matrix } = e;
+    const view = [e.width, e.height];
+    const focal = focalForView(camera, e.width, e.height);
+    const flat = camera.flat ? 1 : 0;
+    const dark = theme.dark ? 1 : 0;
+    const edgeCount = e.edgeIndex.length / 2;
     let d = 0;
-    if (!state.reduced) {
-      for (let k = 0; k < layout.pulses.length; k++) {
-        const pe = layout.pulses[k];
-        const a = nodes[pe.a];
-        const b = nodes[pe.b];
-        const m = Math.min(multFor(a, state), multFor(b, state));
-        if (m < 0.5) continue;
-        const col = rgb01(colOf(pe.color, day), day ? 0 : 0.5);
-        const u1 = ((frame.now / 2600 + pe.seed * 0.137) % 1 + 1) % 1;
-        for (let p = 0; p < 2; p++) {
-          const u = p === 0 ? u1 : (u1 + 0.5) % 1;
-          d = pushInst(
-            di,
-            d,
-            a.wx + (b.wx - a.wx) * u,
-            a.wy + (b.wy - a.wy) * u,
-            a.wz + (b.wz - a.wz) * u,
-            col[0],
-            col[1],
-            col[2],
-            0.85,
-            0.95,
-            4.2,
-            1,
-          );
-        }
-      }
-    }
-    if (state.hover >= 0 && state.hover < nodes.length) {
-      const n = nodes[state.hover];
-      if (multFor(n, state) > 0) {
-        const col = rgb01(colOf(nodeBaseHex(n, options.colourBy), day), 0.25);
-        d = pushInst(di, d, n.wx, n.wy, n.wz, col[0], col[1], col[2], 0.9, 0, n.r * 1.5, 1);
-      }
-    }
-    if (d > 0) {
-      gl.bindVertexArray(this.dynVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.dynBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, di, 0, d);
-      gl.uniform1f(this.spriteLoc.u_pass, 0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d / INST_FLOATS);
-      draws++;
-      coreBlend();
-      gl.uniform1f(this.spriteLoc.u_pass, 1);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d / INST_FLOATS);
-      draws++;
-      additiveBlend();
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1);
+    gl.clearDepth(1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.DEPTH_TEST);
+
+    if (e.nebulae.count > 0) {
+      gl.useProgram(this.nebula.program);
+      gl.uniformMatrix4fv(this.nebula.uniforms.u_m, false, matrix);
+      gl.uniform2f(this.nebula.uniforms.u_view, view[0], view[1]);
+      gl.uniform1f(this.nebula.uniforms.u_focal, focal);
+      gl.uniform1f(this.nebula.uniforms.u_flat, flat);
+      gl.uniform1f(this.nebula.uniforms.u_dark, dark);
+      gl.bindVertexArray(this.vaoNebula);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, e.nebulae.count);
+      d++;
     }
 
-    // 7. Fresh-note rings (3200 ms, expanding 3→10 px equivalent).
-    if (!state.reduced && options.rings && this.fresh.length) {
-      const ri = this.ringInst;
-      let r = 0;
-      for (let k = 0; k < this.fresh.length; k++) {
-        const idx = this.fresh[k];
-        const n = nodes[idx];
-        const m = multFor(n, state);
-        if (m < 0.5) continue;
-        const col = rgb01(colOf(nodeBaseHex(n, options.colourBy), day));
-        const u = ((frame.now / 3200 + n.freshSeed) % 1 + 1) % 1;
-        const depth = Math.max(10, -this.depth[idx]);
-        const rad = ((3 + u * 7) * depth) / M.f * 1.6;
-        r = pushInst(ri, r, n.wx, n.wy, n.wz, col[0], col[1], col[2], (day ? 0.5 : 0.62) * (1 - u) * m, 0, rad, 0);
+    if (e.stars && dark && !flat) {
+      if (this.starCount === 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.bStars);
+        gl.bufferData(gl.ARRAY_BUFFER, makeStars(STAR_COUNT, 1500), gl.STATIC_DRAW);
+        this.starCount = STAR_COUNT;
       }
-      const ringCount = r / INST_FLOATS;
-      if (ringCount > 0) {
-        gl.uniform1f(this.spriteLoc.u_pass, 2);
-        gl.bindVertexArray(this.ringVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.ringBuf);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, ri, 0, r);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ringCount);
-        draws++;
-      }
+      gl.useProgram(this.star.program);
+      gl.uniformMatrix4fv(this.star.uniforms.u_m, false, matrix);
+      gl.uniform3f(this.star.uniforms.u_target, camera.tx, camera.ty, camera.tz);
+      gl.uniform1f(this.star.uniforms.u_dpr, e.dpr);
+      gl.uniform3f(this.star.uniforms.u_star, theme.text[0], theme.text[1], theme.text[2]);
+      gl.bindVertexArray(this.vaoStars);
+      gl.drawArrays(gl.POINTS, 0, this.starCount);
+      d++;
     }
 
-    // 8. Hover ring.
-    if (state.hover >= 0 && state.hover < nodes.length) {
-      const n = nodes[state.hover];
-      if (multFor(n, state) > 0) {
-        const depth = Math.max(10, -this.depth[state.hover]);
-        const rad = ((n.r * 2.4 + 4) * depth) / M.f * 1.5;
-        const hi = this.hoverInst;
-        pushInst(hi, 0, n.wx, n.wy, n.wz, day ? 0.1 : 0.95, day ? 0.13 : 0.95, day ? 0.18 : 1, 1, 0, rad, 0);
-        gl.uniform1f(this.spriteLoc.u_pass, 2);
-        gl.bindVertexArray(this.hoverVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.hoverBuf);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, hi, 0, INST_FLOATS);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
-        draws++;
-      }
+    if (edgeCount > 0) {
+      gl.useProgram(this.edges.program);
+      gl.uniformMatrix4fv(this.edges.uniforms.u_m, false, matrix);
+      gl.uniform2f(this.edges.uniforms.u_view, view[0], view[1]);
+      gl.uniform1f(this.edges.uniforms.u_flat, flat);
+      gl.uniform1f(this.edges.uniforms.u_time, e.time);
+      gl.uniform3f(this.edges.uniforms.u_light, theme.text[0], theme.text[1], theme.text[2]);
+      gl.bindVertexArray(this.vaoEdges);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, edgeCount);
+      d++;
+    }
+
+    if (e.n > 0) {
+      gl.useProgram(this.nodes.program);
+      gl.uniformMatrix4fv(this.nodes.uniforms.u_m, false, matrix);
+      gl.uniform2f(this.nodes.uniforms.u_view, view[0], view[1]);
+      gl.uniform1f(this.nodes.uniforms.u_focal, focal);
+      gl.uniform1f(this.nodes.uniforms.u_flat, flat);
+      gl.uniform1f(this.nodes.uniforms.u_dark, dark);
+      gl.bindVertexArray(this.vaoNodes);
+      gl.uniform1f(this.nodes.uniforms.u_glowPass, 1);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, e.n);
+      d++;
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.uniform1f(this.nodes.uniforms.u_glowPass, 0);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, e.n);
+      d++;
+      gl.disable(gl.DEPTH_TEST);
     }
 
     gl.bindVertexArray(null);
-    this.lastDrawCalls = draws;
-    return draws;
+    this.drawCalls = d;
   }
 
   dispose(): void {
-    const gl = this.gl;
-    if (!gl) return;
-    this.disposeBuffers();
-    if (this.quadBuf) gl.deleteBuffer(this.quadBuf);
-    if (this.spriteProg) gl.deleteProgram(this.spriteProg);
-    if (this.edgeProg) gl.deleteProgram(this.edgeProg);
-    this.quadBuf = null;
-    this.spriteProg = null;
-    this.edgeProg = null;
-    this.gl = null;
-    this.ok = false;
+    const { gl } = this;
+    this.canvas.removeEventListener("webglcontextlost", this.onLost);
+    for (const b of this.buffers) gl.deleteBuffer(b);
+    for (const v of this.vaos) gl.deleteVertexArray(v);
+    for (const p of this.programs) gl.deleteProgram(p.program);
+    this.buffers = [];
+    this.vaos = [];
+    this.programs = [];
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+}
+
+/** Create the WebGL2 backend; returns null when WebGL2 is unavailable (`F2e`). */
+export function createGlBackend(canvas: HTMLCanvasElement): Gl3dRenderer | null {
+  let gl: WebGL2RenderingContext | null = null;
+  try {
+    gl = canvas.getContext("webgl2", {
+      antialias: true,
+      alpha: false,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer: true,
+    }) as WebGL2RenderingContext | null;
+  } catch {
+    gl = null;
+  }
+  if (!gl) return null;
+  try {
+    return new Gl3dRenderer(canvas, gl);
+  } catch {
+    return null;
   }
 }

@@ -1,19 +1,18 @@
-// Perspective camera (3D) and orthographic map camera (2D) for the Explore graph.
-// One exponential settle drives every camera parameter; no springs or tweens.
+// ZettelFlow graph camera — ported from the plugin's `E2e` / `mV` / `T2e` /
+// `C2e` / `M2e` / `RSt` / `gV` / `$h` / `A2e` / `Cee` / `P2e` / `Mee` / `yV`
+// (main.js, ZettelFlow 3.8.5).
+//
+// One camera holds both the 3D orbit (yaw 0.6, pitch -0.32, dist 820) and the
+// flat sheet (`flat: true`), exactly as ZF's Explore graph does. The projection
+// matrix is built in one pass (look-at × perspective) and the same matrix drives
+// the shaders, the Canvas2D fallback, picking and labels.
 
-export const FOV = (42 * Math.PI) / 180;
-export const NEAR = 8;
-export const FAR = 8000;
-export const DIST_MIN = 140;
-export const DIST_MAX = 2600;
+export const ZF_FOV = 2 * Math.atan(0.526);
+export const ZF_NEAR = 4;
+export const ZF_FAR = 40000;
+export const ZF_DIST_BASE = 820 * 1.05;
 export const PITCH_LIMIT = 1.45;
-export const CAM2_MIN = 0.45;
-export const CAM2_MAX = 6.5;
-export const ANCHOR_X = 0.545;
-export const ANCHOR_Y = 0.535;
-export const ZOOM_BASE = 1.16;
-export const REF_W = 1208;
-export const REF_H = 834;
+export const ZOOM_MIN = 60;
 
 export interface Cam3 {
   yaw: number;
@@ -22,188 +21,332 @@ export interface Cam3 {
   tx: number;
   ty: number;
   tz: number;
+  flat: boolean;
 }
 
-export interface Cam2 {
+export type CamGoal = Partial<Cam3>;
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+export function defaultCamera(flat = false): Cam3 {
+  return { yaw: 0.6, pitch: -0.32, dist: 820, tx: 0, ty: 0, tz: 0, flat };
+}
+
+export function cloneCam(c: Cam3): Cam3 {
+  return { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx, ty: c.ty, tz: c.tz, flat: c.flat };
+}
+
+/** World radius the layout is built around (`yV`). */
+export function layoutRadius(n: number): number {
+  return 140 + 22 * Math.sqrt(Math.max(1, n));
+}
+
+/** Flat-sheet pixels per world unit (`mV`). */
+export function flatScale(cam: Cam3): number {
+  return ZF_DIST_BASE / Math.max(1, cam.dist);
+}
+
+/** Adaptive vertical FOV (`T2e`): never narrower than 55.5°. */
+export function fovFor(dist: number, pixel: number): number {
+  return pixel <= dist ? ZF_FOV : 2 * Math.atan(Math.tan(ZF_FOV / 2) * (pixel / Math.max(1, dist)));
+}
+
+/** Focal length in pixels (`C2e`). */
+export function focalFor(dist: number, pixel: number): number {
+  return pixel / 2 / Math.tan(fovFor(dist, pixel) / 2);
+}
+
+/** `u_focal` for the sprite shaders (`M2e`). */
+export function focalForView(cam: Cam3, w: number, h: number): number {
+  if (cam.flat) return flatScale(cam);
+  return focalFor(Math.max(1, w), Math.max(1, h));
+}
+
+/** Eye position (`RSt`). */
+export function eyeOf(cam: Cam3, out = new Float32Array(3)): Float32Array {
+  const cp = Math.cos(cam.pitch);
+  out[0] = cam.tx + cam.dist * cp * Math.sin(cam.yaw);
+  out[1] = cam.ty - cam.dist * Math.sin(cam.pitch);
+  out[2] = cam.tz + cam.dist * cp * Math.cos(cam.yaw);
+  return out;
+}
+
+/** View-projection matrix (`gV`), column-major, written into `out`. */
+export function buildMatrix(cam: Cam3, w: number, h: number, out: Float32Array): Float32Array {
+  const i = Math.max(1, w);
+  const o = Math.max(1, h);
+  if (cam.flat) {
+    const N = flatScale(cam);
+    const L = (2 * N) / i;
+    const H = (2 * N) / o;
+    out.fill(0);
+    out[0] = L;
+    out[9] = -H;
+    out[12] = -cam.tx * L;
+    out[13] = cam.tz * H;
+    out[15] = 1;
+    return out;
+  }
+  const eye = eyeOf(cam);
+  const a = eye[0];
+  const s = eye[1];
+  const l = eye[2];
+  let c = cam.tx - a;
+  let u = cam.ty - s;
+  let d = cam.tz - l;
+  const hlen = Math.hypot(c, u, d) || 1;
+  c /= hlen;
+  u /= hlen;
+  d /= hlen;
+  let f = -d;
+  let g = c;
+  const vlen = Math.hypot(f, g) || 1;
+  f /= vlen;
+  g /= vlen;
+  const _ = 0;
+  const y = _ * d - g * u;
+  const b = g * c - f * d;
+  const wv = f * u - _ * c;
+  const x = -(f * a + _ * s + g * l);
+  const S = -(y * a + b * s + wv * l);
+  const k = c * a + u * s + d * l;
+  const T = 1 / Math.tan(fovFor(i, o) / 2);
+  const C = i / o;
+  const M = T / C;
+  const A = (ZF_FAR + ZF_NEAR) / (ZF_NEAR - ZF_FAR);
+  const P = (2 * ZF_FAR * ZF_NEAR) / (ZF_NEAR - ZF_FAR);
+  out[0] = M * f;
+  out[1] = T * y;
+  out[2] = A * -c;
+  out[3] = c;
+  out[4] = M * _;
+  out[5] = T * b;
+  out[6] = A * -u;
+  out[7] = u;
+  out[8] = M * g;
+  out[9] = T * wv;
+  out[10] = A * -d;
+  out[11] = d;
+  out[12] = M * x;
+  out[13] = T * S;
+  out[14] = A * k + P;
+  out[15] = -k;
+  return out;
+}
+
+export interface Projected {
   x: number;
   y: number;
-  zoom: number;
+  depth: number;
+  scale: number;
 }
 
-export const CAM3_DEFAULT: Cam3 = { yaw: 0.6, pitch: -0.32, dist: 820, tx: 0, ty: 0, tz: 0 };
-export const CAM2_DEFAULT: Cam2 = { x: 0, y: 0, zoom: 1 };
-
-export interface CamMatrices {
-  eye: Float32Array;
-  fwd: Float32Array;
-  right: Float32Array;
-  up: Float32Array;
-  view: Float32Array;
-  proj: Float32Array;
-  vp: Float32Array;
-  f: number;
-}
-
-export function makeMatrices(): CamMatrices {
-  return {
-    eye: new Float32Array(3),
-    fwd: new Float32Array(3),
-    right: new Float32Array(3),
-    up: new Float32Array(3),
-    view: new Float32Array(16),
-    proj: new Float32Array(16),
-    vp: new Float32Array(16),
-    f: 1,
-  };
-}
-
-export function cloneCam3(c: Cam3): Cam3 {
-  return { yaw: c.yaw, pitch: c.pitch, dist: c.dist, tx: c.tx, ty: c.ty, tz: c.tz };
-}
-
-export function cloneCam2(c: Cam2): Cam2 {
-  return { x: c.x, y: c.y, zoom: c.zoom };
-}
-
-export function camBasis(c: Cam3, out: { eye: Float32Array; fwd: Float32Array; right: Float32Array; up: Float32Array }): void {
-  const cy = Math.cos(c.yaw);
-  const sy = Math.sin(c.yaw);
-  const cp = Math.cos(c.pitch);
-  const sp = Math.sin(c.pitch);
-  const dx = sy * cp;
-  const dy = sp;
-  const dz = cy * cp;
-  out.eye[0] = c.tx + dx * c.dist;
-  out.eye[1] = c.ty + dy * c.dist;
-  out.eye[2] = c.tz + dz * c.dist;
-  const fx = -dx;
-  const fy = -dy;
-  const fz = -dz;
-  out.fwd[0] = fx;
-  out.fwd[1] = fy;
-  out.fwd[2] = fz;
-  // Screen-right = normalize(fwd × worldUp), worldUp = (0,1,0).
-  let rx = -fz;
-  let rz = fx;
-  const rl = Math.hypot(rx, rz) || 1;
-  rx /= rl;
-  rz /= rl;
-  out.right[0] = rx;
-  out.right[1] = 0;
-  out.right[2] = rz;
-  // Camera-plane up = right × fwd.
-  out.up[0] = -rz * fy;
-  out.up[1] = rz * fx - rx * fz;
-  out.up[2] = rx * fy;
-}
-
-export function mat4Perspective(fovy: number, aspect: number, near: number, far: number, out: Float32Array): void {
-  const f = 1 / Math.tan(fovy / 2);
-  const nf = 1 / (near - far);
-  out[0] = f / aspect;
-  out[1] = 0;
-  out[2] = 0;
-  out[3] = 0;
-  out[4] = 0;
-  out[5] = f;
-  out[6] = 0;
-  out[7] = 0;
-  out[8] = 0;
-  out[9] = 0;
-  out[10] = (far + near) * nf;
-  out[11] = -1;
-  out[12] = 0;
-  out[13] = 0;
-  out[14] = 2 * far * near * nf;
-  out[15] = 0;
-}
-
-export function mat4LookAt(eye: Float32Array, tx: number, ty: number, tz: number, up: Float32Array, out: Float32Array): void {
-  let zx = eye[0] - tx;
-  let zy = eye[1] - ty;
-  let zz = eye[2] - tz;
-  let l = Math.hypot(zx, zy, zz) || 1;
-  zx /= l;
-  zy /= l;
-  zz /= l;
-  let xx = up[1] * zz - up[2] * zy;
-  let xy = up[2] * zx - up[0] * zz;
-  let xz = up[0] * zy - up[1] * zx;
-  l = Math.hypot(xx, xy, xz) || 1;
-  xx /= l;
-  xy /= l;
-  xz /= l;
-  const yx = zy * xz - zz * xy;
-  const yy = zz * xx - zx * xz;
-  const yz = zx * xy - zy * xx;
-  out[0] = xx;
-  out[1] = yx;
-  out[2] = zx;
-  out[3] = 0;
-  out[4] = xy;
-  out[5] = yy;
-  out[6] = zy;
-  out[7] = 0;
-  out[8] = xz;
-  out[9] = yz;
-  out[10] = zz;
-  out[11] = 0;
-  out[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
-  out[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
-  out[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
-  out[15] = 1;
-}
-
-export function mat4Mul(a: Float32Array, b: Float32Array, out: Float32Array): void {
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-    }
-  }
-}
-
-export function computeCam3(c: Cam3, W: number, H: number, out: CamMatrices): void {
-  camBasis(c, out);
-  mat4LookAt(out.eye, c.tx, c.ty, c.tz, out.up, out.view);
-  mat4Perspective(FOV, W / H, NEAR, FAR, out.proj);
-  mat4Mul(out.proj, out.view, out.vp);
-  out.f = out.proj[5] * (H / 2);
-}
-
-/** Project a world point through the view-projection matrix into stage pixels.
- *  Writes [x, y, clipW] into `out` and returns false when behind the camera. */
-export function projectVPTo(
-  vp: Float32Array,
+/** Project a world point through the matrix into stage pixels (`$h`). */
+export function projectPoint(
+  m: Float32Array,
+  cam: Cam3,
   x: number,
   y: number,
   z: number,
-  W: number,
-  H: number,
-  out: Float32Array,
-): boolean {
-  const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
-  const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
-  const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-  if (cw <= 0.001) return false;
-  out[0] = ((cx / cw) * 0.5 + 0.5) * W;
-  out[1] = (1 - ((cy / cw) * 0.5 + 0.5)) * H;
-  out[2] = cw;
-  return true;
+  w: number,
+  h: number,
+): Projected | null {
+  const s = m[0] * x + m[4] * y + m[8] * z + m[12];
+  const l = m[1] * x + m[5] * y + m[9] * z + m[13];
+  const c = m[3] * x + m[7] * y + m[11] * z + m[15];
+  if (cam.flat) {
+    return { x: (s * 0.5 + 0.5) * w, y: (0.5 - l * 0.5) * h, depth: 0, scale: flatScale(cam) };
+  }
+  if (c < ZF_NEAR) return null;
+  return {
+    x: (s / c * 0.5 + 0.5) * w,
+    y: (0.5 - (l / c) * 0.5) * h,
+    depth: c,
+    scale: focalFor(w, h) / c,
+  };
 }
 
-export function z2v(zoom: number, W: number, H: number): number {
-  return Math.min(W / REF_W, H / REF_H) * ZOOM_BASE * zoom;
+export interface FrameOptions {
+  shift?: number;
+  min?: number;
 }
 
-export function project2DTo(
-  n: { x: number; y: number },
-  cam: Cam2,
-  W: number,
-  H: number,
-  out: Float32Array,
-): void {
-  const z = z2v(cam.zoom, W, H);
-  out[0] = W * ANCHOR_X + (n.x - cam.x) * z;
-  out[1] = H * ANCHOR_Y + (n.y - cam.y) * z;
-  out[2] = 0;
+/** Frame a set of positions (`A2e`). `positions` holds xyz triples for `count` points. */
+export function frameCamera(
+  cam: Cam3,
+  positions: Float32Array,
+  count: number,
+  opts: FrameOptions = {},
+): CamGoal | null {
+  if (count === 0) return null;
+  let sx = 0;
+  let sy = 0;
+  let sz = 0;
+  for (let i = 0; i < count; i++) {
+    sx += positions[i * 3];
+    sy += positions[i * 3 + 1];
+    sz += positions[i * 3 + 2];
+  }
+  const cx = sx / count;
+  const cy = sy / count;
+  const cz = sz / count;
+  const shift = opts.shift ?? 1;
+  if (cam.flat) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const x = positions[i * 3];
+      const z = positions[i * 3 + 2];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const span = Math.max(maxX - minX, maxZ - minZ, 80);
+    return { tx: (minX + maxX) / 2, tz: (minZ + maxZ) / 2, dist: Math.max(opts.min ?? 260, span * 1.9 * shift) };
+  }
+  let radius = 0;
+  for (let i = 0; i < count; i++) {
+    const d = Math.hypot(positions[i * 3] - cx, positions[i * 3 + 1] - cy, positions[i * 3 + 2] - cz);
+    if (d > radius) radius = d;
+  }
+  return { tx: cx, ty: cy, tz: cz, dist: Math.max(opts.min ?? 260, Math.max(40, radius) * 2.25 * shift) };
+}
+
+/** Fit the vertical ashvattha tree into the stage (roots at top, tips at bottom). */
+export function frameTree(
+  cam: Cam3,
+  positions: Float32Array,
+  count: number,
+  w: number,
+  h: number,
+  opts: FrameOptions = {},
+): CamGoal | null {
+  if (count === 0) return null;
+  let sx = 0;
+  let sy = 0;
+  let sz = 0;
+  for (let i = 0; i < count; i++) {
+    sx += positions[i * 3];
+    sy += positions[i * 3 + 1];
+    sz += positions[i * 3 + 2];
+  }
+  const cx = sx / count;
+  const cy = sy / count;
+  const cz = sz / count;
+  const min = opts.min ?? 300;
+  const margin = 0.78;
+  const W = Math.max(1, w);
+  const H = Math.max(1, h);
+  if (cam.flat) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const x = positions[i * 3];
+      const z = positions[i * 3 + 2];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const spanX = Math.max(40, maxX - minX);
+    const spanZ = Math.max(40, maxZ - minZ);
+    const need = Math.max((spanX * ZF_DIST_BASE) / (W * margin), (spanZ * ZF_DIST_BASE) / (H * margin));
+    return { tx: (minX + maxX) / 2, tz: (minZ + maxZ) / 2, dist: Math.max(min, need) };
+  }
+  const cp = Math.cos(cam.pitch);
+  const sp = Math.sin(cam.pitch);
+  const cyw = Math.cos(cam.yaw);
+  const syw = Math.sin(cam.yaw);
+  const fx = -cp * syw;
+  const fy = sp;
+  const fz = -cp * cyw;
+  const rx = cyw;
+  const rz = -syw;
+  const ux = syw * sp;
+  const uy = cp;
+  const uz = cyw * sp;
+  const focal = focalFor(W, H);
+  let need = 0;
+  for (let i = 0; i < count; i++) {
+    const dx = positions[i * 3] - cx;
+    const dy = positions[i * 3 + 1] - cy;
+    const dz = positions[i * 3 + 2] - cz;
+    const px = dx * rx + dz * rz;
+    const py = dx * ux + dy * uy + dz * uz;
+    const pz = dx * fx + dy * fy + dz * fz;
+    const dW = (Math.abs(px) * focal) / (W * 0.5 * margin);
+    const dH = (Math.abs(py) * focal) / (H * 0.5 * margin);
+    need = Math.max(need, dW - pz, dH - pz);
+  }
+  return { tx: cx, ty: cy, tz: cz, dist: Math.max(min, need) };
+}
+
+const CAM_KEYS = ["yaw", "pitch", "dist", "tx", "ty", "tz"] as const;
+
+/** Exponential ease (`Cee`): 1 - 0.0022^(dt/1000) per frame, snaps under 0.5. */
+export function easeCamera(cam: Cam3, goal: CamGoal, dtMs: number, instant: boolean): CamGoal | null {
+  const k = instant ? 1 : 1 - Math.pow(0.0022, Math.max(0, dtMs) / 1000);
+  for (const key of CAM_KEYS) {
+    const target = goal[key];
+    if (target !== undefined) cam[key] += (target - cam[key]) * k;
+  }
+  let done = true;
+  for (const key of CAM_KEYS) {
+    const target = goal[key];
+    if (target !== undefined && Math.abs(target - cam[key]) >= 0.5) {
+      done = false;
+      break;
+    }
+  }
+  if (done) {
+    for (const key of CAM_KEYS) {
+      const target = goal[key];
+      if (target !== undefined) cam[key] = target;
+    }
+    return null;
+  }
+  return goal;
+}
+
+/** Pointer drag (`P2e`): orbit, pan (shift/middle/right) or flat pan. */
+export function dragCamera(cam: Cam3, from: Cam3, dx: number, dy: number, pan: boolean): void {
+  if (cam.flat) {
+    const o = flatScale(cam);
+    cam.tx = from.tx - dx / o;
+    cam.tz = from.tz - dy / o;
+    return;
+  }
+  if (pan) {
+    const o = from.dist / 900;
+    const a = Math.cos(from.yaw);
+    const s = Math.sin(from.yaw);
+    cam.tx = from.tx - dx * a * o;
+    cam.tz = from.tz + dx * s * o;
+    cam.ty = from.ty + dy * o;
+    return;
+  }
+  cam.yaw = from.yaw + dx * 0.005;
+  cam.pitch = clamp(from.pitch + dy * 0.004, -PITCH_LIMIT, PITCH_LIMIT);
+}
+
+/** Wheel / pinch zoom (`Mee`). */
+export function zoomCamera(cam: Cam3, factor: number, maxDist: number): void {
+  cam.dist = clamp(cam.dist * factor, ZOOM_MIN, Math.max(120, maxDist));
+}
+
+/** Idle spin: ZF adds dt_ms * 5e-5 to yaw while the 20 s spin window is open. */
+export function spinCamera(cam: Cam3, dtMs: number): void {
+  cam.yaw += dtMs * 5e-5;
+}
+
+/** Max zoom-out distance (`yV(n) * 9`). */
+export function maxDistFor(n: number): number {
+  return layoutRadius(n) * 9;
 }

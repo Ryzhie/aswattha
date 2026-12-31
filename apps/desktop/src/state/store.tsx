@@ -114,6 +114,8 @@ interface AppStore {
   cultivatePrefill: string | null;
   readerPrefill: string | null;
   lexiconFocus: string | null;
+  /** A note the Canopy should focus next (set by "Show in Canopy"). */
+  canopyFocus: { id: string; nonce: number } | null;
   toasts: ToastMsg[];
   recentNoteIds: string[];
   indexedAt: number;
@@ -161,6 +163,8 @@ interface AppStore {
   clearThinkPrefill(): void;
   clearCultivatePrefill(): void;
   clearReaderPrefill(): void;
+  showInCanopy(id: string): void;
+  clearCanopyFocus(): void;
   upsertNote(summary: NoteSummary): void;
   refreshAll(): Promise<void>;
   refreshHome(): Promise<void>;
@@ -295,6 +299,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [cultivatePrefill, setCultivatePrefill] = useState<string | null>(null);
   const [readerPrefill, setReaderPrefill] = useState<string | null>(null);
   const [lexiconFocus, setLexiconFocus] = useState<string | null>(null);
+  const [canopyFocus, setCanopyFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [recentNoteIds, setRecentNoteIds] = useState<string[]>(loadRecent);
   const [indexedAt, setIndexedAt] = useState(Date.now());
@@ -617,6 +622,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyLocation(loc);
     },
     [applyLocation, recordLocation],
+
+  const showInCanopy = useCallback(
+    (id: string) => {
+      openSurface("explore");
+      setCanopyFocus({ id, nonce: Date.now() + Math.random() });
+    },
+    [openSurface],
   );
 
   const openLexiconWord = useCallback(
@@ -1038,6 +1050,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const clearThinkPrefill = useCallback(() => setThinkPrefill(null), []);
   const clearCultivatePrefill = useCallback(() => setCultivatePrefill(null), []);
   const clearReaderPrefill = useCallback(() => setReaderPrefill(null), []);
+  const clearCanopyFocus = useCallback(() => setCanopyFocus(null), []);
 
   const toggleRail = useCallback((tab: RailState["tab"]) => {
     setRailRaw((prev) => {
@@ -1161,6 +1174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     cultivatePrefill,
     readerPrefill,
     lexiconFocus,
+    canopyFocus,
     toasts,
     recentNoteIds,
     indexedAt,
@@ -1207,6 +1221,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     clearThinkPrefill,
     clearCultivatePrefill,
     clearReaderPrefill,
+    showInCanopy,
+    clearCanopyFocus,
     upsertNote,
     refreshAll,
     refreshHome,
