@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub mod boards;
+pub mod books;
 pub mod capture;
 pub mod flow;
 pub mod home;

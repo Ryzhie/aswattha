@@ -300,9 +300,11 @@ version = "0.2.0"
 dependencies = [
  "aswattha-blood",
  "chrono",
+ "flate2",
  "getrandom 0.3.4",
  "hex",
  "loro",
+ "md5",
  "rusqlite",
  "serde",
  "serde_json",

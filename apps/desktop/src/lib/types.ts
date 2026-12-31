@@ -528,6 +528,24 @@ export interface Backend {
   captureGet(id: string): Promise<CaptureSheet | null>;
   captureUpdateBlocks(input: CaptureUpdateInput): Promise<CaptureSheet>;
   thought: ThoughtBackend;
+  // W23 book library — BookOrbit + Calibre model (Library/ + metadata.db)
+  booksView(filter: BookFilter): Promise<BookLibraryView>;
+  bookDetail(id: number): Promise<BookDetail>;
+  bookPickFiles(): Promise<string[]>;
+  bookImportPaths(paths: string[]): Promise<ImportReport>;
+  bookImportFile(input: ImportBookInput): Promise<ImportResult>;
+  bookUpdate(id: number, patch: BookPatch): Promise<BookDetail>;
+  bookSetStatus(input: BookStatusInput): Promise<BookDetail>;
+  bookSetProgress(input: BookProgressInput): Promise<BookDetail>;
+  bookAddHighlight(input: NewHighlightInput): Promise<BookHighlight>;
+  bookUpdateHighlight(id: number, patch: HighlightPatch): Promise<BookHighlight>;
+  bookDeleteHighlight(id: number): Promise<boolean>;
+  bookCollectionCreate(name: string, description?: string | null): Promise<BookCollection>;
+  bookCollectionDelete(id: number): Promise<boolean>;
+  bookSetCollections(bookId: number, collectionIds: number[]): Promise<BookDetail>;
+  bookRemove(id: number): Promise<boolean>;
+  bookCover(id: number): Promise<CoverData | null>;
+  bookRescan(): Promise<ScanReport>;
 }
 
 // ----- W15: Library, linguistic mirror, lexicon, field sheets --------------
@@ -1075,4 +1093,248 @@ export interface CaptureCommitResult {
 export interface CaptureUpdateInput {
   id: string;
   blocks: SheetBlock[];
+}
+
+
+// ----- W23: Book library (BookOrbit + Calibre model) ------------------------
+
+export type BookReadStatus = "unread" | "want_to_read" | "reading" | "on_hold" | "rereading" | "read" | "skimmed" | "abandoned";
+
+export interface BookCard {
+  id: number;
+  uuid: string;
+  title: string;
+  sort_title: string;
+  subtitle: string | null;
+  authors: string[];
+  author_sort: string;
+  series: string | null;
+  series_index: number | null;
+  tags: string[];
+  formats: string[];
+  primary_format: string | null;
+  published_year: number | null;
+  language: string | null;
+  page_count: number | null;
+  rating: number | null;
+  has_cover: boolean;
+  cover_updated_at: number | null;
+  status: BookReadStatus;
+  status_source: "auto" | "manual";
+  progress: number;
+  last_read_at: number | null;
+  highlight_count: number;
+  collection_ids: number[];
+  added_at: number;
+  updated_at: number;
+  present: boolean;
+  file_hash: string | null;
+  size_bytes: number | null;
+  path: string;
+  file_name: string | null;
+  isbn: string | null;
+}
+
+export interface BookIdentifier {
+  kind: string;
+  value: string;
+}
+
+export interface BookFormatFile {
+  format: string;
+  file_path: string;
+  size_bytes: number;
+  file_hash: string | null;
+  role: string;
+}
+
+export interface BookStatus {
+  status: BookReadStatus;
+  source: "auto" | "manual";
+  started_at: number | null;
+  finished_at: number | null;
+  updated_at: number;
+}
+
+export interface BookProgress {
+  percent: number;
+  location: string | null;
+  page: number | null;
+  updated_at: number;
+  last_read_at: number | null;
+}
+
+export interface BookHighlight {
+  id: number;
+  book_id: number;
+  text: string;
+  note: string | null;
+  color: string;
+  style: string;
+  chapter: string | null;
+  location: string | null;
+  page: number | null;
+  starred: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BookCollection {
+  id: number;
+  name: string;
+  description: string | null;
+  book_count: number;
+  created_at: number;
+}
+
+export interface BookDetail {
+  book: BookCard;
+  description: string | null;
+  publisher: string | null;
+  published_date: string | null;
+  isbn10: string | null;
+  isbn13: string | null;
+  identifiers: BookIdentifier[];
+  files: BookFormatFile[];
+  collections: BookCollection[];
+  status: BookStatus;
+  progress: BookProgress;
+  highlights: BookHighlight[];
+  metadata_opf: string;
+  cover_path: string | null;
+  relative_path: string;
+  absolute_path: string;
+}
+
+export interface FacetCount {
+  name: string;
+  count: number;
+}
+
+export interface LibraryStats {
+  books: number;
+  authors: number;
+  series: number;
+  tags: number;
+  collections: number;
+  highlights: number;
+  reading: number;
+  finished: number;
+  unread: number;
+  want_to_read: number;
+  formats: FacetCount[];
+}
+
+export interface BookLibraryView {
+  books: BookCard[];
+  total: number;
+  authors: FacetCount[];
+  series: FacetCount[];
+  tags: FacetCount[];
+  collections: BookCollection[];
+  statuses: FacetCount[];
+  formats: FacetCount[];
+  stats: LibraryStats;
+  library_path: string;
+}
+
+export interface BookFilter {
+  query?: string | null;
+  author?: string | null;
+  series?: string | null;
+  tag?: string | null;
+  collection?: number | null;
+  status?: string | null;
+  format?: string | null;
+  sort?: string | null;
+}
+
+export interface ImportBookInput {
+  filename: string;
+  data_base64?: string | null;
+}
+
+export interface ImportResult {
+  filename: string;
+  status: "added" | "duplicate" | "error" | string;
+  book_id: number | null;
+  title: string | null;
+  duplicate_of: number | null;
+  reason: string | null;
+  message: string | null;
+}
+
+export interface ImportReport {
+  added: number;
+  duplicates: number;
+  errors: number;
+  results: ImportResult[];
+}
+
+export interface BookPatch {
+  title?: string;
+  subtitle?: string;
+  description?: string;
+  authors?: string[];
+  series?: string;
+  series_index?: number;
+  tags?: string[];
+  publisher?: string;
+  published_date?: string;
+  published_year?: number;
+  language?: string;
+  isbn10?: string;
+  isbn13?: string;
+  rating?: number;
+  page_count?: number;
+  sort_title?: string;
+}
+
+export interface BookStatusInput {
+  id: number;
+  status: BookReadStatus;
+  source?: "auto" | "manual" | null;
+}
+
+export interface BookProgressInput {
+  id: number;
+  percent: number;
+  location?: string | null;
+  page?: number | null;
+}
+
+export interface NewHighlightInput {
+  book_id: number;
+  text: string;
+  note?: string | null;
+  color?: string | null;
+  style?: string | null;
+  chapter?: string | null;
+  location?: string | null;
+  page?: number | null;
+  starred?: boolean | null;
+}
+
+export interface HighlightPatch {
+  text?: string;
+  note?: string;
+  color?: string;
+  style?: string;
+  chapter?: string;
+  location?: string;
+  page?: number;
+  starred?: boolean;
+}
+
+export interface CoverData {
+  mime: string;
+  data_base64: string;
+}
+
+export interface ScanReport {
+  adopted: number;
+  formats_added: number;
+  marked_missing: number;
+  restored: number;
+  folders_scanned: number;
 }

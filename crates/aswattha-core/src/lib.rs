@@ -26,6 +26,7 @@ pub mod growth;
 pub mod history;
 pub mod index;
 pub mod lexicon;
+pub mod library;
 pub mod markdown;
 pub mod marks;
 pub mod model;
@@ -72,6 +73,7 @@ pub use fields::{
     blocks_to_outline, parse_ocr_tsv, parse_sheet_text, render_sheet_outline, render_template_svg,
     CaptureSheet, ParsedSheet, SheetBlock, SheetLine, SheetPaper,
 };
+pub use library::{BookCard, BookCollection, BookDetail, BookFilter, BookHighlight, BookLibrary, BookPatch, BookProgress, BookStatus, CoverData, ImportResult, NewHighlightInput};
 pub use lexicon::{
     derive_mastery, Encounter, FamilyView, GrowthPoint, Lexicon, LexiconOverview, LexiconStats,
     Mastery, ReviewState, WordCard, WordFamily, WordForm, WordOccurrence, WordSummary,

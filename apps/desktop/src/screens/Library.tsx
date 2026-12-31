@@ -1,604 +1,772 @@
-// Library — shelves of sources, reading state, mirror coverage and field-sheet
-// captures.
+// Library — the book library on the BookOrbit + Calibre model: books on disk
+// under Library/Author/Title (id)/, indexed in Library/metadata.db, shown as a
+// covers grid with author/series/tag/collection/status filters, a book detail
+// view (status, progress, highlights, collections, metadata editing) and the
+// Add books import pipeline. The W15 sources & field-sheet view sits beside it
+// under the Sources tab.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { CaptureModal } from "../library/CaptureModal";
-import { CoverTile, EmptyState, errorText, fmtAgo, fmtNum, kindMeta, pct, READING_HUE, READING_LABEL, StateChip, useLoader } from "../library/ui";
-import { Icon } from "../lib/icons";
-import type { CaptureSheet, ReadingState, Source, SourceDetail, SourceKind } from "../lib/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BookDetailView } from "../library/BookDetail";
+import { BookCover, StatusChip, fmtPct, statusMeta } from "../library/booksUi";
+import { Icon, type IconName } from "../lib/icons";
+import type { BookCard, BookDetail, BookFilter, BookLibraryView, BookReadStatus, ImportReport, ImportResult } from "../lib/types";
 import { useApp } from "../state/store";
+import { SourcesLibrary } from "./SourcesLibrary";
+import "../styles/books.css";
 
-const KIND_OPTIONS: SourceKind[] = ["book", "essay", "article", "lecture", "paper", "video", "talk", "podcast", "spec", "url", "pdf", "epub", "other"];
-const STATES: ReadingState[] = ["unread", "reading", "finished", "abandoned"];
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function readFileDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+const DUP_REASON: Record<string, string> = {
+  file_hash: "same file fingerprint",
+  isbn: "same ISBN",
+  title_author: "same title & author",
+};
+
+const SORT_OPTIONS: { value: string; label: string }[] = [
+  { value: "title", label: "Title" },
+  { value: "author", label: "Author" },
+  { value: "added", label: "Recently added" },
+  { value: "recent", label: "Last read" },
+  { value: "year", label: "Year" },
+];
 
 export function Library({ active }: { active: boolean }) {
-  const app = useApp();
-  const [shelf, setShelf] = useState<string>("all");
-  const [kind, setKind] = useState<string>("all");
-  const [stateFilter, setStateFilter] = useState<string>("all");
-  const [query, setQuery] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
-  const [captureOpen, setCaptureOpen] = useState(false);
-  const [captureInitial, setCaptureInitial] = useState<CaptureSheet | null>(null);
-  const [newShelf, setNewShelf] = useState(false);
-  const [shelfName, setShelfName] = useState("");
-  const [capTick, setCapTick] = useState(0);
-
-  const overview = useLoader(() => app.backend.libraryOverview(), [active, app.vault?.path]);
-  const captures = useLoader(() => app.backend.captureList(), [active, capTick]);
-
-  useEffect(() => {
-    if (!active) return;
-    overview.reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
-
-  useEffect(() => {
-    const handler = () => {
-      setCaptureInitial(null);
-      setCaptureOpen(true);
-    };
-    window.addEventListener("aswattha:open-capture", handler);
-    return () => window.removeEventListener("aswattha:open-capture", handler);
-  }, []);
-
-  const data = overview.data;
-  const sources = data?.sources ?? [];
-  const shelves = data?.shelves ?? [];
-  const counts = data?.counts;
-
-  const shelfCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const s of sources) {
-      if (s.shelf_id) m.set(s.shelf_id, (m.get(s.shelf_id) ?? 0) + 1);
-    }
-    return m;
-  }, [sources]);
-
-  const kindCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const s of sources) m.set(s.kind, (m.get(s.kind) ?? 0) + 1);
-    return m;
-  }, [sources]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return sources.filter((s) => {
-      if (shelf !== "all" && s.shelf_id !== shelf) return false;
-      if (kind !== "all" && s.kind !== kind) return false;
-      if (stateFilter !== "all" && s.reading_state !== stateFilter) return false;
-      if (q) {
-        const hay = `${s.title} ${s.author ?? ""} ${s.tags.join(" ")} ${s.kind}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [sources, shelf, kind, stateFilter, query]);
-
-  const avgCoverage = sources.length ? sources.reduce((a, s) => a + (s.coverage || 0), 0) / sources.length : 0;
-
-  const createShelf = async () => {
-    const name = shelfName.trim();
-    if (!name) {
-      setNewShelf(false);
-      return;
-    }
-    try {
-      await app.backend.shelfCreate(name);
-      setShelfName("");
-      setNewShelf(false);
-      overview.reload();
-      app.toast(`Shelf “${name}” added`, "ok");
-    } catch (e) {
-      app.toast(errorText(e), "error");
-    }
-  };
-
-  const removeShelf = async (id: string, name: string) => {
-    try {
-      await app.backend.shelfDelete(id);
-      if (shelf === id) setShelf("all");
-      overview.reload();
-      app.toast(`Shelf “${name}” removed — its sources stayed in the library`, "info");
-    } catch (e) {
-      app.toast(errorText(e), "error");
-    }
-  };
-
-  const openSource = (s: Source) => app.openSource(s.id, s.title);
-
-  const capList = (captures.data ?? []).slice(0, 5);
-
+  const [mode, setMode] = useState<"books" | "sources">("books");
   return (
-    <div className="library">
-      <header className="lib-head">
-        <div>
-          <div className="t-eyebrow">
-            <Icon name="library" size={13} />
-            Library · sources
-          </div>
-          <h1>What you&apos;re reading</h1>
-          <p className="lib-sub">
-            Sources live beside your notes. Each one gets a DNA — phrases, fingerprint, clusters, chains — and a mirror that shows which of its
-            phrases have already reached your own writing.
-          </p>
-        </div>
-        <div className="lib-actions">
-          <button className="pill-ghost" onClick={() => setAddOpen(true)}>
-            <Icon name="plus" size={13} />
-            Add source
+    <div className="booklib">
+      <div className="bk-modebar">
+        <div className="seg" role="tablist" aria-label="Library view">
+          <button className={mode === "books" ? "on" : ""} onClick={() => setMode("books")} data-testid="lib-tab-books" role="tab" aria-selected={mode === "books"}>
+            <Icon name="book" size={11} />
+            Books
           </button>
-          <button className="pill-ink" onClick={() => { setCaptureInitial(null); setCaptureOpen(true); }}>
-            <Icon name="capture" size={13} />
-            Capture sheet
+          <button className={mode === "sources" ? "on" : ""} onClick={() => setMode("sources")} data-testid="lib-tab-sources" role="tab" aria-selected={mode === "sources"}>
+            <Icon name="library" size={11} />
+            Sources &amp; field sheets
           </button>
         </div>
-      </header>
-
-      <div className="lib-stats">
-        <div className="lib-stat">
-          <b>{fmtNum(counts?.total ?? 0)}</b>
-          <span>sources on the shelves</span>
-        </div>
-        <div className="lib-stat">
-          <b>{fmtNum(counts?.reading ?? 0)}</b>
-          <span>being read right now</span>
-        </div>
-        <div className="lib-stat">
-          <b>{fmtNum(counts?.finished ?? 0)}</b>
-          <span>finished</span>
-        </div>
-        <div className="lib-stat">
-          <b>{pct(avgCoverage)}</b>
-          <span>average mirror coverage</span>
-        </div>
-      </div>
-
-      {overview.error && (
-        <div className="lib-error">
-          <Icon name="spark" size={13} />
-          {overview.error}
-        </div>
-      )}
-
-      <div className="lib-body">
-        <aside className="lib-shelves" aria-label="Shelves">
-          <div className="t-eyebrow">Shelves</div>
-          <button className={`shelf-row ${shelf === "all" ? "on" : ""}`} onClick={() => setShelf("all")}>
-            <Icon name="layers" size={12} />
-            <span>All sources</span>
-            <em>{sources.length}</em>
-          </button>
-          {shelves.map((sh) => (
-            <div key={sh.id} className={`shelf-row-wrap ${shelf === sh.id ? "on" : ""}`}>
-              <button className={`shelf-row ${shelf === sh.id ? "on" : ""}`} onClick={() => setShelf(sh.id)}>
-                <Icon name="folder" size={12} />
-                <span>{sh.name}</span>
-                <em>{shelfCounts.get(sh.id) ?? 0}</em>
-              </button>
-              <button className="shelf-del" aria-label={`Remove shelf ${sh.name}`} title="Remove shelf (sources stay)" onClick={() => void removeShelf(sh.id, sh.name)}>
-                <Icon name="close" size={9} />
-              </button>
-            </div>
-          ))}
-          {newShelf ? (
-            <input
-              className="shelf-input"
-              autoFocus
-              placeholder="Shelf name…"
-              value={shelfName}
-              onChange={(e) => setShelfName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void createShelf();
-                if (e.key === "Escape") {
-                  setNewShelf(false);
-                  setShelfName("");
-                }
-              }}
-              onBlur={() => void createShelf()}
-            />
+        <span className="bk-modehint">
+          {mode === "books" ? (
+            <>
+              <code>Library/Author/Title (id)/</code> · <code>metadata.db</code> · <code>metadata.opf</code>
+            </>
           ) : (
-            <button className="shelf-add" onClick={() => setNewShelf(true)}>
-              <Icon name="plus" size={11} />
-              New shelf
-            </button>
+            "Notes-as-sources with DNA, linguistic mirror and field-sheet captures"
           )}
-          <div className="lib-shelves-note">
-            A shelf is a place on the desk, not a folder. Removing it never deletes a source.
-          </div>
-        </aside>
-
-        <main className="lib-main">
-          <div className="lib-filters">
-            <div className="lib-search">
-              <Icon name="search" size={13} />
-              <input type="text" placeholder="Filter by title, author or tag…" value={query} onChange={(e) => setQuery(e.target.value)} />
-              {query && (
-                <button className="icon-btn sm" onClick={() => setQuery("")} aria-label="Clear filter">
-                  <Icon name="close" size={10} />
-                </button>
-              )}
-            </div>
-            <div className="chip-row" role="tablist" aria-label="Filter by kind">
-              <button className={`chip ${kind === "all" ? "on" : ""}`} onClick={() => setKind("all")}>
-                All kinds <b>{sources.length}</b>
-              </button>
-              {[...kindCounts.entries()].map(([k, c]) => (
-                <button key={k} className={`chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>
-                  {kindMeta(k).label} <b>{c}</b>
-                </button>
-              ))}
-            </div>
-            <div className="chip-row" role="tablist" aria-label="Filter by reading state">
-              <button className={`chip subtle ${stateFilter === "all" ? "on" : ""}`} onClick={() => setStateFilter("all")}>
-                Any state
-              </button>
-              {STATES.map((st) => (
-                <button key={st} className={`chip subtle ${stateFilter === st ? "on" : ""}`} data-hue={READING_HUE[st]} onClick={() => setStateFilter(st)}>
-                  <i className="chip-dot" />
-                  {READING_LABEL[st]} <b>{counts?.[st] ?? 0}</b>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {overview.loading && !data ? (
-            <div className="lib-loading">Opening the library…</div>
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon="library"
-              title={sources.length === 0 ? "The shelves are empty" : "Nothing matches those filters"}
-              hint={sources.length === 0 ? "Add an essay, a paper or a book chapter — paste the text or drop a Markdown, text, HTML or PDF file." : "Clear a filter or add a source to see it here."}
-            >
-              {sources.length === 0 && (
-                <button className="pill-ink" onClick={() => setAddOpen(true)}>
-                  <Icon name="plus" size={12} />
-                  Add the first source
-                </button>
-              )}
-            </EmptyState>
-          ) : (
-            <div className="lib-grid">
-              {filtered.map((s) => (
-                <button key={s.id} className="src-card" onClick={() => openSource(s)} title={`Open ${s.title}`}>
-                  <div className="src-card-top">
-                    <CoverTile kind={s.kind} title={s.title} />
-                    <div className="src-card-head">
-                      <div className="src-title">{s.title}</div>
-                      <div className="src-byline">
-                        {s.author ? s.author : "Unknown author"}
-                        {s.year ? ` · ${s.year}` : ""} · {kindMeta(s.kind).label}
-                      </div>
-                      <div className="src-card-chips">
-                        <StateChip state={s.reading_state} />
-                        {s.tags.slice(0, 2).map((t) => (
-                          <span key={t} className="tag-chip">
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="src-progress" title={`Reading progress ${pct(s.progress)}`}>
-                    <span className="src-progress-fill" style={{ width: `${Math.round(s.progress * 100)}%` }} />
-                  </div>
-                  <div className="src-card-foot">
-                    <div className="src-mirror" title="Key phrases from this source that already appear in your own notes">
-                      <span className={`src-mirror-val ${s.coverage >= 0.5 ? "high" : s.coverage > 0 ? "mid" : ""}`}>{pct(s.coverage)}</span>
-                      <span className="src-mirror-label">mirrored</span>
-                    </div>
-                    <div className="src-meta">
-                      {fmtNum(s.words)} words · {s.chunks} sentences · {fmtAgo(s.added_at)}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <section className="lib-captures">
-            <div className="lib-captures-head">
-              <div className="t-eyebrow">
-                <Icon name="capture" size={12} />
-                Field captures
-              </div>
-              <span className="lib-captures-hint">Paper never writes itself into a note — every capture waits for a verdict.</span>
-            </div>
-            {capList.length === 0 ? (
-              <div className="lib-captures-empty">
-                No sheets captured yet. Print a Field Sheet, write on it, and bring it back as a photo or a transcription.
-              </div>
-            ) : (
-              <div className="cap-list">
-                {capList.map((c) => {
-                  const blocks = c.parsed?.blocks ?? [];
-                  return (
-                    <div key={c.id} className={`cap-row status-${c.status}`}>
-                      <span className={`cap-row-status ${c.status}`}>
-                        <i />
-                        {c.status === "preview" ? "Preview" : c.status === "committed" ? "Committed" : "Discarded"}
-                      </span>
-                      <div className="cap-row-main">
-                        <div className="cap-row-title">
-                          {c.source_ref || c.image_path || "Field sheet"}
-                          {c.facsimile && <span className="cap-row-fac">facsimile</span>}
-                        </div>
-                        <div className="cap-row-meta">
-                          {blocks.length} blocks
-                          {c.status === "committed" && c.blocks_added ? ` · ${c.blocks_added} written` : ""} · {Math.round(c.confidence)}% confidence ·{" "}
-                          {fmtAgo(c.created_at)}
-                        </div>
-                      </div>
-                      {c.status === "preview" && (
-                        <button
-                          className="pill-ghost sm"
-                          onClick={() => {
-                            setCaptureInitial(c);
-                            setCaptureOpen(true);
-                          }}
-                        >
-                          Review
-                          <Icon name="arrowRight" size={11} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </main>
+        </span>
       </div>
-
-      {addOpen && (
-        <AddSourceModal
-          shelves={shelves}
-          defaultShelf={shelf !== "all" ? shelf : null}
-          onClose={() => setAddOpen(false)}
-          onCreated={(detail) => {
-            setAddOpen(false);
-            overview.reload();
-            app.toast(`Added “${detail.source.title}” — DNA computed`, "ok");
-            app.openSource(detail.source.id, detail.source.title);
-          }}
-        />
-      )}
-      <CaptureModal
-        open={captureOpen}
-        initial={captureInitial}
-        onClose={() => setCaptureOpen(false)}
-        onChanged={() => {
-          setCapTick((t) => t + 1);
-          overview.reload();
-        }}
-      />
+      {mode === "books" ? <BooksView active={active} /> : <SourcesLibrary active={active && mode === "sources"} />}
     </div>
   );
 }
 
-// ----- add source modal -----------------------------------------------------
-
-function AddSourceModal({
-  shelves,
-  defaultShelf,
-  onClose,
-  onCreated,
-}: {
-  shelves: { id: string; name: string }[];
-  defaultShelf: string | null;
-  onClose: () => void;
-  onCreated: (detail: SourceDetail) => void;
-}) {
+function BooksView({ active }: { active: boolean }) {
   const app = useApp();
-  const [tab, setTab] = useState<"paste" | "file">("paste");
-  const [title, setTitle] = useState("");
-  const [author, setAuthor] = useState("");
-  const [kind, setKind] = useState<SourceKind>("essay");
-  const [year, setYear] = useState("");
-  const [url, setUrl] = useState("");
-  const [shelfId, setShelfId] = useState<string>(defaultShelf ?? "");
-  const [tags, setTags] = useState("");
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [filter, setFilter] = useState<BookFilter>({ sort: "title" });
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<BookDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [covers, setCovers] = useState<Record<number, string>>({});
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [busyImport, setBusyImport] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [view, setView] = useState<BookLibraryView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [newCollection, setNewCollection] = useState(false);
+  const [collectionName, setCollectionName] = useState("");
+  const [rescanning, setRescanning] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+    const scroller = rootRef.current?.closest(".view");
+    if (scroller) scroller.scrollTop = 0;
+  }, [selectedId]);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const requestedCovers = useRef<Set<number>>(new Set());
+  const detailSeq = useRef(0);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    setLoading(true);
+    app.backend
+      .booksView({ ...filter, query: query.trim() || null })
+      .then((res) => {
+        if (cancelled) return;
+        setView(res);
+        setLoadError(null);
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setLoadError(errText(e));
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [active, app.backend, filter, query, tick]);
 
-  const tagList = () =>
-    tags
-      .split(/[,\n]/)
-      .map((t) => t.trim())
-      .filter(Boolean);
+  useEffect(() => {
+    if (!active) return;
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
-  const submit = async () => {
-    setError(null);
-    setBusy(true);
-    try {
-      const yearNum = year.trim() ? Number(year.trim()) : null;
-      const shared = {
-        title: title.trim() || null,
-        author: author.trim() || null,
-        kind,
-        year: yearNum && Number.isFinite(yearNum) ? Math.round(yearNum) : null,
-        url: url.trim() || null,
-        shelf_id: shelfId || null,
-        tags: tagList(),
-      };
-      let detail: SourceDetail;
-      if (tab === "paste") {
-        if (!title.trim()) throw new Error("Give the source a title.");
-        if (!text.trim()) throw new Error("Paste some text to read.");
-        detail = await app.backend.sourceCreate({
-          title: title.trim(),
-          author: shared.author,
-          kind,
-          year: shared.year,
-          url: shared.url,
-          text,
-          shelf_id: shared.shelf_id,
-          tags: shared.tags,
-          reading_state: "unread",
+  // Load covers for visible books, cached per id.
+  useEffect(() => {
+    const books = view?.books ?? [];
+    for (const b of books) {
+      if (!b.has_cover || covers[b.id] || requestedCovers.current.has(b.id)) continue;
+      requestedCovers.current.add(b.id);
+      app.backend
+        .bookCover(b.id)
+        .then((c) => {
+          if (!c) return;
+          setCovers((prev) => ({ ...prev, [b.id]: `data:${c.mime};base64,${c.data_base64}` }));
+        })
+        .catch(() => {
+          requestedCovers.current.delete(b.id);
         });
-      } else {
-        if (!file) throw new Error("Choose a file to import.");
-        const data = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result ?? ""));
-          reader.onerror = () => reject(new Error("Could not read that file."));
-          reader.readAsDataURL(file);
+    }
+  }, [view, covers, app.backend]);
+
+  const openBook = useCallback(
+    (id: number) => {
+      const seq = ++detailSeq.current;
+      setSelectedId(id);
+      setDetailLoading(true);
+      app.backend
+        .bookDetail(id)
+        .then((d) => {
+          if (detailSeq.current !== seq) return;
+          setDetail(d);
+          setDetailLoading(false);
+        })
+        .catch((e) => {
+          if (detailSeq.current !== seq) return;
+          setDetailLoading(false);
+          app.toast(errText(e), "error");
         });
-        detail = await app.backend.sourceImportFile({
-          filename: file.name,
-          data_base64: data,
-          title: shared.title,
-          author: shared.author,
-          kind,
-          year: shared.year,
-          url: shared.url,
-          shelf_id: shared.shelf_id,
-          tags: shared.tags,
-        });
+    },
+    [app],
+  );
+
+  const backToGrid = useCallback(() => {
+    detailSeq.current++;
+    setSelectedId(null);
+    setDetail(null);
+    reload();
+  }, [reload]);
+
+  const onDetailChanged = useCallback(
+    (d: BookDetail) => {
+      setDetail(d);
+      reload();
+    },
+    [reload],
+  );
+
+  const onRemoved = useCallback(() => {
+    detailSeq.current++;
+    setSelectedId(null);
+    setDetail(null);
+    reload();
+  }, [reload]);
+
+  const patchFilter = (patch: Partial<BookFilter>) => {
+    setFilter((prev) => {
+      const next: BookFilter = { ...prev };
+      for (const [k, v] of Object.entries(patch)) {
+        const key = k as keyof BookFilter;
+        if (v === undefined || v === null || v === "") delete next[key];
+        else (next as Record<string, unknown>)[key] = v;
       }
-      onCreated(detail);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
+      return next;
+    });
+  };
+
+  const toggleFilter = (key: "author" | "series" | "tag" | "status" | "format", value: string) => {
+    setFilter((prev) => {
+      const next: BookFilter = { ...prev };
+      if (prev[key] && prev[key]!.toLowerCase() === value.toLowerCase()) delete next[key];
+      else (next as Record<string, unknown>)[key] = value;
+      return next;
+    });
+  };
+
+  const setCollection = (id: number | null) => {
+    setFilter((prev) => {
+      const next: BookFilter = { ...prev };
+      if (id == null) delete next.collection;
+      else next.collection = id;
+      return next;
+    });
+  };
+
+  const activeFilters = useMemo(() => {
+    const list: { key: keyof BookFilter; label: string; clear: () => void }[] = [];
+    if (filter.author) list.push({ key: "author", label: `Author · ${filter.author}`, clear: () => patchFilter({ author: null }) });
+    if (filter.series) list.push({ key: "series", label: `Series · ${filter.series}`, clear: () => patchFilter({ series: null }) });
+    if (filter.tag) list.push({ key: "tag", label: `Tag · ${filter.tag}`, clear: () => patchFilter({ tag: null }) });
+    if (filter.collection != null) {
+      const c = view?.collections.find((x) => x.id === filter.collection);
+      list.push({ key: "collection", label: `Collection · ${c?.name ?? filter.collection}`, clear: () => patchFilter({ collection: null }) });
+    }
+    if (filter.status) list.push({ key: "status", label: `Status · ${statusMeta(filter.status).label}`, clear: () => patchFilter({ status: null }) });
+    if (filter.format) list.push({ key: "format", label: `Format · ${filter.format.toUpperCase()}`, clear: () => patchFilter({ format: null }) });
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, view]);
+
+  const clearAll = () => {
+    setFilter({ sort: filter.sort ?? "title" });
+    setQuery("");
+  };
+
+  const finishImport = (rep: ImportReport) => {
+    setReport(rep);
+    reload();
+    const parts: string[] = [];
+    if (rep.added) parts.push(`${rep.added} book${rep.added === 1 ? "" : "s"} added`);
+    if (rep.duplicates) parts.push(`${rep.duplicates} duplicate${rep.duplicates === 1 ? "" : "s"} skipped`);
+    if (rep.errors) parts.push(`${rep.errors} failed`);
+    app.toast(parts.join(" · ") || "Nothing imported", rep.errors > 0 ? "error" : "ok");
+    const added = rep.results.filter((r) => r.status === "added" && r.book_id != null);
+    if (added.length === 1 && rep.duplicates === 0 && rep.errors === 0) {
+      openBook(added[0].book_id!);
     }
   };
 
-  return createPortal(
-    <div
-      className="scrim show"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="add-source" role="dialog" aria-label="Add a source">
-        <header className="add-head">
-          <div>
-            <div className="t-eyebrow">
-              <Icon name="library" size={12} />
-              New source
-            </div>
-            <h2>Bring something onto the shelf</h2>
+  const addBooks = async () => {
+    if (busyImport) return;
+    setReport(null);
+    if (app.backend.kind === "tauri") {
+      try {
+        const paths = await app.backend.bookPickFiles();
+        if (!paths || paths.length === 0) return;
+        setBusyImport(true);
+        const rep = await app.backend.bookImportPaths(paths);
+        finishImport(rep);
+      } catch (e) {
+        app.toast(errText(e), "error");
+      } finally {
+        setBusyImport(false);
+      }
+    } else {
+      fileRef.current?.click();
+    }
+  };
+
+  const onFilesPicked = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setReport(null);
+    setBusyImport(true);
+    const results: ImportResult[] = [];
+    try {
+      for (const file of Array.from(files)) {
+        try {
+          const dataUrl = await readFileDataUrl(file);
+          const res = await app.backend.bookImportFile({ filename: file.name, data_base64: dataUrl });
+          results.push(res);
+        } catch (e) {
+          results.push({
+            filename: file.name,
+            status: "error",
+            book_id: null,
+            title: null,
+            duplicate_of: null,
+            reason: null,
+            message: errText(e),
+          });
+        }
+      }
+      finishImport({
+        added: results.filter((r) => r.status === "added").length,
+        duplicates: results.filter((r) => r.status === "duplicate").length,
+        errors: results.filter((r) => r.status === "error").length,
+        results,
+      });
+    } finally {
+      setBusyImport(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const rescan = async () => {
+    if (rescanning) return;
+    setRescanning(true);
+    try {
+      const r = await app.backend.bookRescan();
+      reload();
+      const parts: string[] = [];
+      if (r.adopted) parts.push(`${r.adopted} folder${r.adopted === 1 ? "" : "s"} adopted`);
+      if (r.formats_added) parts.push(`${r.formats_added} format${r.formats_added === 1 ? "" : "s"} indexed`);
+      if (r.marked_missing) parts.push(`${r.marked_missing} marked missing`);
+      app.toast(parts.length ? `Rescanned Library/ — ${parts.join(" · ")}` : `Rescanned Library/ — ${r.folders_scanned} folder${r.folders_scanned === 1 ? "" : "s"}, nothing new`, "info");
+    } catch (e) {
+      app.toast(errText(e), "error");
+    } finally {
+      setRescanning(false);
+    }
+  };
+
+  const createCollection = async () => {
+    const name = collectionName.trim();
+    if (!name) {
+      setNewCollection(false);
+      return;
+    }
+    try {
+      await app.backend.bookCollectionCreate(name);
+      setCollectionName("");
+      setNewCollection(false);
+      reload();
+      app.toast(`Collection “${name}” created`, "ok");
+    } catch (e) {
+      app.toast(errText(e), "error");
+    }
+  };
+
+  const deleteCollection = async (id: number, name: string) => {
+    try {
+      await app.backend.bookCollectionDelete(id);
+      if (filter.collection === id) patchFilter({ collection: null });
+      reload();
+      app.toast(`Collection “${name}” removed — the books stayed in the library`, "info");
+    } catch (e) {
+      app.toast(errText(e), "error");
+    }
+  };
+
+  const stats = view?.stats;
+  const books = view?.books ?? [];
+  const isFiltered = activeFilters.length > 0 || query.trim().length > 0;
+  const statusesShown = useMemo(() => {
+    const counts = new Map((view?.statuses ?? []).map((s) => [s.name, s.count]));
+    return (["reading", "want_to_read", "on_hold", "rereading", "read", "skimmed", "abandoned", "unread"] as BookReadStatus[])
+      .map((s) => ({ name: s, count: counts.get(s) ?? 0 }))
+      .filter((s) => s.count > 0);
+  }, [view]);
+
+  return (
+    <div className="library bk-lib" data-testid="books-view" ref={rootRef}>
+      <header className="lib-head bk-head">
+        <div>
+          <div className="t-eyebrow">
+            <Icon name="book" size={13} />
+            Library · books
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={14} />
-          </button>
-        </header>
-
-        <div className="seg add-tabs" role="tablist">
-          <button className={tab === "paste" ? "on" : ""} onClick={() => setTab("paste")}>
-            Paste text
-          </button>
-          <button className={tab === "file" ? "on" : ""} onClick={() => setTab("file")}>
-            Import file
-          </button>
+          <h1>The library</h1>
+          <p className="lib-sub">
+            Books live on disk in <code>Library/Author/Title (id)/</code> with their cover and a Calibre-compatible <code>metadata.opf</code>, indexed in{" "}
+            <code>Library/metadata.db</code> — metadata, formats, reading status, progress and highlights, on the Calibre + BookOrbit model.
+          </p>
         </div>
-
-        <div className="add-grid">
-          <label className="cap-field">
-            <span>Title</span>
-            <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. On specifications that survive" />
-          </label>
-          <label className="cap-field">
-            <span>Author</span>
-            <input type="text" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Optional" />
-          </label>
-          <label className="cap-field">
-            <span>Kind</span>
-            <select value={kind} onChange={(e) => setKind(e.target.value as SourceKind)}>
-              {KIND_OPTIONS.map((k) => (
-                <option key={k} value={k}>
-                  {kindMeta(k).label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="cap-field">
-            <span>Year</span>
-            <input type="text" inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} placeholder="Optional" />
-          </label>
-          <label className="cap-field">
-            <span>Shelf</span>
-            <select value={shelfId} onChange={(e) => setShelfId(e.target.value)}>
-              <option value="">No shelf</option>
-              {shelves.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="cap-field">
-            <span>Tags</span>
-            <input type="text" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="comma, separated" />
-          </label>
-          <label className="cap-field span-2">
-            <span>URL</span>
-            <input type="text" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Optional link" />
-          </label>
+        <div className="lib-actions">
+          <button className="pill-ghost" onClick={() => void rescan()} disabled={rescanning} data-testid="rescan-books" title="Adopt folders dropped into Library/ and flag missing files">
+            <Icon name="refresh" size={13} />
+            {rescanning ? "Scanning…" : "Rescan"}
+          </button>
+          <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport} data-testid="add-books">
+            <Icon name="upload" size={13} />
+            {busyImport ? "Importing…" : "Add books"}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            accept=".epub,.pdf,.mobi,.azw3,.azw,.fb2,.cbz,.cbr"
+            className="sr-only"
+            data-testid="book-file-input"
+            onChange={(e) => void onFilesPicked(e.target.files)}
+          />
         </div>
+      </header>
 
-        {tab === "paste" ? (
-          <label className="cap-field">
-            <span>Text</span>
-            <textarea
-              className="add-text"
-              rows={8}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Paste the essay, chapter, lecture transcript or paper text. Paragraphs become blocks; headings become sections."
-            />
-          </label>
-        ) : (
-          <div className="cap-drop add-drop" onClick={() => fileRef.current?.click()}>
-            <span className="cap-drop-icon">
-              <Icon name="upload" size={18} />
-            </span>
-            <div className="cap-drop-title">{file ? file.name : "Choose a file"}</div>
-            <div className="cap-drop-hint">Markdown, text, HTML or PDF. PDF extraction uses pdftotext locally in the desktop app.</div>
-            <input
-              ref={fileRef}
-              type="file"
-              className="sr-only"
-              accept=".md,.markdown,.txt,.html,.htm,.pdf,.epub"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-            {file && <div className="add-file-meta">{(file.size / 1024).toFixed(1)} KB</div>}
-          </div>
-        )}
-
-        {error && <div className="cap-error">{error}</div>}
-
-        <footer className="add-foot">
-          <span className="add-hint">
-            <Icon name="spark" size={11} />
-            DNA is computed on import: phrases, fingerprint, clusters, reasoning chains.
+      <div className="lib-stats bk-stats">
+        <div className="lib-stat">
+          <b>{stats?.books ?? 0}</b>
+          <span>
+            books · {stats?.authors ?? 0} authors · {stats?.series ?? 0} series
           </span>
-          <div className="add-foot-actions">
-            <button className="pill-ghost" onClick={onClose} disabled={busy}>
-              Cancel
-            </button>
-            <button className="pill-ink" onClick={() => void submit()} disabled={busy}>
-              {busy ? "Reading…" : "Add to library"}
-              <Icon name="arrowRight" size={12} />
+        </div>
+        <div className="lib-stat">
+          <b>{stats?.reading ?? 0}</b>
+          <span>being read now</span>
+        </div>
+        <div className="lib-stat">
+          <b>{stats?.finished ?? 0}</b>
+          <span>finished</span>
+        </div>
+        <div className="lib-stat">
+          <b>{stats?.highlights ?? 0}</b>
+          <span>highlights kept</span>
+        </div>
+        <div className="lib-stat">
+          <b>{stats?.want_to_read ?? 0}</b>
+          <span>on the to-read pile</span>
+        </div>
+      </div>
+
+      {loadError && (
+        <div className="lib-error" role="alert">
+          <Icon name="spark" size={13} />
+          {loadError}
+        </div>
+      )}
+
+      {report && (
+        <div className="bk-report" role="status" data-testid="import-report">
+          <div className="bk-report-head">
+            <div className="bk-report-summary">
+              <Icon name="check" size={12} />
+              <b>
+                {report.added} added · {report.duplicates} duplicate{report.duplicates === 1 ? "" : "s"} skipped · {report.errors} error
+                {report.errors === 1 ? "" : "s"}
+              </b>
+            </div>
+            <button className="icon-btn sm" onClick={() => setReport(null)} aria-label="Dismiss import report">
+              <Icon name="close" size={11} />
             </button>
           </div>
-        </footer>
+          <ul className="bk-report-list">
+            {report.results.map((r, i) => (
+              <li key={`${r.filename}-${i}`} className={`bk-report-row st-${r.status}`}>
+                <span className="bk-report-dot" />
+                <code className="bk-report-file">{r.filename}</code>
+                {r.status === "added" && <span>→ {r.title ?? "Untitled"}</span>}
+                {r.status === "duplicate" && (
+                  <span>
+                    already in the library as “{r.title ?? `#${r.duplicate_of}`}” ({DUP_REASON[r.reason ?? ""] ?? r.reason ?? "duplicate"})
+                  </span>
+                )}
+                {r.status === "error" && <span className="bk-report-err">{r.message ?? "import failed"}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {selectedId != null ? (
+        detail && detail.book.id === selectedId ? (
+          <BookDetailView
+            detail={detail}
+            covers={covers}
+            allCollections={view?.collections ?? []}
+            onBack={backToGrid}
+            onChanged={onDetailChanged}
+            onFilter={(patch) => {
+              patchFilter(patch);
+              backToGrid();
+            }}
+            onRemoved={onRemoved}
+          />
+        ) : (
+          <div className="lib-loading">{detailLoading ? "Opening the book…" : "Book not found."}</div>
+        )
+      ) : (
+        <div className="bk-body">
+          <aside className="bk-rail" aria-label="Library filters">
+            <div className="bk-rail-scroll">
+              <div className="bk-rail-section">
+                <div className="t-eyebrow">Collections</div>
+                <RailRow icon="layers" label="All books" count={stats?.books ?? 0} active={filter.collection == null} onClick={() => setCollection(null)} />
+                {(view?.collections ?? []).map((c) => (
+                  <div key={c.id} className="bk-rail-row-wrap">
+                    <RailRow
+                      icon="folder"
+                      label={c.name}
+                      count={c.book_count}
+                      active={filter.collection === c.id}
+                      onClick={() => setCollection(c.id)}
+                      title={c.description ?? c.name}
+                    />
+                    <button className="bk-rail-del" aria-label={`Delete collection ${c.name}`} title="Delete collection (books stay)" onClick={() => void deleteCollection(c.id, c.name)}>
+                      <Icon name="close" size={9} />
+                    </button>
+                  </div>
+                ))}
+                {newCollection ? (
+                  <input
+                    className="bk-rail-input"
+                    autoFocus
+                    placeholder="Collection name…"
+                    value={collectionName}
+                    onChange={(e) => setCollectionName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void createCollection();
+                      if (e.key === "Escape") {
+                        setNewCollection(false);
+                        setCollectionName("");
+                      }
+                    }}
+                    onBlur={() => void createCollection()}
+                    data-testid="new-collection-input"
+                  />
+                ) : (
+                  <button className="bk-rail-add" onClick={() => setNewCollection(true)} data-testid="new-collection">
+                    <Icon name="plus" size={11} />
+                    New collection
+                  </button>
+                )}
+              </div>
+
+              <div className="bk-rail-section">
+                <div className="t-eyebrow">Status</div>
+                {statusesShown.map((s) => {
+                  const meta = statusMeta(s.name);
+                  return (
+                    <RailRow
+                      key={s.name}
+                      dotHue={meta.hue}
+                      label={meta.label}
+                      count={s.count}
+                      active={(filter.status ?? "").toLowerCase() === s.name}
+                      onClick={() => toggleFilter("status", s.name)}
+                    />
+                  );
+                })}
+              </div>
+
+              {(view?.authors.length ?? 0) > 0 && (
+                <div className="bk-rail-section">
+                  <div className="t-eyebrow">Authors</div>
+                  {view!.authors.map((a) => (
+                    <RailRow key={a.name} label={a.name} count={a.count} active={(filter.author ?? "").toLowerCase() === a.name.toLowerCase()} onClick={() => toggleFilter("author", a.name)} />
+                  ))}
+                </div>
+              )}
+
+              {(view?.series.length ?? 0) > 0 && (
+                <div className="bk-rail-section">
+                  <div className="t-eyebrow">Series</div>
+                  {view!.series.map((s) => (
+                    <RailRow key={s.name} icon="layers" label={s.name} count={s.count} active={(filter.series ?? "").toLowerCase() === s.name.toLowerCase()} onClick={() => toggleFilter("series", s.name)} />
+                  ))}
+                </div>
+              )}
+
+              {(view?.tags.length ?? 0) > 0 && (
+                <div className="bk-rail-section">
+                  <div className="t-eyebrow">Tags</div>
+                  <div className="bk-tag-cloud">
+                    {view!.tags.map((t) => (
+                      <button
+                        key={t.name}
+                        className={`bk-tag ${(filter.tag ?? "").toLowerCase() === t.name.toLowerCase() ? "on" : ""}`}
+                        onClick={() => toggleFilter("tag", t.name)}
+                        title={`${t.name} · ${t.count} book${t.count === 1 ? "" : "s"}`}
+                      >
+                        {t.name}
+                        <em>{t.count}</em>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(view?.formats.length ?? 0) > 0 && (
+                <div className="bk-rail-section">
+                  <div className="t-eyebrow">Formats</div>
+                  <div className="chip-row">
+                    {view!.formats.map((f) => (
+                      <button
+                        key={f.name}
+                        className={`chip subtle ${(filter.format ?? "").toLowerCase() === f.name.toLowerCase() ? "on" : ""}`}
+                        onClick={() => toggleFilter("format", f.name)}
+                      >
+                        {f.name} <b>{f.count}</b>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="bk-rail-note">
+              The folder is the truth. Drop a Calibre-style folder into <code>Library/</code> and hit Rescan to adopt it; books with missing files are flagged, never deleted.
+            </div>
+          </aside>
+
+          <main className="bk-main">
+            <div className="bk-toolbar">
+              <div className="lib-search bk-search">
+                <Icon name="search" size={13} />
+                <input
+                  type="text"
+                  placeholder="Search title, author, series, tag, ISBN…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  data-testid="book-search"
+                />
+                {query && (
+                  <button className="icon-btn sm" onClick={() => setQuery("")} aria-label="Clear search">
+                    <Icon name="close" size={10} />
+                  </button>
+                )}
+              </div>
+              <div className="bk-toolbar-right">
+                <label className="bk-sort">
+                  <span>Sort</span>
+                  <select value={filter.sort ?? "title"} onChange={(e) => setFilter((p) => ({ ...p, sort: e.target.value }))} data-testid="book-sort">
+                    {SORT_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {activeFilters.length > 0 && (
+              <div className="bk-active-filters" data-testid="active-filters">
+                {activeFilters.map((f) => (
+                  <button key={f.key} className="bk-filter-chip" onClick={f.clear} title="Remove filter">
+                    {f.label}
+                    <Icon name="close" size={9} />
+                  </button>
+                ))}
+                <button className="bk-clear-filters" onClick={clearAll}>
+                  Clear all
+                </button>
+              </div>
+            )}
+
+            {loading && !view ? (
+              <div className="lib-loading">Opening the library…</div>
+            ) : (stats?.books ?? 0) === 0 ? (
+              <div className="lib-empty bk-empty">
+                <span className="lib-empty-icon">
+                  <Icon name="book" size={18} />
+                </span>
+                <div className="lib-empty-title">The shelves are empty</div>
+                <div className="lib-empty-hint">
+                  Add EPUB or PDF books and each one is filed into <code>Library/Author/Title (id)/</code> with its cover and <code>metadata.opf</code>, and indexed in{" "}
+                  <code>Library/metadata.db</code>. Metadata comes from the EPUB OPF or the PDF Info dictionary; duplicates are caught by file fingerprint, ISBN and
+                  title + author.
+                </div>
+                <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport}>
+                  <Icon name="upload" size={12} />
+                  {busyImport ? "Importing…" : "Add books"}
+                </button>
+              </div>
+            ) : books.length === 0 ? (
+              <div className="lib-empty bk-empty">
+                <span className="lib-empty-icon">
+                  <Icon name="filter" size={18} />
+                </span>
+                <div className="lib-empty-title">Nothing matches those filters</div>
+                <div className="lib-empty-hint">Clear a filter or widen the search to see books again.</div>
+                <button className="pill-ghost" onClick={clearAll}>
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="bk-count-line">
+                  <span>
+                    {books.length} of {stats?.books ?? books.length} book{books.length === 1 ? "" : "s"}
+                    {isFiltered ? " match" : ""}
+                  </span>
+                  <span className="bk-libpath" title={view?.library_path}>
+                    <Icon name="folder" size={11} />
+                    <code>{view?.library_path ?? "Library"}</code>
+                  </span>
+                </div>
+                <div className="bk-grid" data-testid="book-grid">
+                  {books.map((b) => (
+                    <BookCardView key={b.id} book={b} covers={covers} onOpen={() => openBook(b.id)} />
+                  ))}
+                </div>
+              </>
+            )}
+          </main>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BookCardView({ book, covers, onOpen }: { book: BookCard; covers: Record<number, string>; onOpen: () => void }) {
+  const pct = Math.max(0, Math.min(100, book.progress));
+  return (
+    <button
+      className={`bk-card ${book.present ? "" : "is-missing"}`}
+      onClick={onOpen}
+      data-testid={`book-card-${book.id}`}
+      title={`${book.title} — ${book.authors.join(", ") || "Unknown author"}`}
+    >
+      <div className="bk-card-cover">
+        <BookCover book={book} covers={covers} size="grid" />
+        {book.primary_format && <span className="bk-fmt bk-fmt-corner">{book.primary_format.toUpperCase()}</span>}
+        {book.highlight_count > 0 && (
+          <span className="bk-hl-badge" title={`${book.highlight_count} highlight${book.highlight_count === 1 ? "" : "s"}`}>
+            <Icon name="quote" size={10} />
+            {book.highlight_count}
+          </span>
+        )}
+        {!book.present && <span className="bk-missing-tag">missing</span>}
+        {pct > 0 && (
+          <span className="bk-card-progress" title={`${fmtPct(pct)} read`}>
+            <i style={{ width: `${pct}%` }} />
+          </span>
+        )}
       </div>
-    </div>,
-    document.body,
+      <div className="bk-card-body">
+        <div className="bk-card-title">{book.title}</div>
+        <div className="bk-card-author">{book.authors.length > 0 ? book.authors.join(", ") : "Unknown author"}</div>
+        <div className="bk-card-meta">
+          <StatusChip status={book.status} source={book.status_source} compact />
+          {book.series && (
+            <span className="bk-card-series" title={book.series}>
+              {book.series}
+              {book.series_index != null ? ` #${Number.isInteger(book.series_index) ? book.series_index : book.series_index.toFixed(1)}` : ""}
+            </span>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function RailRow({
+  icon,
+  dotHue,
+  label,
+  count,
+  active,
+  onClick,
+  title,
+}: {
+  icon?: IconName;
+  dotHue?: string;
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+  title?: string;
+}) {
+  return (
+    <button className={`bk-rail-row ${active ? "on" : ""}`} onClick={onClick} title={title ?? label} aria-pressed={active}>
+      {icon ? <Icon name={icon} size={12} /> : dotHue ? <i className={`bk-dot k-${dotHue}`} /> : <i className="bk-dot bk-dot-plain" />}
+      <span>{label}</span>
+      <em>{count}</em>
+    </button>
   );
 }

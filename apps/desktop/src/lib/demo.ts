@@ -8,6 +8,7 @@ import { checkTransition, relationsFromExtra, relationsMapJson, STATES, type Rel
 import { wordDiff } from "../history/diff";
 import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
 import { createDemoLibrary } from "../library/demoLibrary";
+import { createDemoBooks } from "../library/booksDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
 import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
 import type { BlockKind } from "../editor/sigils";
@@ -2367,6 +2368,7 @@ export function createDemoBackend(): Backend {
       return thought;
     },
   });
+  const books = createDemoBooks();
   const folded = new Map<string, Set<string>>();
   const thought = createDemoThought({
     notes: () => notes,
@@ -2385,6 +2387,7 @@ export function createDemoBackend(): Backend {
 
   const backend: Backend = {
     ...library,
+    ...books,
     kind: "demo",
     async bootstrap(): Promise<Bootstrap> {
       return {

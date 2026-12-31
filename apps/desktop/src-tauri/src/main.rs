@@ -10,6 +10,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use aswattha_app::books::{
+    BookProgressInput, BookStatusInput, CollectionInput, CollectionRefInput, ImportBookInput,
+};
 use aswattha_app::capture::{
     CaptureCommitInput, CaptureCommitResult, CaptureOcrInput, CaptureUpdateInput,
 };
@@ -26,6 +29,10 @@ use aswattha_app::{
 };
 use aswattha_core::diff::DiffResult;
 use aswattha_core::fields::CaptureSheet;
+use aswattha_core::library::{
+    BookCollection, BookDetail, BookFilter, BookHighlight, BookPatch, CoverData, HighlightPatch, ImportReport, ImportResult, LibraryView,
+    NewHighlightInput, ScanReport,
+};
 use aswattha_core::lexicon::{
     GrowthPoint, LexiconLookupInput, LexiconOverview, LexiconReviewInput, WordCard,
 };
@@ -1141,6 +1148,102 @@ fn window_action(window: tauri::Window, action: String) -> Result<(), String> {
 // ----- W15: Library / Sources / mirror --------------------------------------
 
 #[tauri::command]
+fn book_pick_files() -> Vec<String> {
+    rfd::FileDialog::new()
+        .set_title("Add books to the library")
+        .add_filter("Books", &["epub", "pdf", "mobi", "azw3", "fb2", "cbz", "cbr"])
+        .pick_files()
+        .map(|paths| paths.into_iter().map(|p| p.display().to_string()).collect())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn books_view(state: State<'_, AppState>, filter: BookFilter) -> Result<LibraryView, String> {
+    state.books_view(filter).map_err(err)
+}
+
+#[tauri::command]
+async fn book_detail(state: State<'_, AppState>, id: i64) -> Result<BookDetail, String> {
+    state.book_detail(id).map_err(err)
+}
+
+#[tauri::command]
+async fn book_import_paths(state: State<'_, AppState>, paths: Vec<String>) -> Result<ImportReport, String> {
+    let state = state.inner().clone();
+    blocking(move || state.book_import_paths(paths)).await
+}
+
+#[tauri::command]
+async fn book_import_file(state: State<'_, AppState>, input: ImportBookInput) -> Result<ImportResult, String> {
+    let state = state.inner().clone();
+    blocking(move || state.book_import_file(input)).await
+}
+
+#[tauri::command]
+async fn book_update(state: State<'_, AppState>, id: i64, patch: BookPatch) -> Result<BookDetail, String> {
+    let state = state.inner().clone();
+    blocking(move || state.book_update(id, patch)).await
+}
+
+#[tauri::command]
+async fn book_set_status(state: State<'_, AppState>, input: BookStatusInput) -> Result<BookDetail, String> {
+    state.book_set_status(input).map_err(err)
+}
+
+#[tauri::command]
+async fn book_set_progress(state: State<'_, AppState>, input: BookProgressInput) -> Result<BookDetail, String> {
+    state.book_set_progress(input).map_err(err)
+}
+
+#[tauri::command]
+async fn book_add_highlight(state: State<'_, AppState>, input: NewHighlightInput) -> Result<BookHighlight, String> {
+    state.book_add_highlight(input).map_err(err)
+}
+
+#[tauri::command]
+async fn book_update_highlight(state: State<'_, AppState>, id: i64, patch: HighlightPatch) -> Result<BookHighlight, String> {
+    state.book_update_highlight(id, patch).map_err(err)
+}
+
+#[tauri::command]
+async fn book_delete_highlight(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
+    state.book_delete_highlight(id).map_err(err)
+}
+
+#[tauri::command]
+async fn book_collection_create(state: State<'_, AppState>, input: CollectionInput) -> Result<BookCollection, String> {
+    state.book_collection_create(&input.name, input.description.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn book_collection_delete(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
+    state.book_collection_delete(id).map_err(err)
+}
+
+#[tauri::command]
+async fn book_set_collections(state: State<'_, AppState>, input: CollectionRefInput) -> Result<BookDetail, String> {
+    state.book_set_collections(input.book_id, &input.collection_ids).map_err(err)
+}
+
+#[tauri::command]
+async fn book_remove(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
+    let state = state.inner().clone();
+    blocking(move || state.book_remove(id)).await
+}
+
+#[tauri::command]
+async fn book_cover(state: State<'_, AppState>, id: i64) -> Result<Option<CoverData>, String> {
+    state.book_cover(id).map_err(err)
+}
+
+#[tauri::command]
+async fn book_rescan(state: State<'_, AppState>) -> Result<ScanReport, String> {
+    let state = state.inner().clone();
+    blocking(move || state.book_rescan()).await
+}
+
+
+#[tauri::command]
 async fn library_overview(state: State<'_, AppState>) -> Result<LibraryView, String> {
     state.library_overview().map_err(err)
 }
@@ -1463,6 +1566,23 @@ fn main() {
             sync_pair_cancel,
             sync_pairing_status,
             sync_export_recovery,
+            book_pick_files,
+            books_view,
+            book_detail,
+            book_import_paths,
+            book_import_file,
+            book_update,
+            book_set_status,
+            book_set_progress,
+            book_add_highlight,
+            book_update_highlight,
+            book_delete_highlight,
+            book_collection_create,
+            book_collection_delete,
+            book_set_collections,
+            book_remove,
+            book_cover,
+            book_rescan,
             library_overview,
             source_create,
             source_import_file,

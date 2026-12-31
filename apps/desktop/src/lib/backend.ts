@@ -9,6 +9,14 @@ import type { BoardFile, BoardSummary } from "../canvas/model";
 import type { ThoughtBackend } from "../editor/types";
 import type {
   Annotation,
+  BookCollection,
+  BookDetail,
+  BookHighlight,
+  BookLibraryView,
+  CoverData,
+  ImportReport,
+  ImportResult,
+  ScanReport,
   AnnotationRef,
   Attempt,
   AttemptInput,
@@ -232,6 +240,25 @@ function createTauriBackend(): Backend {
     captureList: () => call<CaptureSheet[]>("capture_list"),
     captureGet: (id: string) => call<CaptureSheet | null>("capture_get", { id }),
     captureUpdateBlocks: (input: CaptureUpdateInput) => call<CaptureSheet>("capture_update_blocks", { input }),
+    booksView: (filter) => call<BookLibraryView>("books_view", { filter }),
+    bookDetail: (id) => call<BookDetail>("book_detail", { id }),
+    bookPickFiles: () => call<string[]>("book_pick_files"),
+    bookImportPaths: (paths) => call<ImportReport>("book_import_paths", { paths }),
+    bookImportFile: (input) => call<ImportResult>("book_import_file", { input }),
+    bookUpdate: (id, patch) => call<BookDetail>("book_update", { id, patch }),
+    bookSetStatus: (input) => call<BookDetail>("book_set_status", { input }),
+    bookSetProgress: (input) => call<BookDetail>("book_set_progress", { input }),
+    bookAddHighlight: (input) => call<BookHighlight>("book_add_highlight", { input }),
+    bookUpdateHighlight: (id, patch) => call<BookHighlight>("book_update_highlight", { id, patch }),
+    bookDeleteHighlight: (id) => call<boolean>("book_delete_highlight", { id }),
+    bookCollectionCreate: (name, description) =>
+      call<BookCollection>("book_collection_create", { input: { name, description: description ?? null } }),
+    bookCollectionDelete: (id) => call<boolean>("book_collection_delete", { id }),
+    bookSetCollections: (bookId, collectionIds) =>
+      call<BookDetail>("book_set_collections", { input: { book_id: bookId, collection_ids: collectionIds } }),
+    bookRemove: (id) => call<boolean>("book_remove", { id }),
+    bookCover: (id) => call<CoverData | null>("book_cover", { id }),
+    bookRescan: () => call<ScanReport>("book_rescan"),
     thought: createTauriThought(call),
   };
 }

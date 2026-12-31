@@ -4,6 +4,7 @@
 
 import { createBoardDoc, deserializeBoard, serializeBoard, type BoardFile, type BoardSummary } from "../canvas/model";
 import { mulberry32 } from "../lib/format";
+import { emptyBooksBackend } from "../library/booksDemo";
 import { emptyLibraryBackend } from "../library/demoLibrary";
 import type { ThoughtBackend } from "../editor/types";
 import type {
@@ -351,6 +352,7 @@ export function createSyntheticBackend(count: number): Backend {
   };
   return {
     ...emptyLibraryBackend(),
+    ...emptyBooksBackend(),
     kind: "demo",
     thought,
     async bootstrap(): Promise<Bootstrap> {

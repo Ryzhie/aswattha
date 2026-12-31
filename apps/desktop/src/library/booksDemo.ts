@@ -1,0 +1,1307 @@
+// In-memory W23 backend for the demo vault: the book library on the BookOrbit +
+// Calibre model (Library/ folder layout, metadata.db index, covers, progress,
+// highlights, collections). Mirrors `crates/aswattha-core/src/library/` closely
+// enough that the browser demo exercises the same UI states as the desktop app.
+
+import { coverSvg } from "./coverArt";
+import type {
+  Backend,
+  BookCard,
+  BookCollection,
+  BookDetail,
+  BookFilter,
+  BookFormatFile,
+  BookHighlight,
+  BookLibraryView,
+  BookPatch,
+  BookProgress,
+  BookProgressInput,
+  BookReadStatus,
+  BookStatus,
+  BookStatusInput,
+  CoverData,
+  FacetCount,
+  HighlightPatch,
+  ImportBookInput,
+  ImportReport,
+  ImportResult,
+  LibraryStats,
+  NewHighlightInput,
+  ScanReport,
+} from "../lib/types";
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const READING_THRESHOLD = 0.25;
+const FINISH_THRESHOLD = 98;
+const READ_STATUSES: BookReadStatus[] = ["unread", "want_to_read", "reading", "on_hold", "rereading", "read", "skimmed", "abandoned"];
+const FORMAT_PRIORITY = ["epub", "pdf", "mobi", "azw3", "azw", "fb2", "cbz", "cbr", "cb7"];
+
+interface DemoBook {
+  id: number;
+  uuid: string;
+  title: string;
+  sort_title: string;
+  subtitle: string | null;
+  description: string | null;
+  authors: string[];
+  author_sort: string;
+  series: string | null;
+  series_index: number | null;
+  tags: string[];
+  publisher: string | null;
+  published_date: string | null;
+  published_year: number | null;
+  language: string | null;
+  page_count: number | null;
+  rating: number | null;
+  isbn10: string | null;
+  isbn13: string | null;
+  identifiers: { kind: string; value: string }[];
+  formats: string[];
+  file_hash: string;
+  size_bytes: number;
+  added_at: number;
+  updated_at: number;
+  status: BookReadStatus;
+  status_source: "auto" | "manual";
+  started_at: number | null;
+  finished_at: number | null;
+  percent: number;
+  location: string | null;
+  page: number | null;
+  progress_updated_at: number;
+  last_read_at: number | null;
+  has_cover: boolean;
+  cover_updated_at: number | null;
+  highlights: BookHighlight[];
+  collection_ids: number[];
+  present: boolean;
+}
+
+function sortTitleFor(title: string): string {
+  const t = title.trim();
+  const lower = t.toLowerCase();
+  for (const article of ["the ", "a ", "an "]) {
+    if (lower.startsWith(article) && t.length > article.length) return t.slice(article.length).trim();
+  }
+  return t;
+}
+
+function authorSortName(name: string): string {
+  const n = name.trim();
+  if (n.includes(",")) return n;
+  const parts = n.split(/\s+/);
+  if (parts.length < 2) return n;
+  const last = parts[parts.length - 1];
+  return `${last}, ${parts.slice(0, -1).join(" ")}`;
+}
+
+function sanitizeComponent(input: string): string {
+  const out = input
+    .replace(/[\/\\:*?"<>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\.+$/, "")
+    .trim();
+  return out.slice(0, 80) || "Unknown";
+}
+
+function parseFilename(filename: string): { title: string; year: number | null } {
+  const base = filename.split(/[\\/]/).pop() ?? filename;
+  const stem = base.replace(/\.[^.]+$/, "");
+  let s = stem.replace(/_+/g, " ").replace(/^\d{1,4}\s*[.\-)]\s*/, "");
+  s = s.replace(/\s+/g, " ").trim();
+  let year: number | null = null;
+  const m = s.match(/[\(\[](\d{4})[\)\]]/);
+  if (m) {
+    year = Number(m[1]);
+    s = s.replace(m[0], " ");
+  }
+  s = s.replace(/\s+/g, " ").trim();
+  let prev = "";
+  while (prev !== s) {
+    prev = s;
+    s = s.replace(/\s*[\(\[][^\)\]]*[\)\]]\s*$/, "").trim();
+  }
+  s = s.replace(/[-:]+$/, "").trim();
+  return { title: s || stem, year };
+}
+
+function b64(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function fnv1a(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0").repeat(4);
+}
+
+interface SeedInput {
+  id: number;
+  title: string;
+  subtitle?: string;
+  authors: string[];
+  series?: string;
+  series_index?: number;
+  tags: string[];
+  publisher?: string;
+  published_year?: number;
+  published_date?: string;
+  language?: string;
+  page_count?: number;
+  rating?: number;
+  isbn13?: string;
+  isbn10?: string;
+  description?: string;
+  format: "epub" | "pdf";
+  status: BookReadStatus;
+  source: "auto" | "manual";
+  percent: number;
+  addedDaysAgo: number;
+  lastReadHoursAgo?: number;
+  has_cover: boolean;
+  collections: number[];
+  highlights?: {
+    text: string;
+    note?: string;
+    color: string;
+    chapter?: string;
+    page?: number;
+    starred?: boolean;
+    daysAgo: number;
+  }[];
+}
+
+const SEEDS: SeedInput[] = [
+  {
+    id: 1,
+    title: "The Odyssey",
+    subtitle: "A New Translation",
+    authors: ["Homer"],
+    series: "Greek Epics",
+    series_index: 1,
+    tags: ["Classics", "Poetry", "Epic"],
+    publisher: "Penguin Classics",
+    published_year: 1996,
+    published_date: "1996-11-01",
+    language: "en",
+    page_count: 560,
+    rating: 9,
+    isbn13: "9780140268867",
+    isbn10: "0140268863",
+    description:
+      "Robert Fagles' translation of the oldest surviving work of Western literature: a ten-year voyage home through monsters, gods and the long patience of a man trying to reach Ithaca.",
+    format: "epub",
+    status: "reading",
+    source: "auto",
+    percent: 62,
+    addedDaysAgo: 26,
+    lastReadHoursAgo: 5,
+    has_cover: true,
+    collections: [1],
+    highlights: [
+      {
+        text: "Sing to me of the man, Muse, the man of twists and turns driven time and again off course, once he had plundered the hallowed heights of Troy.",
+        note: "The opening invocation — the whole poem in one sentence.",
+        color: "yellow",
+        chapter: "Book 1",
+        page: 1,
+        starred: true,
+        daysAgo: 24,
+      },
+      {
+        text: "There is a time for many words, and there is also a time for sleep.",
+        color: "blue",
+        chapter: "Book 11",
+        page: 254,
+        daysAgo: 12,
+      },
+      {
+        text: "Endure, my heart; you have endured worse than this.",
+        note: "Odysseus to his own heart — worth keeping close.",
+        color: "green",
+        chapter: "Book 20",
+        page: 446,
+        starred: true,
+        daysAgo: 3,
+      },
+    ],
+  },
+  {
+    id: 2,
+    title: "The Iliad",
+    authors: ["Homer"],
+    series: "Greek Epics",
+    series_index: 2,
+    tags: ["Classics", "Poetry", "Epic"],
+    publisher: "Penguin Classics",
+    published_year: 1998,
+    language: "en",
+    page_count: 704,
+    isbn13: "9780140275360",
+    description: "The rage of Achilles and the last weeks of the Trojan War.",
+    format: "epub",
+    status: "want_to_read",
+    source: "manual",
+    percent: 0,
+    addedDaysAgo: 26,
+    has_cover: true,
+    collections: [4],
+  },
+  {
+    id: 3,
+    title: "Deep Work",
+    subtitle: "Rules for Focused Success in a Distracted World",
+    authors: ["Cal Newport"],
+    tags: ["Focus", "Craft", "Productivity"],
+    publisher: "Grand Central Publishing",
+    published_year: 2016,
+    published_date: "2016-01-05",
+    language: "en",
+    page_count: 296,
+    rating: 9,
+    isbn13: "9781455586691",
+    isbn10: "1455586692",
+    description:
+      "The case that the ability to concentrate without distraction on cognitively demanding work is becoming rarer and more valuable at the same time — and four rules for cultivating it.",
+    format: "epub",
+    status: "read",
+    source: "auto",
+    percent: 100,
+    addedDaysAgo: 48,
+    lastReadHoursAgo: 72,
+    has_cover: true,
+    collections: [3],
+    highlights: [
+      {
+        text: "Clarity about what matters provides clarity about what does not.",
+        color: "yellow",
+        chapter: "Rule 1 · Work Deeply",
+        page: 72,
+        starred: true,
+        daysAgo: 40,
+      },
+      {
+        text: "Human beings, it seems, are at their best when immersed deeply in something challenging.",
+        color: "green",
+        chapter: "Rule 2 · Embrace Boredom",
+        page: 164,
+        daysAgo: 38,
+      },
+      {
+        text: "The best moments usually occur when a person's body or mind is stretched to its limits in a voluntary effort to accomplish something difficult and worthwhile.",
+        note: "Csikszentmihalyi, quoted by Newport on flow.",
+        color: "blue",
+        chapter: "Rule 3 · Quit Social Media",
+        page: 190,
+        daysAgo: 35,
+      },
+    ],
+  },
+  {
+    id: 4,
+    title: "Thinking, Fast and Slow",
+    authors: ["Daniel Kahneman"],
+    tags: ["Psychology", "Decision"],
+    publisher: "Farrar, Straus and Giroux",
+    published_year: 2011,
+    language: "en",
+    page_count: 499,
+    rating: 8,
+    isbn13: "9780374275631",
+    description: "A tour of the two systems that drive the way we think — and the biases that follow from them.",
+    format: "pdf",
+    status: "reading",
+    source: "auto",
+    percent: 35,
+    addedDaysAgo: 21,
+    lastReadHoursAgo: 30,
+    has_cover: true,
+    collections: [1],
+    highlights: [
+      {
+        text: "Nothing in life is as important as you think it is when you are thinking about it.",
+        color: "pink",
+        chapter: "Part I · Two Systems",
+        page: 164,
+        starred: true,
+        daysAgo: 15,
+      },
+    ],
+  },
+  {
+    id: 5,
+    title: "How to Take Smart Notes",
+    subtitle: "One Simple Technique to Boost Writing, Learning and Thinking",
+    authors: ["Sönke Ahrens"],
+    tags: ["Zettelkasten", "Method", "Writing"],
+    publisher: "CreateSpace",
+    published_year: 2017,
+    language: "en",
+    page_count: 170,
+    rating: 10,
+    isbn13: "9781542866507",
+    description:
+      "The slip-box method of Niklas Luhmann, explained for students and writers: notes that talk to each other do the thinking for you.",
+    format: "epub",
+    status: "read",
+    source: "auto",
+    percent: 100,
+    addedDaysAgo: 55,
+    lastReadHoursAgo: 240,
+    has_cover: true,
+    collections: [3],
+    highlights: [
+      {
+        text: "The quality of a paper or a book is not determined by the number of notes, but by the quality of their connections.",
+        color: "yellow",
+        chapter: "1 · Everything you need to know",
+        starred: true,
+        daysAgo: 50,
+      },
+      {
+        text: "Write notes as if you were writing to a stranger who has no context.",
+        color: "green",
+        chapter: "2 · Everything you need to do",
+        daysAgo: 49,
+      },
+      {
+        text: "The slip-box is designed to present you with ideas you have already forgotten.",
+        color: "blue",
+        chapter: "3 · Everything you need to have",
+        daysAgo: 47,
+      },
+      {
+        text: "Elaboration means: think about how a new idea relates to what you already know.",
+        color: "purple",
+        chapter: "4 · A few things to keep in mind",
+        daysAgo: 46,
+      },
+    ],
+  },
+  {
+    id: 6,
+    title: "The Beginning of Infinity",
+    subtitle: "Explanations That Transform the World",
+    authors: ["David Deutsch"],
+    tags: ["Epistemology", "Science", "Philosophy"],
+    publisher: "Viking",
+    published_year: 2011,
+    language: "en",
+    page_count: 487,
+    rating: 9,
+    isbn13: "9780670022755",
+    description:
+      "Good explanations are hard to vary, and the reach of human knowledge is unbounded — a book about why progress is open-ended.",
+    format: "epub",
+    status: "reading",
+    source: "auto",
+    percent: 24,
+    addedDaysAgo: 18,
+    lastReadHoursAgo: 14,
+    has_cover: true,
+    collections: [1],
+    highlights: [
+      {
+        text: "Problems are inevitable. Problems are soluble.",
+        note: "Deutsch's two-part optimism.",
+        color: "orange",
+        chapter: "1 · The Reach of Explanations",
+        starred: true,
+        daysAgo: 9,
+      },
+    ],
+  },
+  {
+    id: 7,
+    title: "Gödel, Escher, Bach",
+    subtitle: "An Eternal Golden Braid",
+    authors: ["Douglas Hofstadter"],
+    tags: ["Systems", "Mind", "Logic"],
+    publisher: "Basic Books",
+    published_year: 1979,
+    language: "en",
+    page_count: 777,
+    rating: 9,
+    isbn13: "9780465026562",
+    description: "A metaphorical fugue on minds and machines in the spirit of Lewis Carroll.",
+    format: "pdf",
+    status: "want_to_read",
+    source: "manual",
+    percent: 0,
+    addedDaysAgo: 12,
+    has_cover: true,
+    collections: [1, 4],
+  },
+  {
+    id: 8,
+    title: "Meditations",
+    authors: ["Marcus Aurelius"],
+    tags: ["Stoicism", "Philosophy"],
+    publisher: "Penguin Classics",
+    published_year: 2006,
+    language: "en",
+    page_count: 254,
+    rating: 8,
+    isbn13: "9780140449334",
+    description: "Private notes to himself by the Roman emperor, written in camp on the Danube.",
+    format: "epub",
+    status: "read",
+    source: "auto",
+    percent: 100,
+    addedDaysAgo: 70,
+    lastReadHoursAgo: 400,
+    has_cover: true,
+    collections: [1],
+  },
+  {
+    id: 9,
+    title: "The Structure of Scientific Revolutions",
+    authors: ["Thomas Kuhn"],
+    tags: ["Science", "Philosophy", "History"],
+    publisher: "University of Chicago Press",
+    published_year: 1962,
+    language: "en",
+    page_count: 264,
+    rating: 7,
+    isbn13: "9780226458120",
+    description: "How paradigms, normal science and revolutions actually shape scientific change.",
+    format: "pdf",
+    status: "on_hold",
+    source: "manual",
+    percent: 41,
+    addedDaysAgo: 33,
+    lastReadHoursAgo: 180,
+    has_cover: true,
+    collections: [1],
+    highlights: [
+      {
+        text: "The transfer of allegiance from paradigm to paradigm is a conversion experience that cannot be forced.",
+        color: "cyan",
+        chapter: "X · Revolutions as Changes of World View",
+        daysAgo: 20,
+      },
+    ],
+  },
+  {
+    id: 10,
+    title: "Visual Complex Analysis",
+    authors: ["Tristan Needham"],
+    tags: ["Maths", "Complex Analysis", "Geometry"],
+    publisher: "Oxford University Press",
+    published_year: 1997,
+    language: "en",
+    page_count: 616,
+    rating: 10,
+    isbn13: "9780198534464",
+    description: "Complex analysis taught through geometry and intuition rather than formal machinery.",
+    format: "pdf",
+    status: "reading",
+    source: "auto",
+    percent: 18,
+    addedDaysAgo: 9,
+    lastReadHoursAgo: 20,
+    has_cover: true,
+    collections: [2],
+    highlights: [
+      {
+        text: "The derivative of a complex function is best understood as a local rotation and scaling.",
+        color: "blue",
+        chapter: "2 · Complex Functions as Transformations",
+        page: 42,
+        starred: true,
+        daysAgo: 6,
+      },
+    ],
+  },
+  {
+    id: 11,
+    title: "Proofs from THE BOOK",
+    authors: ["Martin Aigner", "Günter M. Ziegler"],
+    tags: ["Maths", "Proofs"],
+    publisher: "Springer",
+    published_year: 2018,
+    language: "en",
+    page_count: 326,
+    rating: 9,
+    isbn13: "9783662572641",
+    description: "Proofs so elegant they might have come from the Book that Erdős imagined God keeps.",
+    format: "pdf",
+    status: "reading",
+    source: "auto",
+    percent: 12,
+    addedDaysAgo: 5,
+    lastReadHoursAgo: 48,
+    has_cover: true,
+    collections: [2],
+  },
+  {
+    id: 12,
+    title: "Calculus Made Easy",
+    authors: ["Silvanus P. Thompson"],
+    tags: ["Maths", "Calculus"],
+    publisher: "St. Martin's Press",
+    published_year: 1910,
+    language: "en",
+    page_count: 336,
+    isbn13: "9780312185480",
+    description: "What one fool can do, another can.",
+    format: "epub",
+    status: "unread",
+    source: "auto",
+    percent: 0,
+    addedDaysAgo: 4,
+    has_cover: false,
+    collections: [2],
+  },
+  {
+    id: 13,
+    title: "The Feynman Lectures on Physics, Vol. I",
+    subtitle: "Mainly Mechanics, Radiation, and Heat",
+    authors: ["Richard P. Feynman", "Robert B. Leighton", "Matthew Sands"],
+    series: "Feynman Lectures",
+    series_index: 1,
+    tags: ["Physics", "Teaching"],
+    publisher: "Addison-Wesley",
+    published_year: 1964,
+    language: "en",
+    page_count: 560,
+    rating: 10,
+    isbn13: "9780201021165",
+    description: "The Caltech lectures, kept alive by the voice on the page.",
+    format: "pdf",
+    status: "reading",
+    source: "auto",
+    percent: 30,
+    addedDaysAgo: 16,
+    lastReadHoursAgo: 8,
+    has_cover: true,
+    collections: [1],
+    highlights: [
+      {
+        text: "The principle of least action is the most compact form of the laws of mechanics.",
+        color: "yellow",
+        chapter: "19 · The Principle of Least Action",
+        page: 19,
+        daysAgo: 4,
+      },
+    ],
+  },
+  {
+    id: 14,
+    title: "The Feynman Lectures on Physics, Vol. II",
+    subtitle: "Mainly Electromagnetism and Matter",
+    authors: ["Richard P. Feynman", "Robert B. Leighton", "Matthew Sands"],
+    series: "Feynman Lectures",
+    series_index: 2,
+    tags: ["Physics", "Teaching"],
+    publisher: "Addison-Wesley",
+    published_year: 1965,
+    language: "en",
+    page_count: 600,
+    isbn13: "9780201021172",
+    description: "The second volume of the Caltech lectures.",
+    format: "pdf",
+    status: "unread",
+    source: "auto",
+    percent: 0,
+    addedDaysAgo: 16,
+    has_cover: true,
+    collections: [],
+  },
+  {
+    id: 15,
+    title: "A Pattern Language",
+    subtitle: "Towns · Buildings · Construction",
+    authors: ["Christopher Alexander", "Sara Ishikawa", "Murray Silverstein"],
+    tags: ["Design", "Systems", "Architecture"],
+    publisher: "Oxford University Press",
+    published_year: 1977,
+    language: "en",
+    page_count: 1171,
+    rating: 9,
+    isbn13: "9780195019193",
+    description: "253 patterns for making places where people can live well — a grammar of built space.",
+    format: "pdf",
+    status: "want_to_read",
+    source: "manual",
+    percent: 0,
+    addedDaysAgo: 11,
+    has_cover: true,
+    collections: [1, 4],
+  },
+  {
+    id: 16,
+    title: "The Art of Doing Science and Engineering",
+    subtitle: "Learning to Learn",
+    authors: ["Richard W. Hamming"],
+    tags: ["Craft", "Research", "Method"],
+    publisher: "Gordon and Breach",
+    published_year: 1997,
+    language: "en",
+    page_count: 212,
+    rating: 9,
+    isbn13: "9789056995005",
+    description: "Hamming's last course at the Naval Postgraduate School: how to work on important problems.",
+    format: "epub",
+    status: "reading",
+    source: "auto",
+    percent: 55,
+    addedDaysAgo: 14,
+    lastReadHoursAgo: 2,
+    has_cover: true,
+    collections: [3],
+    highlights: [
+      {
+        text: "The way to do great work is to work on important problems and to keep a list of them.",
+        color: "amber",
+        chapter: "5 · You and Your Research",
+        starred: true,
+        daysAgo: 2,
+      },
+    ],
+  },
+  {
+    id: 17,
+    title: "The Master and His Emissary",
+    subtitle: "The Divided Brain and the Making of the Western World",
+    authors: ["Iain McGilchrist"],
+    tags: ["Mind", "Culture"],
+    publisher: "Yale University Press",
+    published_year: 2009,
+    language: "en",
+    page_count: 597,
+    isbn13: "9780300148787",
+    description: "Why the two hemispheres attend to the world differently, and what that has meant for culture.",
+    format: "epub",
+    status: "abandoned",
+    source: "manual",
+    percent: 22,
+    addedDaysAgo: 38,
+    lastReadHoursAgo: 600,
+    has_cover: true,
+    collections: [],
+  },
+];
+
+export type BookBackendMethods = Pick<
+  Backend,
+  | "booksView"
+  | "bookDetail"
+  | "bookPickFiles"
+  | "bookImportPaths"
+  | "bookImportFile"
+  | "bookUpdate"
+  | "bookSetStatus"
+  | "bookSetProgress"
+  | "bookAddHighlight"
+  | "bookUpdateHighlight"
+  | "bookDeleteHighlight"
+  | "bookCollectionCreate"
+  | "bookCollectionDelete"
+  | "bookSetCollections"
+  | "bookRemove"
+  | "bookCover"
+  | "bookRescan"
+>;
+
+export function emptyBooksBackend(): BookBackendMethods {
+  const fail = (): never => {
+    throw new Error("The book library is not available in the synthetic vault.");
+  };
+  return {
+    booksView: async () => ({
+      books: [],
+      total: 0,
+      authors: [],
+      series: [],
+      tags: [],
+      collections: [],
+      statuses: [],
+      formats: [],
+      stats: { books: 0, authors: 0, series: 0, tags: 0, collections: 0, highlights: 0, reading: 0, finished: 0, unread: 0, want_to_read: 0, formats: [] },
+      library_path: "",
+    }),
+    bookDetail: async () => fail(),
+    bookPickFiles: async () => [],
+    bookImportPaths: async () => fail(),
+    bookImportFile: async () => fail(),
+    bookUpdate: async () => fail(),
+    bookSetStatus: async () => fail(),
+    bookSetProgress: async () => fail(),
+    bookAddHighlight: async () => fail(),
+    bookUpdateHighlight: async () => fail(),
+    bookDeleteHighlight: async () => false,
+    bookCollectionCreate: async () => fail(),
+    bookCollectionDelete: async () => false,
+    bookSetCollections: async () => fail(),
+    bookRemove: async () => false,
+    bookCover: async () => null,
+    bookRescan: async () => ({ adopted: 0, formats_added: 0, marked_missing: 0, restored: 0, folders_scanned: 0 }),
+  };
+}
+
+export function createDemoBooks(): BookBackendMethods {
+  const now = Date.now();
+  const collections: BookCollection[] = [
+    { id: 1, name: "Great Books", description: "The long shelf — reread slowly.", book_count: 0, created_at: now - 60 * DAY },
+    { id: 2, name: "Maths", description: "Analysis, proof and intuition.", book_count: 0, created_at: now - 40 * DAY },
+    { id: 3, name: "Method", description: "How to read, think and write.", book_count: 0, created_at: now - 35 * DAY },
+    { id: 4, name: "To read next", description: "Queued for a quiet week.", book_count: 0, created_at: now - 10 * DAY },
+  ];
+  let nextHighlightId = 100;
+  let nextBookId = 100;
+
+  const books: DemoBook[] = SEEDS.map((s) => {
+    const added = now - s.addedDaysAgo * DAY;
+    const lastRead = s.lastReadHoursAgo != null ? now - s.lastReadHoursAgo * HOUR : null;
+    const highlights: BookHighlight[] = (s.highlights ?? []).map((h) => {
+      const created = now - h.daysAgo * DAY;
+      return {
+        id: nextHighlightId++,
+        book_id: s.id,
+        text: h.text,
+        note: h.note ?? null,
+        color: h.color,
+        style: "highlight",
+        chapter: h.chapter ?? null,
+        location: null,
+        page: h.page ?? null,
+        starred: h.starred ?? false,
+        created_at: created,
+        updated_at: created,
+      };
+    });
+    return {
+      id: s.id,
+      uuid: `bk_demo_${String(s.id).padStart(4, "0")}`,
+      title: s.title,
+      sort_title: sortTitleFor(s.title),
+      subtitle: s.subtitle ?? null,
+      description: s.description ?? null,
+      authors: s.authors,
+      author_sort: authorSortName(s.authors[0] ?? ""),
+      series: s.series ?? null,
+      series_index: s.series ? (s.series_index ?? 1) : null,
+      tags: s.tags,
+      publisher: s.publisher ?? null,
+      published_date: s.published_date ?? (s.published_year ? String(s.published_year) : null),
+      published_year: s.published_year ?? null,
+      language: s.language ?? "en",
+      page_count: s.page_count ?? null,
+      rating: s.rating ?? null,
+      isbn10: s.isbn10 ?? null,
+      isbn13: s.isbn13 ?? null,
+      identifiers: s.isbn13 ? [{ kind: "isbn", value: s.isbn13 }] : [],
+      formats: [s.format],
+      file_hash: fnv1a(`${s.title}|${s.authors.join(",")}`),
+      size_bytes: (s.page_count ?? 200) * 2400,
+      added_at: added,
+      updated_at: Math.max(added, lastRead ?? added),
+      status: s.status,
+      status_source: s.source,
+      started_at: s.status === "unread" || s.status === "want_to_read" ? null : added + DAY,
+      finished_at: s.status === "read" ? added + 12 * DAY : null,
+      percent: s.percent,
+      location: null,
+      page: null,
+      progress_updated_at: lastRead ?? added,
+      last_read_at: lastRead,
+      has_cover: s.has_cover,
+      cover_updated_at: s.has_cover ? added : null,
+      highlights,
+      collection_ids: s.collections,
+      present: true,
+    };
+  });
+
+  const fileStem = (b: DemoBook) => `${sanitizeComponent(b.title)} - ${sanitizeComponent(b.authors[0] ?? "Unknown Author")}`;
+  const relPath = (b: DemoBook) => `${sanitizeComponent(b.authors[0] ?? "Unknown Author")}/${sanitizeComponent(b.title)} (${b.id})`;
+
+  function toCard(b: DemoBook): BookCard {
+    const formats = [...b.formats].sort((a, c) => FORMAT_PRIORITY.indexOf(a) - FORMAT_PRIORITY.indexOf(c));
+    return {
+      id: b.id,
+      uuid: b.uuid,
+      title: b.title,
+      sort_title: b.sort_title,
+      subtitle: b.subtitle,
+      authors: [...b.authors],
+      author_sort: b.author_sort,
+      series: b.series,
+      series_index: b.series_index,
+      tags: [...b.tags],
+      formats,
+      primary_format: formats[0] ?? null,
+      published_year: b.published_year,
+      language: b.language,
+      page_count: b.page_count,
+      rating: b.rating,
+      has_cover: b.has_cover,
+      cover_updated_at: b.cover_updated_at,
+      status: b.status,
+      status_source: b.status_source,
+      progress: b.percent,
+      last_read_at: b.last_read_at,
+      highlight_count: b.highlights.length,
+      collection_ids: [...b.collection_ids],
+      added_at: b.added_at,
+      updated_at: b.updated_at,
+      present: b.present,
+      file_hash: b.file_hash,
+      size_bytes: b.size_bytes,
+      path: relPath(b),
+      file_name: `${fileStem(b)}.${formats[0] ?? "epub"}`,
+      isbn: b.isbn13 ?? b.isbn10,
+    };
+  }
+
+  function toDetail(b: DemoBook): BookDetail {
+    const card = toCard(b);
+    const files: BookFormatFile[] = card.formats.map((f) => ({
+      format: f,
+      file_path: `${fileStem(b)}.${f}`,
+      size_bytes: b.size_bytes,
+      file_hash: b.file_hash,
+      role: "content",
+    }));
+    const status: BookStatus = {
+      status: b.status,
+      source: b.status_source,
+      started_at: b.started_at,
+      finished_at: b.finished_at,
+      updated_at: b.updated_at,
+    };
+    const progress: BookProgress = {
+      percent: b.percent,
+      location: b.location,
+      page: b.page,
+      updated_at: b.progress_updated_at,
+      last_read_at: b.last_read_at,
+    };
+    return {
+      book: card,
+      description: b.description,
+      publisher: b.publisher,
+      published_date: b.published_date,
+      isbn10: b.isbn10,
+      isbn13: b.isbn13,
+      identifiers: [...b.identifiers],
+      files,
+      collections: collections.filter((c) => b.collection_ids.includes(c.id)).map((c) => ({ ...c, book_count: countCollection(c.id) })),
+      status,
+      progress,
+      highlights: [...b.highlights].sort((a, c) => c.created_at - a.created_at || c.id - a.id),
+      metadata_opf: `Library/${relPath(b)}/metadata.opf`,
+      cover_path: b.has_cover ? `Library/${relPath(b)}/cover.jpg` : null,
+      relative_path: `Library/${relPath(b)}`,
+      absolute_path: `~/Aswattha/Library/${relPath(b)}`,
+    };
+  }
+
+  function countCollection(id: number): number {
+    return books.filter((b) => b.collection_ids.includes(id)).length;
+  }
+
+  function findBook(id: number): DemoBook {
+    const b = books.find((x) => x.id === id);
+    if (!b) throw new Error(`book not found: ${id}`);
+    return b;
+  }
+
+  function facets(items: string[]): FacetCount[] {
+    const map = new Map<string, { name: string; count: number }>();
+    for (const item of items) {
+      const key = item.toLowerCase();
+      const entry = map.get(key);
+      if (entry) entry.count += 1;
+      else map.set(key, { name: item, count: 1 });
+    }
+    return [...map.values()].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  }
+
+  function sortCards(list: BookCard[], sort: string): BookCard[] {
+    const out = [...list];
+    const byTitle = (a: BookCard, b: BookCard) => a.sort_title.toLowerCase().localeCompare(b.sort_title.toLowerCase()) || a.id - b.id;
+    if (sort === "author") {
+      out.sort((a, b) => a.author_sort.toLowerCase().localeCompare(b.author_sort.toLowerCase()) || (a.series_index ?? 1e9) - (b.series_index ?? 1e9) || byTitle(a, b));
+    } else if (sort === "added") {
+      out.sort((a, b) => b.added_at - a.added_at || b.id - a.id);
+    } else if (sort === "recent") {
+      out.sort((a, b) => (b.last_read_at ?? 0) - (a.last_read_at ?? 0) || b.added_at - a.added_at);
+    } else if (sort === "year") {
+      out.sort((a, b) => (b.published_year ?? 0) - (a.published_year ?? 0) || byTitle(a, b));
+    } else {
+      out.sort(byTitle);
+    }
+    return out;
+  }
+
+  function applyStatus(b: DemoBook, status: BookReadStatus, source: "auto" | "manual", at: number) {
+    const prevStarted = b.started_at;
+    const prevFinished = b.finished_at;
+    b.status = status;
+    b.status_source = source;
+    if (status === "unread" || status === "want_to_read") {
+      b.started_at = null;
+      b.finished_at = null;
+    } else if (status === "read") {
+      b.started_at = prevStarted ?? at;
+      b.finished_at = prevFinished ?? at;
+    } else {
+      b.started_at = prevStarted ?? at;
+      b.finished_at = null;
+    }
+    b.updated_at = at;
+  }
+
+  function autoDerive(percent: number): BookReadStatus {
+    if (percent >= FINISH_THRESHOLD) return "read";
+    if (percent >= READING_THRESHOLD) return "reading";
+    return "unread";
+  }
+
+  function detailOf(id: number): BookDetail {
+    return toDetail(findBook(id));
+  }
+
+  const api = {
+    async booksView(filter: BookFilter): Promise<BookLibraryView> {
+      const all = books.map(toCard);
+      const authors = facets(all.flatMap((b) => b.authors));
+      const series = facets(all.map((b) => b.series).filter((s): s is string => !!s));
+      const tags = facets(all.flatMap((b) => b.tags));
+      const formats = facets(all.flatMap((b) => b.formats.map((f) => f.toUpperCase())));
+      const statuses = facets(all.map((b) => b.status));
+      const stats: LibraryStats = {
+        books: all.length,
+        authors: authors.length,
+        series: series.length,
+        tags: tags.length,
+        collections: collections.length,
+        highlights: all.reduce((a, b) => a + b.highlight_count, 0),
+        reading: all.filter((b) => b.status === "reading" || b.status === "rereading").length,
+        finished: all.filter((b) => b.status === "read").length,
+        unread: all.filter((b) => b.status === "unread").length,
+        want_to_read: all.filter((b) => b.status === "want_to_read").length,
+        formats,
+      };
+      const q = filter.query?.trim().toLowerCase() ?? "";
+      const filtered = all.filter((b) => {
+        if (filter.author && !b.authors.some((a) => a.toLowerCase() === filter.author!.toLowerCase())) return false;
+        if (filter.series && (b.series ?? "").toLowerCase() !== filter.series.toLowerCase()) return false;
+        if (filter.tag && !b.tags.some((t) => t.toLowerCase() === filter.tag!.toLowerCase())) return false;
+        if (filter.collection != null && !b.collection_ids.includes(filter.collection)) return false;
+        if (filter.status && b.status !== filter.status) return false;
+        if (filter.format && !b.formats.some((f) => f.toLowerCase() === filter.format!.toLowerCase())) return false;
+        if (q) {
+          const hay = `${b.title} ${b.subtitle ?? ""} ${b.authors.join(" ")} ${b.series ?? ""} ${b.tags.join(" ")} ${b.primary_format ?? ""} ${b.isbn ?? ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const sorted = sortCards(filtered, filter.sort ?? "title");
+      return {
+        books: sorted,
+        total: sorted.length,
+        authors,
+        series,
+        tags,
+        collections: collections.map((c) => ({ ...c, book_count: countCollection(c.id) })),
+        statuses,
+        formats,
+        stats,
+        library_path: "~/Aswattha/Library",
+      };
+    },
+
+    async bookDetail(id: number): Promise<BookDetail> {
+      return detailOf(id);
+    },
+
+    async bookPickFiles(): Promise<string[]> {
+      return [];
+    },
+
+    async bookImportPaths(paths: string[]): Promise<ImportReport> {
+      const report: ImportReport = { added: 0, duplicates: 0, errors: 0, results: [] };
+      for (const p of paths) {
+        const filename = p.split(/[\\/]/).pop() ?? p;
+        const res = importByName(filename, null);
+        if (res.status === "added") report.added += 1;
+        else if (res.status === "duplicate") report.duplicates += 1;
+        else report.errors += 1;
+        report.results.push(res);
+      }
+      return report;
+    },
+
+    async bookImportFile(input: ImportBookInput): Promise<ImportResult> {
+      return importByName(input.filename, input.data_base64 ?? null);
+    },
+
+    async bookUpdate(id: number, patch: BookPatch): Promise<BookDetail> {
+      const b = findBook(id);
+      if (patch.title !== undefined) {
+        if (!patch.title.trim()) throw new Error("a book needs a title");
+        b.title = patch.title.trim();
+        b.sort_title = patch.sort_title?.trim() || sortTitleFor(b.title);
+      } else if (patch.sort_title !== undefined && patch.sort_title.trim()) {
+        b.sort_title = patch.sort_title.trim();
+      }
+      if (patch.subtitle !== undefined) b.subtitle = patch.subtitle.trim() || null;
+      if (patch.description !== undefined) b.description = patch.description.trim() || null;
+      if (patch.publisher !== undefined) b.publisher = patch.publisher.trim() || null;
+      if (patch.published_date !== undefined) b.published_date = patch.published_date.trim() || null;
+      if (patch.published_year !== undefined) b.published_year = patch.published_year > 0 ? patch.published_year : null;
+      if (patch.language !== undefined) b.language = patch.language.trim() || null;
+      if (patch.isbn10 !== undefined) b.isbn10 = patch.isbn10.trim() || null;
+      if (patch.isbn13 !== undefined) b.isbn13 = patch.isbn13.trim() || null;
+      if (patch.rating !== undefined) b.rating = patch.rating > 0 ? Math.min(10, Math.max(1, patch.rating)) : null;
+      if (patch.page_count !== undefined) b.page_count = patch.page_count > 0 ? patch.page_count : null;
+      if (patch.authors !== undefined) {
+        const seen: string[] = [];
+        for (const a of patch.authors) {
+          const t = a.trim();
+          if (t && !seen.some((x) => x.toLowerCase() === t.toLowerCase())) seen.push(t);
+        }
+        b.authors = seen;
+        b.author_sort = seen[0] ? authorSortName(seen[0]) : "";
+      }
+      if (patch.tags !== undefined) {
+        const seen: string[] = [];
+        for (const t of patch.tags) {
+          const v = t.trim();
+          if (v && !seen.some((x) => x.toLowerCase() === v.toLowerCase())) seen.push(v);
+        }
+        b.tags = seen;
+      }
+      if (patch.series !== undefined) {
+        const s = patch.series.trim();
+        if (!s) {
+          b.series = null;
+          b.series_index = null;
+        } else {
+          if (b.series !== s) b.series_index = 1;
+          b.series = s;
+        }
+      }
+      if (patch.series_index !== undefined && b.series) {
+        b.series_index = patch.series_index > 0 ? patch.series_index : null;
+      }
+      b.updated_at = Date.now();
+      return detailOf(id);
+    },
+
+    async bookSetStatus(input: BookStatusInput): Promise<BookDetail> {
+      if (!READ_STATUSES.includes(input.status)) throw new Error(`unknown reading status: ${input.status}`);
+      const b = findBook(input.id);
+      const source = input.source === "auto" ? "auto" : "manual";
+      applyStatus(b, input.status, source, Date.now());
+      return detailOf(input.id);
+    },
+
+    async bookSetProgress(input: BookProgressInput): Promise<BookDetail> {
+      const b = findBook(input.id);
+      const at = Date.now();
+      const percent = Number.isFinite(input.percent) ? Math.min(100, Math.max(0, input.percent)) : 0;
+      b.percent = percent;
+      if (input.location !== undefined && input.location !== null) b.location = input.location;
+      if (input.page !== undefined && input.page !== null) b.page = input.page;
+      b.progress_updated_at = at;
+      b.last_read_at = at;
+      const derived = autoDerive(percent);
+      const keepManual = b.status_source === "manual" && (b.status !== "want_to_read" || derived === "unread");
+      if (!keepManual && b.status !== derived) applyStatus(b, derived, "auto", at);
+      return detailOf(input.id);
+    },
+
+    async bookAddHighlight(input: NewHighlightInput): Promise<BookHighlight> {
+      const b = findBook(input.book_id);
+      const text = input.text.trim();
+      if (!text) throw new Error("a highlight needs some text");
+      const style = (input.style ?? "highlight").trim().toLowerCase();
+      if (!["highlight", "underline", "strikethrough", "squiggly"].includes(style)) throw new Error(`unknown highlight style: ${style}`);
+      const at = Date.now();
+      const h: BookHighlight = {
+        id: nextHighlightId++,
+        book_id: input.book_id,
+        text,
+        note: input.note?.trim() || null,
+        color: input.color?.trim() || "yellow",
+        style,
+        chapter: input.chapter?.trim() || null,
+        location: input.location?.trim() || null,
+        page: input.page ?? null,
+        starred: input.starred ?? false,
+        created_at: at,
+        updated_at: at,
+      };
+      b.highlights.push(h);
+      b.updated_at = at;
+      return h;
+    },
+
+    async bookUpdateHighlight(id: number, patch: HighlightPatch): Promise<BookHighlight> {
+      for (const b of books) {
+        const h = b.highlights.find((x) => x.id === id);
+        if (!h) continue;
+        if (patch.text !== undefined) {
+          if (!patch.text.trim()) throw new Error("a highlight needs some text");
+          h.text = patch.text.trim();
+        }
+        if (patch.note !== undefined) h.note = patch.note.trim() || null;
+        if (patch.color !== undefined && patch.color.trim()) h.color = patch.color.trim();
+        if (patch.style !== undefined) h.style = patch.style;
+        if (patch.chapter !== undefined) h.chapter = patch.chapter.trim() || null;
+        if (patch.location !== undefined) h.location = patch.location.trim() || null;
+        if (patch.page !== undefined) h.page = patch.page;
+        if (patch.starred !== undefined) h.starred = patch.starred;
+        h.updated_at = Date.now();
+        return { ...h };
+      }
+      throw new Error(`highlight not found: ${id}`);
+    },
+
+    async bookDeleteHighlight(id: number): Promise<boolean> {
+      for (const b of books) {
+        const idx = b.highlights.findIndex((x) => x.id === id);
+        if (idx >= 0) {
+          b.highlights.splice(idx, 1);
+          return true;
+        }
+      }
+      return false;
+    },
+
+    async bookCollectionCreate(name: string, description?: string | null): Promise<BookCollection> {
+      const n = name.trim();
+      if (!n) throw new Error("a collection needs a name");
+      if (collections.some((c) => c.name.toLowerCase() === n.toLowerCase())) throw new Error(`a collection named “${n}” already exists`);
+      const c: BookCollection = {
+        id: Math.max(0, ...collections.map((x) => x.id)) + 1,
+        name: n,
+        description: description?.trim() || null,
+        book_count: 0,
+        created_at: Date.now(),
+      };
+      collections.push(c);
+      return c;
+    },
+
+    async bookCollectionDelete(id: number): Promise<boolean> {
+      const idx = collections.findIndex((c) => c.id === id);
+      if (idx < 0) return false;
+      collections.splice(idx, 1);
+      for (const b of books) b.collection_ids = b.collection_ids.filter((c) => c !== id);
+      return true;
+    },
+
+    async bookSetCollections(bookId: number, collectionIds: number[]): Promise<BookDetail> {
+      const b = findBook(bookId);
+      b.collection_ids = collectionIds.filter((id) => collections.some((c) => c.id === id));
+      b.updated_at = Date.now();
+      return detailOf(bookId);
+    },
+
+    async bookRemove(id: number): Promise<boolean> {
+      const idx = books.findIndex((b) => b.id === id);
+      if (idx < 0) return false;
+      books.splice(idx, 1);
+      return true;
+    },
+
+    async bookCover(id: number): Promise<CoverData | null> {
+      const b = books.find((x) => x.id === id);
+      if (!b || !b.has_cover) return null;
+      const svg = coverSvg(b.title, b.authors.join(" · "), b.id);
+      return { mime: "image/svg+xml", data_base64: b64(svg) };
+    },
+
+    async bookRescan(): Promise<ScanReport> {
+      return { adopted: 0, formats_added: 0, marked_missing: 0, restored: 0, folders_scanned: books.length };
+    },
+  };
+
+  function importByName(filename: string, dataBase64: string | null): ImportResult {
+    const base = filename.split(/[\\/]/).pop() ?? filename;
+    const ext = (base.includes(".") ? base.split(".").pop() ?? "" : "").toLowerCase();
+    if (!FORMAT_PRIORITY.includes(ext)) {
+      return {
+        filename: base,
+        status: "error",
+        book_id: null,
+        title: null,
+        duplicate_of: null,
+        reason: null,
+        message: `unsupported format .${ext || "?"} — books can be EPUB, PDF, MOBI, AZW3, FB2 or CBZ/CBR`,
+      };
+    }
+    const { title, year } = parseFilename(base);
+    const hash = fnv1a(dataBase64 ?? base);
+    const size = dataBase64 ? Math.round((dataBase64.length * 3) / 4) : 0;
+    const dupHash = books.find((b) => b.file_hash === hash && b.size_bytes === size);
+    if (dupHash) {
+      return { filename: base, status: "duplicate", book_id: dupHash.id, title: dupHash.title, duplicate_of: dupHash.id, reason: "file_hash", message: null };
+    }
+    const dupTitle = books.find((b) => b.sort_title.toLowerCase() === sortTitleFor(title).toLowerCase());
+    if (dupTitle) {
+      return { filename: base, status: "duplicate", book_id: dupTitle.id, title: dupTitle.title, duplicate_of: dupTitle.id, reason: "title_author", message: null };
+    }
+    const id = nextBookId++;
+    const at = Date.now();
+    const b: DemoBook = {
+      id,
+      uuid: `bk_demo_${String(id).padStart(4, "0")}`,
+      title,
+      sort_title: sortTitleFor(title),
+      subtitle: null,
+      description: null,
+      authors: [],
+      author_sort: "",
+      series: null,
+      series_index: null,
+      tags: [],
+      publisher: null,
+      published_date: year ? String(year) : null,
+      published_year: year,
+      language: null,
+      page_count: null,
+      rating: null,
+      isbn10: null,
+      isbn13: null,
+      identifiers: [],
+      formats: [ext],
+      file_hash: hash,
+      size_bytes: size,
+      added_at: at,
+      updated_at: at,
+      status: "unread",
+      status_source: "auto",
+      started_at: null,
+      finished_at: null,
+      percent: 0,
+      location: null,
+      page: null,
+      progress_updated_at: at,
+      last_read_at: null,
+      has_cover: false,
+      cover_updated_at: null,
+      highlights: [],
+      collection_ids: [],
+      present: true,
+    };
+    books.push(b);
+    return { filename: base, status: "added", book_id: id, title, duplicate_of: null, reason: null, message: null };
+  }
+
+  return api;
+}
