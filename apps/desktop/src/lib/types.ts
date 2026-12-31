@@ -789,6 +789,7 @@ export interface ImportSourceInput {
   shelf_id?: string | null;
   tags?: string[];
   admitted_by?: string | null;
+  transcript?: TranscriptSegment[] | null;
 }
 
 export interface SourcePatch {
