@@ -303,6 +303,7 @@ fn index_tag_tables_track_counts_distinct_notes_and_removal() {
         updated_ms: 1,
         extra: Default::default(),
         moment_ms: vec![],
+        note_moment_ms: vec![],
         content_hash: "h".into(),
         links: vec![],
         blocks: vec![],
