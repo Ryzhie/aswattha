@@ -1,8 +1,12 @@
 import {
+  lazy,
+  memo,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentType,
   type CSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -17,24 +21,33 @@ import { TAB_ICON, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { BrandMark, Icon } from "./lib/icons";
 import { PublishDialog } from "./publish/PublishDialog";
-import { Board } from "./screens/Board";
-import { Cultivate } from "./screens/Cultivate";
-import { Explore } from "./screens/Explore";
-import { FlowWizard } from "./screens/FlowWizard";
-import { History } from "./screens/History";
 import { Home } from "./screens/Home";
-import { Lexicon } from "./screens/Lexicon";
-import { Library } from "./screens/Library";
-import { NoteEditor } from "./screens/NoteEditor";
-import { Settings } from "./screens/Settings";
-import { Practice } from "./screens/Practice";
-import { Reader } from "./screens/Reader";
-import { SourceReader } from "./screens/SourceReader";
-import { Think } from "./screens/Think";
 import { Welcome } from "./screens/Welcome";
 import { clampSplitRatio, SPLIT_MIN_PANE, type Pane } from "./state/split";
 import { useApp, type Tab } from "./state/store";
 import { SyncProvider } from "./sync/SyncProvider";
+
+// Heavy surfaces are split into their own chunks and mounted on first visit:
+// the Canopy/WebGL renderer, CodeMirror editors, Library/Lexicon loaders and
+// every secondary screen stay out of the boot path and off the initial bundle.
+function screen<K extends string>(loader: () => Promise<Record<K, ComponentType<any>>>, name: K) {
+  return memo(lazy(() => loader().then((m) => ({ default: m[name] }))));
+}
+
+const Board = screen(() => import("./screens/Board"), "Board");
+const Cultivate = screen(() => import("./screens/Cultivate"), "Cultivate");
+const Explore = screen(() => import("./screens/Explore"), "Explore");
+const FlowWizard = screen(() => import("./screens/FlowWizard"), "FlowWizard");
+const History = screen(() => import("./screens/History"), "History");
+const Lexicon = screen(() => import("./screens/Lexicon"), "Lexicon");
+const Library = screen(() => import("./screens/Library"), "Library");
+const NoteEditor = screen(() => import("./screens/NoteEditor"), "NoteEditor");
+const Settings = screen(() => import("./screens/Settings"), "Settings");
+const Practice = screen(() => import("./screens/Practice"), "Practice");
+const Reader = screen(() => import("./screens/Reader"), "Reader");
+const SourceReader = screen(() => import("./screens/SourceReader"), "SourceReader");
+const Think = screen(() => import("./screens/Think"), "Think");
+const MemoHome = memo(Home);
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -277,9 +290,13 @@ const PANE_HEAD_H = 32;
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
 
 function renderView(tab: Tab, active: boolean) {
+  return <Suspense fallback={null}>{renderViewInner(tab, active)}</Suspense>;
+}
+
+function renderViewInner(tab: Tab, active: boolean) {
   switch (tab.kind) {
     case "home":
-      return <Home />;
+      return <MemoHome />;
     case "explore":
       return <Explore active={active} />;
     case "library":
@@ -314,6 +331,14 @@ function renderView(tab: Tab, active: boolean) {
 function Workspace() {
   const app = useApp();
   const { tabs, activeKey, splitKey, splitTab, focusedPane, splitRatio, sidebarCollapsed, focusedTab, activeTab } = app;
+  const [visited, setVisited] = useState<Set<string>>(() => new Set(["home"]));
+  useEffect(() => {
+    for (const kind of [activeTab.kind, splitTab?.kind]) {
+      if (kind === "home" || kind === "explore" || kind === "library" || kind === "lexicon") {
+        setVisited((prev) => (prev.has(kind) ? prev : new Set(prev).add(kind)));
+      }
+    }
+  }, [activeTab.kind, splitTab?.kind]);
   const mainRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ pointerId: number } | null>(null);
   const baseBoardResolving = useRef(false);
@@ -486,6 +511,12 @@ function Workspace() {
           onDrop={onDrop}
         >
           {tabs.map((tab) => {
+            if (
+              (tab.kind === "explore" || tab.kind === "library" || tab.kind === "lexicon") &&
+              !visited.has(tab.kind)
+            ) {
+              return null;
+            }
             const pane: Pane = splitKey !== null && tab.key === splitKey ? "right" : "left";
             const visible = pane === "right" ? tab.key === splitKey : tab.key === activeKey;
             const paneFocused = pane === focusedPane;

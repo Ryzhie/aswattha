@@ -3,8 +3,6 @@
 // a plain browser.
 
 import { invoke } from "@tauri-apps/api/core";
-import { createDemoBackend } from "./demo";
-import { createSyntheticBackend, syntheticCountFromLocation } from "../graph/synthetic";
 import type { BoardFile, BoardSummary } from "../canvas/model";
 import type { ThoughtBackend } from "../editor/types";
 import type {
@@ -21,6 +19,7 @@ import type {
   ImportReport,
   ImportResult,
   ScanReport,
+  AppSnapshot,
   AnnotationRef,
   Attempt,
   AttemptInput,
@@ -41,6 +40,7 @@ import type {
   FlowDraft,
   Fork,
   Graph,
+  GraphHome,
   GrowthPoint,
   Highlight,
   HistoryView,
@@ -245,6 +245,8 @@ function createTauriBackend(): Backend {
     practiceDismissCollision: (a: string, b: string) =>
       call<void>("practice_dismiss_collision", { a, b }),
     homeSummary: () => call<HomeSummary>("home_summary"),
+    snapshot: () => call<AppSnapshot>("app_snapshot"),
+    graphHome: () => call<GraphHome>("graph_home"),
     windowAction: (action: "minimize" | "toggle_maximize" | "close") => call<void>("window_action", { action }),
     listBoards: () => call<BoardSummary[]>("boards_list"),
     readBoard: (id: string) => call<BoardFile>("board_read", { id }),
@@ -338,13 +340,36 @@ function createTauriThought(call: <T>(cmd: string, args?: Record<string, unknown
   };
 }
 
+function syntheticCountFromLocation(): number {
+  if (typeof window === "undefined" || !window.location) return 0;
+  try {
+    const raw = new URLSearchParams(window.location.search).get("demoNodes");
+    if (!raw) return 0;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n >= 10 ? Math.min(n, 50_000) : 0;
+  } catch {
+    return 0;
+  }
+}
+
 let cached: Backend | null = null;
 
-export function getBackend(): Backend {
-  if (!cached) {
-    const synth = isTauri() ? 0 : syntheticCountFromLocation();
-    cached = isTauri() ? createTauriBackend() : synth ? createSyntheticBackend(synth) : createDemoBackend();
+/** Load the backend for this runtime. The browser demo vaults are split into
+ *  their own chunks so the desktop app never ships or parses them at boot. */
+export async function loadBackend(): Promise<Backend> {
+  if (cached) return cached;
+  if (isTauri()) {
+    cached = createTauriBackend();
+    return cached;
   }
+  const synth = syntheticCountFromLocation();
+  if (synth) {
+    const { createSyntheticBackend } = await import("../graph/synthetic");
+    cached = createSyntheticBackend(synth);
+    return cached;
+  }
+  const { createDemoBackend } = await import("./demo");
+  cached = createDemoBackend();
   return cached;
 }
 

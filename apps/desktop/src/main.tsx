@@ -1,4 +1,8 @@
 import { StrictMode } from "react";
+import interVarUrl from "./assets/fonts/inter-var.woff2?url";
+import interDisplayUrl from "./assets/fonts/inter-display-500.woff2?url";
+import basteleurUrl from "./assets/fonts/basteleur-bold.woff2?url";
+import monoUrl from "./assets/fonts/jbmono-500.woff2?url";
 import { createRoot } from "react-dom/client";
 import "./styles/fonts.css";
 import "./styles/tokens.css";
@@ -15,6 +19,22 @@ import "./styles/glass.css";
 import "./styles/relations.css";
 import "./styles/align.css";
 import { AppProvider } from "./state/store";
+
+const syncHidden = () => {
+  document.documentElement.dataset.hidden = document.hidden ? "1" : "0";
+};
+document.addEventListener("visibilitychange", syncHidden);
+syncHidden();
+
+for (const href of [interVarUrl, interDisplayUrl, basteleurUrl, monoUrl]) {
+  const link = document.createElement("link");
+  link.rel = "preload";
+  link.as = "font";
+  link.type = "font/woff2";
+  link.crossOrigin = "anonymous";
+  link.href = href;
+  document.head.appendChild(link);
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -46,11 +46,11 @@ function nextStep(w: WordSummary): string {
 
 export function Lexicon({ active }: { active: boolean }) {
   const app = useApp();
-  const overview = useLoader(() => app.backend.lexiconOverview(), [active, app.vault?.path]);
+  const overview = useLoader(() => app.backend.lexiconOverview(), [app.vault?.path]);
   const [tab, setTab] = useState<Tab>("words");
   const graphLoader = useLoader<LexiconGraph | null>(
     () => (tab === "links" ? app.backend.lexiconGraph() : Promise.resolve(null)),
-    [tab, active, app.vault?.path],
+    [tab, app.vault?.path],
   );
   const [masteryFilter, setMasteryFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
@@ -72,9 +72,15 @@ export function Lexicon({ active }: { active: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
 
+  const wasActive = useRef(false);
   useEffect(() => {
     if (!active) return;
+    if (!wasActive.current) {
+      wasActive.current = true;
+      return;
+    }
     overview.reload();
+    graphLoader.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 

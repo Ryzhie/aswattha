@@ -3,7 +3,9 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
@@ -61,7 +63,17 @@ interface W12ContextValue {
   bumpPublishRefresh(): void;
 }
 
-const Ctx = createContext<W12ContextValue | null>(null);
+interface W12Listener {
+  deps: { current: Set<string> };
+  notify: () => void;
+}
+
+interface W12Runtime {
+  value: W12ContextValue;
+  listeners: Set<W12Listener>;
+}
+
+const Ctx = createContext<W12Runtime | null>(null);
 
 const FALLBACK_SETTINGS = normalizeSettings(null);
 
@@ -397,6 +409,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     [openSurface],
   );
 
+  const runtimeRef = useRef<W12Runtime | null>(null);
+  if (!runtimeRef.current) runtimeRef.current = { value: null as unknown as W12ContextValue, listeners: new Set() };
+  const runtime = runtimeRef.current;
+  const publishedRef = useRef<W12ContextValue | null>(null);
+
   const value: W12ContextValue = {
     backend: w12,
     settings,
@@ -433,11 +450,53 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     bumpPublishRefresh,
   };
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  runtime.value = value;
+  useLayoutEffect(() => {
+    const prev = publishedRef.current;
+    publishedRef.current = value;
+    if (!prev || prev === value) return;
+    for (const l of [...runtime.listeners]) {
+      for (const k of l.deps.current) {
+        if (!Object.is((prev as unknown as Record<string, unknown>)[k], (value as unknown as Record<string, unknown>)[k])) {
+          l.notify();
+          break;
+        }
+      }
+    }
+  });
+
+  return <Ctx.Provider value={runtime}>{children}</Ctx.Provider>;
 }
 
+/** Subscribe to only the sync/settings fields a component reads during render. */
 export function useW12(): W12ContextValue {
-  const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("useW12 must be used inside SyncProvider");
-  return ctx;
+  const runtime = useContext(Ctx);
+  if (!runtime) throw new Error("useW12 must be used inside SyncProvider");
+  const trackedRef = useRef<Set<string>>(new Set());
+  const depsRef = useRef<Set<string>>(new Set());
+  const trackingRef = useRef(true);
+  trackingRef.current = true;
+  const [, force] = useReducer((c: number) => c + 1, 0);
+  const proxyRef = useRef<W12ContextValue | null>(null);
+  if (!proxyRef.current) {
+    proxyRef.current = new Proxy({} as W12ContextValue, {
+      get(_target, prop) {
+        if (typeof prop === "string" && trackingRef.current) trackedRef.current.add(prop);
+        return (runtime.value as unknown as Record<string | symbol, unknown>)[prop];
+      },
+    });
+  }
+  useLayoutEffect(() => {
+    depsRef.current = new Set(trackedRef.current);
+    trackedRef.current.clear();
+    trackingRef.current = false;
+  });
+  useEffect(() => {
+    const listener: W12Listener = { deps: depsRef, notify: () => force() };
+    runtime.listeners.add(listener);
+    return () => {
+      runtime.listeners.delete(listener);
+    };
+  }, [runtime]);
+  return proxyRef.current;
 }

@@ -41,7 +41,6 @@ html[data-theme="day"] .board-vignette { background: radial-gradient(120% 100% a
   left: 0;
   top: 0;
   transform-origin: 0 0;
-  will-change: transform;
 }
 .board-canvas {
   position: absolute;

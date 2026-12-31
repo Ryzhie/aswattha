@@ -304,12 +304,25 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const dirtyRef = useRef(false);
   const editSeq = useRef(0);
   const suppressRef = useRef(false);
+  const savingRef = useRef(false);
+  const pendingSaveRef = useRef(false);
+  const markdownTimer = useRef<number | null>(null);
+  const graphTimer = useRef<number | null>(null);
+  const saveNowRef = useRef<() => Promise<boolean>>(async () => true);
 
   // Load the note + history whenever the note id changes.
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
     setError(null);
+    if (markdownTimer.current) {
+      window.clearTimeout(markdownTimer.current);
+      markdownTimer.current = null;
+    }
+    if (graphTimer.current) {
+      window.clearTimeout(graphTimer.current);
+      graphTimer.current = null;
+    }
     (async () => {
       try {
         const [read, hist] = await Promise.all([
@@ -347,11 +360,21 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
+    if (savingRef.current) {
+      pendingSaveRef.current = true;
+      return true;
+    }
     if (!dirtyRef.current) return true;
     const seq = editSeq.current;
     const body = latestBody.current;
+    savingRef.current = true;
     setSaving(true);
-    const res = await appRef.current.saveNote(noteId, body);
+    let res: Awaited<ReturnType<typeof appRef.current.saveNote>> = null;
+    try {
+      res = await appRef.current.saveNote(noteId, body);
+    } finally {
+      savingRef.current = false;
+    }
     setSaving(false);
     if (!res) {
       // Keep the note dirty and retry: never let a failed write look saved.
@@ -359,7 +382,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       if (retryTimer.current) window.clearTimeout(retryTimer.current);
       retryTimer.current = window.setTimeout(() => {
         retryTimer.current = null;
-        void saveNow();
+        void saveNowRef.current();
       }, 2500);
       return false;
     }
@@ -370,28 +393,43 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     }
     setMeta((m) => (m ? { ...m, ...res.note } : m));
     setSavedAt(Date.now());
-    try {
-      const [hist, fresh] = await Promise.all([
-        appRef.current.backend.history(noteId),
-        appRef.current.backend.readNote(noteId),
-      ]);
-      setHistory(hist);
-      setLinks(fresh.links);
-      setBacklinks(fresh.backlinks);
-      setMeta((m) => (m ? { ...m, ...fresh.note } : m));
-      window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: { noteId } }));
-    } catch {
-      /* history / link refresh is best-effort */
+    window.dispatchEvent(new CustomEvent("aswattha:note-changed", { detail: noteId }));
+    // The rail is the only consumer of backlinks/links/versions; refresh those
+    // lazily instead of paying two more IPC round-trips on every autosave.
+    if (appRef.current.rail.open) {
+      try {
+        const [hist, fresh] = await Promise.all([
+          appRef.current.backend.history(noteId),
+          appRef.current.backend.readNote(noteId),
+        ]);
+        setHistory(hist);
+        setLinks(fresh.links);
+        setBacklinks(fresh.backlinks);
+      } catch {
+        /* history / link refresh is best-effort */
+      }
+    }
+    window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: { noteId } }));
+    if (pendingSaveRef.current) {
+      pendingSaveRef.current = false;
+      if (dirtyRef.current) {
+        if (saveTimer.current) window.clearTimeout(saveTimer.current);
+        saveTimer.current = window.setTimeout(() => {
+          saveTimer.current = null;
+          void saveNowRef.current();
+        }, 400);
+      }
     }
     return true;
   }, [noteId]);
+  saveNowRef.current = saveNow;
 
   const scheduleSave = useCallback(() => {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
-      void saveNow();
-    }, 800);
+      void saveNowRef.current();
+    }, 500);
   }, [saveNow]);
 
   useEffect(() => {
@@ -414,10 +452,14 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const onChange = useCallback(
     (text: string) => {
       latestBody.current = text;
-      setMarkdown(text);
       dirtyRef.current = true;
       editSeq.current++;
       setDirty(true);
+      if (markdownTimer.current) window.clearTimeout(markdownTimer.current);
+      markdownTimer.current = window.setTimeout(() => {
+        markdownTimer.current = null;
+        setMarkdown(latestBody.current);
+      }, 160);
       scheduleSave();
     },
     [scheduleSave],
@@ -559,6 +601,8 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
       if (retryTimer.current) window.clearTimeout(retryTimer.current);
+      if (markdownTimer.current) window.clearTimeout(markdownTimer.current);
+      if (graphTimer.current) window.clearTimeout(graphTimer.current);
       if (dirtyRef.current) {
         void appRef.current.saveNote(noteId, latestBody.current);
       }
@@ -645,14 +689,17 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
 
   const refreshFromThought = useCallback(async () => {
     try {
-      const [read, hist] = await Promise.all([
-        appRef.current.backend.readNote(noteId),
-        appRef.current.backend.history(noteId),
-      ]);
+      const read = await appRef.current.backend.readNote(noteId);
       applyExternal(read);
-      setHistory(hist);
-      void appRef.current.refreshGraph();
-      void appRef.current.refreshHome();
+      if (appRef.current.rail.open) {
+        setHistory(await appRef.current.backend.history(noteId));
+      }
+      if (graphTimer.current) window.clearTimeout(graphTimer.current);
+      graphTimer.current = window.setTimeout(() => {
+        graphTimer.current = null;
+        void appRef.current.refreshGraph();
+        void appRef.current.refreshHome();
+      }, 600);
       window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: { noteId } }));
     } catch {
       /* best effort — the stream keeps its own tree */
@@ -787,6 +834,30 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     window.addEventListener("aswattha:note-updated", handler);
     return () => window.removeEventListener("aswattha:note-updated", handler);
   }, [noteId, applyExternal]);
+
+  // Opening the rail fetches the backlinks/links/versions it displays.
+  const railOpen = app.rail.open;
+  useEffect(() => {
+    if (!railOpen || !loaded) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [hist, fresh] = await Promise.all([
+          appRef.current.backend.history(noteId),
+          appRef.current.backend.readNote(noteId),
+        ]);
+        if (cancelled) return;
+        setHistory(hist);
+        setLinks(fresh.links);
+        setBacklinks(fresh.backlinks);
+      } catch {
+        /* best effort */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [railOpen, loaded, noteId]);
 
   // Focus mode (framework §16.2): dim everything outside the active chain.
   useEffect(() => {

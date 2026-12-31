@@ -452,8 +452,8 @@ html[data-theme="night"] .ts-sigil-menu { background: rgba(16, 16, 16, .98); }
 .fold-chip:hover { border-color: var(--accent-line); color: var(--ink); background: var(--raise-2); }
 .fold-chip svg { width: 10px; height: 10px; color: var(--accent-hi); }
 
-.ts-row { transition: opacity var(--t-3) var(--ease), filter var(--t-3) var(--ease), background var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
-html[data-focus="on"] .note-wrap .ts-row:not(.chain) { opacity: .2; filter: saturate(.35); }
+.ts-row { transition: opacity var(--t-3) var(--ease), background var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
+html[data-focus="on"] .note-wrap .ts-row:not(.chain) { opacity: .2; }
 html[data-focus="on"] .note-wrap .ts-row.chain { opacity: 1; }
 html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0 1px var(--accent-line); }
 

@@ -1,6 +1,7 @@
+import { memo } from "react";
 import { useApp } from "../state/store";
 
-export function Toasts() {
+function ToastsImpl() {
   const { toasts, dismissToast } = useApp();
   const latest = toasts[toasts.length - 1];
   return (
@@ -28,3 +29,5 @@ export function Toasts() {
     </div>
   );
 }
+
+export const Toasts = memo(ToastsImpl);

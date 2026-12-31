@@ -5,7 +5,7 @@
 // document lives in `canvas/model.ts`; this screen owns interaction, session
 // camera, undo/redo and persistence.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import {
   RELATIONS,
   SIDES,
@@ -271,8 +271,10 @@ function hitEdgeAt(items: ItemMap, world: Point, zoom: number): { id: string; on
   return null;
 }
 
-export function Board({ boardId, active }: { boardId: string; active: boolean }) {
+function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   const app = useApp();
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const { backend, notes, toast, openNote, upsertNote, openBoard, setTabTitle, closeTab } = app;
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -440,7 +442,8 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
       glideLast.current = performance.now();
       const tick = (now: number) => {
         const t = glideRef.current;
-        if (!t) {
+        if (!t || !activeRef.current) {
+          glideRef.current = null;
           glideRaf.current = 0;
           return;
         }
@@ -675,9 +678,17 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
     colorsRef.current = stage ? readBoardColors(stage) : null;
   }, [app.theme, loading]);
 
-  // repaint after every render (cheap: canvas2d over a handful of edges)
+  // repaint after every render — coalesced to one rAF and skipped while the
+  // board tab is hidden.
   useEffect(() => {
-    paint(performance.now());
+    if (!active) return;
+    let raf = requestAnimationFrame((now) => {
+      raf = 0;
+      paint(now);
+    });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+    };
   });
 
   const hasSelectedEdge = useMemo(() => {
@@ -686,17 +697,37 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
     return false;
   }, [doc, selected]);
 
-  // selected connector pulse (2600 ms)
+  // selected connector pulse (2600 ms) — only while the board is active and
+  // the window is visible.
   useEffect(() => {
-    if (!hasSelectedEdge || prefersReduced()) return;
+    if (!active || !hasSelectedEdge || prefersReduced()) return;
     let raf = 0;
+    let stopped = false;
     const loop = (now: number) => {
+      raf = 0;
+      if (stopped) return;
       paint(now);
-      raf = requestAnimationFrame(loop);
+      if (!document.hidden) raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [hasSelectedEdge, paint]);
+    const start = () => {
+      if (!raf && !stopped && !document.hidden) raf = requestAnimationFrame(loop);
+    };
+    const onVis = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else start();
+    };
+    start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      stopped = true;
+      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [active, hasSelectedEdge, paint]);
 
   // session camera (never part of the document)
   useEffect(() => {
@@ -705,13 +736,16 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
     return () => window.clearTimeout(timer);
   }, [cam, boardId, loading]);
 
-  // unmount: stop rAF loops
+  // unmount: stop rAF loops; leaving the tab also stops any camera glide
   useEffect(
     () => () => {
       if (glideRaf.current) cancelAnimationFrame(glideRaf.current);
     },
     [],
   );
+  useEffect(() => {
+    if (!active) stopGlide();
+  }, [active, stopGlide]);
 
   // ── persistence ─────────────────────────────────────────────────────────
   const saveNow = useCallback(async () => {
@@ -2563,3 +2597,5 @@ export function Board({ boardId, active }: { boardId: string; active: boolean })
     </div>
   );
 }
+
+export const Board = memo(BoardImpl);

@@ -22,7 +22,7 @@ use aswattha_app::library::{
     TranscriptInput, UpdateAnnotationInput,
 };
 use aswattha_app::{
-    AppError, AppSettings, AppState, Attempt, AttemptInput, BoardFile, BoardSummary,
+    AppError, AppSettings, AppSnapshot, AppState, Attempt, GraphHome, AttemptInput, BoardFile, BoardSummary,
     CrystallizeOptions, CrystallizePreview, FlowCommitInput, FlowDraft, FlowRelationInput, Highlight,
     HomeSummary, InferredKind, Judgement, JudgementInput, NewNoteInput, NoteRead, NoteWriteResult,
     PairingView, PracticeStore, PublishNoteView, PublishOverview, PublishResponse, ReindexReport,
@@ -490,6 +490,16 @@ fn pick_folder() -> Option<String> {
 #[tauri::command]
 async fn notes_list(state: State<'_, AppState>) -> Result<Vec<NoteSummary>, String> {
     state.list_notes().map_err(err)
+}
+
+#[tauri::command]
+async fn app_snapshot(state: State<'_, AppState>) -> Result<AppSnapshot, String> {
+    state.snapshot().map_err(err)
+}
+
+#[tauri::command]
+async fn graph_home(state: State<'_, AppState>) -> Result<GraphHome, String> {
+    state.graph_home().map_err(err)
 }
 
 #[tauri::command]
@@ -1697,6 +1707,7 @@ fn main() {
             .resizable(true)
             .center()
             .zoom_hotkeys_enabled(false)
+            .background_color(tauri::window::Color(7, 7, 12, 255))
             .build()?;
             #[cfg(target_os = "linux")]
             webview_lock::lock_zoom(&window);
@@ -1709,6 +1720,8 @@ fn main() {
             vault_close,
             pick_folder,
             notes_list,
+            app_snapshot,
+            graph_home,
             note_read,
             note_write,
             note_create,

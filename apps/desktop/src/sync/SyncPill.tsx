@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, memo } from "react";
 import { shortAgo } from "../lib/format";
 import { useApp } from "../state/store";
 import { useW12 } from "./SyncProvider";
@@ -12,7 +12,7 @@ function useTicker(ms: number) {
   return now;
 }
 
-export function SyncPill() {
+function SyncPillImpl() {
   const app = useApp();
   const w12 = useW12();
   const { sync, syncBusy, syncNow, openSettings } = w12;
@@ -189,3 +189,5 @@ export function SyncPill() {
     </>
   );
 }
+
+export const SyncPill = memo(SyncPillImpl);

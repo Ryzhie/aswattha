@@ -26,11 +26,18 @@ export function SourcesLibrary({ active }: { active: boolean }) {
   const [shelfName, setShelfName] = useState("");
   const [capTick, setCapTick] = useState(0);
 
-  const overview = useLoader(() => app.backend.libraryOverview(), [active, app.vault?.path]);
-  const captures = useLoader(() => app.backend.captureList(), [active, capTick]);
+  const overview = useLoader(() => app.backend.libraryOverview(), [app.vault?.path]);
+  const captures = useLoader(() => app.backend.captureList(), [capTick]);
+  const wasActive = useRef(false);
 
   useEffect(() => {
+    // Refresh only when the surface is re-entered after a change elsewhere;
+    // the first visit is already covered by useLoader's mount effect.
     if (!active) return;
+    if (!wasActive.current) {
+      wasActive.current = true;
+      return;
+    }
     overview.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);

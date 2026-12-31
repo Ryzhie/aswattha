@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use aswattha_core::model::{GraphNode, NoteMeta, NoteSummary};
+use aswattha_core::model::{Graph, GraphNode, NoteMeta, NoteSummary};
 use aswattha_core::ulid::now_ms;
 use aswattha_core::Vault;
 use chrono::{Datelike, Days, Local, NaiveDate, TimeZone};
@@ -90,9 +90,19 @@ fn streak_from(dates: &HashSet<NaiveDate>, today: NaiveDate) -> usize {
 /// Compute the Home summary from one pass over the note documents plus the
 /// graph export and the thought list.
 pub fn summary(vault: &mut Vault, thoughts: &[Thought]) -> AppResult<HomeSummary> {
+    let graph = vault.graph()?;
+    summary_with_graph(vault, thoughts, &graph)
+}
+
+/// Compute the Home summary from a graph that was already built (so callers
+/// that need both pay for the graph export once).
+pub fn summary_with_graph(
+    vault: &mut Vault,
+    thoughts: &[Thought],
+    graph: &Graph,
+) -> AppResult<HomeSummary> {
     let now = now_ms();
     let week_ago = now - WEEK_MS;
-    let graph = vault.graph()?;
     let nodes: HashMap<&str, &GraphNode> = graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
 
     let mut notes = 0usize;

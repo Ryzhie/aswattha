@@ -523,6 +523,19 @@ export interface Bootstrap {
   config_path: string;
 }
 
+export interface AppSnapshot {
+  notes: NoteSummary[];
+  graph: Graph;
+  home: HomeSummary;
+  thoughts: Thought[];
+  folders?: string[];
+}
+
+export interface GraphHome {
+  graph: Graph;
+  home: HomeSummary;
+}
+
 export interface Backend {
   kind: "tauri" | "demo";
   bootstrap(): Promise<Bootstrap>;
@@ -597,6 +610,8 @@ export interface Backend {
   practiceSetHighlightVerdict(id: string, verdict: string): Promise<Highlight | null>;
   practiceDismissCollision(a: string, b: string): Promise<void>;
   homeSummary(): Promise<HomeSummary>;
+  snapshot?(): Promise<AppSnapshot>;
+  graphHome?(): Promise<GraphHome>;
   windowAction(action: "minimize" | "toggle_maximize" | "close"): Promise<void>;
   // boards (edgeless canvas) — boards/<id>.json + BoardDoc Loro doc
   listBoards(): Promise<BoardSummary[]>;

@@ -194,6 +194,24 @@ impl Default for AppState {
     }
 }
 
+/// Everything the shell needs to paint after opening or refreshing a vault,
+/// gathered under one vault lock so the UI makes one IPC round-trip.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppSnapshot {
+    pub notes: Vec<NoteSummary>,
+    pub graph: Graph,
+    pub home: HomeSummary,
+    pub thoughts: Vec<Thought>,
+    pub folders: Vec<String>,
+}
+
+/// Graph + home only (the debounced post-save refresh).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphHome {
+    pub graph: Graph,
+    pub home: HomeSummary,
+}
+
 impl AppState {
     pub fn new() -> Self {
         Self {
@@ -261,12 +279,7 @@ impl AppState {
 
     pub fn write_note(&self, query: &str, body: &str) -> AppResult<NoteWriteResult> {
         self.with_vault(|v| {
-            let outcome = v.set_body(query, body)?;
-            let id = v.resolve_note_id(query)?;
-            let doc = v.load_doc(&id)?;
-            let meta = doc.meta()?;
-            let note = NoteSummary::from_meta(&meta, doc.order().len());
-            let markdown = projector::render_body(&doc);
+            let (note, markdown, outcome) = v.write_body_read(query, body)?;
             Ok(NoteWriteResult {
                 note,
                 markdown,
@@ -720,6 +733,32 @@ impl AppState {
         self.with_vault(|v| {
             let kept = thoughts::list(v.root())?;
             home::summary(v, &kept)
+        })
+    }
+
+    pub fn snapshot(&self) -> AppResult<AppSnapshot> {
+        self.with_vault(|v| {
+            let kept = thoughts::list(v.root())?;
+            let notes = v.list_notes()?;
+            let folders = v.list_folders()?;
+            let graph = v.graph()?;
+            let home = home::summary_with_graph(v, &kept, &graph)?;
+            Ok(AppSnapshot {
+                notes,
+                graph,
+                home,
+                thoughts: kept,
+                folders,
+            })
+        })
+    }
+
+    pub fn graph_home(&self) -> AppResult<GraphHome> {
+        self.with_vault(|v| {
+            let kept = thoughts::list(v.root())?;
+            let graph = v.graph()?;
+            let home = home::summary_with_graph(v, &kept, &graph)?;
+            Ok(GraphHome { graph, home })
         })
     }
 

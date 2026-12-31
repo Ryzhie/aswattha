@@ -23,10 +23,19 @@ html[data-theme] :is(
   background-color: var(--glass-tint);
   background-image: var(--glass-fill), var(--glass-noise);
   background-repeat: no-repeat, repeat;
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
   border: 1px solid var(--glass-rim);
   box-shadow: var(--glass-inset), var(--glass-shadow);
+}
+/* Backdrop blur is reserved for floating surfaces that sit over text/cards.
+   Persistent chrome and in-flow cards sit over the smooth aurora field, where
+   a plain translucent tint looks the same and costs no per-frame backdrop pass. */
+html[data-theme] :is(
+  .palette, .toast, .tabs-menu, .graph-menu, .sync-pop, .moment-pop, .modal,
+  .hover-card, .answer-card, .rail-tip, .board-menu, .board-pop, .ts-suggest,
+  .ts-sigil-menu, .sel-pop, .cmp-menu
+) {
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-bright));
 }
 /* static surfaces need a positioning context for their ::before / ::after
    glass layers; fixed / absolute overlays keep their own positioning */
@@ -85,7 +94,7 @@ html[data-theme] :is(
   background:
     linear-gradient(180deg, var(--glass-spec) 0, var(--glass-spec-2) 1px, transparent 2.5px),
     radial-gradient(120% 80% at 18% -12%, var(--glass-glow), transparent 55%);
-  opacity: .55; mix-blend-mode: screen;
+  opacity: .55;
 }
 html[data-theme] :is(
   .glass, .titlebar, .sidebar, .statusbar, .askbar, .scrub, .view-toggle, .glass-btn,
@@ -268,5 +277,15 @@ html[data-serif="1"] .ts-edit { font-family: var(--font-poster); font-size: var(
 .ol-row .oldot.k-step { background: var(--kind-step); }
 .ol-row.h .oldot { background: var(--accent); }
 .ol-row .olt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+<<<<<<< HEAD
 .ol-row .olfold { margin-left: auto; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); flex: none; }
 .ol-empty { padding: 2px 6px 4px; font: 400 var(--fs-label)/1.4 var(--font-sans); color: var(--faint); }
+=======
+.ol-row .olfold { margin-left: auto; font: 500 9px/1 var(--font-mono); color: var(--faint); flex: none; }
+.ol-empty { padding: 2px 6px 4px; font: 400 11.5px/1.4 var(--font-sans); color: var(--faint); }
+
+/* Hidden window / minimised: stop every CSS animation so the compositor idles. */
+html[data-hidden="1"] *, html[data-hidden="1"] *::before, html[data-hidden="1"] *::after {
+  animation-play-state: paused !important;
+}
+>>>>>>> 19df76d (W36: performance pass — proxy store slices, lazy screens, virtual sidebar, editor keystroke split, graph LOD/rAF gating, CSS cost cuts, Rust index/save and IPC batching)

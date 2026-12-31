@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, memo } from "react";
 import { folderOf, fmt, readingMinutes, shortAgo, STATE_COLOR, noteState, timeAgo } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { boardStatusText, useBoardStatus } from "../canvas/boardStatus";
@@ -66,7 +66,7 @@ function GlyphMatrix({ syncState }: { syncState: string }) {
   );
 }
 
-export function StatusBar() {
+function StatusBarImpl() {
   const app = useApp();
   const w12 = useW12();
   const { focusedTab: activeTab, notes, graph, home, thoughts, noteStatus, indexedAt, backend, vault } = app;
@@ -320,3 +320,5 @@ export function StatusBar() {
     </footer>
   );
 }
+
+export const StatusBar = memo(StatusBarImpl);

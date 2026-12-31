@@ -99,10 +99,11 @@ export function buildPreviewDecorations(
   const doc = state.doc;
   const tree = syntaxTree(state);
 
-  // Pass 1: collect code ranges (so wikilinks inside code stay literal).
+  // Pass 1: collect code ranges around the viewport only (so wikilinks inside
+  // code stay literal without scanning the whole document on every keystroke).
   tree.iterate({
-    from: 0,
-    to: doc.length,
+    from: Math.max(0, vpFrom - 400),
+    to: Math.min(doc.length, vpTo + 400),
     enter: (node) => {
       if (node.name === "InlineCode" || node.name === "FencedCode" || node.name === "CodeBlock") {
         ctx.codeRanges.push([node.from, node.to]);

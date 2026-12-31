@@ -3,12 +3,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { getBackend } from "../lib/backend";
+import { loadBackend } from "../lib/backend";
 import { folderOf, noteSlug } from "../lib/format";
 import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraph";
 import type {
@@ -215,7 +217,21 @@ interface AppStore {
   windowAction(action: "minimize" | "toggle_maximize" | "close"): Promise<void>;
 }
 
-const Ctx = createContext<AppStore | null>(null);
+// The store is published through one runtime object. Components subscribe to
+// only the keys they actually read during render (tracked by a per-component
+// proxy in `useApp`), so a word-count update re-renders the status bar and not
+// the sidebar, palette, editor tree or every open tab.
+interface StoreListener {
+  deps?: { current: Set<string> };
+  notify: () => void;
+}
+
+interface StoreRuntime {
+  state: AppStore;
+  listeners: Set<StoreListener>;
+}
+
+const RuntimeCtx = createContext<StoreRuntime | null>(null);
 
 const THEME_KEY = "aswattha.theme";
 const THEME_MODE_KEY = "aswattha.themeMode";
@@ -322,7 +338,25 @@ function prefillForTab(
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const backend = useMemo(() => getBackend(), []);
+  const backendRef = useRef<Backend | null>(null);
+  const backend = useMemo<Backend>(
+    () =>
+      new Proxy({} as Backend, {
+        get(_target, prop) {
+          const real = backendRef.current;
+          if (!real) throw new Error("backend not ready");
+          const value = (real as unknown as Record<string | symbol, unknown>)[prop];
+          return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(real) : value;
+        },
+      }),
+    [],
+  );
+  const runtimeRef = useRef<StoreRuntime | null>(null);
+  if (!runtimeRef.current) {
+    runtimeRef.current = { state: null as unknown as AppStore, listeners: new Set() };
+  }
+  const runtime = runtimeRef.current;
+  const publishedRef = useRef<AppStore | null>(null);
   const [booting, setBooting] = useState(true);
   const [vault, setVault] = useState<VaultInfo | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -489,6 +523,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshAll = useCallback(async () => {
     if (!vault) return;
+    if (backend.snapshot) {
+      try {
+        const snap = await backend.snapshot();
+        setNotes(snap.notes);
+        setGraph(snap.graph);
+        setHome(snap.home);
+        setThoughts(snap.thoughts);
+        setIndexedAt(Date.now());
+        return;
+      } catch {
+        /* fall back to individual calls */
+      }
+    }
     const [n, g, h, t, f] = await Promise.allSettled([
       backend.listNotes(),
       backend.graph(),
@@ -526,6 +573,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setGraph(null);
       setHome(null);
       setThoughts([]);
+      if (backend.snapshot) {
+        try {
+          const snap = await backend.snapshot();
+          setNotes(snap.notes);
+          setGraph(snap.graph);
+          setHome(snap.home);
+          setThoughts(snap.thoughts);
+          setFolders(snap.folders ?? []);
+          setIndexedAt(Date.now());
+          return;
+        } catch {
+          /* fall back to individual calls */
+        }
+      }
       const [n, g, h, t, f] = await Promise.allSettled([
         backend.listNotes(),
         backend.graph(),
@@ -547,7 +608,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const boot = await backend.bootstrap();
+        const real = await loadBackend();
+        if (cancelled) return;
+        backendRef.current = real;
+        const boot = await real.bootstrap();
         if (cancelled) return;
         setRecentVaults(boot.recent_vaults ?? []);
         if (boot.boot_error) {
@@ -1012,17 +1076,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
     refreshTimer.current = window.setTimeout(() => {
       refreshTimer.current = null;
+      if (backend.graphHome) {
+        void backend
+          .graphHome()
+          .then((gh) => {
+            setGraph(gh.graph);
+            setHome(gh.home);
+          })
+          .catch(() => {
+            void refreshGraph();
+            void refreshHome();
+          });
+        return;
+      }
       void refreshGraph();
       void refreshHome();
-    }, 1400);
-  }, [refreshGraph, refreshHome]);
+    }, 600);
+  }, [backend, refreshGraph, refreshHome]);
 
   const saveNote = useCallback(
     async (id: string, body: string): Promise<NoteWriteResult | null> => {
       try {
         const res = await backend.writeNote(id, body);
-        upsertNote(res.note);
+        const existing = notesRef.current.find((n) => n.id === id);
+        if (!existing || existing.title !== res.note.title || existing.path !== res.note.path || existing.note_type !== res.note.note_type) {
+          upsertNote(res.note);
+        }
         updateNav((cur) => retitleTabNav(cur, `note:${id}`, res.note.title));
+        if (tabsRef.current.some((t) => t.key === `note:${id}` && t.title !== res.note.title)) {
+          const next = tabsRef.current.map((t) => (t.key === `note:${id}` ? { ...t, title: res.note.title } : t));
+          tabsRef.current = next;
+          setTabs(next);
+        }
         scheduleGraphRefresh();
         return res;
       } catch (e) {
@@ -1438,11 +1523,98 @@ export function AppProvider({ children }: { children: ReactNode }) {
     windowAction,
   };
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  runtime.state = value;
+  useLayoutEffect(() => {
+    const prev = publishedRef.current;
+    publishedRef.current = value;
+    if (!prev || prev === value) return;
+    const listeners = [...runtime.listeners];
+    for (const l of listeners) {
+      if (!l.deps) {
+        l.notify();
+        continue;
+      }
+      for (const k of l.deps.current) {
+        if (!Object.is((prev as unknown as Record<string, unknown>)[k], (value as unknown as Record<string, unknown>)[k])) {
+          l.notify();
+          break;
+        }
+      }
+    }
+  });
+
+  return <RuntimeCtx.Provider value={runtime}>{children}</RuntimeCtx.Provider>;
 }
 
+/** Subscribe to the whole store, re-rendering only when a field read during
+ *  render actually changes. The returned proxy always reads the latest state. */
 export function useApp(): AppStore {
-  const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("useApp must be used inside AppProvider");
-  return ctx;
+  const runtime = useContext(RuntimeCtx);
+  if (!runtime) throw new Error("useApp must be used inside AppProvider");
+  const trackedRef = useRef<Set<string>>(new Set());
+  const depsRef = useRef<Set<string>>(new Set());
+  const trackingRef = useRef(true);
+  trackingRef.current = true;
+  const [, force] = useReducer((c: number) => c + 1, 0);
+  const proxyRef = useRef<AppStore | null>(null);
+  if (!proxyRef.current) {
+    proxyRef.current = new Proxy({} as AppStore, {
+      get(_target, prop) {
+        if (typeof prop === "string" && trackingRef.current) trackedRef.current.add(prop);
+        return (runtime.state as unknown as Record<string | symbol, unknown>)[prop];
+      },
+      has(_target, prop) {
+        return prop in (runtime.state as unknown as object);
+      },
+      ownKeys() {
+        return Reflect.ownKeys(runtime.state as unknown as object);
+      },
+      getOwnPropertyDescriptor(_target, prop) {
+        return { configurable: true, enumerable: true, value: (runtime.state as unknown as Record<string | symbol, unknown>)[prop] };
+      },
+    });
+  }
+  useLayoutEffect(() => {
+    depsRef.current = new Set(trackedRef.current);
+    trackedRef.current.clear();
+    trackingRef.current = false;
+  });
+  useEffect(() => {
+    const listener: StoreListener = { deps: depsRef, notify: () => force() };
+    runtime.listeners.add(listener);
+    return () => {
+      runtime.listeners.delete(listener);
+    };
+  }, [runtime]);
+  return proxyRef.current;
+}
+
+/** Fine-grained selector subscription with a custom equality check. */
+export function useAppSelector<T>(
+  selector: (state: AppStore) => T,
+  isEqual: (a: T, b: T) => boolean = Object.is,
+): T {
+  const runtime = useContext(RuntimeCtx);
+  if (!runtime) throw new Error("useAppSelector must be used inside AppProvider");
+  const selRef = useRef(selector);
+  selRef.current = selector;
+  const eqRef = useRef(isEqual);
+  eqRef.current = isEqual;
+  const [, force] = useReducer((c: number) => c + 1, 0);
+  const value = selector(runtime.state);
+  const lastRef = useRef<T>(value);
+  if (!eqRef.current(lastRef.current, value)) lastRef.current = value;
+  useEffect(() => {
+    const listener: StoreListener = {
+      notify: () => {
+        const next = selRef.current(runtime.state);
+        if (!eqRef.current(lastRef.current, next)) force();
+      },
+    };
+    runtime.listeners.add(listener);
+    return () => {
+      runtime.listeners.delete(listener);
+    };
+  }, [runtime]);
+  return lastRef.current;
 }

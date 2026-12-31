@@ -304,24 +304,17 @@ impl Vault {
 
     /// Notes that embed `note_id` (directly), using the current index.
     fn dependent_note_ids(&self, note_id: &str) -> Result<Vec<String>> {
+        let links = self.index.embed_links_from_others(note_id)?;
+        if links.is_empty() {
+            return Ok(Vec::new());
+        }
         let notes = self.index.all_notes()?;
-        let links = self.index.all_links()?;
-        let blocks = self.index.all_blocks()?;
-        let owners: Vec<(String, String)> = blocks
-            .into_iter()
-            .map(|b| (b.block_id, b.note_id))
-            .collect();
+        let owners: Vec<(String, String)> = self.block_owners()?;
         let resolver = graph::Resolver::new(&notes).with_block_owners(&owners);
         let mut out = Vec::new();
-        for link in links {
-            if link.kind != "embed" && link.kind != "transclude" {
-                continue;
-            }
-            if link.from_id == note_id {
-                continue;
-            }
-            if resolver.resolve(&link.target_raw).as_deref() == Some(note_id) {
-                out.push(link.from_id);
+        for (from_id, target_raw) in links {
+            if resolver.resolve(&target_raw).as_deref() == Some(note_id) {
+                out.push(from_id);
             }
         }
         out.sort();
@@ -354,19 +347,23 @@ impl Vault {
 
     pub fn list_notes(&mut self) -> Result<Vec<NoteSummary>> {
         let tombstones = self.load_tombstones()?;
-        let ids = self.all_doc_ids()?;
-        let mut out = Vec::new();
-        for id in ids {
-            if tombstones.contains_key(&id) {
-                continue;
-            }
-            let doc = match self.load_doc(&id) {
-                Ok(d) => d,
-                Err(_) => continue,
-            };
-            let meta = doc.meta()?;
-            out.push(NoteSummary::from_meta(&meta, doc.order().len()));
+        // Sync can drop new note documents straight into the store, so make
+        // sure the derived index still covers every live document before
+        // answering from it.
+        let live_docs = self
+            .all_doc_ids()?
+            .iter()
+            .filter(|id| !tombstones.contains_key(*id))
+            .count();
+        if live_docs != self.index.note_count()? {
+            self.rebuild_index()?;
         }
+        let mut out: Vec<NoteSummary> = self
+            .index
+            .note_summaries()?
+            .into_iter()
+            .filter(|n| !tombstones.contains_key(&n.id))
+            .collect();
         out.sort_by(|a, b| {
             b.updated_ms
                 .cmp(&a.updated_ms)
@@ -504,14 +501,25 @@ impl Vault {
     /// Replace a note's body with Markdown, preserving block identity for
     /// unchanged and in-place-edited blocks (same alignment as file import).
     pub fn set_body(&mut self, note_query: &str, body: &str) -> Result<ImportOutcome> {
+        let (_, _, outcome) = self.write_body_read(note_query, body)?;
+        Ok(outcome)
+    }
+
+    /// Replace a note's body and return the fresh summary, rendered Markdown
+    /// and import outcome from the single document load this save already did.
+    pub fn write_body_read(
+        &mut self,
+        note_query: &str,
+        body: &str,
+    ) -> Result<(NoteSummary, String, ImportOutcome)> {
         let id = self.resolve_note_id(note_query)?;
         let mut doc = self.load_doc(&id)?;
         let blocks = parse_outline(body);
         let now = now_ms();
         let stats = self.apply_body_import(&mut doc, &blocks, now, "edited")?;
-        let meta = doc.meta()?;
-        if stats.added == 0 && stats.updated == 0 && stats.removed == 0 {
-            return Ok(ImportOutcome {
+        let outcome = if stats.added == 0 && stats.updated == 0 && stats.removed == 0 {
+            let meta = doc.meta()?;
+            ImportOutcome {
                 note_id: id,
                 path: meta.path,
                 title: meta.title,
@@ -521,24 +529,30 @@ impl Vault {
                 blocks_removed: 0,
                 moments_added: 0,
                 warnings: stats.warnings,
-            });
-        }
-        doc.touch(now)?;
-        doc.commit();
-        self.save_doc(&doc)?;
-        self.project_doc_checked(&doc)?;
-        self.index_doc(&doc)?;
-        Ok(ImportOutcome {
-            note_id: id,
-            path: meta.path,
-            title: meta.title,
-            status: ImportStatus::Updated,
-            blocks_added: stats.added,
-            blocks_updated: stats.updated,
-            blocks_removed: stats.removed,
-            moments_added: stats.moments_added,
-            warnings: stats.warnings,
-        })
+            }
+        } else {
+            doc.touch(now)?;
+            doc.commit();
+            self.save_doc(&doc)?;
+            self.project_doc_checked(&doc)?;
+            self.index_doc(&doc)?;
+            let meta = doc.meta()?;
+            ImportOutcome {
+                note_id: id,
+                path: meta.path,
+                title: meta.title,
+                status: ImportStatus::Updated,
+                blocks_added: stats.added,
+                blocks_updated: stats.updated,
+                blocks_removed: stats.removed,
+                moments_added: stats.moments_added,
+                warnings: stats.warnings,
+            }
+        };
+        let meta = doc.meta()?;
+        let note = NoteSummary::from_meta(&meta, doc.order().len());
+        let markdown = projector::render_body(&doc);
+        Ok((note, markdown, outcome))
     }
 
     /// Rename a note's title. Obsidian-style: the file moves to the new slug

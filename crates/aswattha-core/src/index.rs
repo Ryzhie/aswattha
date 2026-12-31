@@ -7,9 +7,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
-use crate::model::{SearchHit, TagCount};
+use crate::model::{NoteSummary, SearchHit, TagCount};
 
-pub const INDEX_SCHEMA: &str = "4";
+pub const INDEX_SCHEMA: &str = "5";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexedLink {
@@ -468,41 +468,47 @@ impl Index {
             ],
         )?;
         tx.execute("DELETE FROM links WHERE from_id = ?1", params![note.id])?;
-        for link in &note.links {
-            tx.execute(
+        {
+            let mut stmt = tx.prepare_cached(
                 "INSERT INTO links (from_id, target_key, target_raw, kind, anchor, count)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT(from_id, target_key, kind) DO UPDATE SET count = excluded.count, anchor = excluded.anchor",
-                params![
+            )?;
+            for link in &note.links {
+                stmt.execute(params![
                     note.id,
                     link.target_key,
                     link.target_raw,
                     link.kind,
                     link.anchor,
                     link.count as i64
-                ],
-            )?;
+                ])?;
+            }
         }
         tx.execute("DELETE FROM blocks WHERE note_id = ?1", params![note.id])?;
-        for block in &note.blocks {
-            tx.execute(
+        {
+            let mut stmt = tx.prepare_cached(
                 "INSERT INTO blocks (note_id, block_id, parent_id, order_key, position)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
+            )?;
+            for block in &note.blocks {
+                stmt.execute(params![
                     note.id,
                     block.id,
                     block.parent,
                     block.order_key,
                     block.position as i64
-                ],
-            )?;
+                ])?;
+            }
         }
         tx.execute("DELETE FROM tokens WHERE note_id = ?1", params![note.id])?;
-        for token in &note.tokens {
-            tx.execute(
+        {
+            let mut stmt = tx.prepare_cached(
                 "INSERT INTO tokens (note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![
+            )?;
+            for token in &note.tokens {
+                stmt.execute(params![
                     note.id,
                     token.block_id,
                     token.take_id,
@@ -513,8 +519,8 @@ impl Index {
                     token.start as i64,
                     token.end as i64,
                     if token.embedded { 1i64 } else { 0i64 }
-                ],
-            )?;
+                ])?;
+            }
         }
         tx.execute("DELETE FROM notes_fts WHERE id = ?1", params![note.id])?;
         tx.execute(
@@ -522,11 +528,13 @@ impl Index {
             params![note.id, note.title, note.body, merged.join(" ")],
         )?;
         tx.execute("DELETE FROM block_texts WHERE note_id = ?1", params![note.id])?;
-        for b in &note.block_texts {
-            tx.execute(
+        {
+            let mut stmt = tx.prepare_cached(
                 "INSERT INTO block_texts (note_id, block_id, take_id, text, kind, created_at, updated_at, text_hash)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
+            )?;
+            for b in &note.block_texts {
+                stmt.execute(params![
                     note.id,
                     b.block_id,
                     b.take_id,
@@ -535,8 +543,8 @@ impl Index {
                     b.created_at,
                     b.updated_at,
                     crate::store::sha256_hex(b.text.as_bytes())
-                ],
-            )?;
+                ])?;
+            }
         }
         // Tag index: note_tags holds both explicit (frontmatter) and derived
         // (inline) rows; `tags` keeps per-tag counts recomputed for every
@@ -706,6 +714,53 @@ impl Index {
                 updated_ms: row.get(5)?,
             })
         })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Note summaries straight from the derived index (no Loro documents are
+    /// loaded). Ordered most-recently-updated first.
+    pub fn note_summaries(&self) -> Result<Vec<NoteSummary>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT n.id, n.path, n.title, n.note_type, n.tags, n.aliases, n.created, n.updated,
+                    n.updated_ms,
+                    (SELECT COUNT(*) FROM blocks b WHERE b.note_id = n.id)
+             FROM notes n
+             ORDER BY n.updated_ms DESC, n.id ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let tags_json: String = row.get(4)?;
+            let aliases_json: String = row.get(5)?;
+            Ok(NoteSummary {
+                id: row.get(0)?,
+                path: row.get(1)?,
+                title: row.get(2)?,
+                note_type: row.get(3)?,
+                tags: serde_json::from_str(&tags_json).unwrap_or_default(),
+                aliases: serde_json::from_str(&aliases_json).unwrap_or_default(),
+                created: row.get(6)?,
+                updated: row.get(7)?,
+                updated_ms: row.get(8)?,
+                block_count: row.get::<_, i64>(9)? as usize,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Embed/transclude links that originate from notes other than `note_id`.
+    pub fn embed_links_from_others(&self, note_id: &str) -> Result<Vec<(String, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT from_id, target_raw FROM links
+             WHERE from_id != ?1 AND (kind = 'embed' OR kind = 'transclude')",
+        )?;
+        let rows = stmt.query_map(params![note_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);

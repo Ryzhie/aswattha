@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, memo } from "react";
 import { renderMiniGraph } from "../graph/canvas2d";
 import { useGraphLayout } from "../graph/useLayout";
 import { fmt } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
 
-export function VaultPulse() {
+function VaultPulseImpl() {
   const app = useApp();
   const layout = useGraphLayout();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -54,3 +54,5 @@ export function VaultPulse() {
     </div>
   );
 }
+
+export const VaultPulse = memo(VaultPulseImpl);

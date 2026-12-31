@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react";
 import { noteState, STATE_COLOR } from "../lib/format";
 import { Icon, type IconName } from "../lib/icons";
 import { useApp } from "../state/store";
@@ -22,7 +22,7 @@ function matches(label: string, tokens: string[]): boolean {
   return tokens.every((t) => l.includes(t));
 }
 
-export function Palette() {
+function PaletteImpl() {
   const app = useApp();
   const w12 = useW12();
   const open = app.paletteOpen;
@@ -345,3 +345,5 @@ export function Palette() {
     </div>
   );
 }
+
+export const Palette = memo(PaletteImpl);

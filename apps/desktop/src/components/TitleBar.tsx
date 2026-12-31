@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, memo } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
 import { useApp, type TabKind } from "../state/store";
 import { SyncPill } from "../sync/SyncPill";
@@ -23,7 +23,7 @@ export const TAB_ICON: Record<TabKind, IconName> = {
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
 
-export function TitleBar() {
+function TitleBarImpl() {
   const app = useApp();
   const w12 = useW12();
   const { tabs, activeKey, splitKey, focusedPane, theme, backend } = app;
@@ -396,3 +396,5 @@ export function TitleBar() {
     </header>
   );
 }
+
+export const TitleBar = memo(TitleBarImpl);
