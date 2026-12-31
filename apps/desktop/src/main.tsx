@@ -8,6 +8,7 @@ import "./styles/surfaces.css";
 import "./styles/editor.css";
 import "./styles/zettel.css";
 import "./styles/library.css";
+import "./note/localgraph.css";
 import App from "./App";
 import "./styles/glass.css";
 import { AppProvider } from "./state/store";

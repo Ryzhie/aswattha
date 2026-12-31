@@ -10,6 +10,7 @@ import {
 } from "react";
 import { getBackend } from "../lib/backend";
 import { folderOf, noteSlug } from "../lib/format";
+import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraph";
 import type {
   Backend,
   CrystallizeOptions,
@@ -73,7 +74,7 @@ export interface ToastMsg {
 
 export interface RailState {
   open: boolean;
-  tab: "note" | "history";
+  tab: "note" | "history" | "graph";
 }
 
 export interface NoteStatus {
@@ -159,7 +160,7 @@ interface AppStore {
   refreshHome(): Promise<void>;
   refreshGraph(): Promise<void>;
   setRail(rail: RailState): void;
-  toggleRail(tab: "note" | "history"): void;
+  toggleRail(tab: RailState["tab"]): void;
   toast(text: string, kind?: ToastMsg["kind"], action?: ToastAction): void;
   dismissToast(id: number): void;
   openVault(path: string): Promise<string | null>;
@@ -278,7 +279,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("files");
-  const [rail, setRail] = useState<RailState>({ open: false, tab: "note" });
+  const [rail, setRailRaw] = useState<RailState>(() => ({ open: readGraphPanelPref(), tab: "graph" }));
+  const setRail = useCallback((next: RailState) => {
+    if (next.tab === "graph") writeGraphPanelPref(next.open);
+    setRailRaw(next);
+  }, []);
   const [thinkPrefill, setThinkPrefill] = useState<string | null>(null);
   const [cultivatePrefill, setCultivatePrefill] = useState<string | null>(null);
   const [readerPrefill, setReaderPrefill] = useState<string | null>(null);
@@ -421,7 +426,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       historyRef.current = freshHistory;
       setHistoryState(freshHistory);
       restoreSeqRef.current += 1;
-      setRail({ open: false, tab: "note" });
+      setRailRaw({ open: readGraphPanelPref(), tab: "graph" });
       setNotes([]);
       setGraph(null);
       setHome(null);
@@ -961,8 +966,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const clearCultivatePrefill = useCallback(() => setCultivatePrefill(null), []);
   const clearReaderPrefill = useCallback(() => setReaderPrefill(null), []);
 
-  const toggleRail = useCallback((tab: "note" | "history") => {
-    setRail((prev) => (prev.open && prev.tab === tab ? { open: false, tab } : { open: true, tab }));
+  const toggleRail = useCallback((tab: RailState["tab"]) => {
+    setRailRaw((prev) => {
+      const next: RailState = prev.open && prev.tab === tab ? { open: false, tab } : { open: true, tab };
+      if (tab === "graph") writeGraphPanelPref(next.open);
+      return next;
+    });
   }, []);
 
   const toggleSidebar = useCallback(() => setSidebarCollapsed((v) => !v), []);

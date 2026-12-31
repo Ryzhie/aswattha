@@ -32,6 +32,7 @@ import { BlockRail } from "../history/BlockRail";
 import { HoldButton } from "../history/HoldButton";
 import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
+import { LocalGraph } from "../note/LocalGraph";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type {
@@ -67,20 +68,24 @@ function resolveInNotes(target: string, notes: NoteSummary[]): NoteSummary | nul
 }
 
 function NoteRail({
+  noteId,
   meta,
   backlinks,
   links,
   history,
   words,
+  body,
   onClose,
   onRestoreVersion,
   onSaveVersion,
 }: {
-  meta: NoteSummary;
+  noteId: string;
+  meta: NoteView;
   backlinks: Backlink[];
   links: LinkRef[];
   history: HistoryView | null;
   words: number;
+  body: string;
   onClose: () => void;
   onRestoreVersion: (versionId: string) => Promise<void>;
   onSaveVersion: () => Promise<void>;
@@ -100,12 +105,17 @@ function NoteRail({
         <button className={`rail-tab ${tab === "history" ? "active" : ""}`} onClick={() => app.setRail({ open: true, tab: "history" })}>
           History
         </button>
+        <button className={`rail-tab ${tab === "graph" ? "active" : ""}`} data-testid="rail-tab-graph" onClick={() => app.setRail({ open: true, tab: "graph" })}>
+          Graph
+        </button>
         <button className="icon-btn sm rail-close" onClick={onClose} aria-label="Close rail">
           <Icon name="close" size={11} />
         </button>
       </div>
-      <div className="rail-body">
-        {tab === "note" ? (
+      <div className={`rail-body ${tab === "graph" ? "rail-body-graph" : ""}`}>
+        {tab === "graph" ? (
+          <LocalGraph noteId={noteId} meta={meta} links={links} backlinks={backlinks} body={body} />
+        ) : tab === "note" ? (
           <>
             <div className="rail-section">
               <span className="state-chip" data-s={STATE_HUE[state]}>
@@ -821,6 +831,16 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 <Icon name="frame" size={13} />
                 Edgeless
               </button>
+              <button
+                className={`pill-ghost ${app.rail.open && app.rail.tab === "graph" ? "on" : ""}`}
+                data-testid="note-graph-btn"
+                aria-pressed={app.rail.open && app.rail.tab === "graph"}
+                onClick={() => app.toggleRail("graph")}
+                title="Local graph (Ctrl+Shift+G)"
+              >
+                <Icon name="explore" size={13} />
+                Graph
+              </button>
               <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over notes from here">
                 <Icon name="frame" size={13} />
                 Read
@@ -886,11 +906,13 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
 
       {app.rail.open && (
         <NoteRail
+          noteId={noteId}
           meta={meta}
           backlinks={backlinks}
           links={links}
           history={history}
           words={words}
+          body={markdown}
           onClose={() => app.setRail({ open: false, tab: app.rail.tab })}
           onRestoreVersion={restoreVersion}
           onSaveVersion={saveVersionNow}

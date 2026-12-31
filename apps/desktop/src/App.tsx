@@ -91,6 +91,11 @@ export default function App() {
         if (app.activeTab.kind === "note") app.toggleRail("note");
         return;
       }
+      if (mod && e.shiftKey && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        if (app.activeTab.kind === "note") app.toggleRail("graph");
+        return;
+      }
       if (mod && e.code === "Backslash") {
         e.preventDefault();
         app.toggleSidebar();
