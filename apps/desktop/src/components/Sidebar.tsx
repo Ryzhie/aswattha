@@ -17,6 +17,7 @@ import { blockBody, blockKind, type BlockKind } from "../editor/sigils";
 import { stripMarks } from "../editor/marks";
 import type { BlockTreeNode, BlockTreeView } from "../editor/types";
 import { VaultPulse } from "./VaultPulse";
+import { TagsPanel } from "./TagsPanel";
 
 function highlight(text: string, query: string): string {
   const safe = escapeHtml(text);
@@ -201,6 +202,8 @@ export function Sidebar() {
   const [searching, setSearching] = useState(false);
   const filterRef = useRef<HTMLInputElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const tagFilterRef = useRef<HTMLInputElement | null>(null);
+  const [tagFilter, setTagFilter] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchSeq = useRef(0);
   const [dragging, setDragging] = useState(false);
@@ -282,6 +285,8 @@ export function Sidebar() {
       searchRef.current?.focus();
     } else if (sidebarMode === "files") {
       filterRef.current?.focus();
+    } else if (sidebarMode === "tags") {
+      tagFilterRef.current?.focus();
     }
   }, [sidebarMode]);
 
@@ -518,6 +523,10 @@ export function Sidebar() {
           Thoughts
           {thoughts.length > 0 && <span className="sb-count">{thoughts.length}</span>}
         </button>
+        <button className={`sb-tab ${sidebarMode === "tags" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "tags"} data-testid="sb-tab-tags" onClick={() => app.setSidebarMode("tags")}>
+          <Icon name="tag" size={12} />
+          Tags
+        </button>
       </div>
 
       {sidebarMode === "files" && (
@@ -567,6 +576,31 @@ export function Sidebar() {
             }}
           />
           <kbd>Esc</kbd>
+        </div>
+      )}
+
+      {sidebarMode === "tags" && (
+        <div className="sb-filter-row">
+          <div className="sb-filter">
+            <Icon name="search" size={13} className="fi" />
+            <input
+              ref={tagFilterRef}
+              type="text"
+              placeholder="Filter tags…"
+              autoComplete="off"
+              spellCheck={false}
+              value={tagFilter}
+              data-testid="tag-filter-input"
+              onChange={(e) => setTagFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setTagFilter("");
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+            />
+            <kbd>Esc</kbd>
+          </div>
         </div>
       )}
 
@@ -653,6 +687,8 @@ export function Sidebar() {
               ))}
             </div>
           ))}
+
+        {sidebarMode === "tags" && <TagsPanel filter={tagFilter} />}
       </div>
 
       {outlineOpen && outline && (

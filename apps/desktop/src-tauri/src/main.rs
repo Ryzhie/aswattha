@@ -39,7 +39,7 @@ use aswattha_core::lexicon::{
 };
 use aswattha_core::model::{
     Backlink, BlockView, CommitResult, Fork, Graph, HistoryView, Lens, LinkRef, Moment, NoteAtView,
-    NoteMoment, NoteSummary, SearchHit,
+    NoteMoment, NoteSummary, SearchHit, TagCount, TagDeleteResult, TagRenameResult,
 };
 use aswattha_core::sources::{
     Annotation, LibraryView, MirrorView, NewAnnotation, NewSource, QuoteToNoteInput, Shelf,
@@ -524,6 +524,45 @@ async fn note_move(
     path: String,
 ) -> Result<NoteSummary, String> {
     state.move_note(&query, &path).map_err(err)
+}
+
+#[tauri::command]
+async fn note_set_tags(
+    state: State<'_, AppState>,
+    query: String,
+    tags: Vec<String>,
+) -> Result<NoteSummary, String> {
+    state.set_note_tags(&query, tags).map_err(err)
+}
+
+#[tauri::command]
+async fn tags_list(state: State<'_, AppState>) -> Result<Vec<TagCount>, String> {
+    state.tag_counts().map_err(err)
+}
+
+#[tauri::command]
+async fn tag_rename(
+    state: State<'_, AppState>,
+    from: String,
+    to: String,
+) -> Result<TagRenameResult, String> {
+    state.rename_tag(&from, &to).map_err(err)
+}
+
+#[tauri::command]
+async fn tag_delete(
+    state: State<'_, AppState>,
+    tag: String,
+) -> Result<TagDeleteResult, String> {
+    state.delete_tag(&tag).map_err(err)
+}
+
+#[tauri::command]
+async fn notes_with_tag(
+    state: State<'_, AppState>,
+    tag: String,
+) -> Result<Vec<String>, String> {
+    state.notes_with_tag(&tag).map_err(err)
 }
 
 #[tauri::command]
@@ -1490,6 +1529,11 @@ fn main() {
             note_create,
             note_rename,
             note_move,
+            note_set_tags,
+            tags_list,
+            tag_rename,
+            tag_delete,
+            notes_with_tag,
             note_resolve,
             search,
             graph,

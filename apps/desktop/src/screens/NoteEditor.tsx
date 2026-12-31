@@ -36,6 +36,8 @@ import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
 import { RelationsEditor, StateChipEditor } from "../zettel/NoteStatePanel";
 import { BlockRail } from "../history/BlockRail";
+import { NoteTags } from "../components/TagEditor";
+import { extractInlineTags } from "../lib/tags";
 import { HoldButton } from "../history/HoldButton";
 import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
@@ -289,6 +291,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [linkSignal, setLinkSignal] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
   const [streamStats, setStreamStats] = useState<{ blocks: number; branches: number } | null>(null);
+  const [editorEpoch, setEditorEpoch] = useState(0);
 
   const editorHost = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -373,6 +376,8 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       setHistory(hist);
       setLinks(fresh.links);
       setBacklinks(fresh.backlinks);
+      setMeta((m) => (m ? { ...m, ...fresh.note } : m));
+      window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: { noteId } }));
     } catch {
       /* history / link refresh is best-effort */
     }
@@ -547,6 +552,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
 
   // Publish word count / save state to the status bar.
   const words = useMemo(() => wordsIn(stripMarkdown(markdown)), [markdown]);
+  const inlineTags = useMemo(() => extractInlineTags(markdown), [markdown]);
   useEffect(() => {
     if (!loaded || !meta) return;
     appRef.current.setNoteStatus({
@@ -632,10 +638,54 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       setHistory(hist);
       void appRef.current.refreshGraph();
       void appRef.current.refreshHome();
+      window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: { noteId } }));
     } catch {
       /* best effort — the stream keeps its own tree */
     }
   }, [applyExternal, noteId]);
+
+  // Tags (and sidebar rename/delete) changed the note on disk: re-read it.
+  // Never re-broadcast `aswattha:tags-changed` from here: every open note tab
+  // listens to it, so broadcasting would make two tabs reload each other forever.
+  const reloadNote = useCallback(async () => {
+    try {
+      const [read, hist] = await Promise.all([
+        appRef.current.backend.readNote(noteId),
+        appRef.current.backend.history(noteId),
+      ]);
+      applyExternal(read);
+      setHistory(hist);
+      setEditorEpoch((e) => e + 1);
+      void appRef.current.refreshGraph();
+      void appRef.current.refreshHome();
+    } catch {
+      /* best effort */
+    }
+  }, [applyExternal, noteId]);
+
+  // Rewrite the note body (used when removing an inline #tag from the header).
+  const rewriteBody = useCallback(
+    async (next: string): Promise<boolean> => {
+      const res = await appRef.current.saveNote(noteId, next);
+      if (!res) return false;
+      try {
+        const [read, hist] = await Promise.all([
+          appRef.current.backend.readNote(noteId),
+          appRef.current.backend.history(noteId),
+        ]);
+        applyExternal(read);
+        setHistory(hist);
+        setEditorEpoch((e) => e + 1);
+        void appRef.current.refreshGraph();
+        void appRef.current.refreshHome();
+        window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: { noteId } }));
+      } catch {
+        /* best effort */
+      }
+      return true;
+    },
+    [applyExternal, noteId],
+  );
 
   const restoreMoment = useCallback(
     async (blockId: string, momentId: string) => {
@@ -689,6 +739,19 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     window.addEventListener("aswattha:save-version", handler);
     return () => window.removeEventListener("aswattha:save-version", handler);
   }, [noteId, saveVersionNow]);
+
+  // Tags renamed or deleted from the sidebar touch every note that carried them.
+  // Events carrying a noteId are local to that note's own editor (already
+  // applied there); only vault-wide events (no noteId) need a reload here.
+  useEffect(() => {
+    const onTags = (e: Event) => {
+      const detail = (e as CustomEvent<{ noteId?: string }>).detail;
+      if (detail?.noteId) return;
+      void reloadNote();
+    };
+    window.addEventListener("aswattha:tags-changed", onTags);
+    return () => window.removeEventListener("aswattha:tags-changed", onTags);
+  }, [noteId, reloadNote]);
 
   // Another surface (History) changed this note: restore/lens/take switch.
   useEffect(() => {
@@ -822,11 +885,16 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
           />
           <div className="props">
             <StateChipEditor note={meta} extra={meta.extra} body={markdown} onChanged={onMetaChanged} />
-            {meta.tags.map((t) => (
-              <span className="tag" key={t}>
-                #{t}
-              </span>
-            ))}
+            <NoteTags
+              noteId={noteId}
+              tags={meta.tags}
+              inlineTags={inlineTags}
+              markdown={markdown}
+              onTagsSaved={(summary) => setMeta((m) => (m ? { ...m, ...summary } : m))}
+              onReload={reloadNote}
+              onFlush={saveNow}
+              onRewriteBody={rewriteBody}
+            />
             {mode === "stream" && streamStats && (
               <span
                 className="stream-chip"
@@ -912,6 +980,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
           <div className={`editor-shell ${mode === "stream" ? "stream-mode" : ""}`}>
             {mode === "stream" ? (
               <ThoughtEditor
+                key={`${noteId}:${editorEpoch}`}
                 noteId={noteId}
                 active={active}
                 history={history}

@@ -498,6 +498,18 @@ export function createSyntheticBackend(count: number): Backend {
     async setNoteExtra() {
       return sorted[0];
     },
+    async setNoteTags() {
+      return sorted[0];
+    },
+    async tagCounts() {
+      return [];
+    },
+    async renameTag(from: string, to: string) {
+      return { from, to, notes_changed: 0, note_ids: [] };
+    },
+    async deleteTag(tag: string) {
+      return { tag, notes_changed: 0, note_ids: [] };
+    },
     async flowDrafts(): Promise<FlowDraft[]> {
       return [];
     },

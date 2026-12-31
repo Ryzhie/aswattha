@@ -667,12 +667,15 @@ impl Vault {
         }
         let summary = NoteSummary::from_meta(&meta, views.len());
         let embeds = self.embeds_for_doc(&doc)?;
+        let body = projector::render_body(&doc);
+        let inline_tags = crate::tags::extract_inline_tags(&body);
         Ok(NoteView {
             note: summary,
             blocks: views,
             edges: doc.edges(),
             embeds,
             extra: meta.extra.clone(),
+            inline_tags,
         })
     }
 
@@ -2245,6 +2248,195 @@ impl Vault {
         self.write_meta_checked(&doc, &meta)
     }
 
+    // ----- tags ----------------------------------------------------------
+
+    /// Replace a note's frontmatter tags (canonical order, normalised and
+    /// de-duplicated). Inline `#hashtags` in the body are untouched; the
+    /// index, graph and search refresh through the usual write path.
+    pub fn set_note_tags(&mut self, note_query: &str, tags: &[String]) -> Result<NoteSummary> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let mut meta = doc.meta()?;
+        let next = crate::tags::normalize_tags(tags);
+        if next == meta.tags {
+            return Ok(NoteSummary::from_meta(&meta, doc.order().len()));
+        }
+        meta.tags = next;
+        let now = now_ms();
+        meta.updated = format_rfc3339(now);
+        meta.updated_ms = now;
+        self.write_meta_checked(&doc, &meta)
+    }
+
+    /// Rewrite inline `#tag` occurrences inside one note's blocks.
+    fn rewrite_inline_tag_in_doc(
+        &self,
+        doc: &NoteDoc,
+        tag: &str,
+        replacement: Option<&str>,
+        now: i64,
+    ) -> Result<usize> {
+        let blocks = doc.blocks();
+        let choices = doc.choices();
+        let order = doc.order();
+        let mut changed = 0usize;
+        for block_id in &order {
+            let Some(take_id) = history::chosen_take(&blocks, &choices, block_id) else {
+                continue;
+            };
+            let text = doc.take_text(&take_id).unwrap_or_default();
+            let next = crate::tags::rewrite_tag_in_text(&text, tag, replacement);
+            if next == text {
+                continue;
+            }
+            doc.set_take_text(&take_id, &next)?;
+            if let Some(mut meta) = blocks.get(block_id).cloned() {
+                meta.updated_at = now;
+                if let Some(t) = meta.take_mut(&take_id) {
+                    t.updated_at = now;
+                }
+                doc.put_block_meta(&meta)?;
+            }
+            changed += 1;
+        }
+        Ok(changed)
+    }
+
+    /// Rename a tag across every note: frontmatter `tags` and inline `#tag`
+    /// occurrences in the body are both rewritten, and the index refreshes.
+    pub fn rename_tag(&mut self, from: &str, to: &str) -> Result<TagRenameResult> {
+        let old = crate::tags::normalize_tag(from).ok_or_else(|| {
+            AswatthaError::InvalidArgument(format!("invalid tag name: {from}"))
+        })?;
+        let new = crate::tags::normalize_tag(to).ok_or_else(|| {
+            AswatthaError::InvalidArgument("tag name cannot be empty".into())
+        })?;
+        if old == new {
+            return Ok(TagRenameResult {
+                from: old.clone(),
+                to: new,
+                notes_changed: 0,
+                note_ids: Vec::new(),
+            });
+        }
+        let tombstones = self.load_tombstones()?;
+        let ids: Vec<String> = self
+            .all_doc_ids()?
+            .into_iter()
+            .filter(|id| !tombstones.contains_key(id))
+            .collect();
+        let now = now_ms();
+        let mut note_ids = Vec::new();
+        for id in ids {
+            let doc = match self.load_doc(&id) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let mut meta = doc.meta()?;
+            let mut next_tags: Vec<String> = Vec::new();
+            for raw in &meta.tags {
+                let norm = crate::tags::normalize_tag(raw)
+                    .unwrap_or_else(|| raw.trim().to_lowercase());
+                let mapped = if norm == old { new.clone() } else { norm };
+                if !next_tags.contains(&mapped) {
+                    next_tags.push(mapped);
+                }
+            }
+            let fm_changed = next_tags != meta.tags;
+            let inline_changed = self
+                .rewrite_inline_tag_in_doc(&doc, &old, Some(&new), now)?
+                > 0;
+            if !fm_changed && !inline_changed {
+                continue;
+            }
+            if fm_changed {
+                meta.tags = next_tags;
+                meta.updated = format_rfc3339(now);
+                meta.updated_ms = now;
+                doc.write_meta(&meta)?;
+            }
+            if inline_changed {
+                doc.touch(now)?;
+            }
+            doc.commit();
+            self.save_doc(&doc)?;
+            self.project_doc_checked(&doc)?;
+            self.index_doc(&doc)?;
+            note_ids.push(id);
+        }
+        Ok(TagRenameResult {
+            from: old,
+            to: new,
+            notes_changed: note_ids.len(),
+            note_ids,
+        })
+    }
+
+    /// Delete a tag across every note: removes it from frontmatter `tags` and
+    /// strips inline `#tag` occurrences from the body.
+    pub fn delete_tag(&mut self, tag: &str) -> Result<TagDeleteResult> {
+        let target = crate::tags::normalize_tag(tag).ok_or_else(|| {
+            AswatthaError::InvalidArgument(format!("invalid tag name: {tag}"))
+        })?;
+        let tombstones = self.load_tombstones()?;
+        let ids: Vec<String> = self
+            .all_doc_ids()?
+            .into_iter()
+            .filter(|id| !tombstones.contains_key(id))
+            .collect();
+        let now = now_ms();
+        let mut note_ids = Vec::new();
+        for id in ids {
+            let doc = match self.load_doc(&id) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let mut meta = doc.meta()?;
+            let mut next_tags: Vec<String> = Vec::new();
+            for raw in &meta.tags {
+                let norm = crate::tags::normalize_tag(raw)
+                    .unwrap_or_else(|| raw.trim().to_lowercase());
+                if norm != target && !next_tags.contains(&norm) {
+                    next_tags.push(norm);
+                }
+            }
+            let fm_changed = next_tags != meta.tags;
+            let inline_changed = self.rewrite_inline_tag_in_doc(&doc, &target, None, now)? > 0;
+            if !fm_changed && !inline_changed {
+                continue;
+            }
+            if fm_changed {
+                meta.tags = next_tags;
+                meta.updated = format_rfc3339(now);
+                meta.updated_ms = now;
+                doc.write_meta(&meta)?;
+            }
+            if inline_changed {
+                doc.touch(now)?;
+            }
+            doc.commit();
+            self.save_doc(&doc)?;
+            self.project_doc_checked(&doc)?;
+            self.index_doc(&doc)?;
+            note_ids.push(id);
+        }
+        Ok(TagDeleteResult {
+            tag: target,
+            notes_changed: note_ids.len(),
+            note_ids,
+        })
+    }
+
+    /// Every tag in the vault with note counts (frontmatter + inline).
+    pub fn tag_counts(&mut self) -> Result<Vec<TagCount>> {
+        self.index.tag_counts()
+    }
+
+    /// Ids of notes carrying a tag (frontmatter or inline).
+    pub fn notes_with_tag(&mut self, tag: &str) -> Result<Vec<String>> {
+        self.index.notes_with_tag(tag)
+    }
+
     // ----- search / graph -----------------------------------------------
 
     pub fn search(&mut self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
@@ -2527,12 +2719,19 @@ impl Vault {
         moment_ms.extend(doc.note_moments().iter().map(|m| m.created_at));
         moment_ms.sort_unstable();
         moment_ms.dedup();
+        let inline_tags = crate::tags::normalize_tags(
+            tokens
+                .iter()
+                .filter(|t| t.kind == "tag" && !t.embedded)
+                .map(|t| t.norm.clone()),
+        );
         Ok(IndexedNote {
             id: meta.id.clone(),
             path: meta.path.clone(),
             title: meta.title.clone(),
             body,
             tags: meta.tags.clone(),
+            inline_tags,
             aliases: meta.aliases.clone(),
             note_type: meta.note_type.clone(),
             created: meta.created.clone(),

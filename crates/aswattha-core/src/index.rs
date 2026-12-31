@@ -7,9 +7,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
-use crate::model::SearchHit;
+use crate::model::{SearchHit, TagCount};
 
-pub const INDEX_SCHEMA: &str = "3";
+pub const INDEX_SCHEMA: &str = "4";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexedLink {
@@ -58,7 +58,10 @@ pub struct IndexedNote {
     pub path: String,
     pub title: String,
     pub body: String,
+    /// Frontmatter tags (explicit).
     pub tags: Vec<String>,
+    /// Inline `#hashtag` tags derived from the body (not frontmatter).
+    pub inline_tags: Vec<String>,
     pub aliases: Vec<String>,
     pub note_type: Option<String>,
     pub created: String,
@@ -157,7 +160,9 @@ fn drop_derived_tables(conn: &Connection) -> Result<()> {
          DROP TABLE IF EXISTS echo_ngrams;
          DROP TABLE IF EXISTS echo_phrases;
          DROP TABLE IF EXISTS echo_events;
-         DROP TABLE IF EXISTS events;",
+         DROP TABLE IF EXISTS events;
+         DROP TABLE IF EXISTS note_tags;
+         DROP TABLE IF EXISTS tags;",
     )?;
     Ok(())
 }
@@ -171,6 +176,7 @@ fn create_schema(conn: &Connection) -> Result<()> {
                title TEXT NOT NULL,
                body TEXT NOT NULL,
                tags TEXT NOT NULL,
+               inline_tags TEXT NOT NULL DEFAULT '[]',
                aliases TEXT NOT NULL,
                note_type TEXT,
                created TEXT NOT NULL,
@@ -318,7 +324,21 @@ fn create_schema(conn: &Connection) -> Result<()> {
              );
              CREATE INDEX IF NOT EXISTS events_day_idx ON events(day, kind);
              CREATE INDEX IF NOT EXISTS events_note_idx ON events(note_id);
-             CREATE INDEX IF NOT EXISTS events_at_idx ON events(at_ms);",
+             CREATE INDEX IF NOT EXISTS events_at_idx ON events(at_ms);
+             CREATE TABLE IF NOT EXISTS note_tags (
+               note_id TEXT NOT NULL,
+               tag TEXT NOT NULL,
+               source TEXT NOT NULL,
+               PRIMARY KEY (note_id, tag, source)
+             );
+             CREATE INDEX IF NOT EXISTS note_tags_tag_idx ON note_tags(tag);
+             CREATE INDEX IF NOT EXISTS note_tags_note_idx ON note_tags(note_id);
+             CREATE TABLE IF NOT EXISTS tags (
+               tag TEXT PRIMARY KEY,
+               note_count INTEGER NOT NULL DEFAULT 0,
+               frontmatter_count INTEGER NOT NULL DEFAULT 0,
+               inline_count INTEGER NOT NULL DEFAULT 0
+             );",
     )?;
     Ok(())
 }
@@ -394,17 +414,38 @@ impl Index {
     }
 
     pub fn upsert_note(&mut self, note: &IndexedNote) -> Result<()> {
-        let tags_json = serde_json::to_string(&note.tags)?;
+        let fm_tags = crate::tags::normalize_tags(&note.tags);
+        let inline_tags = crate::tags::normalize_tags(&note.inline_tags);
+        let mut merged = fm_tags.clone();
+        for t in &inline_tags {
+            if !merged.contains(t) {
+                merged.push(t.clone());
+            }
+        }
+        let tags_json = serde_json::to_string(&merged)?;
+        let inline_json = serde_json::to_string(&inline_tags)?;
         let aliases_json = serde_json::to_string(&note.aliases)?;
+        let old_tags: Vec<String> = {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT DISTINCT tag FROM note_tags WHERE note_id = ?1")?;
+            let rows = stmt.query_map(params![note.id], |row| row.get(0))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            out
+        };
         let tx = self.conn.transaction()?;
         tx.execute(
-            "INSERT INTO notes (id, path, title, body, tags, aliases, note_type, created, updated, updated_ms, content_hash)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            "INSERT INTO notes (id, path, title, body, tags, inline_tags, aliases, note_type, created, updated, updated_ms, content_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT(id) DO UPDATE SET
                path = excluded.path,
                title = excluded.title,
                body = excluded.body,
                tags = excluded.tags,
+               inline_tags = excluded.inline_tags,
                aliases = excluded.aliases,
                note_type = excluded.note_type,
                created = excluded.created,
@@ -417,6 +458,7 @@ impl Index {
                 note.title,
                 note.body,
                 tags_json,
+                inline_json,
                 aliases_json,
                 note.note_type,
                 note.created,
@@ -477,7 +519,7 @@ impl Index {
         tx.execute("DELETE FROM notes_fts WHERE id = ?1", params![note.id])?;
         tx.execute(
             "INSERT INTO notes_fts (id, title, body, tags) VALUES (?1, ?2, ?3, ?4)",
-            params![note.id, note.title, note.body, note.tags.join(" ")],
+            params![note.id, note.title, note.body, merged.join(" ")],
         )?;
         tx.execute("DELETE FROM block_texts WHERE note_id = ?1", params![note.id])?;
         for b in &note.block_texts {
@@ -496,6 +538,51 @@ impl Index {
                 ],
             )?;
         }
+        // Tag index: note_tags holds both explicit (frontmatter) and derived
+        // (inline) rows; `tags` keeps per-tag counts recomputed for every
+        // affected tag.
+        tx.execute("DELETE FROM note_tags WHERE note_id = ?1", params![note.id])?;
+        for tag in &fm_tags {
+            tx.execute(
+                "INSERT OR IGNORE INTO note_tags (note_id, tag, source) VALUES (?1, ?2, 'frontmatter')",
+                params![note.id, tag],
+            )?;
+        }
+        for tag in &inline_tags {
+            tx.execute(
+                "INSERT OR IGNORE INTO note_tags (note_id, tag, source) VALUES (?1, ?2, 'inline')",
+                params![note.id, tag],
+            )?;
+        }
+        let mut affected: Vec<String> = old_tags;
+        for tag in fm_tags.iter().chain(inline_tags.iter()) {
+            if !affected.contains(tag) {
+                affected.push(tag.clone());
+            }
+        }
+        for tag in &affected {
+            let (count, fm, inline): (i64, i64, i64) = tx.query_row(
+                "SELECT COUNT(DISTINCT note_id),
+                        COALESCE(SUM(CASE WHEN source = 'frontmatter' THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN source = 'inline' THEN 1 ELSE 0 END), 0)
+                 FROM note_tags WHERE tag = ?1",
+                params![tag],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )?;
+            if count == 0 {
+                tx.execute("DELETE FROM tags WHERE tag = ?1", params![tag])?;
+            } else {
+                tx.execute(
+                    "INSERT INTO tags (tag, note_count, frontmatter_count, inline_count)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(tag) DO UPDATE SET
+                       note_count = excluded.note_count,
+                       frontmatter_count = excluded.frontmatter_count,
+                       inline_count = excluded.inline_count",
+                    params![tag, count, fm, inline],
+                )?;
+            }
+        }
         crate::parser::store_note_analysis(&tx, note)?;
         crate::echo::store_note_echo(&tx, note)?;
         crate::growth::store_note_events(&tx, note)?;
@@ -504,6 +591,17 @@ impl Index {
     }
 
     pub fn remove_note(&mut self, id: &str) -> Result<()> {
+        let old_tags: Vec<String> = {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT DISTINCT tag FROM note_tags WHERE note_id = ?1")?;
+            let rows = stmt.query_map(params![id], |row| row.get(0))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            out
+        };
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
         tx.execute("DELETE FROM links WHERE from_id = ?1", params![id])?;
@@ -516,6 +614,25 @@ impl Index {
         tx.execute("DELETE FROM echo_ngrams WHERE note_id = ?1", params![id])?;
         tx.execute("DELETE FROM echo_phrases WHERE note_id = ?1", params![id])?;
         tx.execute("DELETE FROM events WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM note_tags WHERE note_id = ?1", params![id])?;
+        for tag in &old_tags {
+            let (count, fm, inline): (i64, i64, i64) = tx.query_row(
+                "SELECT COUNT(DISTINCT note_id),
+                        COALESCE(SUM(CASE WHEN source = 'frontmatter' THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN source = 'inline' THEN 1 ELSE 0 END), 0)
+                 FROM note_tags WHERE tag = ?1",
+                params![tag],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )?;
+            if count == 0 {
+                tx.execute("DELETE FROM tags WHERE tag = ?1", params![tag])?;
+            } else {
+                tx.execute(
+                    "UPDATE tags SET note_count = ?2, frontmatter_count = ?3, inline_count = ?4 WHERE tag = ?1",
+                    params![tag, count, fm, inline],
+                )?;
+            }
+        }
         tx.execute(
             "DELETE FROM bonds WHERE from_note_id = ?1 OR to_note_id = ?1",
             params![id],
@@ -815,6 +932,57 @@ impl Index {
                 count: row.get::<_, i64>(3)? as usize,
             })
         })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Every tag in the vault with note counts, sorted by count (desc) then
+    /// tag name. Includes frontmatter tags and inline `#hashtags`.
+    pub fn tag_counts(&self) -> Result<Vec<TagCount>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT tag, note_count, frontmatter_count, inline_count FROM tags
+             ORDER BY note_count DESC, tag ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(TagCount {
+                tag: row.get(0)?,
+                count: row.get::<_, i64>(1)? as usize,
+                frontmatter_count: row.get::<_, i64>(2)? as usize,
+                inline_count: row.get::<_, i64>(3)? as usize,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Ids of notes carrying `tag` (frontmatter or inline).
+    pub fn notes_with_tag(&self, tag: &str) -> Result<Vec<String>> {
+        let Some(tag) = crate::tags::normalize_tag(tag) else {
+            return Ok(Vec::new());
+        };
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT note_id FROM note_tags WHERE tag = ?1 ORDER BY note_id",
+        )?;
+        let rows = stmt.query_map(params![tag], |row| row.get(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Distinct tags carried by one note, sorted by name.
+    pub fn tags_for_note(&self, note_id: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT tag FROM note_tags WHERE note_id = ?1 ORDER BY tag",
+        )?;
+        let rows = stmt.query_map(params![note_id], |row| row.get(0))?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);

@@ -146,6 +146,7 @@ fn sample_note(id: &str, anchor: Option<&str>) -> IndexedNote {
         title: "Hello note".into(),
         body: "Hello world".into(),
         tags: vec!["test".into()],
+        inline_tags: vec![],
         aliases: vec![],
         note_type: None,
         created: "2026-01-01T00:00:00Z".into(),

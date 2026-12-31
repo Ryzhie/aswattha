@@ -7,6 +7,7 @@ import { deserializeBoard, serializeBoard, type BoardDoc, type BoardFile, type B
 import { checkTransition, relationsFromExtra, relationsMapJson, STATES, type Relation, type StateEvidence } from "../zettel/states";
 import { wordDiff } from "../history/diff";
 import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
+import { collectTagCounts, extractInlineTags, normalizeTag, normalizeTags, rewriteTagInText } from "./tags";
 import { createDemoLibrary } from "../library/demoLibrary";
 import { createDemoBooks } from "../library/booksDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
@@ -50,6 +51,9 @@ import type {
   PracticeStore,
   RelationInput,
   SearchHit,
+  TagCount,
+  TagDeleteResult,
+  TagRenameResult,
   Thought,
   ThoughtPatch,
   VaultInfo,
@@ -1233,6 +1237,14 @@ export function createDemoBackend(): Backend {
     return renderNoteBody(note);
   }
 
+  function inlineTagsOf(note: DemoNote): string[] {
+    return extractInlineTags(bodyOf(note));
+  }
+
+  function effectiveTagsOf(note: DemoNote): string[] {
+    return normalizeTags([...note.tags, ...inlineTagsOf(note)]);
+  }
+
   function summaryOf(note: DemoNote): NoteSummary {
     return {
       id: note.id,
@@ -1410,6 +1422,7 @@ export function createDemoBackend(): Backend {
       edges: [],
       extra: { ...(note.extra ?? {}) },
       embeds: [],
+      inline_tags: inlineTagsOf(note),
     };
   }
 
@@ -1454,7 +1467,7 @@ export function createDemoBackend(): Backend {
         id: note.id,
         title: note.title,
         path: note.path,
-        tags: note.tags,
+        tags: effectiveTagsOf(note),
         aliases: note.aliases,
         updated_ms: note.updated_ms,
         link_count: outCount.get(note.id) ?? 0,
@@ -1566,6 +1579,85 @@ export function createDemoBackend(): Backend {
     note.path = next;
     note.updated_ms = now();
     return summaryOf(note);
+  }
+
+  function setNoteTags(id: string, tags: string[]): NoteSummary {
+    const note = findNote(id);
+    const next = normalizeTags(tags);
+    if (JSON.stringify(next) !== JSON.stringify(note.tags)) {
+      note.tags = next;
+      note.updated_ms = now();
+    }
+    return summaryOf(note);
+  }
+
+  function tagCounts(): TagCount[] {
+    return collectTagCounts(notes.map((n) => ({ tags: n.tags, inlineTags: inlineTagsOf(n) })));
+  }
+
+  function renameTag(from: string, to: string): TagRenameResult {
+    const oldTag = normalizeTag(from);
+    const newTag = normalizeTag(to);
+    if (!oldTag) throw new Error(`invalid tag name: ${from}`);
+    if (!newTag) throw new Error("tag name cannot be empty");
+    if (oldTag === newTag) return { from: oldTag, to: newTag, notes_changed: 0, note_ids: [] };
+    const t = now();
+    const changed: string[] = [];
+    for (const note of notes) {
+      let touched = false;
+      const nextFm = normalizeTags(
+        note.tags.map((raw) => (normalizeTag(raw) === oldTag ? newTag : normalizeTag(raw) ?? raw.trim().toLowerCase())),
+      );
+      if (JSON.stringify(nextFm) !== JSON.stringify(note.tags)) {
+        note.tags = nextFm;
+        touched = true;
+      }
+      for (const block of note.blocks) {
+        const next = rewriteTagInText(block.text, oldTag, newTag);
+        if (next !== block.text) {
+          setTakeText(block, block.chosen_take, next, t);
+          block.updated_at = t;
+          touched = true;
+        }
+      }
+      if (touched) {
+        note.updated_ms = t;
+        changed.push(note.id);
+      }
+    }
+    return { from: oldTag, to: newTag, notes_changed: changed.length, note_ids: changed };
+  }
+
+  function deleteTag(tag: string): TagDeleteResult {
+    const target = normalizeTag(tag);
+    if (!target) throw new Error(`invalid tag name: ${tag}`);
+    const t = now();
+    const changed: string[] = [];
+    for (const note of notes) {
+      let touched = false;
+      const nextFm = normalizeTags(
+        note.tags
+          .map((raw) => normalizeTag(raw) ?? raw.trim().toLowerCase())
+          .filter((x) => x !== target),
+      );
+      if (JSON.stringify(nextFm) !== JSON.stringify(note.tags)) {
+        note.tags = nextFm;
+        touched = true;
+      }
+      for (const block of note.blocks) {
+        const next = rewriteTagInText(block.text, target, null);
+        if (next !== block.text) {
+          setTakeText(block, block.chosen_take, next, t);
+          block.updated_at = t;
+          touched = true;
+        }
+      }
+      if (touched) {
+        note.updated_ms = t;
+        changed.push(note.id);
+      }
+    }
+    return { tag: target, notes_changed: changed.length, note_ids: changed };
   }
 
   function history(id: string): HistoryView {
@@ -2424,6 +2516,18 @@ export function createDemoBackend(): Backend {
     },
     async moveNote(id: string, path: string) {
       return moveNote(id, path);
+    },
+    async setNoteTags(id: string, tags: string[]) {
+      return setNoteTags(id, tags);
+    },
+    async tagCounts() {
+      return tagCounts();
+    },
+    async renameTag(from: string, to: string) {
+      return renameTag(from, to);
+    },
+    async deleteTag(tag: string) {
+      return deleteTag(tag);
     },
     async resolveNote(query: string) {
       try {

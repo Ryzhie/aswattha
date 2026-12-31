@@ -5,6 +5,7 @@ import { useGraphLayout } from "../graph/useLayout";
 import { useGraphRenderer } from "../graph/useGraphRenderer";
 import { DEFAULT_OPTIONS, type GraphMode, type GraphOptions, type GraphViewState } from "../graph/view";
 import { clamp, fmt, STATE_HUE, STATE_LABEL, timeAgo } from "../lib/format";
+import { normalizeTag } from "../lib/tags";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
 
@@ -16,7 +17,7 @@ interface Answer {
   samples: number[];
 }
 
-type Mode = "all" | "region" | "node" | "ask";
+type Mode = "all" | "region" | "node" | "ask" | "tag";
 
 export function Explore({ active }: { active: boolean }) {
   const app = useApp();
@@ -35,6 +36,8 @@ export function Explore({ active }: { active: boolean }) {
   const [menuPos, setMenuPos] = useState<{ right: number; top: number }>({ right: 24, top: 74 });
 
   const [mode, setMode] = useState<Mode>("all");
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const tagFilterRef = useRef<string | null>(null);
   const [region, setRegion] = useState(-1);
   const [node, setNode] = useState(-1);
   const [highlight, setHighlight] = useState<Set<number> | null>(null);
@@ -164,6 +167,8 @@ export function Explore({ active }: { active: boolean }) {
 
   const clearIsolation = useCallback(() => {
     setMode("all");
+    tagFilterRef.current = null;
+    setTagFilter(null);
     setRegion(-1);
     setNode(-1);
     setHighlight(null);
@@ -176,6 +181,8 @@ export function Explore({ active }: { active: boolean }) {
     (i: number, keepHover = false) => {
       const n = layoutRef.current?.nodes[i];
       if (!n) return;
+      tagFilterRef.current = null;
+      setTagFilter(null);
       setMode("node");
       setNode(i);
       setRegion(-1);
@@ -211,6 +218,8 @@ export function Explore({ active }: { active: boolean }) {
     }
     const reg = layoutRef.current?.regions[i];
     if (!reg) return;
+    tagFilterRef.current = null;
+    setTagFilter(null);
     setMode("region");
     setRegion(i);
     setNode(-1);
@@ -222,6 +231,8 @@ export function Explore({ active }: { active: boolean }) {
   }, [clearIsolation, hideHover]);
 
   const showAnswer = useCallback((kind: string, a: Answer, set: Set<number>) => {
+    tagFilterRef.current = null;
+    setTagFilter(null);
     setMode("ask");
     setAskKind(kind);
     setRegion(-1);
@@ -260,6 +271,43 @@ export function Explore({ active }: { active: boolean }) {
     }
     return out;
   }, []);
+
+  // Tag filter: isolate every node carrying the tag (frontmatter or inline
+  // #hashtag) and show the matching notes. Driven by the sidebar Tags panel
+  // and the note chip menu through `aswattha:graph-filter`.
+  const applyTagFilter = useCallback(
+    (raw: string | null) => {
+      const tag = raw ? normalizeTag(raw) : null;
+      if (!tag) {
+        clearIsolation();
+        return;
+      }
+      tagFilterRef.current = tag;
+      setTagFilter(tag);
+      const lay = layoutRef.current;
+      if (!lay) return;
+      const t0 = performance.now();
+      const set = new Set<number>();
+      for (const n of lay.nodes) {
+        if (n.tags.some((t) => normalizeTag(t) === tag)) set.add(n.i);
+      }
+      const ms = Math.max(1, Math.round(performance.now() - t0));
+      setMode("tag");
+      setRegion(-1);
+      setNode(-1);
+      setAskKind("tag");
+      setHighlight(set);
+      setAnswer({
+        eyebrow: `TAG · #${tag}`,
+        title: `${fmt(set.size)} ${set.size === 1 ? "note carries" : "notes carry"} #${tag}.`,
+        sub: "Found by: frontmatter tags and inline #hashtags.",
+        meta: `${fmt(set.size)} results · ${ms} ms`,
+        samples: samplesFrom(set),
+      });
+      hideHover();
+    },
+    [clearIsolation, hideHover, samplesFrom],
+  );
 
   const runAskKind = useCallback(
     (kind: "bridge" | "orphans" | "alone" | "fleeting" | "permanent") => {
@@ -406,6 +454,27 @@ export function Explore({ active }: { active: boolean }) {
     setScrub(1);
     setPlaying(false);
   }, [graph, hideHover]);
+
+  // External tag filter requests (sidebar Tags panel, note chip menu).
+  useEffect(() => {
+    const onFilter = (e: Event) => {
+      const detail = (e as CustomEvent<{ tag?: string | null }>).detail;
+      applyTagFilter(detail?.tag ?? null);
+    };
+    const onClear = () => applyTagFilter(null);
+    window.addEventListener("aswattha:graph-filter", onFilter);
+    window.addEventListener("aswattha:graph-filter-clear", onClear);
+    return () => {
+      window.removeEventListener("aswattha:graph-filter", onFilter);
+      window.removeEventListener("aswattha:graph-filter-clear", onClear);
+    };
+  }, [applyTagFilter]);
+
+  // Re-apply a pending/active tag filter once the layout exists (or refreshes
+  // after a tag rename/delete).
+  useEffect(() => {
+    if (layout && tagFilterRef.current) applyTagFilter(tagFilterRef.current);
+  }, [layout, applyTagFilter]);
 
   // Menu closes on outside pointerdown.
   useEffect(() => {
@@ -664,9 +733,11 @@ export function Explore({ active }: { active: boolean }) {
   const focusChip =
     mode === "region" && layout && region >= 0 && layout.regions[region]
       ? { label: "Region", name: layout.regions[region].name, count: layout.regions[region].count }
-      : mode === "node" && nodes[node]
-        ? { label: "Focused on", name: nodes[node].title, count: 0 }
-        : null;
+      : mode === "tag" && tagFilter
+        ? { label: "Tag", name: `#${tagFilter}`, count: highlight?.size ?? 0 }
+        : mode === "node" && nodes[node]
+          ? { label: "Focused on", name: nodes[node].title, count: 0 }
+          : null;
 
   const regionOfNode = (n: LayoutNode) => {
     if (!layout || n.region < 0) return "notes";
@@ -876,7 +947,7 @@ export function Explore({ active }: { active: boolean }) {
                   <>
                     {" "}
                     <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
-                      {focusChip.count} notes
+                      {focusChip.count} {focusChip.count === 1 ? "note" : "notes"}
                     </span>
                   </>
                 )}

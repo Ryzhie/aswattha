@@ -4,7 +4,7 @@ import { STATE_COLOR } from "../lib/format";
 import type { LayoutNode } from "./layout";
 
 export type GraphMode = "2d" | "3d";
-export type GraphViewMode = "all" | "region" | "node" | "ask";
+export type GraphViewMode = "all" | "region" | "node" | "ask" | "tag";
 export type LabelMode = "auto" | "always" | "off";
 export type ColourBy = "region" | "state";
 
@@ -50,7 +50,7 @@ export function multFor(n: LayoutNode, state: GraphViewState): number {
   if (state.mode === "all") return 1;
   const dim = state.day ? 0.24 : 0.14;
   if (state.mode === "region") return n.region === state.region ? 1 : dim;
-  if (state.mode === "node" || state.mode === "ask") return state.highlight?.has(n.i) ? 1 : dim;
+  if (state.mode === "node" || state.mode === "ask" || state.mode === "tag") return state.highlight?.has(n.i) ? 1 : dim;
   return 1;
 }
 

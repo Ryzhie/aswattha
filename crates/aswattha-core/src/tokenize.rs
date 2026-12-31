@@ -2,9 +2,10 @@
 //!
 //! Tokens are stored per block (and per take) with byte offsets into the
 //! block's Markdown text. Kinds: word, number, punctuation, code (inline or
-//! fenced), and link (Markdown link, wiki-link, or embed). Mark delimiters
-//! (`**`, `*`, `==`, `{colour:`/`}`) are syntax and produce no tokens; the
-//! content inside them is tokenised at its real byte offsets.
+//! fenced), link (Markdown link, wiki-link, or embed), and tag (an inline
+//! `#hashtag`). Mark delimiters (`**`, `*`, `==`, `{colour:`/`}`) are syntax
+//! and produce no tokens; the content inside them is tokenised at its real
+//! byte offsets.
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,7 @@ pub enum TokenKind {
     Punctuation,
     Code,
     Link,
+    Tag,
 }
 
 impl TokenKind {
@@ -26,6 +28,7 @@ impl TokenKind {
             TokenKind::Punctuation => "punctuation",
             TokenKind::Code => "code",
             TokenKind::Link => "link",
+            TokenKind::Tag => "tag",
         }
     }
 
@@ -36,6 +39,7 @@ impl TokenKind {
             "punctuation" | "punct" => Some(TokenKind::Punctuation),
             "code" => Some(TokenKind::Code),
             "link" => Some(TokenKind::Link),
+            "tag" | "hashtag" => Some(TokenKind::Tag),
             _ => None,
         }
     }
@@ -301,6 +305,27 @@ fn tokenize_range(sc: &Chars, from: usize, to: usize, out: &mut Vec<Token>) {
                     out.push(Token {
                         kind: TokenKind::Code,
                         norm: text.to_lowercase(),
+                        text,
+                        start: sc.bo(i),
+                        end: sc.bo(end),
+                    });
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        // Inline #hashtag (Obsidian-style): # followed by a tag char at a
+        // word boundary. Headings (`# `), C#, URLs and anchors are skipped.
+        if c == '#' {
+            let boundary = i == 0 || sc.chars[i - 1].is_whitespace();
+            if boundary {
+                if let Some(len) = crate::tags::tag_at(&sc.chars, i) {
+                    let end = i + len;
+                    let text = sc.slice(i, end);
+                    let norm = text.trim_start_matches('#').to_lowercase();
+                    out.push(Token {
+                        kind: TokenKind::Tag,
+                        norm,
                         text,
                         start: sc.bo(i),
                         end: sc.bo(end),
@@ -645,5 +670,36 @@ mod tests {
         let tokens = tokenize("don't stop");
         assert_eq!(tokens[0].text, "don't");
         assert_eq!(tokens[0].kind, TokenKind::Word);
+    }
+}
+
+#[cfg(test)]
+mod tag_token_tests {
+    use super::*;
+
+    #[test]
+    fn hashtags_become_tag_tokens_with_offsets() {
+        let text = "Read about #maths and #maths/calculus, not C# or #123 or `#code`.";
+        let tokens = tokenize(text);
+        let tags: Vec<(&str, &str)> = tokens
+            .iter()
+            .filter(|t| t.kind == TokenKind::Tag)
+            .map(|t| (t.text.as_str(), t.norm.as_str()))
+            .collect();
+        assert_eq!(tags, vec![("#maths", "maths"), ("#maths/calculus", "maths/calculus")]);
+        for t in tokens.iter().filter(|t| t.kind == TokenKind::Tag) {
+            assert_eq!(&text[t.start..t.end], t.text);
+        }
+    }
+
+    #[test]
+    fn heading_marker_is_not_a_tag() {
+        let tokens = tokenize("# Heading\n\n#tag");
+        let tags: Vec<&str> = tokens
+            .iter()
+            .filter(|t| t.kind == TokenKind::Tag)
+            .map(|t| t.text.as_str())
+            .collect();
+        assert_eq!(tags, vec!["#tag"]);
     }
 }

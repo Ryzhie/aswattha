@@ -63,6 +63,28 @@ export interface NoteView extends NoteSummary {
   edges: Edge[];
   extra?: Record<string, unknown>;
   embeds?: EmbedView[];
+  /** Tags derived from inline #hashtags in the note body. */
+  inline_tags?: string[];
+}
+
+export interface TagCount {
+  tag: string;
+  count: number;
+  frontmatter_count: number;
+  inline_count: number;
+}
+
+export interface TagRenameResult {
+  from: string;
+  to: string;
+  notes_changed: number;
+  note_ids: string[];
+}
+
+export interface TagDeleteResult {
+  tag: string;
+  notes_changed: number;
+  note_ids: string[];
 }
 
 export interface Backlink {
@@ -445,6 +467,10 @@ export interface Backend {
   createNote(input: NewNoteInput): Promise<NoteSummary>;
   renameNote(id: string, title: string): Promise<NoteSummary>;
   moveNote(id: string, path: string): Promise<NoteSummary>;
+  setNoteTags(id: string, tags: string[]): Promise<NoteSummary>;
+  tagCounts(): Promise<TagCount[]>;
+  renameTag(from: string, to: string): Promise<TagRenameResult>;
+  deleteTag(tag: string): Promise<TagDeleteResult>;
   resolveNote(query: string): Promise<NoteSummary | null>;
   search(query: string, limit?: number): Promise<SearchHit[]>;
   graph(): Promise<Graph>;

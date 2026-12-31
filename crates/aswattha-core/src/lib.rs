@@ -39,6 +39,7 @@ pub mod sentences;
 pub mod sources;
 pub mod state;
 pub mod store;
+pub mod tags;
 pub mod tokenize;
 pub mod tree;
 pub mod ulid;

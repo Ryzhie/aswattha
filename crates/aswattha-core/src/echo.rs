@@ -96,7 +96,7 @@ fn word_sequences(text: &str) -> Vec<Vec<(String, String)>> {
                     out.push(std::mem::take(&mut cur));
                 }
             }
-            TokenKind::Code | TokenKind::Link => {}
+            TokenKind::Code | TokenKind::Link | TokenKind::Tag => {}
         }
     }
     if !cur.is_empty() {
@@ -252,6 +252,7 @@ pub fn rebuild_echo(conn: &Connection) -> Result<usize> {
             title: String::new(),
             body: String::new(),
             tags: if is_source { vec!["source".into()] } else { vec![] },
+            inline_tags: vec![],
             aliases: vec![],
             note_type: if note_type.is_empty() { None } else { Some(note_type) },
             created: String::new(),

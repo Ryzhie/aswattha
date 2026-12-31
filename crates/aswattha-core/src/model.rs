@@ -437,6 +437,41 @@ pub struct NoteView {
     #[serde(default)]
     pub embeds: Vec<crate::reference::EmbedView>,
     pub extra: BTreeMap<String, JsonValue>,
+    /// Tags derived from inline `#hashtags` in the note body (not frontmatter).
+    #[serde(default)]
+    pub inline_tags: Vec<String>,
+}
+
+/// One row of the vault tag index: how many notes carry a tag and whether it
+/// comes from frontmatter, inline `#hashtags`, or both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagCount {
+    pub tag: String,
+    /// Distinct notes carrying the tag (frontmatter or inline).
+    pub count: usize,
+    #[serde(default)]
+    pub frontmatter_count: usize,
+    #[serde(default)]
+    pub inline_count: usize,
+}
+
+/// Outcome of renaming a tag across the whole vault.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagRenameResult {
+    pub from: String,
+    pub to: String,
+    pub notes_changed: usize,
+    #[serde(default)]
+    pub note_ids: Vec<String>,
+}
+
+/// Outcome of deleting a tag across the whole vault.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagDeleteResult {
+    pub tag: String,
+    pub notes_changed: usize,
+    #[serde(default)]
+    pub note_ids: Vec<String>,
 }
 
 /// Input for creating a note.

@@ -280,6 +280,26 @@ impl AppState {
         self.with_vault(|v| Ok(v.move_note(query, path)?))
     }
 
+    pub fn set_note_tags(&self, query: &str, tags: Vec<String>) -> AppResult<NoteSummary> {
+        self.with_vault(|v| Ok(v.set_note_tags(query, &tags)?))
+    }
+
+    pub fn rename_tag(&self, from: &str, to: &str) -> AppResult<TagRenameResult> {
+        self.with_vault(|v| Ok(v.rename_tag(from, to)?))
+    }
+
+    pub fn delete_tag(&self, tag: &str) -> AppResult<TagDeleteResult> {
+        self.with_vault(|v| Ok(v.delete_tag(tag)?))
+    }
+
+    pub fn tag_counts(&self) -> AppResult<Vec<TagCount>> {
+        self.with_vault(|v| Ok(v.tag_counts()?))
+    }
+
+    pub fn notes_with_tag(&self, tag: &str) -> AppResult<Vec<String>> {
+        self.with_vault(|v| Ok(v.notes_with_tag(tag)?))
+    }
+
     pub fn search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>> {
         self.with_vault(|v| Ok(v.search(query, limit)?))
     }

@@ -48,7 +48,7 @@ export type { TabKind } from "./navigation";
 export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history" | "source">;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
-export type SidebarMode = "files" | "search" | "thoughts";
+export type SidebarMode = "files" | "search" | "thoughts" | "tags";
 
 export interface Tab {
   key: string;

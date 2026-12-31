@@ -238,6 +238,18 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M8 3.8v8.4" />
     </>
   ),
+  tag: (
+    <>
+      <path d="M2.8 8.6V3.4a.6.6 0 0 1 .6-.6h5.2l4.6 4.6-5.8 5.8z" />
+      <circle cx="5.6" cy="5.6" r=".9" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M9.8 3.2 12.8 6.2 5.6 13.4H2.6v-3z" />
+      <path d="M8.4 4.6 11.4 7.6" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof GLYPHS;
