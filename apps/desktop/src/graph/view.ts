@@ -1,6 +1,9 @@
 // Shared graph view state for the ZF port. The renderer maps these onto ZF's
 // paint state (lit / focus / fade / timeCursor / edgeAsk / hubs).
 
+import { STATE_COLOR } from "../lib/format";
+import type { LayoutNode } from "./layout";
+
 export type GraphMode = "2d" | "3d";
 export type GraphViewMode = "all" | "region" | "node" | "ask" | "role" | "tag";
 export type LabelMode = "few" | "more" | "off";
