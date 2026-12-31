@@ -4,7 +4,7 @@
 // language as the Canopy (additive glow, thin lines, gentle pulse) but kept in
 // its own module so it never touches the main graph renderer.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../state/store";
 import { relationsFromExtra } from "../zettel/states";
 import type { Backlink, LinkRef, NoteView } from "../lib/types";
@@ -424,15 +424,16 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
     setHoverId(null);
   }, [noteId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const r = entries[0].contentRect;
-      const w = Math.round(r.width);
-      const h = Math.round(r.height);
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
       setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
-    });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -528,7 +529,8 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
     return () => cancelAnimationFrame(raf);
   }, [active, reduced, size.w, size.h, draw]);
 
-  useEffect(() => {
+  // Draw synchronously after layout so the first paint already shows the graph.
+  useLayoutEffect(() => {
     draw();
   }, [draw, nh, hoverId, size.w, size.h, reduced, active, themeTick]);
 
