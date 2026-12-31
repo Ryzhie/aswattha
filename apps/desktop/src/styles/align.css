@@ -1,0 +1,75 @@
+/* ==========================================================================
+   W37 — alignment pass (additive, loaded last).
+   Optical centring of icon+label pairs, the brand lockup, and 4/6/8 gaps.
+   ========================================================================== */
+
+/* ── Brand lockup ───────────────────────────────────────────────────────── */
+/* Basteleur Bold's glyph ink sits 0.166em above the flex-centred line box
+   (ink ascent .829em / descent .022em against the font's .8em/.25em box),
+   so the wordmark reads high against the square mark. Translate the wordmark
+   only — the mark square is never transformed, so it stays on the pixel grid. */
+.brand-name,
+.about-name { transform: translateY(.166em); }
+
+.titlebar .brand { gap: 4px; padding: 0 6px 0 0; }
+.titlebar .nav-history { gap: 4px; margin-left: 0; }
+.tb-right .win-ctrl { margin-left: 0; }
+.welcome-brand { gap: 9px; }
+.about-hero { gap: 10px; }
+
+/* About hero: the mark aligns with the wordmark ink; the version tag hangs below. */
+.about-hero { align-items: flex-start; padding: 10px 0 12px; }
+.about-hero > div { display: flex; flex-direction: column; align-items: flex-start; padding-top: .5px; }
+.about-name { line-height: normal; }
+.about-tag { margin-top: 4px; }
+/* At 125% content zoom the hero renders at 45px, where hinting shifts the ink
+   ratio slightly; keep the wordmark ink on the mark centre. */
+html[data-zoom="125"] .about-name { transform: translateY(.183em); }
+
+/* ── Single-line rows: centre the font box, not a smaller line box ─────── */
+/* Inter at line-height:1 sits 0.5–0.75px high in a flex-centred row because
+   Chromium rounds the negative half-leading; line-height:normal makes the
+   line box equal the font box, so the glyph box centres exactly on the icon. */
+.note-row, .folder-row, .ol-row, .state-chip, .pill-ink, .pill-ghost,
+.chip, .tag, .region, .shelf-row, .shelf-add, .zt-eyebrow, .think-eyebrow,
+.zt-step-dot, .zt-filter, .crumb-back, .crumb-kind, .ts-add-root, .lens-save,
+.take-branch, .board-card .bc-top, .toast, .sr-title, .zt-marked-item,
+.tend-notnow, .tend-title, .tend-meta, .gh-repo, .gh-sub, .dev-name,
+.dev-meta, .hold-btn, .zt-thought .tacts button,
+.zt-thought .tacts .hold-btn, .nc-top, .tab, .tabs-menu-item, .statusbar .sitem, .sync-pill,
+.pulse-foot .pf-go, .th-meta, kbd, .kbd, .snav button, .fam-member, .fam-chip,
+.legend-chip, .zt-text-btn, .zt-add-rel, .zt-back, .lens-chip, .hist-back,
+.zoom-ctl button, .seg button, .editor-mode button, .rail-tabs button,
+.explore-stage .zoom-ctl button, .mread-toggle button, .hp-toggle button,
+.board-crumb .bc-titlebtn, .mterm-counts { line-height: normal; }
+/* sidebar tabs: keep the 23px tab height while the line box grows to the font box */
+.sb-tab { line-height: normal; padding-bottom: 6px; }
+
+/* GitHub status line: the dot becomes a flex item instead of a baseline-aligned
+   inline-block, so its centre shares the text's centre. */
+.gh-sub { display: flex; align-items: center; }
+
+/* Lexicon rows: mastery/due dots attach to the lemma line, not the block middle. */
+.lex-dot { align-self: flex-start; margin-top: 4.5px; }
+.lex-due { align-self: flex-start; margin-top: 5.5px; }
+
+/* Thought rows: the dot attaches to the first line of the thought. */
+.thought .tdot { margin-top: 7px; }
+
+/* Stream rows: lead marker and hover actions share the first line's centre. */
+.ts-lead { margin-top: 2.5px; }
+.ts-actions { padding-top: 2.5px; }
+
+/* ── 4/6/8 gap rhythm ───────────────────────────────────────────────────── */
+.tab { gap: 6px; }
+.sync-pill { gap: 6px; }
+.t-eyebrow { gap: 6px; }
+.chip { gap: 6px; }
+.mterm-head { gap: 6px; }
+.lex-row { gap: 8px; }
+.region { gap: 8px; }
+.crumb-kind { gap: 6px; }
+.tend-card { gap: 12px; }
+.sr-top { gap: 6px; }
+.mastery-chip, .fam-chip, .legend-chip { gap: 6px; }
+.statusbar .sitem { gap: 4px; }

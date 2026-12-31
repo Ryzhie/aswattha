@@ -13,6 +13,7 @@ import "./note/localgraph.css";
 import App from "./App";
 import "./styles/glass.css";
 import "./styles/relations.css";
+import "./styles/align.css";
 import { AppProvider } from "./state/store";
 
 createRoot(document.getElementById("root")!).render(
