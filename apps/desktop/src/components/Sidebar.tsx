@@ -504,16 +504,6 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar" aria-label="Vault">
-      <div className="sb-surfaces">
-        <button className={`sb-surface ${activeTab.kind === "library" ? "active" : ""}`} onClick={() => app.openSurface("library")} title="Library (L)">
-          <Icon name="library" size={12} />
-          Library
-        </button>
-        <button className={`sb-surface ${activeTab.kind === "lexicon" ? "active" : ""}`} onClick={() => app.openSurface("lexicon")} title="Lexicon">
-          <Icon name="lexicon" size={12} />
-          Lexicon
-        </button>
-      </div>
       <div className="sb-tabs" role="tablist">
         <button className={`sb-tab ${sidebarMode === "files" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
           <Icon name="folder" size={12} />
