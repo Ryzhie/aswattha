@@ -34,6 +34,7 @@ export function TitleBar() {
     const tab = tabs.find((t) => t.key === key);
     if (!tab) return;
     setMenuOpen(false);
+    if (key === activeKey) return;
     if (tab.kind === "note" && tab.noteId) app.openNote(tab.noteId);
     else if (tab.kind === "board" && tab.boardId) void app.openBoard(tab.boardId, tab.title);
     else if (tab.kind === "history" && tab.noteId) app.openHistory(tab.noteId);
@@ -106,6 +107,28 @@ export function TitleBar() {
       <button className="icon-btn" onClick={app.toggleSidebar} title="Toggle sidebar (Ctrl+\)" aria-label="Toggle sidebar">
         <Icon name="sidebar" />
       </button>
+      <div className="nav-history" role="group" aria-label="Navigation history">
+        <button
+          className="icon-btn nav-btn"
+          data-testid="nav-back"
+          onClick={app.goBack}
+          disabled={!app.canGoBack}
+          title="Back (Alt+←)"
+          aria-label="Back"
+        >
+          <Icon name="arrowLeft" />
+        </button>
+        <button
+          className="icon-btn nav-btn"
+          data-testid="nav-forward"
+          onClick={app.goForward}
+          disabled={!app.canGoForward}
+          title="Forward (Alt+→)"
+          aria-label="Forward"
+        >
+          <Icon name="arrowRight" />
+        </button>
+      </div>
       <div className="brand" data-tauri-drag-region>
         <BrandMark size={22} />
         <span className="brand-name" data-tauri-drag-region>

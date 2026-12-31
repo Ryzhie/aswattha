@@ -31,6 +31,9 @@
 
   border-bottom: 1px solid var(--edge); user-select: none;
 }
+.nav-history { flex: none; display: flex; align-items: center; gap: 2px; margin-left: 2px; }
+.titlebar .icon-btn:disabled { opacity: .32; cursor: default; }
+.titlebar .icon-btn:disabled:hover { background: transparent; color: var(--dim); }
 .brand { display: flex; align-items: center; gap: 7px; padding: 0 6px 0 4px; flex: none; }
 .brand-mark {
   display: grid; place-items: center; color: var(--accent-hi); flex: none;

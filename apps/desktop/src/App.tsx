@@ -38,6 +38,19 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      // Browser-style history navigation: Alt+←/→ and Alt+[/]. Capture phase
+      // so CodeMirror never treats Alt+Arrow as a cursor move.
+      if (e.altKey && !mod && !e.shiftKey && vault) {
+        const back = e.key === "ArrowLeft" || e.key === "[" || e.code === "BracketLeft";
+        const forward = e.key === "ArrowRight" || e.key === "]" || e.code === "BracketRight";
+        if (back || forward) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (back) app.goBack();
+          else app.goForward();
+          return;
+        }
+      }
       if (mod && !e.altKey) {
         if (e.key === "=" || e.key === "+" || e.code === "NumpadAdd") {
           e.preventDefault();
@@ -140,9 +153,32 @@ export default function App() {
         window.dispatchEvent(new CustomEvent("aswattha:focus-sidebar", { detail: "files" }));
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [app, paletteOpen, vault]);
+
+  // Mouse buttons 4/5 (back/forward) where the webview delivers them. Both
+  // mouseup and auxclick are heard; the second event of the pair is ignored.
+  useEffect(() => {
+    let lastButton = -1;
+    let lastAt = 0;
+    const onMouseNav = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      const t = Date.now();
+      if (lastButton === e.button && t - lastAt < 80) return;
+      lastButton = e.button;
+      lastAt = t;
+      e.preventDefault();
+      if (e.button === 3) app.goBack();
+      else app.goForward();
+    };
+    window.addEventListener("mouseup", onMouseNav, true);
+    window.addEventListener("auxclick", onMouseNav, true);
+    return () => {
+      window.removeEventListener("mouseup", onMouseNav, true);
+      window.removeEventListener("auxclick", onMouseNav, true);
+    };
+  }, [app]);
 
   // Keep the webview itself at 100%: Ctrl+wheel and trackpad pinch never zoom
   // the whole page (chrome included) — content zoom is app-level (Ctrl +/-/0).
@@ -225,25 +261,26 @@ function Workspace() {
       <div className="body">
         <Sidebar />
         <main className="main">
-          <section className={`view view-home ${activeTab.kind === "home" ? "active" : ""}`} aria-label="Home" aria-hidden={activeTab.kind !== "home"}>
+          <section data-tab-key="home" className={`view view-home ${activeTab.kind === "home" ? "active" : ""}`} aria-label="Home" aria-hidden={activeTab.kind !== "home"}>
             <Home />
           </section>
-          <section className={`view view-explore ${activeTab.kind === "explore" ? "active" : ""}`} aria-label="Explore" aria-hidden={activeTab.kind !== "explore"}>
+          <section data-tab-key="explore" className={`view view-explore ${activeTab.kind === "explore" ? "active" : ""}`} aria-label="Explore" aria-hidden={activeTab.kind !== "explore"}>
             <Explore active={activeTab.kind === "explore"} />
           </section>
-          <section className={`view view-library ${activeTab.kind === "library" ? "active" : ""}`} aria-label="Library" aria-hidden={activeTab.kind !== "library"}>
+          <section data-tab-key="library" className={`view view-library ${activeTab.kind === "library" ? "active" : ""}`} aria-label="Library" aria-hidden={activeTab.kind !== "library"}>
             <Library active={activeTab.kind === "library"} />
           </section>
-          <section className={`view view-lexicon ${activeTab.kind === "lexicon" ? "active" : ""}`} aria-label="Lexicon" aria-hidden={activeTab.kind !== "lexicon"}>
+          <section data-tab-key="lexicon" className={`view view-lexicon ${activeTab.kind === "lexicon" ? "active" : ""}`} aria-label="Lexicon" aria-hidden={activeTab.kind !== "lexicon"}>
             <Lexicon active={activeTab.kind === "lexicon"} />
           </section>
           {thinkOpen && (
-            <section className={`view view-think ${activeTab.kind === "think" ? "active" : ""}`} aria-label="Think" aria-hidden={activeTab.kind !== "think"}>
+            <section data-tab-key="think" className={`view view-think ${activeTab.kind === "think" ? "active" : ""}`} aria-label="Think" aria-hidden={activeTab.kind !== "think"}>
               <Think />
             </section>
           )}
           {settingsOpen && (
             <section
+              data-tab-key="settings"
               className={`view view-settings ${activeTab.kind === "settings" ? "active" : ""}`}
               aria-label="Settings"
               aria-hidden={activeTab.kind !== "settings"}
@@ -254,6 +291,7 @@ function Workspace() {
           {boardTabs.map((t) => (
             <section
               key={t.key}
+              data-tab-key={t.key}
               className={`view view-board ${activeTab.key === t.key ? "active" : ""}`}
               aria-label={t.title}
               aria-hidden={activeTab.key !== t.key}
@@ -262,28 +300,29 @@ function Workspace() {
             </section>
           ))}
           {cultivateOpen && (
-            <section className={`view view-cultivate ${activeTab.kind === "cultivate" ? "active" : ""}`} aria-label="Cultivate" aria-hidden={activeTab.kind !== "cultivate"}>
+            <section data-tab-key="cultivate" className={`view view-cultivate ${activeTab.kind === "cultivate" ? "active" : ""}`} aria-label="Cultivate" aria-hidden={activeTab.kind !== "cultivate"}>
               <Cultivate />
             </section>
           )}
           {practiceOpen && (
-            <section className={`view view-practice ${activeTab.kind === "practice" ? "active" : ""}`} aria-label="Practice" aria-hidden={activeTab.kind !== "practice"}>
+            <section data-tab-key="practice" className={`view view-practice ${activeTab.kind === "practice" ? "active" : ""}`} aria-label="Practice" aria-hidden={activeTab.kind !== "practice"}>
               <Practice />
             </section>
           )}
           {wizardOpen && (
-            <section className={`view view-wizard ${activeTab.kind === "wizard" ? "active" : ""}`} aria-label="Flow wizard" aria-hidden={activeTab.kind !== "wizard"}>
+            <section data-tab-key="wizard" className={`view view-wizard ${activeTab.kind === "wizard" ? "active" : ""}`} aria-label="Flow wizard" aria-hidden={activeTab.kind !== "wizard"}>
               <FlowWizard />
             </section>
           )}
           {readerOpen && (
-            <section className={`view view-reader ${activeTab.kind === "reader" ? "active" : ""}`} aria-label="Reader" aria-hidden={activeTab.kind !== "reader"}>
+            <section data-tab-key="reader" className={`view view-reader ${activeTab.kind === "reader" ? "active" : ""}`} aria-label="Reader" aria-hidden={activeTab.kind !== "reader"}>
               <Reader />
             </section>
           )}
           {sourceTabs.map((t) => (
             <section
               key={t.key}
+              data-tab-key={t.key}
               className={`view view-source ${activeTab.key === t.key ? "active" : ""}`}
               aria-label={t.title}
               aria-hidden={activeTab.key !== t.key}
@@ -294,6 +333,7 @@ function Workspace() {
           {noteTabs.map((t) => (
             <section
               key={t.key}
+              data-tab-key={t.key}
               className={`view view-note ${activeTab.key === t.key ? "active" : ""}`}
               aria-label={t.title}
               aria-hidden={activeTab.key !== t.key}
@@ -304,6 +344,7 @@ function Workspace() {
           {historyTabs.map((t) => (
             <section
               key={t.key}
+              data-tab-key={t.key}
               className={`view view-history ${activeTab.key === t.key ? "active" : ""}`}
               aria-label={t.title}
               aria-hidden={activeTab.key !== t.key}

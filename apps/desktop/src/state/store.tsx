@@ -23,8 +23,27 @@ import type {
   ThoughtPatch,
   VaultInfo,
 } from "../lib/types";
+import {
+  PREFILL_KINDS,
+  canGoBack as historyCanGoBack,
+  canGoForward as historyCanGoForward,
+  createHistory,
+  currentLocation,
+  defaultTabTitle,
+  ensureTab,
+  goBack as historyGoBack,
+  goForward as historyGoForward,
+  homeLocation,
+  locationFromTab,
+  pushLocation,
+  updateCurrent,
+  type HistoryState,
+  type NavLocation,
+  type TabKind,
+} from "./navigation";
+import { applyScrollTop, findViewRoot, hasBlockRow, readScrollTop } from "./viewState";
 
-export type TabKind = "home" | "explore" | "think" | "note" | "settings" | "board" | "cultivate" | "practice" | "wizard" | "reader" | "history" | "library" | "lexicon" | "source";
+export type { TabKind } from "./navigation";
 export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history" | "source">;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
@@ -96,7 +115,11 @@ interface AppStore {
   recentNoteIds: string[];
   indexedAt: number;
   noteStatus: NoteStatus | null;
+  canGoBack: boolean;
+  canGoForward: boolean;
   // actions
+  goBack(): void;
+  goForward(): void;
   setNoteStatus(status: NoteStatus | null): void;
   setPaletteOpen(open: boolean): void;
   toggleSidebar(): void;
@@ -262,10 +285,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [recentNoteIds, setRecentNoteIds] = useState<string[]>(loadRecent);
   const [indexedAt, setIndexedAt] = useState(Date.now());
   const [noteStatus, setNoteStatus] = useState<NoteStatus | null>(null);
+  const [historyState, setHistoryState] = useState<HistoryState>(() => createHistory());
+  const historyRef = useRef<HistoryState>(historyState);
+  const tabsRef = useRef<Tab[]>(tabs);
+  tabsRef.current = tabs;
+  const activeKeyRef = useRef(activeKey);
+  activeKeyRef.current = activeKey;
+  const prefillRef = useRef({ think: thinkPrefill, cultivate: cultivatePrefill, reader: readerPrefill });
+  prefillRef.current = { think: thinkPrefill, cultivate: cultivatePrefill, reader: readerPrefill };
+  const activeBlocksRef = useRef<Map<string, string>>(new Map());
+  const restoreSeqRef = useRef(0);
   const notesRef = useRef<NoteSummary[]>(notes);
   notesRef.current = notes;
   const toastSeq = useRef(1);
   const refreshTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onActiveBlock = (e: Event) => {
+      const detail = (e as CustomEvent<{ noteId?: string; blockId?: string | null }>).detail;
+      if (!detail?.noteId) return;
+      if (detail.blockId) activeBlocksRef.current.set(`note:${detail.noteId}`, detail.blockId);
+      else activeBlocksRef.current.delete(`note:${detail.noteId}`);
+    };
+    window.addEventListener("aswattha:active-block", onActiveBlock);
+    return () => window.removeEventListener("aswattha:active-block", onActiveBlock);
+  }, []);
 
   const toast = useCallback((text: string, kind: ToastMsg["kind"] = "info", action?: ToastAction) => {
     const id = toastSeq.current++;
@@ -370,6 +414,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setVault(info);
       setTabs(BASE_TABS);
       setActiveKey("home");
+      tabsRef.current = BASE_TABS;
+      activeKeyRef.current = "home";
+      const freshHistory = createHistory(homeLocation());
+      historyRef.current = freshHistory;
+      setHistoryState(freshHistory);
+      restoreSeqRef.current += 1;
       setRail({ open: false, tab: "note" });
       setNotes([]);
       setGraph(null);
@@ -417,37 +467,146 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openSurface = useCallback((kind: SurfaceKind, prefill?: string) => {
-    const key = kind;
-    setTabs((prev) => {
-      if (prev.some((t) => t.key === key)) return prev;
-      const titles: Record<SurfaceKind, string> = {
-        home: "Home",
-        explore: "Explore",
-        think: "Think",
-        settings: "Settings",
-        cultivate: "Cultivate",
-        practice: "Practice",
-        wizard: "Flow wizard",
-        reader: "Reader",
-        library: "Library",
-        lexicon: "Lexicon",
-      };
-      return [...prev, { key, kind, title: titles[kind], closable: kind !== "home" && kind !== "explore" }];
+  const rememberRecent = useCallback((id: string) => {
+    setRecentNoteIds((prev) => {
+      const next = [id, ...prev.filter((x) => x !== id)].slice(0, 12);
+      try {
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
     });
-    setActiveKey(key);
-    setPaletteOpen(false);
-    if (kind === "think") setThinkPrefill(prefill ?? null);
-    if (kind === "cultivate") setCultivatePrefill(prefill ?? null);
-    if (kind === "reader") setReaderPrefill(prefill ?? null);
   }, []);
 
+  // ── History-aware navigation ─────────────────────────────────────────────
+  // applyLocation performs the tab/prefill switch for a location without
+  // touching history; recordLocation captures where the user is leaving and
+  // pushes the new location; moveHistory walks the stack without pushing.
+  const applyLocation = useCallback(
+    (loc: NavLocation, opts?: { fromHistory?: boolean; titleUpdate?: string | null }) => {
+      if (!opts?.fromHistory) restoreSeqRef.current += 1;
+      const prevTabs = tabsRef.current;
+      const existing = prevTabs.find((t) => t.key === loc.tabKey);
+      let nextTabs = prevTabs;
+      if (!existing) {
+        let title = opts?.titleUpdate ?? loc.title ?? defaultTabTitle(loc.kind);
+        if (loc.kind === "note" && loc.noteId) {
+          const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
+          if (fresh) title = opts?.titleUpdate ?? fresh;
+        } else if (loc.kind === "history" && loc.noteId) {
+          const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
+          if (fresh) title = `History · ${fresh}`;
+        }
+        nextTabs = ensureTab(prevTabs, { ...loc, title }).tabs;
+      } else if (opts?.titleUpdate && existing.title !== opts.titleUpdate) {
+        const titleUpdate = opts.titleUpdate;
+        nextTabs = prevTabs.map((t) => (t.key === loc.tabKey ? { ...t, title: titleUpdate } : t));
+      }
+      if (nextTabs !== prevTabs) {
+        tabsRef.current = nextTabs;
+        setTabs(nextTabs);
+      }
+      activeKeyRef.current = loc.tabKey;
+      setActiveKey(loc.tabKey);
+      setPaletteOpen(false);
+      if (loc.kind === "think" && (!opts?.fromHistory || !existing)) setThinkPrefill(loc.prefill ?? null);
+      if (loc.kind === "cultivate" && (!opts?.fromHistory || !existing)) setCultivatePrefill(loc.prefill ?? null);
+      if (loc.kind === "reader" && (!opts?.fromHistory || !existing)) setReaderPrefill(loc.prefill ?? null);
+      if ((loc.kind === "note" || loc.kind === "history") && loc.noteId) rememberRecent(loc.noteId);
+    },
+    [rememberRecent],
+  );
+
+  const captureCurrentIntoHistory = useCallback((): HistoryState => {
+    const state = historyRef.current;
+    const cur = currentLocation(state);
+    const active = activeKeyRef.current;
+    if (!cur || cur.tabKey !== active) return state;
+    const root = findViewRoot(active);
+    const patch: { scroll?: number; blockId?: string | null } = {};
+    if (root) patch.scroll = readScrollTop(root);
+    if (cur.kind === "note") patch.blockId = activeBlocksRef.current.get(cur.tabKey) ?? null;
+    if (patch.scroll === undefined && patch.blockId === undefined) return state;
+    const next = updateCurrent(state, patch);
+    if (next !== state) historyRef.current = next;
+    return next;
+  }, []);
+
+  const restoreViewState = useCallback((loc: NavLocation) => {
+    const seq = ++restoreSeqRef.current;
+    const delays = [0, 60, 160, 320, 600, 1000, 1500, 2200];
+    let attempt = 0;
+    const wantsBlock = loc.kind === "note" && !!loc.blockId;
+    const run = () => {
+      if (restoreSeqRef.current !== seq) return;
+      const root = findViewRoot(loc.tabKey);
+      const last = attempt >= delays.length - 1;
+      let done = false;
+      if (wantsBlock) {
+        if (root && hasBlockRow(root, loc.blockId!)) {
+          window.dispatchEvent(
+            new CustomEvent("aswattha:jump-block", { detail: { noteId: loc.noteId, blockId: loc.blockId } }),
+          );
+          done = true;
+        } else if (last) {
+          if (root) applyScrollTop(root, loc.scroll ?? 0);
+          done = true;
+        }
+      } else if (root) {
+        done = applyScrollTop(root, loc.scroll ?? 0);
+      }
+      attempt += 1;
+      if (!done && attempt < delays.length) window.setTimeout(run, delays[attempt]);
+    };
+    run();
+  }, []);
+
+  const recordLocation = useCallback(
+    (loc: NavLocation) => {
+      const captured = captureCurrentIntoHistory();
+      const next = pushLocation(captured, loc);
+      if (next !== historyRef.current) {
+        historyRef.current = next;
+        setHistoryState(next);
+      }
+    },
+    [captureCurrentIntoHistory],
+  );
+
+  const moveHistory = useCallback(
+    (dir: -1 | 1) => {
+      const captured = captureCurrentIntoHistory();
+      const move = dir === -1 ? historyGoBack(captured) : historyGoForward(captured);
+      if (!move) return;
+      historyRef.current = move.state;
+      setHistoryState(move.state);
+      applyLocation(move.target, { fromHistory: true });
+      restoreViewState(move.target);
+    },
+    [applyLocation, captureCurrentIntoHistory, restoreViewState],
+  );
+
+  const goBack = useCallback(() => moveHistory(-1), [moveHistory]);
+  const goForward = useCallback(() => moveHistory(1), [moveHistory]);
+
+  const openSurface = useCallback(
+    (kind: SurfaceKind, prefill?: string) => {
+      const loc: NavLocation = { tabKey: kind, kind, title: defaultTabTitle(kind) };
+      if (PREFILL_KINDS.has(kind)) loc.prefill = prefill ?? null;
+      recordLocation(loc);
+      applyLocation(loc);
+    },
+    [applyLocation, recordLocation],
+  );
+
   const setTabTitle = useCallback((key: string, title: string) => {
-    setTabs((prev) => {
-      const cur = prev.find((t) => t.key === key);
-      if (!cur || cur.title === title) return prev;
-      return prev.map((t) => (t.key === key ? { ...t, title } : t));
-    });
+    const prev = tabsRef.current;
+    const cur = prev.find((t) => t.key === key);
+    if (!cur || cur.title === title) return;
+    const next = prev.map((t) => (t.key === key ? { ...t, title } : t));
+    tabsRef.current = next;
+    setTabs(next);
   }, []);
 
   const openBoard = useCallback(
@@ -475,14 +634,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         const key = `board:${id}`;
         const tabTitle = label ?? "Board";
-        setTabs((prev) => {
-          if (prev.some((t) => t.key === key)) {
-            return prev.map((t) => (t.key === key ? { ...t, title: tabTitle } : t));
-          }
-          return [...prev, { key, kind: "board", boardId: id, title: tabTitle, closable: true }];
-        });
-        setActiveKey(key);
-        setPaletteOpen(false);
+        const loc: NavLocation = { tabKey: key, kind: "board", boardId: id, title: tabTitle };
+        recordLocation(loc);
+        applyLocation(loc, { titleUpdate: tabTitle });
         try {
           localStorage.setItem("aswattha.board.last", id);
         } catch {
@@ -492,103 +646,93 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toast(`Could not open a board: ${String(e)}`, "error");
       }
     },
-    [backend, toast],
+    [applyLocation, backend, recordLocation, toast],
   );
-
-  const rememberRecent = useCallback((id: string) => {
-    setRecentNoteIds((prev) => {
-      const next = [id, ...prev.filter((x) => x !== id)].slice(0, 12);
-      try {
-        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  }, []);
 
   const openNote = useCallback(
     (id: string, titleHint?: string) => {
       const summary = notesRef.current.find((n) => n.id === id);
-      const key = `note:${id}`;
-      setTabs((prev) => {
-        if (prev.some((t) => t.key === key)) {
-          return prev.map((t) => (t.key === key ? { ...t, title: summary?.title ?? titleHint ?? t.title } : t));
-        }
-        return [...prev, { key, kind: "note", noteId: id, title: summary?.title ?? titleHint ?? "Note", closable: true }];
-      });
-      setActiveKey(key);
-      setPaletteOpen(false);
-      rememberRecent(id);
+      const titleUpdate = summary?.title ?? titleHint ?? null;
+      const loc: NavLocation = { tabKey: `note:${id}`, kind: "note", noteId: id, title: titleUpdate ?? "Note" };
+      recordLocation(loc);
+      applyLocation(loc, { titleUpdate });
     },
-    [rememberRecent],
+    [applyLocation, recordLocation],
   );
 
   const openHistory = useCallback(
     (id: string) => {
       const summary = notesRef.current.find((n) => n.id === id);
-      const key = `history:${id}`;
-      setTabs((prev) => {
-        if (prev.some((t) => t.key === key)) return prev;
-        return [
-          ...prev,
-          {
-            key,
-            kind: "history",
-            noteId: id,
-            title: summary ? `History · ${summary.title}` : "History",
-            closable: true,
-          },
-        ];
-      });
-      setActiveKey(key);
-      setPaletteOpen(false);
-      rememberRecent(id);
+      const title = summary ? `History · ${summary.title}` : "History";
+      const loc: NavLocation = { tabKey: `history:${id}`, kind: "history", noteId: id, title };
+      recordLocation(loc);
+      applyLocation(loc);
     },
-    [rememberRecent],
+    [applyLocation, recordLocation],
   );
 
-  const openSource = useCallback((id: string, title?: string) => {
-    const key = `source:${id}`;
-    setTabs((prev) => {
-      if (prev.some((t) => t.key === key)) {
-        return prev.map((t) => (t.key === key && title ? { ...t, title } : t));
-      }
-      return [...prev, { key, kind: "source", sourceId: id, title: title ?? "Source", closable: true }];
-    });
-    setActiveKey(key);
-    setPaletteOpen(false);
-  }, []);
+  const openSource = useCallback(
+    (id: string, title?: string) => {
+      const key = `source:${id}`;
+      const existing = tabsRef.current.find((t) => t.key === key);
+      const loc: NavLocation = { tabKey: key, kind: "source", sourceId: id, title: title ?? existing?.title ?? "Source" };
+      recordLocation(loc);
+      applyLocation(loc, { titleUpdate: title ?? null });
+    },
+    [applyLocation, recordLocation],
+  );
 
   const closeTab = useCallback(
     (key: string) => {
-      setTabs((prev) => {
-        const tab = prev.find((t) => t.key === key);
-        if (!tab || !tab.closable) return prev;
-        const next = prev.filter((t) => t.key !== key);
-        setActiveKey((cur) => {
-          if (cur !== key) return cur;
-          const idx = prev.findIndex((t) => t.key === key);
-          const fallback = next[Math.min(idx, next.length - 1)];
-          return fallback?.key ?? "home";
-        });
-        return next;
-      });
+      const prev = tabsRef.current;
+      const tab = prev.find((t) => t.key === key);
+      if (!tab || !tab.closable) return;
+      const next = prev.filter((t) => t.key !== key);
+      tabsRef.current = next;
+      setTabs(next);
+      if (activeKeyRef.current !== key) return;
+      const idx = prev.findIndex((t) => t.key === key);
+      const fallback = next[Math.min(idx, next.length - 1)] ?? next[0];
+      if (!fallback) return;
+      const prefills = prefillRef.current;
+      const prefill =
+        fallback.kind === "think"
+          ? prefills.think
+          : fallback.kind === "cultivate"
+            ? prefills.cultivate
+            : fallback.kind === "reader"
+              ? prefills.reader
+              : undefined;
+      const loc = locationFromTab(fallback, prefill);
+      recordLocation(loc);
+      applyLocation(loc);
     },
-    [],
+    [applyLocation, recordLocation],
   );
 
-  const cycleTab = useCallback((dir: 1 | -1) => {
-    setTabs((prev) => {
-      setActiveKey((cur) => {
-        const idx = prev.findIndex((t) => t.key === cur);
-        if (idx === -1) return cur;
-        const nextIdx = (idx + dir + prev.length) % prev.length;
-        return prev[nextIdx].key;
-      });
-      return prev;
-    });
-  }, []);
+  const cycleTab = useCallback(
+    (dir: 1 | -1) => {
+      const prev = tabsRef.current;
+      const cur = activeKeyRef.current;
+      const idx = prev.findIndex((t) => t.key === cur);
+      if (idx === -1) return;
+      const next = prev[(idx + dir + prev.length) % prev.length];
+      if (!next || next.key === cur) return;
+      const prefills = prefillRef.current;
+      const prefill =
+        next.kind === "think"
+          ? prefills.think
+          : next.kind === "cultivate"
+            ? prefills.cultivate
+            : next.kind === "reader"
+              ? prefills.reader
+              : undefined;
+      const loc = locationFromTab(next, prefill);
+      recordLocation(loc);
+      applyLocation(loc);
+    },
+    [applyLocation, recordLocation],
+  );
 
   const newNote = useCallback(
     async (input?: Partial<NewNoteInput>): Promise<NoteSummary | null> => {
@@ -926,6 +1070,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     recentNoteIds,
     indexedAt,
     noteStatus,
+    canGoBack: historyCanGoBack(historyState),
+    canGoForward: historyCanGoForward(historyState),
+    goBack,
+    goForward,
     setNoteStatus,
     setPaletteOpen,
     toggleSidebar,

@@ -1,0 +1,190 @@
+// Browser-style Back/Forward history for the app's in-memory navigation.
+// A location is the tab key plus the view identity that tab is showing; the
+// scroll offset and active block are attached as the user leaves a page.
+
+export type TabKind =
+  | "home"
+  | "explore"
+  | "think"
+  | "note"
+  | "settings"
+  | "board"
+  | "cultivate"
+  | "practice"
+  | "wizard"
+  | "reader"
+  | "history"
+  | "library"
+  | "lexicon"
+  | "source";
+
+export interface NavLocation {
+  tabKey: string;
+  kind: TabKind;
+  noteId?: string;
+  boardId?: string;
+  sourceId?: string;
+  prefill?: string | null;
+  title?: string;
+  scroll?: number;
+  blockId?: string | null;
+}
+
+export interface NavTab {
+  key: string;
+  kind: TabKind;
+  noteId?: string;
+  boardId?: string;
+  sourceId?: string;
+  title: string;
+  closable: boolean;
+}
+
+export interface HistoryState {
+  entries: NavLocation[];
+  index: number;
+}
+
+export interface HistoryMove {
+  state: HistoryState;
+  target: NavLocation;
+}
+
+export const HISTORY_LIMIT = 100;
+export const PREFILL_KINDS: ReadonlySet<TabKind> = new Set<TabKind>(["think", "cultivate", "reader"]);
+
+const DEFAULT_TITLES: Record<TabKind, string> = {
+  home: "Home",
+  explore: "Explore",
+  think: "Think",
+  note: "Note",
+  settings: "Settings",
+  board: "Board",
+  cultivate: "Cultivate",
+  practice: "Practice",
+  wizard: "Flow wizard",
+  reader: "Reader",
+  history: "History",
+  library: "Library",
+  lexicon: "Lexicon",
+  source: "Source",
+};
+
+export function defaultTabTitle(kind: TabKind): string {
+  return DEFAULT_TITLES[kind];
+}
+
+export function closableForKind(kind: TabKind): boolean {
+  return kind !== "home" && kind !== "explore";
+}
+
+export function homeLocation(): NavLocation {
+  return { tabKey: "home", kind: "home", title: "Home" };
+}
+
+export function createHistory(home: NavLocation = homeLocation()): HistoryState {
+  return { entries: [home], index: 0 };
+}
+
+export function currentLocation(state: HistoryState): NavLocation | null {
+  return state.entries[state.index] ?? null;
+}
+
+export function sameLocation(a: NavLocation, b: NavLocation): boolean {
+  return (
+    a.tabKey === b.tabKey &&
+    a.kind === b.kind &&
+    (a.noteId ?? null) === (b.noteId ?? null) &&
+    (a.boardId ?? null) === (b.boardId ?? null) &&
+    (a.sourceId ?? null) === (b.sourceId ?? null) &&
+    (a.prefill ?? null) === (b.prefill ?? null)
+  );
+}
+
+function withDefined(base: NavLocation, patch: Partial<NavLocation>): { next: NavLocation; changed: boolean } {
+  const next: NavLocation = { ...base };
+  let changed = false;
+  if (patch.title !== undefined && patch.title !== base.title) {
+    next.title = patch.title;
+    changed = true;
+  }
+  if (patch.scroll !== undefined && patch.scroll !== base.scroll) {
+    next.scroll = patch.scroll;
+    changed = true;
+  }
+  if (patch.blockId !== undefined && patch.blockId !== base.blockId) {
+    next.blockId = patch.blockId;
+    changed = true;
+  }
+  return { next, changed };
+}
+
+export function pushLocation(state: HistoryState, loc: NavLocation): HistoryState {
+  const cur = state.entries[state.index];
+  if (cur && sameLocation(cur, loc)) {
+    const { next, changed } = withDefined(cur, loc);
+    if (!changed) return state;
+    const entries = state.entries.slice();
+    entries[state.index] = next;
+    return { entries, index: state.index };
+  }
+  let entries = [...state.entries.slice(0, state.index + 1), { ...loc }];
+  if (entries.length > HISTORY_LIMIT) entries = entries.slice(entries.length - HISTORY_LIMIT);
+  return { entries, index: entries.length - 1 };
+}
+
+export function updateCurrent(
+  state: HistoryState,
+  patch: { scroll?: number; blockId?: string | null; title?: string },
+): HistoryState {
+  const cur = state.entries[state.index];
+  if (!cur) return state;
+  const { next, changed } = withDefined(cur, patch);
+  if (!changed) return state;
+  const entries = state.entries.slice();
+  entries[state.index] = next;
+  return { entries, index: state.index };
+}
+
+export function canGoBack(state: HistoryState): boolean {
+  return state.index > 0;
+}
+
+export function canGoForward(state: HistoryState): boolean {
+  return state.index < state.entries.length - 1;
+}
+
+export function goBack(state: HistoryState): HistoryMove | null {
+  if (!canGoBack(state)) return null;
+  const next: HistoryState = { entries: state.entries, index: state.index - 1 };
+  return { state: next, target: state.entries[next.index] };
+}
+
+export function goForward(state: HistoryState): HistoryMove | null {
+  if (!canGoForward(state)) return null;
+  const next: HistoryState = { entries: state.entries, index: state.index + 1 };
+  return { state: next, target: state.entries[next.index] };
+}
+
+export function locationFromTab(tab: NavTab, prefill?: string | null): NavLocation {
+  const loc: NavLocation = { tabKey: tab.key, kind: tab.kind, title: tab.title };
+  if (tab.noteId !== undefined) loc.noteId = tab.noteId;
+  if (tab.boardId !== undefined) loc.boardId = tab.boardId;
+  if (tab.sourceId !== undefined) loc.sourceId = tab.sourceId;
+  if (PREFILL_KINDS.has(tab.kind)) loc.prefill = prefill ?? null;
+  return loc;
+}
+
+export function ensureTab<T extends NavTab>(tabs: T[], loc: NavLocation): { tabs: T[]; added: boolean } {
+  if (tabs.some((t) => t.key === loc.tabKey)) return { tabs, added: false };
+  const tab = {
+    key: loc.tabKey,
+    kind: loc.kind,
+    title: loc.title ?? defaultTabTitle(loc.kind),
+    closable: closableForKind(loc.kind),
+    ...(loc.noteId !== undefined ? { noteId: loc.noteId } : {}),
+    ...(loc.boardId !== undefined ? { boardId: loc.boardId } : {}),
+    ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
+  } as T;
+  return { tabs: [...tabs, tab], added: true };
+}

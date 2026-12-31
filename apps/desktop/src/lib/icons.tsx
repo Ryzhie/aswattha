@@ -83,6 +83,7 @@ const GLYPHS: Record<string, ReactNode> = {
   ),
   close: P("M3.4 3.4l9.2 9.2M12.6 3.4 3.4 12.6"),
   plus: P("M8 3.2v9.6M3.2 8h9.6"),
+  arrowLeft: P("M13 8H3M7 4 3 8l4 4"),
   arrowRight: P("M3 8h10M9 4l4 4-4 4"),
   sidebar: (
     <>

@@ -126,6 +126,8 @@ export function Palette() {
     }
 
     const actions: Array<{ id: string; label: string; icon: IconName; keys?: string[]; run: () => void; when?: boolean }> = [
+      ...(app.canGoBack ? [{ id: "a:back", label: "Go back", icon: "arrowLeft", keys: ["Alt", "←"], run: app.goBack }] : []),
+      ...(app.canGoForward ? [{ id: "a:forward", label: "Go forward", icon: "arrowRight", keys: ["Alt", "→"], run: app.goForward }] : []),
       { id: "a:new", label: "New note", icon: "plus", keys: ["N"], run: () => void app.newNote() },
       {
         id: "a:capture",
