@@ -1103,11 +1103,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
           upsertNote(res.note);
         }
         updateNav((cur) => retitleTabNav(cur, `note:${id}`, res.note.title));
-        if (tabsRef.current.some((t) => t.key === `note:${id}` && t.title !== res.note.title)) {
-          const next = tabsRef.current.map((t) => (t.key === `note:${id}` ? { ...t, title: res.note.title } : t));
-          tabsRef.current = next;
-          setTabs(next);
-        }
         scheduleGraphRefresh();
         return res;
       } catch (e) {
