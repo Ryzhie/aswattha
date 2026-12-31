@@ -1275,8 +1275,6 @@ export function Explore({ active }: { active: boolean }) {
                   {hoverLinks.length > 6 && <span className="hc-rel-more">+{hoverLinks.length - 6} more bonds</span>}
                 </div>
               )}
-                </div>
-              )}
               <div className="hc-foot">
                 <button
                   className="pill-ink"
