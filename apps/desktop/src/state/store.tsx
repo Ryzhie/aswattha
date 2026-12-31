@@ -693,7 +693,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTabs(next);
       if (activeKeyRef.current !== key) return;
       const idx = prev.findIndex((t) => t.key === key);
-      const fallback = next[Math.min(idx, next.length - 1)] ?? next[0];
+      let fallback = next[Math.min(idx, next.length - 1)] ?? next[0];
+      if (fallback && fallback.kind === "board" && !fallback.boardId) {
+        fallback = [...next].reverse().find((t) => !(t.kind === "board" && !t.boardId)) ?? fallback;
+      }
       if (!fallback) return;
       const prefills = prefillRef.current;
       const prefill =
@@ -717,7 +720,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const cur = activeKeyRef.current;
       const idx = prev.findIndex((t) => t.key === cur);
       if (idx === -1) return;
-      const next = prev[(idx + dir + prev.length) % prev.length];
+      let next = prev[(idx + dir + prev.length) % prev.length];
+      if (next && next.kind === "board" && !next.boardId) {
+        if (dir === 1) {
+          void openBoard();
+          return;
+        }
+        next = prev[(prev.indexOf(next) + dir + prev.length) % prev.length];
+      }
       if (!next || next.key === cur) return;
       const prefills = prefillRef.current;
       const prefill =
@@ -732,7 +742,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       recordLocation(loc);
       applyLocation(loc);
     },
-    [applyLocation, recordLocation],
+    [applyLocation, openBoard, recordLocation],
   );
 
   const newNote = useCallback(
