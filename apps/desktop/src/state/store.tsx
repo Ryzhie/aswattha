@@ -112,6 +112,7 @@ interface AppStore {
   thinkPrefill: string | null;
   cultivatePrefill: string | null;
   readerPrefill: string | null;
+  lexiconFocus: string | null;
   toasts: ToastMsg[];
   recentNoteIds: string[];
   indexedAt: number;
@@ -134,6 +135,8 @@ interface AppStore {
   resetZoom(): void;
   setSidebarWidth(width: number): void;
   openSurface(kind: SurfaceKind, prefill?: string): void;
+  openLexiconWord(wordId: string): void;
+  clearLexiconFocus(): void;
   openBoard(boardId?: string, title?: string): Promise<void>;
   setTabTitle(key: string, title: string): void;
   openNote(id: string, titleHint?: string): void;
@@ -287,6 +290,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [thinkPrefill, setThinkPrefill] = useState<string | null>(null);
   const [cultivatePrefill, setCultivatePrefill] = useState<string | null>(null);
   const [readerPrefill, setReaderPrefill] = useState<string | null>(null);
+  const [lexiconFocus, setLexiconFocus] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [recentNoteIds, setRecentNoteIds] = useState<string[]>(loadRecent);
   const [indexedAt, setIndexedAt] = useState(Date.now());
@@ -605,6 +609,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [applyLocation, recordLocation],
   );
+
+  const openLexiconWord = useCallback(
+    (wordId: string) => {
+      setLexiconFocus(wordId);
+      openSurface("lexicon");
+    },
+    [openSurface],
+  );
+
+  const clearLexiconFocus = useCallback(() => setLexiconFocus(null), []);
 
   const setTabTitle = useCallback((key: string, title: string) => {
     const prev = tabsRef.current;
@@ -1086,6 +1100,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     thinkPrefill,
     cultivatePrefill,
     readerPrefill,
+    lexiconFocus,
     toasts,
     recentNoteIds,
     indexedAt,
@@ -1107,6 +1122,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     resetZoom,
     setSidebarWidth,
     openSurface,
+    openLexiconWord,
+    clearLexiconFocus,
     openBoard,
     setTabTitle,
     openNote,

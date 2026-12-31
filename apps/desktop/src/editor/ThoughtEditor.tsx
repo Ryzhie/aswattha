@@ -40,6 +40,7 @@ import {
   TrashGlyph,
 } from "./glyphs";
 import { InlineText, type InlineCtx } from "./InlineText";
+import { useLexiconHighlight } from "./lexiconDeco";
 import { LinkSuggest } from "./LinkSuggest";
 import {
   activeMarksAt,
@@ -283,6 +284,7 @@ function isInsidePopover(target: EventTarget | null): boolean {
 
 export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment, focusMode = false }: ThoughtEditorProps) {
   const app = useApp();
+  const lx = useLexiconHighlight(active);
   const appRef = useRef(app);
   appRef.current = app;
   const onChangedRef = useRef(onChanged);
@@ -1699,6 +1701,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       onWikiClick: (t) => void openWiki(t),
       onLinkClick: openUrl,
       onEmbed: (rawEmbed) => renderEmbedFor(block.id, rawEmbed),
+      lexicon: lx.matcher,
+      onLexiconWord: lx.openWord,
     };
     const trimmedBody = body.trim();
     if (kind === "plain" && trimmedBody.startsWith(">")) {

@@ -1148,6 +1148,13 @@ export function Settings() {
                   testId="set-embeds-live"
                   onChange={(v) => void updateSettings({ embeds_live: v })}
                 />
+                <ToggleRow
+                  title="Lexicon highlights"
+                  desc="Subtle underline on words already in your Lexicon while reading or writing; hover for the gloss, click to open the word."
+                  checked={settings.lexicon_highlight}
+                  testId="set-lexicon-highlight"
+                  onChange={(v) => void updateSettings({ lexicon_highlight: v })}
+                />
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Marks</div>
@@ -1370,6 +1377,10 @@ export function Settings() {
                 <div className="kv">
                   <span className="k">Type</span>
                   <span className="v">Basteleur (SIL OFL) · Inter (SIL OFL) · JetBrains Mono (SIL OFL)</span>
+                </div>
+                <div className="kv">
+                  <span className="k">Etymology</span>
+                  <span className="v">Bundled offline dataset (data/etymology.json) · original compilation, MIT OR Apache-2.0 · curated histories first, honest prefix + root + suffix decomposition second, never a guess</span>
                 </div>
                 <div className="kv">
                   <span className="k">Repository</span>

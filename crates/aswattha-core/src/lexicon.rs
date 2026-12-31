@@ -14,6 +14,7 @@ use chrono::{DateTime, Datelike, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AswatthaError, Result};
+use crate::etymology::{self, Etymology};
 use crate::index::{NoteInfoRow, TokenRow};
 use crate::morphology::{self, WordPos};
 use crate::projector::write_atomic;
@@ -186,6 +187,9 @@ pub struct LexiconWord {
     pub recalled: bool,
     #[serde(default)]
     pub added_manually: bool,
+    /// Dismissed from auto-discovery: kept in the vault, hidden from the lexicon views.
+    #[serde(default)]
+    pub ignored: bool,
     #[serde(default)]
     pub review: ReviewState,
 }
@@ -233,6 +237,9 @@ impl Default for Lexicon {
     }
 }
 
+/// Per-word set of (note_id, block_id) pairs plus the note ids it appears in.
+type WordBlockSets = HashMap<String, (HashSet<(String, String)>, HashSet<String>)>;
+
 // ----- views ---------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -255,12 +262,17 @@ pub struct WordSummary {
     pub looked_up: bool,
     pub recalled: bool,
     pub added_manually: bool,
+    pub ignored: bool,
+    pub auto_discovered: bool,
+    pub origin_hint: Option<String>,
+    pub etymology_confidence: Option<String>,
     pub first_seen_at: i64,
     pub last_used_at: Option<i64>,
 }
 
 impl WordSummary {
     fn from_word(w: &LexiconWord, now: i64) -> Self {
+        let etymology = etymology::etymology_of(&w.lemma);
         Self {
             id: w.id.clone(),
             lemma: w.lemma.clone(),
@@ -280,6 +292,10 @@ impl WordSummary {
             looked_up: w.looked_up,
             recalled: w.recalled,
             added_manually: w.added_manually,
+            ignored: w.ignored,
+            auto_discovered: !w.added_manually && !w.looked_up,
+            origin_hint: etymology.as_ref().map(|e| e.hint.clone()),
+            etymology_confidence: etymology.as_ref().map(|e| e.confidence.clone()),
             first_seen_at: w.first_seen_at,
             last_used_at: w.last_used_at,
         }
@@ -303,6 +319,16 @@ pub struct LexiconStats {
     pub source_words: usize,
     pub own_words: usize,
     pub by_mastery: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub auto_words: usize,
+    #[serde(default)]
+    pub new_this_week: usize,
+    #[serde(default)]
+    pub ignored_count: usize,
+    #[serde(default)]
+    pub with_etymology: usize,
+    #[serde(default)]
+    pub etymology_coverage: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -320,6 +346,8 @@ pub struct LexiconOverview {
     pub families: Vec<FamilyView>,
     pub stats: LexiconStats,
     pub due: Vec<WordSummary>,
+    #[serde(default)]
+    pub ignored: Vec<WordSummary>,
     pub growth: Vec<GrowthPoint>,
     pub updated_at: i64,
 }
@@ -338,6 +366,36 @@ pub struct WordOccurrence {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelatedWord {
+    pub word: WordSummary,
+    pub shared_blocks: usize,
+    pub shared_notes: usize,
+    pub score: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WordLinks {
+    #[serde(default)]
+    pub root_key: Option<String>,
+    #[serde(default)]
+    pub root_form: Option<String>,
+    #[serde(default)]
+    pub root_meaning: Option<String>,
+    /// Words in the lexicon that share this word's etymology root.
+    #[serde(default)]
+    pub root_siblings: Vec<WordSummary>,
+    /// Words that appear in the same blocks, counted raw.
+    #[serde(default)]
+    pub cooccurring: Vec<RelatedWord>,
+    /// Words that appear in the same blocks, normalised by how common each is.
+    #[serde(default)]
+    pub nearest: Vec<RelatedWord>,
+    /// Occurrences in the writer's own notes, for "use this word" examples.
+    #[serde(default)]
+    pub notes: Vec<WordOccurrence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WordCard {
     pub word: WordSummary,
     pub family: FamilyView,
@@ -345,6 +403,53 @@ pub struct WordCard {
     pub occurrences: Vec<WordOccurrence>,
     pub encounters: Vec<Encounter>,
     pub review: ReviewState,
+    #[serde(default)]
+    pub etymology: Option<Etymology>,
+    #[serde(default)]
+    pub links: Option<WordLinks>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconGraphNode {
+    pub id: String,
+    pub label: String,
+    /// `word` | `family` | `root`
+    pub kind: String,
+    #[serde(default)]
+    pub mastery: Option<Mastery>,
+    #[serde(default)]
+    pub family_id: Option<String>,
+    #[serde(default)]
+    pub size: usize,
+    #[serde(default)]
+    pub hint: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconGraphEdge {
+    pub source: String,
+    pub target: String,
+    /// `family` | `root` | `cooccur`
+    pub kind: String,
+    pub weight: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconGraph {
+    pub nodes: Vec<LexiconGraphNode>,
+    pub edges: Vec<LexiconGraphEdge>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconIndexEntry {
+    pub id: String,
+    pub lemma: String,
+    pub forms: Vec<String>,
+    #[serde(default)]
+    pub gloss: Option<String>,
+    pub family_root: String,
+    #[serde(default)]
+    pub origin_hint: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -378,6 +483,26 @@ pub fn word_id(lemma: &str) -> String {
 
 pub fn family_id(root: &str) -> String {
     format!("fam_{}", &sha256_hex(root.as_bytes())[..10])
+}
+
+/// Normalise a token norm into a clean lexicon surface: strip possessives
+/// (`chord's` -> `chord`), keep alphabetic words of three or more letters,
+/// and drop stopwords. `None` means the token is not a lexicon word.
+pub fn clean_surface(raw: &str) -> Option<String> {
+    let mut w = raw.trim().to_lowercase();
+    for suffix in ["'s", "’s", "'", "’"] {
+        if let Some(stripped) = w.strip_suffix(suffix) {
+            w = stripped.to_string();
+            break;
+        }
+    }
+    if w.chars().count() < 3 || !w.chars().all(|c| c.is_alphabetic()) {
+        return None;
+    }
+    if morphology::is_stopword(&w) {
+        return None;
+    }
+    Some(w)
 }
 
 pub(crate) fn is_source_note(note_type: Option<&str>, path: &str) -> bool {
@@ -630,15 +755,18 @@ impl Vault {
             if t.embedded {
                 continue;
             }
+            let Some(norm) = clean_surface(&t.norm) else {
+                continue;
+            };
             *note_norms
                 .entry(t.note_id.clone())
                 .or_default()
-                .entry(t.norm.clone())
+                .entry(norm.clone())
                 .or_default() += 1;
             *note_block_norms
                 .entry(t.note_id.clone())
                 .or_default()
-                .entry((t.block_id.clone(), t.norm.clone()))
+                .entry((t.block_id.clone(), norm))
                 .or_default() += 1;
             let order = note_block_order.entry(t.note_id.clone()).or_default();
             if !order.iter().any(|b| b == &t.block_id) {
@@ -673,7 +801,6 @@ impl Vault {
         let mut own_norm_notes: HashMap<String, HashSet<String>> = HashMap::new();
         let mut source_norm_counts: HashMap<String, usize> = HashMap::new();
         let mut source_candidates_by_note: HashMap<String, Vec<String>> = HashMap::new();
-        let mut source_candidate_all: HashSet<String> = HashSet::new();
         let mut vocab: HashSet<String> = HashSet::new();
 
         for info in &infos {
@@ -686,19 +813,19 @@ impl Vault {
                 "source" => {
                     let phrase_words = source_phrase_words(self.root(), &info.id);
                     let cands = source_candidates(norms, &phrase_words);
-                    for c in cands.iter().take(80) {
-                        source_candidate_all.insert(c.clone());
-                    }
                     source_candidates_by_note.insert(info.id.clone(), cands);
+                    for (n, &c) in norms {
+                        *source_norm_counts.entry(n.clone()).or_default() += c;
+                    }
+                }
+                "literature" => {
+                    // Literature notes feed the lexicon as source encounters, never as own usage.
                     for (n, &c) in norms {
                         *source_norm_counts.entry(n.clone()).or_default() += c;
                     }
                 }
                 "own" => {
                     for (n, &c) in norms {
-                        if morphology::is_stopword(n) || n.chars().count() < 3 {
-                            continue;
-                        }
                         *own_norm_counts.entry(n.clone()).or_default() += c;
                         own_norm_notes.entry(n.clone()).or_default().insert(info.id.clone());
                     }
@@ -707,10 +834,10 @@ impl Vault {
             }
         }
 
-        // Surface forms considered for the lexicon.
+        // Every content word in the vault is auto-discovered; manual/looked-up words stay too.
         let mut candidate_surfaces: HashSet<String> = HashSet::new();
         candidate_surfaces.extend(own_norm_counts.keys().cloned());
-        candidate_surfaces.extend(source_candidate_all.iter().cloned());
+        candidate_surfaces.extend(source_norm_counts.keys().cloned());
         for (id, w) in &existing_by_id {
             let _ = id;
             if w.added_manually || w.looked_up {
@@ -724,7 +851,7 @@ impl Vault {
         // Group surfaces by lemma.
         let mut lemma_surfaces: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for surface in &candidate_surfaces {
-            if morphology::is_stopword(surface) {
+            if morphology::is_stopword(surface) || surface.chars().count() < 3 || !surface.chars().all(|c| c.is_alphabetic()) {
                 continue;
             }
             let lemma = morphology::lemma_of(surface, Some(&vocab));
@@ -790,7 +917,8 @@ impl Vault {
                 }
             }
             for info in &infos {
-                if note_kind(info.note_type.as_deref(), &info.path) == "source" {
+                let kind = note_kind(info.note_type.as_deref(), &info.path);
+                if kind == "source" || kind == "literature" {
                     if let Some(blocks) = note_block_norms.get(&info.id) {
                         if blocks.keys().any(|(_, norm)| form_names.iter().any(|f| f == norm)) {
                             first_seen = first_seen.min(info.created_ms);
@@ -806,6 +934,7 @@ impl Vault {
             let looked_up = prev.is_some_and(|w| w.looked_up);
             let recalled = prev.is_some_and(|w| w.recalled);
             let added_manually = prev.is_some_and(|w| w.added_manually);
+            let ignored = prev.is_some_and(|w| w.ignored);
             let gloss = prev.and_then(|w| w.gloss.clone());
             let use_blocks = use_block_keys.len();
             let mastery = derive_mastery(use_count, use_blocks, looked_up, recalled);
@@ -848,6 +977,7 @@ impl Vault {
                 looked_up,
                 recalled,
                 added_manually,
+                ignored,
                 review,
             });
         }
@@ -956,6 +1086,7 @@ impl Vault {
         let mut words: Vec<WordSummary> = lex
             .words
             .iter()
+            .filter(|w| !w.ignored)
             .map(|w| WordSummary::from_word(w, now))
             .collect();
         words.sort_by(|a, b| {
@@ -966,25 +1097,32 @@ impl Vault {
         let mut due: Vec<WordSummary> = words.iter().filter(|w| w.due).cloned().collect();
         due.sort_by(|a, b| a.due_at.cmp(&b.due_at).then_with(|| b.source_count.cmp(&a.source_count)).then_with(|| a.lemma.cmp(&b.lemma)));
 
+        let visible: HashSet<&str> = lex.words.iter().filter(|w| !w.ignored).map(|w| w.id.as_str()).collect();
         let mut families: Vec<FamilyView> = lex
             .families
             .iter()
-            .map(|f| {
+            .filter_map(|f| {
                 let mut members = Vec::new();
                 let mut member_ids = Vec::new();
                 for id in &f.members {
+                    if !visible.contains(id.as_str()) {
+                        continue;
+                    }
                     if let Some(w) = word_by_id.get(id) {
                         members.push(w.lemma.clone());
                         member_ids.push(id.clone());
                     }
                 }
-                FamilyView {
+                if member_ids.is_empty() {
+                    return None;
+                }
+                Some(FamilyView {
                     id: f.id.clone(),
                     root: f.root.clone(),
                     size: members.len(),
                     members,
                     member_ids,
-                }
+                })
             })
             .collect();
         families.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.root.cmp(&b.root)));
@@ -994,24 +1132,326 @@ impl Vault {
             by_mastery.insert(m.as_str().to_string(), 0);
         }
         for w in &lex.words {
+            if w.ignored {
+                continue;
+            }
             *by_mastery.entry(w.mastery.as_str().to_string()).or_default() += 1;
         }
+        let week_start = week_key(now).2;
+        let with_etymology = words.iter().filter(|w| w.origin_hint.is_some()).count();
+        let etymology_coverage = if words.is_empty() { 0.0 } else { with_etymology as f32 / words.len() as f32 };
         let stats = LexiconStats {
-            total_words: lex.words.len(),
+            total_words: words.len(),
             total_families: families.len(),
             due_count: due.len(),
-            source_words: lex.words.iter().filter(|w| w.source_count > 0).count(),
-            own_words: lex.words.iter().filter(|w| w.use_count > 0).count(),
+            source_words: words.iter().filter(|w| w.source_count > 0).count(),
+            own_words: words.iter().filter(|w| w.use_count > 0).count(),
             by_mastery,
+            auto_words: words.iter().filter(|w| w.auto_discovered).count(),
+            new_this_week: words.iter().filter(|w| w.first_seen_at >= week_start).count(),
+            ignored_count: lex.words.iter().filter(|w| w.ignored).count(),
+            with_etymology,
+            etymology_coverage,
         };
+        let mut ignored: Vec<WordSummary> = lex
+            .words
+            .iter()
+            .filter(|w| w.ignored)
+            .map(|w| WordSummary::from_word(w, now))
+            .collect();
+        ignored.sort_by(|a, b| a.lemma.cmp(&b.lemma));
         let growth = self.vocabulary_growth()?;
         Ok(LexiconOverview {
             words,
             families,
             stats,
             due,
+            ignored,
             growth,
             updated_at: lex.updated_at,
+        })
+    }
+
+    pub fn lexicon_set_ignored(&mut self, word_id: &str, ignored: bool) -> Result<WordCard> {
+        let mut lex = load_lexicon(self.root())?;
+        let Some(w) = lex.words.iter_mut().find(|w| w.id == word_id || w.lemma == word_id.to_lowercase()) else {
+            return Err(AswatthaError::InvalidArgument(format!("word not found: {word_id}")));
+        };
+        w.ignored = ignored;
+        let id = w.id.clone();
+        lex.updated_at = now_ms();
+        save_lexicon(self.root(), &lex)?;
+        let word = lex.words.iter().find(|w| w.id == id).cloned().unwrap();
+        self.word_card_from(&lex, &word)
+    }
+
+    pub fn lexicon_index(&mut self) -> Result<Vec<LexiconIndexEntry>> {
+        let mut lex = load_lexicon(self.root())?;
+        if lex.words.is_empty() {
+            lex = self.lexicon_build()?;
+        }
+        Ok(lex
+            .words
+            .iter()
+            .filter(|w| !w.ignored)
+            .map(|w| {
+                let etymology = etymology::etymology_of(&w.lemma);
+                LexiconIndexEntry {
+                    id: w.id.clone(),
+                    lemma: w.lemma.clone(),
+                    forms: w.forms.iter().map(|f| f.form.clone()).collect(),
+                    gloss: w.gloss.clone(),
+                    family_root: w.family_root.clone(),
+                    origin_hint: etymology.map(|e| e.hint),
+                }
+            })
+            .collect())
+    }
+
+    pub fn lexicon_graph(&mut self) -> Result<LexiconGraph> {
+        let lex = self.lexicon_build()?;
+        let now = now_ms();
+        let mut visible: Vec<&LexiconWord> = lex.words.iter().filter(|w| !w.ignored).collect();
+        visible.sort_by(|a, b| {
+            (b.use_count + b.source_count)
+                .cmp(&(a.use_count + a.source_count))
+                .then_with(|| a.lemma.cmp(&b.lemma))
+        });
+        visible.truncate(140);
+        let summaries: HashMap<String, WordSummary> =
+            visible.iter().map(|w| (w.id.clone(), WordSummary::from_word(w, now))).collect();
+        let selected: HashSet<&str> = visible.iter().map(|w| w.id.as_str()).collect();
+
+        let mut nodes: Vec<LexiconGraphNode> = Vec::new();
+        let mut edges: Vec<LexiconGraphEdge> = Vec::new();
+        let mut family_counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
+        let mut root_counts: BTreeMap<String, (String, Option<String>, usize)> = BTreeMap::new();
+        let mut word_roots: HashMap<&str, String> = HashMap::new();
+        for w in &visible {
+            let summary = &summaries[&w.id];
+            nodes.push(LexiconGraphNode {
+                id: format!("w:{}", w.id),
+                label: w.lemma.clone(),
+                kind: "word".to_string(),
+                mastery: Some(w.mastery),
+                family_id: Some(w.family_id.clone()),
+                size: 1,
+                hint: summary.origin_hint.clone(),
+            });
+            let fam = family_counts
+                .entry(w.family_id.clone())
+                .or_insert_with(|| (w.family_root.clone(), 0));
+            fam.1 += 1;
+            if let Some(e) = etymology::etymology_of(&w.lemma) {
+                if let Some(rk) = e.root_key {
+                    let entry = root_counts.entry(rk.clone()).or_insert_with(|| {
+                        (
+                            e.root_form.clone().unwrap_or_else(|| rk.clone()),
+                            e.root_meaning.clone(),
+                            0,
+                        )
+                    });
+                    entry.2 += 1;
+                    word_roots.insert(w.id.as_str(), rk);
+                }
+            }
+        }
+        for (fid, (root, count)) in &family_counts {
+            if *count < 2 {
+                continue;
+            }
+            nodes.push(LexiconGraphNode {
+                id: format!("f:{fid}"),
+                label: root.clone(),
+                kind: "family".to_string(),
+                mastery: None,
+                family_id: Some(fid.clone()),
+                size: *count,
+                hint: Some(format!("{count} words in this family")),
+            });
+            for w in &visible {
+                if &w.family_id == fid {
+                    edges.push(LexiconGraphEdge {
+                        source: format!("w:{}", w.id),
+                        target: format!("f:{fid}"),
+                        kind: "family".to_string(),
+                        weight: 1.0,
+                    });
+                }
+            }
+        }
+        for (rk, (form, meaning, count)) in &root_counts {
+            if *count < 2 {
+                continue;
+            }
+            nodes.push(LexiconGraphNode {
+                id: format!("r:{rk}"),
+                label: form.clone(),
+                kind: "root".to_string(),
+                mastery: None,
+                family_id: None,
+                size: *count,
+                hint: meaning.clone(),
+            });
+            for w in &visible {
+                if word_roots.get(w.id.as_str()).map(String::as_str) == Some(rk.as_str()) {
+                    edges.push(LexiconGraphEdge {
+                        source: format!("w:{}", w.id),
+                        target: format!("r:{rk}"),
+                        kind: "root".to_string(),
+                        weight: 1.0,
+                    });
+                }
+            }
+        }
+        let sets = self.word_block_sets(&lex)?;
+        let mut seen_pairs: HashSet<(String, String)> = HashSet::new();
+        for w in &visible {
+            let (_, nearest) = self.related_words(&w.id, &sets, &summaries);
+            for rel in nearest.iter().take(3) {
+                if !selected.contains(rel.word.id.as_str()) || rel.word.id == w.id {
+                    continue;
+                }
+                let (a, b) = if w.id < rel.word.id {
+                    (w.id.clone(), rel.word.id.clone())
+                } else {
+                    (rel.word.id.clone(), w.id.clone())
+                };
+                if !seen_pairs.insert((a.clone(), b.clone())) {
+                    continue;
+                }
+                edges.push(LexiconGraphEdge {
+                    source: format!("w:{a}"),
+                    target: format!("w:{b}"),
+                    kind: "cooccur".to_string(),
+                    weight: rel.score,
+                });
+            }
+        }
+        Ok(LexiconGraph { nodes, edges })
+    }
+
+    fn word_block_sets(&self, lex: &Lexicon) -> Result<WordBlockSets> {
+        let mut surface_to_id: HashMap<String, String> = HashMap::new();
+        for w in lex.words.iter().filter(|w| !w.ignored) {
+            surface_to_id.insert(w.lemma.clone(), w.id.clone());
+            for f in &w.forms {
+                surface_to_id.entry(f.form.clone()).or_insert_with(|| w.id.clone());
+            }
+        }
+        let tokens = self.index.word_tokens()?;
+        let mut out: WordBlockSets = HashMap::new();
+        for t in &tokens {
+            if t.embedded {
+                continue;
+            }
+            let Some(norm) = clean_surface(&t.norm) else { continue };
+            let Some(wid) = surface_to_id.get(&norm) else { continue };
+            let entry = out.entry(wid.clone()).or_default();
+            entry.0.insert((t.note_id.clone(), t.block_id.clone()));
+            entry.1.insert(t.note_id.clone());
+        }
+        Ok(out)
+    }
+
+    fn related_words(
+        &self,
+        target_id: &str,
+        sets: &WordBlockSets,
+        summaries: &HashMap<String, WordSummary>,
+    ) -> (Vec<RelatedWord>, Vec<RelatedWord>) {
+        let Some((t_blocks, t_notes)) = sets.get(target_id) else {
+            return (Vec::new(), Vec::new());
+        };
+        let df_a = t_blocks.len().max(1) as f32;
+        let mut all: Vec<RelatedWord> = Vec::new();
+        for (wid, (blocks, notes)) in sets {
+            if wid == target_id {
+                continue;
+            }
+            let shared_blocks = blocks.intersection(t_blocks).count();
+            if shared_blocks == 0 {
+                continue;
+            }
+            let Some(summary) = summaries.get(wid) else { continue };
+            let shared_notes = notes.intersection(t_notes).count();
+            let df_b = blocks.len().max(1) as f32;
+            let score = shared_blocks as f32 / (df_a * df_b).sqrt();
+            all.push(RelatedWord {
+                word: summary.clone(),
+                shared_blocks,
+                shared_notes,
+                score,
+            });
+        }
+        let mut cooccurring = all.clone();
+        cooccurring.sort_by(|a, b| {
+            b.shared_blocks
+                .cmp(&a.shared_blocks)
+                .then_with(|| b.shared_notes.cmp(&a.shared_notes))
+                .then_with(|| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal))
+                .then_with(|| a.word.lemma.cmp(&b.word.lemma))
+        });
+        cooccurring.truncate(8);
+        let mut nearest = all;
+        nearest.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.shared_blocks.cmp(&a.shared_blocks))
+                .then_with(|| a.word.lemma.cmp(&b.word.lemma))
+        });
+        nearest.truncate(8);
+        (cooccurring, nearest)
+    }
+
+    fn word_links(
+        &self,
+        lex: &Lexicon,
+        word: &LexiconWord,
+        etymology: Option<&Etymology>,
+        occurrences: &[WordOccurrence],
+    ) -> Result<WordLinks> {
+        let now = now_ms();
+        let visible: Vec<&LexiconWord> = lex.words.iter().filter(|w| !w.ignored).collect();
+        let summaries: HashMap<String, WordSummary> =
+            visible.iter().map(|w| (w.id.clone(), WordSummary::from_word(w, now))).collect();
+        let root_key = etymology.and_then(|e| e.root_key.clone());
+        let mut root_siblings: Vec<WordSummary> = Vec::new();
+        if let Some(rk) = &root_key {
+            for w in &visible {
+                if w.id == word.id {
+                    continue;
+                }
+                if etymology::etymology_of(&w.lemma).and_then(|e| e.root_key).as_deref() == Some(rk.as_str()) {
+                    if let Some(s) = summaries.get(&w.id) {
+                        root_siblings.push(s.clone());
+                    }
+                }
+            }
+        }
+        root_siblings.sort_by(|a, b| {
+            (b.source_count + b.use_count)
+                .cmp(&(a.source_count + a.use_count))
+                .then_with(|| a.lemma.cmp(&b.lemma))
+        });
+        root_siblings.truncate(12);
+        let sets = self.word_block_sets(lex)?;
+        let (cooccurring, nearest) = self.related_words(&word.id, &sets, &summaries);
+        let notes: Vec<WordOccurrence> = occurrences
+            .iter()
+            .filter(|o| o.note_kind == "own")
+            .take(12)
+            .cloned()
+            .collect();
+        Ok(WordLinks {
+            root_key,
+            root_form: etymology.and_then(|e| e.root_form.clone()),
+            root_meaning: etymology.and_then(|e| e.root_meaning.clone()),
+            root_siblings,
+            cooccurring,
+            nearest,
+            notes,
         })
     }
 
@@ -1221,6 +1661,8 @@ impl Vault {
         encounters.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.id.cmp(&b.id)));
         encounters.truncate(24);
 
+        let etymology = etymology::etymology_of(&word.lemma);
+        let links = self.word_links(lex, word, etymology.as_ref(), &occurrences)?;
         Ok(WordCard {
             word: WordSummary::from_word(word, now),
             family,
@@ -1228,6 +1670,8 @@ impl Vault {
             occurrences,
             encounters,
             review: word.review.clone(),
+            etymology,
+            links: Some(links),
         })
     }
 
@@ -1278,6 +1722,7 @@ impl Vault {
                 looked_up: true,
                 recalled: false,
                 added_manually: false,
+                ignored: false,
                 review: ReviewState::new_card(now),
             };
             lex.words.push(word);
@@ -1366,6 +1811,7 @@ impl Vault {
                 looked_up: false,
                 recalled: false,
                 added_manually: true,
+                ignored: false,
                 review: ReviewState::new_card(now),
             });
             if let Some(f) = lex.families.iter_mut().find(|f| f.id == fid) {

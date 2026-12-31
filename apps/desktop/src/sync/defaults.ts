@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   show_rail: true,
   link_autocomplete: true,
   embeds_live: true,
+  lexicon_highlight: true,
   auto_sync: true,
   metered_sync: false,
   github_repo: "",

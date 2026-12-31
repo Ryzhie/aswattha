@@ -520,6 +520,9 @@ export interface Backend {
   lexiconAdd(input: LexiconAddInput): Promise<WordCard>;
   lexiconSetGloss(input: LexiconGlossInput): Promise<WordCard>;
   lexiconReview(input: LexiconReviewInput): Promise<WordCard>;
+  lexiconSetIgnored(input: LexiconIgnoreInput): Promise<WordCard>;
+  lexiconGraph(): Promise<LexiconGraph>;
+  lexiconIndex(): Promise<LexiconIndexEntry[]>;
   sheetTemplate(paper: SheetPaper): Promise<string>;
   captureOcr(input: CaptureOcrInput): Promise<CaptureSheet>;
   captureCommit(input: CaptureCommitInput): Promise<CaptureCommitResult>;
@@ -922,6 +925,10 @@ export interface WordSummary {
   looked_up: boolean;
   recalled: boolean;
   added_manually: boolean;
+  ignored: boolean;
+  auto_discovered: boolean;
+  origin_hint?: string | null;
+  etymology_confidence?: string | null;
   first_seen_at: number;
   last_used_at?: number | null;
 }
@@ -941,6 +948,11 @@ export interface LexiconStats {
   source_words: number;
   own_words: number;
   by_mastery: Record<string, number>;
+  auto_words: number;
+  new_this_week: number;
+  ignored_count: number;
+  with_etymology: number;
+  etymology_coverage: number;
 }
 
 export interface GrowthPoint {
@@ -956,6 +968,7 @@ export interface LexiconOverview {
   families: FamilyView[];
   stats: LexiconStats;
   due: WordSummary[];
+  ignored: WordSummary[];
   growth: GrowthPoint[];
   updated_at: number;
 }
@@ -980,6 +993,44 @@ export interface Encounter {
   at: number;
 }
 
+export interface EtymologyPart {
+  form: string;
+  gloss: string;
+  language: string;
+  kind: string;
+}
+
+export interface Etymology {
+  origin_languages: string[];
+  parts: EtymologyPart[];
+  literal?: string | null;
+  path?: string | null;
+  root_key?: string | null;
+  root_form?: string | null;
+  root_meaning?: string | null;
+  cognates: string[];
+  confidence: "curated" | "likely" | "uncertain" | string;
+  hint: string;
+  source: string;
+}
+
+export interface RelatedWord {
+  word: WordSummary;
+  shared_blocks: number;
+  shared_notes: number;
+  score: number;
+}
+
+export interface WordLinks {
+  root_key?: string | null;
+  root_form?: string | null;
+  root_meaning?: string | null;
+  root_siblings: WordSummary[];
+  cooccurring: RelatedWord[];
+  nearest: RelatedWord[];
+  notes: WordOccurrence[];
+}
+
 export interface WordCard {
   word: WordSummary;
   family: FamilyView;
@@ -987,6 +1038,44 @@ export interface WordCard {
   occurrences: WordOccurrence[];
   encounters: Encounter[];
   review: ReviewState;
+  etymology?: Etymology | null;
+  links?: WordLinks | null;
+}
+
+export interface LexiconGraphNode {
+  id: string;
+  label: string;
+  kind: "word" | "family" | "root" | string;
+  mastery?: Mastery | null;
+  family_id?: string | null;
+  size: number;
+  hint?: string | null;
+}
+
+export interface LexiconGraphEdge {
+  source: string;
+  target: string;
+  kind: "family" | "root" | "cooccur" | string;
+  weight: number;
+}
+
+export interface LexiconGraph {
+  nodes: LexiconGraphNode[];
+  edges: LexiconGraphEdge[];
+}
+
+export interface LexiconIndexEntry {
+  id: string;
+  lemma: string;
+  forms: string[];
+  gloss?: string | null;
+  family_root: string;
+  origin_hint?: string | null;
+}
+
+export interface LexiconIgnoreInput {
+  word_id: string;
+  ignored: boolean;
 }
 
 export interface LexiconLookupInput {

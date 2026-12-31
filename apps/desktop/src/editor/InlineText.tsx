@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 import { byteToUtf16 } from "./bytes";
+import { decoratePlain, type LexiconMatcher } from "./lexiconDeco";
 import { parseMarks } from "./marks";
 import type { MarkKind, ReferenceStatus } from "./types";
 
@@ -14,6 +15,9 @@ export interface InlineCtx {
   onLinkClick: (url: string) => void;
   /** Optional embed renderer; receives the raw `![[…]]` syntax. */
   onEmbed?: (raw: string) => ReactNode;
+  /** Optional lexicon matcher for subtle word highlighting in plain prose. */
+  lexicon?: LexiconMatcher | null;
+  onLexiconWord?: (id: string) => void;
   compact?: boolean;
 }
 
@@ -133,6 +137,36 @@ function styleElement(s: StyleSpan, inner: ReactNode, key: string, ctx: InlineCt
   }
 }
 
+function decorateInline(seg: string, ctx: InlineCtx): ReactNode {
+  const matcher = ctx.lexicon;
+  const onWord = ctx.onLexiconWord;
+  if (!matcher || !onWord) return seg;
+  const pieces = decoratePlain(seg, matcher);
+  if (pieces.every((p) => !p.term)) return seg;
+  return (
+    <>
+      {pieces.map((p, i) =>
+        p.term ? (
+          <span
+            key={i}
+            className="lx-word"
+            data-tip={matcher.tip(p.term)}
+            data-lx={p.term.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onWord(p.term!.id);
+            }}
+          >
+            {p.text}
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 function buildInline(text: string, ctx: InlineCtx): ReactNode[] {
   const marks = parseMarks(text);
   const embeds: Array<{ start: number; end: number; raw: string }> = [];
@@ -221,9 +255,14 @@ function buildInline(text: string, ctx: InlineCtx): ReactNode[] {
       const active = styles
         .filter((s) => s.start <= i && s.end >= next && s.end > s.start)
         .sort((a, b) => b.size - a.size || (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9));
-      let node: ReactNode = seg;
-      for (let idx = active.length - 1; idx >= 0; idx--) {
-        node = styleElement(active[idx], node, `s${key++}`, ctx);
+      let node: ReactNode;
+      if (active.length === 0) {
+        node = decorateInline(seg, ctx);
+      } else {
+        node = seg;
+        for (let idx = active.length - 1; idx >= 0; idx--) {
+          node = styleElement(active[idx], node, `s${key++}`, ctx);
+        }
       }
       out.push(<span key={`t${key++}`}>{node}</span>);
     }

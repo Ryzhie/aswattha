@@ -563,6 +563,9 @@ const IRREGULAR: &[(&str, &str, &str, WordPos)] = &[
     ("judgment", "judgment", "judg", WordPos::Noun),
     ("judgements", "judgement", "judg", WordPos::Noun),
     ("judgments", "judgment", "judg", WordPos::Noun),
+    // singular-looking plurals: series, species
+    ("series", "series", "ser", WordPos::Noun),
+    ("species", "species", "spec", WordPos::Noun),
 ];
 
 fn irregular(word: &str) -> Option<&'static (&'static str, &'static str, &'static str, WordPos)> {
@@ -667,7 +670,7 @@ pub fn lemma_of(word: &str, vocab: Option<&HashSet<String>>) -> String {
         if w.ends_with("ated") || w.ends_with("uted") || w.ends_with("ited") || w.ends_with("oted") {
             return w[..w.len() - 1].to_string();
         }
-        if w.ends_with("ived") || w.ends_with("osed") || w.ends_with("ured") || w.ends_with("ired") || w.ends_with("ored") || w.ends_with("ved") {
+        if w.ends_with("ived") || w.ends_with("osed") || w.ends_with("ured") || w.ends_with("ired") || w.ends_with("ored") || w.ends_with("ved") || w.ends_with("iled") {
             return w[..w.len() - 1].to_string();
         }
         if w.ends_with("ced") || w.ends_with("ged") || w.ends_with("ded") {

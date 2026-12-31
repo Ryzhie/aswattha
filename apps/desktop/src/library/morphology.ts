@@ -91,33 +91,73 @@ export function inferPos(word: string): Pos {
   return "other";
 }
 
-/** Map an inflected word to its lemma (base form). */
-export function lemmaOf(word: string): string {
+/** Map an inflected word to its lemma (base form). `vocab` breaks ties in favour of a candidate that exists in the vault. */
+export function lemmaOf(word: string, vocab?: Set<string>): string {
   const w = word.trim().toLowerCase();
   if (!w) return w;
   const irr = irregularOf(w);
   if (irr) return irr.lemma;
-  if (w.length > 4 && w.endsWith("ies") && !w.endsWith("eies")) return w.slice(0, -3) + "y";
+  const pick = (candidates: string[]): string | null => {
+    if (vocab) {
+      for (const c of candidates) if (vocab.has(c)) return c;
+    }
+    return null;
+  };
+  if (w.length > 4 && w.endsWith("ies") && !w.endsWith("eies")) {
+    const stem = w.slice(0, -3) + "y";
+    const hit = pick([stem, w.slice(0, -1) + "e"]);
+    return hit ?? stem;
+  }
   if (w.length > 4 && w.endsWith("ves")) {
     const leaf = w.slice(0, -3) + "f";
     const life = w.slice(0, -3) + "fe";
-    if (STOPWORDS.has(leaf) || STOPWORDS.has(life)) return leaf;
+    const hit = pick([leaf, life]);
+    if (hit) return hit;
   }
-  if (w.length > 4 && w.endsWith("sses")) return w.slice(0, -2);
-  if (w.length > 3 && w.endsWith("ses") && !w.endsWith("sses")) return w.slice(0, -1);
-  if (w.length > 3 && (w.endsWith("xes") || w.endsWith("zes") || w.endsWith("ches") || w.endsWith("shes"))) return w.slice(0, -2);
-  if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) return w.slice(0, -1);
-  if (w.length > 4 && w.endsWith("ied")) return w.slice(0, -3) + "y";
+  if (w.length > 4 && w.endsWith("sses")) {
+    const stem = w.slice(0, -2);
+    return pick([stem]) ?? stem;
+  }
+  if (w.length > 3 && w.endsWith("ses") && !w.endsWith("sses")) {
+    const stem = w.slice(0, -1);
+    return pick([stem]) ?? stem;
+  }
+  if (w.length > 3 && (w.endsWith("xes") || w.endsWith("zes") || w.endsWith("ches") || w.endsWith("shes"))) {
+    const stem = w.slice(0, -2);
+    return pick([stem]) ?? stem;
+  }
+  if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) {
+    const stem = w.slice(0, -1);
+    return pick([stem]) ?? stem;
+  }
+  if (w.length > 4 && w.endsWith("ied")) {
+    const stem = w.slice(0, -3) + "y";
+    return pick([stem]) ?? stem;
+  }
   if (w.length > 3 && w.endsWith("ed")) {
     const base = w.slice(0, -2);
-    if (base.length >= 2 && base[base.length - 1] === base[base.length - 2] && !"lsz".includes(base[base.length - 1])) return base.slice(0, -1);
-    if (w.endsWith("lled")) return base.slice(0, -1);
-    if (/(ised|ized|ated|uted|ited|oted|ived|osed|ured|ired|ored|ved|ced|ged|ded|sed|bled|pled|tled|dled|gled)$/.test(w) && !w.endsWith("ssed")) {
+    const cands: string[] = [];
+    if (base.length >= 2 && base[base.length - 1] === base[base.length - 2] && !"lsz".includes(base[base.length - 1])) {
+      cands.push(base.slice(0, -1));
+    }
+    if (w.endsWith("lled")) cands.push(base.slice(0, -1));
+    cands.push(base, base + "e");
+    const hit = pick(cands);
+    if (hit) return hit;
+    if (w.endsWith("ised") || w.endsWith("ized")) return w.slice(0, -1);
+    if (/(ated|uted|ited|oted)$/.test(w)) return w.slice(0, -1);
+    if (/(ived|osed|ured|ired|ored|ved|iled)$/.test(w)) return w.slice(0, -1);
+    if (/(ced|ged|ded)$/.test(w)) {
       if (w.endsWith("dded")) return base;
-      if (w.endsWith("used")) return w.endsWith("cused") || w.endsWith("gused") ? base : w.slice(0, -1);
       return w.slice(0, -1);
     }
-    if (w.endsWith("lled") || w.endsWith("pped") || w.endsWith("tted") || w.endsWith("nned") || w.endsWith("rred") || w.endsWith("gged") || w.endsWith("mmed")) {
+    if (w.endsWith("used")) {
+      if (w.endsWith("cused") || w.endsWith("gused")) return base;
+      return w.slice(0, -1);
+    }
+    if (w.endsWith("sed") && !w.endsWith("ssed")) return w.slice(0, -1);
+    if (/(bled|pled|tled|dled|gled)$/.test(w)) return w.slice(0, -1);
+    if (/(lled|pped|tted|nned|rred|gged|mmed)$/.test(w)) {
       const b = w.slice(0, -2);
       return b.slice(0, -1);
     }
@@ -125,16 +165,36 @@ export function lemmaOf(word: string): string {
   }
   if (w.length > 4 && w.endsWith("ing")) {
     const base = w.slice(0, -3);
-    if (base.length >= 2 && base[base.length - 1] === base[base.length - 2] && !"lsz".includes(base[base.length - 1])) return base.slice(0, -1);
-    if (/(ising|izing|ating|uting|iting|oting|iving|osing|uring|iring|oring|ving|cing|ging|bing|ding|ting|ning|sing)$/.test(w) && !w.endsWith("ssing")) {
-      return base + "e";
+    const cands: string[] = [];
+    if (base.length >= 2 && base[base.length - 1] === base[base.length - 2] && !"lsz".includes(base[base.length - 1])) {
+      cands.push(base.slice(0, -1));
     }
+    cands.push(base, base + "e");
+    const hit = pick(cands);
+    if (hit) return hit;
+    if (w.endsWith("ising") || w.endsWith("izing")) return base + "e";
+    if (/(ating|uting|iting|oting)$/.test(w)) return base + "e";
+    if (/(iving|osing|uring|iring|oring|ving)$/.test(w)) return base + "e";
+    if (/(cing|ging|bing|ding|ting|ning)$/.test(w)) return base + "e";
+    if (w.endsWith("sing") && !w.endsWith("ssing")) return base + "e";
     if (w.endsWith("ssing")) return base;
-    if (w.endsWith("lling") || w.endsWith("pping") || w.endsWith("tting") || w.endsWith("nning") || w.endsWith("rring") || w.endsWith("gging") || w.endsWith("mming")) {
-      return base.slice(0, -1);
-    }
+    if (/(lling|pping|tting|nning|rring|gging|mming)$/.test(w)) return base.slice(0, -1);
     return base;
   }
+  return w;
+}
+
+/** Strip possessives, keep alphabetic words of 3+ letters that are not stopwords. */
+export function cleanSurface(raw: string): string | null {
+  let w = raw.trim().toLowerCase();
+  for (const suffix of ["'s", "\u2019s", "'", "\u2019"]) {
+    if (w.endsWith(suffix)) {
+      w = w.slice(0, -suffix.length);
+      break;
+    }
+  }
+  if (w.length < 3 || !/^[a-z]+$/.test(w)) return null;
+  if (isStopword(w)) return null;
   return w;
 }
 
@@ -247,12 +307,24 @@ export function inflectionsOf(lemma: string, pos: Pos = inferPos(lemma)): string
   return out;
 }
 
+/** Strip fenced code, inline code, wiki-links and Markdown links so tokenising
+ * only sees prose words (matching the Rust tokenizer's word tokens). */
+function proseOnly(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/~~~[\s\S]*?~~~/g, " ")
+    .replace(/`[^`]*`/g, " ")
+    .replace(/!?\[\[[^\]]*\]\]/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, " ");
+}
+
 export function tokenize(text: string): string[] {
   const out: string[] = [];
-  const re = /[A-Za-z][A-Za-z'’-]*/g;
+  const re = /[A-Za-z][A-Za-z'\u2019]*/g;
+  const prose = proseOnly(text);
   let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
-    const w = m[0].toLowerCase().replace(/[’']/g, "'").replace(/^'+|'+$/g, "");
+  while ((m = re.exec(prose))) {
+    const w = m[0].toLowerCase().replace(/[\u2019]/g, "'").replace(/^'+|'+$/g, "");
     if (w) out.push(w);
   }
   return out;

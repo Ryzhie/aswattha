@@ -40,6 +40,8 @@ import { HoldButton } from "../history/HoldButton";
 import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
 import { LocalGraph } from "../note/LocalGraph";
+import { lexiconHighlight, lexiconRefresh } from "../editor/lexiconCm";
+import { useLexiconHighlight } from "../editor/lexiconDeco";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type {
@@ -244,6 +246,9 @@ function NoteRail({
 export function NoteEditor({ noteId, active }: { noteId: string; active: boolean }) {
   const app = useApp();
   const w12 = useW12();
+  const lx = useLexiconHighlight(active);
+  const lxRef = useRef(lx);
+  lxRef.current = lx;
   const appRef = useRef(app);
   appRef.current = app;
   const notesRef = useRef(app.notes);
@@ -466,6 +471,10 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         livePreview,
         livePreviewHandlers,
         linkShortcut(() => setLinkSignal((v) => v + 1)),
+        lexiconHighlight(
+          () => (lxRef.current.enabled ? lxRef.current.matcher : null),
+          (id) => lxRef.current.openWord(id),
+        ),
         placeholder("Start anywhere."),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !suppressRef.current) onChangeRef.current(u.state.doc.toString());
@@ -504,6 +513,12 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       }
     };
   }, [loaded, mode]);
+
+  // Re-decorate lexicon words when the index loads or the setting changes.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view) view.dispatch({ effects: lexiconRefresh.of(null) });
+  }, [lx.matcher]);
 
   // Re-evaluate wikilink resolution when the notes list changes.
   useEffect(() => {

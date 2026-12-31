@@ -21,6 +21,7 @@ export interface AppSettings {
   show_rail: boolean;
   link_autocomplete: boolean;
   embeds_live: boolean;
+  lexicon_highlight: boolean;
   auto_sync: boolean;
   metered_sync: boolean;
   github_repo: string;

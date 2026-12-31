@@ -39,6 +39,7 @@ pub struct AppSettings {
     pub show_rail: bool,
     pub link_autocomplete: bool,
     pub embeds_live: bool,
+    pub lexicon_highlight: bool,
     // Sync & GitHub
     pub auto_sync: bool,
     pub metered_sync: bool,
@@ -73,6 +74,7 @@ impl Default for AppSettings {
             show_rail: true,
             link_autocomplete: true,
             embeds_live: true,
+            lexicon_highlight: true,
             auto_sync: true,
             metered_sync: false,
             github_repo: String::new(),

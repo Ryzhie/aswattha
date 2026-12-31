@@ -6,6 +6,7 @@ import { GrowthChart, MasteryRing, errorText, fmtAgo, fmtNum, kindMeta, pct, REA
 import { Icon } from "../lib/icons";
 import type { Annotation, MirrorTerm, ReadingState, SourceDNA } from "../lib/types";
 import { useApp } from "../state/store";
+import { decoratePlain, useLexiconHighlight } from "../editor/lexiconDeco";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -88,6 +89,7 @@ interface SelectionState {
 
 export function SourceReader({ sourceId, active }: { sourceId: string; active: boolean }) {
   const app = useApp();
+  const lx = useLexiconHighlight(active);
   const detail = useLoader(() => app.backend.sourceGet(sourceId), [sourceId]);
   const [mirrorTick, setMirrorTick] = useState(0);
   const mirror = useLoader(() => app.backend.sourceMirror(sourceId), [sourceId, mirrorTick]);
@@ -464,6 +466,27 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                       >
                         {seg.text}
                       </mark>
+                    ) : lx.matcher ? (
+                      <span key={i}>
+                        {decoratePlain(seg.text, lx.matcher).map((p, j) =>
+                          p.term ? (
+                            <span
+                              key={j}
+                              className="lx-word"
+                              data-tip={lx.matcher!.tip(p.term)}
+                              data-lx={p.term.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                lx.openWord(p.term!.id);
+                              }}
+                            >
+                              {p.text}
+                            </span>
+                          ) : (
+                            <span key={j}>{p.text}</span>
+                          ),
+                        )}
+                      </span>
                     ) : (
                       <span key={i}>{seg.text}</span>
                     ),

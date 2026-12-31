@@ -415,6 +415,8 @@ const IRREGULAR: Record<string, IrregularEntry> = {
   "judgment": { lemma: "judgment", root: "judg", pos: "noun" },
   "judgements": { lemma: "judgement", root: "judg", pos: "noun" },
   "judgments": { lemma: "judgment", root: "judg", pos: "noun" },
+  "series": { lemma: "series", root: "ser", pos: "noun" },
+  "species": { lemma: "species", root: "spec", pos: "noun" },
 };
 
 export function irregularOf(word: string): IrregularEntry | undefined {

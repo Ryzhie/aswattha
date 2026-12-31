@@ -1,7 +1,8 @@
 //! Lexicon app-service methods.
 
 use aswattha_core::lexicon::{
-    LexiconLookupInput, LexiconOverview, LexiconReviewInput, WordCard,
+    LexiconGraph, LexiconIndexEntry, LexiconLookupInput, LexiconOverview, LexiconReviewInput,
+    WordCard,
 };
 
 use serde::Deserialize;
@@ -20,6 +21,13 @@ pub struct LexiconGlossInput {
     pub word_id: String,
     #[serde(default)]
     pub gloss: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LexiconIgnoreInput {
+    pub word_id: String,
+    #[serde(default)]
+    pub ignored: bool,
 }
 
 impl AppState {
@@ -45,5 +53,17 @@ impl AppState {
 
     pub fn lexicon_review(&self, input: LexiconReviewInput) -> AppResult<WordCard> {
         self.with_vault(|v| Ok(v.lexicon_review(input)?))
+    }
+
+    pub fn lexicon_set_ignored(&self, input: LexiconIgnoreInput) -> AppResult<WordCard> {
+        self.with_vault(|v| Ok(v.lexicon_set_ignored(&input.word_id, input.ignored)?))
+    }
+
+    pub fn lexicon_graph(&self) -> AppResult<LexiconGraph> {
+        self.with_vault(|v| Ok(v.lexicon_graph()?))
+    }
+
+    pub fn lexicon_index(&self) -> AppResult<Vec<LexiconIndexEntry>> {
+        self.with_vault(|v| Ok(v.lexicon_index()?))
     }
 }

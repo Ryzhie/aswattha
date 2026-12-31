@@ -18,6 +18,7 @@ pub mod doc;
 pub mod echo;
 pub mod embeds;
 pub mod error;
+pub mod etymology;
 pub mod fields;
 pub mod fractional;
 pub mod frontmatter;
@@ -73,10 +74,13 @@ pub use fields::{
     blocks_to_outline, parse_ocr_tsv, parse_sheet_text, render_sheet_outline, render_template_svg,
     CaptureSheet, ParsedSheet, SheetBlock, SheetLine, SheetPaper,
 };
+pub use etymology::{etymology_of, Etymology, EtymologyPart};
 pub use library::{BookCard, BookCollection, BookDetail, BookFilter, BookHighlight, BookLibrary, BookPatch, BookProgress, BookStatus, CoverData, ImportResult, NewHighlightInput};
 pub use lexicon::{
-    derive_mastery, Encounter, FamilyView, GrowthPoint, Lexicon, LexiconOverview, LexiconStats,
-    Mastery, ReviewState, WordCard, WordFamily, WordForm, WordOccurrence, WordSummary,
+    clean_surface, derive_mastery, Encounter, FamilyView, GrowthPoint, Lexicon, LexiconGraph,
+    LexiconGraphEdge, LexiconGraphNode, LexiconIndexEntry, LexiconOverview, LexiconStats, Mastery,
+    RelatedWord, ReviewState, WordCard, WordFamily, WordForm, WordLinks, WordOccurrence,
+    WordSummary,
 };
 pub use morphology::WordPos;
 pub use sources::{

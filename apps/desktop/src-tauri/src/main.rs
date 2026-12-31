@@ -16,7 +16,7 @@ use aswattha_app::books::{
 use aswattha_app::capture::{
     CaptureCommitInput, CaptureCommitResult, CaptureOcrInput, CaptureUpdateInput,
 };
-use aswattha_app::lexicon_api::{LexiconAddInput, LexiconGlossInput};
+use aswattha_app::lexicon_api::{LexiconAddInput, LexiconGlossInput, LexiconIgnoreInput};
 use aswattha_app::library::{
     AnnotationRef, ImportSourceInput, SourceReadingInput, UpdateAnnotationInput,
 };
@@ -34,7 +34,8 @@ use aswattha_core::library::{
     LibraryView as BookLibraryView, NewHighlightInput, ScanReport,
 };
 use aswattha_core::lexicon::{
-    GrowthPoint, LexiconLookupInput, LexiconOverview, LexiconReviewInput, WordCard,
+    GrowthPoint, LexiconGraph, LexiconIndexEntry, LexiconLookupInput, LexiconOverview,
+    LexiconReviewInput, WordCard,
 };
 use aswattha_core::model::{
     Backlink, BlockView, CommitResult, Fork, Graph, HistoryView, Lens, LinkRef, Moment, NoteAtView,
@@ -1395,6 +1396,24 @@ async fn lexicon_review(
     state.lexicon_review(input).map_err(err)
 }
 
+#[tauri::command]
+async fn lexicon_set_ignored(
+    state: State<'_, AppState>,
+    input: LexiconIgnoreInput,
+) -> Result<WordCard, String> {
+    state.lexicon_set_ignored(input).map_err(err)
+}
+
+#[tauri::command]
+async fn lexicon_graph(state: State<'_, AppState>) -> Result<LexiconGraph, String> {
+    state.lexicon_graph().map_err(err)
+}
+
+#[tauri::command]
+async fn lexicon_index(state: State<'_, AppState>) -> Result<Vec<LexiconIndexEntry>, String> {
+    state.lexicon_index().map_err(err)
+}
+
 // ----- W15: Field Sheets capture -------------------------------------------
 
 #[tauri::command]
@@ -1606,6 +1625,9 @@ fn main() {
             lexicon_add,
             lexicon_set_gloss,
             lexicon_review,
+            lexicon_set_ignored,
+            lexicon_graph,
+            lexicon_index,
             sheet_template,
             capture_ocr,
             capture_commit,

@@ -13,15 +13,22 @@ import type {
   CaptureSheet,
   CaptureUpdateInput,
   Encounter,
+  Etymology,
   FamilyView,
   GrowthPoint,
   ImportSourceInput,
   KeyPhrase,
   LexiconAddInput,
   LexiconGlossInput,
+  LexiconGraph,
+  LexiconGraphEdge,
+  LexiconGraphNode,
+  LexiconIgnoreInput,
+  LexiconIndexEntry,
   LexiconLookupInput,
   LexiconOverview,
   LexiconReviewInput,
+  RelatedWord,
   LibraryView,
   Mastery,
   MirrorContext,
@@ -51,10 +58,12 @@ import type {
   VocabularyFingerprint,
   WordCard,
   WordForm,
+  WordLinks,
   WordOccurrence,
   WordSummary,
 } from "../lib/types";
-import { familyRoot, inflectionsOf, inferPos, isStopword, lemmaOf, tokenize } from "./morphology";
+import { etymologyOf } from "./etymology";
+import { cleanSurface, familyRoot, inflectionsOf, inferPos, isStopword, lemmaOf, tokenize } from "./morphology";
 import { parseSheetText, renderSheetOutline, renderTemplateSvg, SAMPLE_SHEET_TEXT } from "./sheetTemplate";
 
 const DAY = 86_400_000;
@@ -107,6 +116,9 @@ type LibraryMethods = Pick<
   | "lexiconAdd"
   | "lexiconSetGloss"
   | "lexiconReview"
+  | "lexiconSetIgnored"
+  | "lexiconGraph"
+  | "lexiconIndex"
   | "sheetTemplate"
   | "captureOcr"
   | "captureCommit"
@@ -122,8 +134,21 @@ export function emptyLibraryBackend(): LibraryMethods {
   const emptyOverview: LexiconOverview = {
     words: [],
     families: [],
-    stats: { total_words: 0, total_families: 0, due_count: 0, source_words: 0, own_words: 0, by_mastery: {} },
+    stats: {
+      total_words: 0,
+      total_families: 0,
+      due_count: 0,
+      source_words: 0,
+      own_words: 0,
+      by_mastery: {},
+      auto_words: 0,
+      new_this_week: 0,
+      ignored_count: 0,
+      with_etymology: 0,
+      etymology_coverage: 0,
+    },
     due: [],
+    ignored: [],
     growth: [],
     updated_at: 0,
   };
@@ -154,6 +179,9 @@ export function emptyLibraryBackend(): LibraryMethods {
     lexiconAdd: async () => fail(),
     lexiconSetGloss: async () => fail(),
     lexiconReview: async () => fail(),
+    lexiconSetIgnored: async () => fail(),
+    lexiconGraph: async () => ({ nodes: [], edges: [] }),
+    lexiconIndex: async () => [],
     sheetTemplate: async () => renderTemplateSvg("a5"),
     captureOcr: async () => fail(),
     captureCommit: async () => fail(),
@@ -806,6 +834,7 @@ interface LexState {
   lookedUp: boolean;
   recalled: boolean;
   addedManually: boolean;
+  ignored?: boolean;
   review: ReviewState;
   encounters?: Encounter[];
 }
@@ -864,6 +893,7 @@ interface LexWordInternal {
   lookedUp: boolean;
   recalled: boolean;
   addedManually: boolean;
+  ignored: boolean;
   review: ReviewState;
 }
 
@@ -1120,7 +1150,6 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
     const noteNorms = new Map<string, Map<string, number>>();
     const noteBlockNorms = new Map<string, Map<string, Set<string>>>();
     const noteTexts = new Map<string, Map<string, string>>();
-    const sourceCandidateAll = new Set<string>();
     const sourceCandsByNote = new Map<string, string[]>();
 
     for (const note of notes) {
@@ -1130,7 +1159,9 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       for (const block of note.blocks) {
         texts.set(block.id, block.text);
         const set = new Set<string>();
-        for (const w of tokenize(block.text)) {
+        for (const raw of tokenize(block.text)) {
+          const w = cleanSurface(raw);
+          if (!w) continue;
           norms.set(w, (norms.get(w) ?? 0) + 1);
           set.add(w);
           vocab.add(w);
@@ -1150,12 +1181,13 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
         const phraseWords = new Set<string>();
         if (rec) for (const kp of rec.dna.key_phrases) for (const w of kp.words) phraseWords.add(w.toLowerCase());
         const cands = sourceCandidates(norms, phraseWords);
-        for (const c of cands.slice(0, 80)) sourceCandidateAll.add(c);
         sourceCandsByNote.set(note.id, cands);
+        for (const [n, c] of norms) sourceNorms.set(n, (sourceNorms.get(n) ?? 0) + c);
+      } else if (kind === "literature") {
+        // Literature notes feed the lexicon as source encounters, never as own usage.
         for (const [n, c] of norms) sourceNorms.set(n, (sourceNorms.get(n) ?? 0) + c);
       } else if (kind === "own") {
         for (const [n, c] of norms) {
-          if (isStopword(n) || n.length < 3) continue;
           ownNorms.set(n, (ownNorms.get(n) ?? 0) + c);
           const set = ownNormNotes.get(n) ?? new Set<string>();
           set.add(note.id);
@@ -1163,11 +1195,11 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
         }
       }
     }
-    // Literature notes don't contribute counts, but they do contribute vocab.
 
+    // Every content word in the vault is auto-discovered; manual/looked-up words stay too.
     const candidateSurfaces = new Set<string>();
     for (const w of ownNorms.keys()) candidateSurfaces.add(w);
-    for (const w of sourceCandidateAll) candidateSurfaces.add(w);
+    for (const w of sourceNorms.keys()) candidateSurfaces.add(w);
 
     const surfaceCounts = new Map<string, number>();
     for (const [n, c] of ownNorms) surfaceCounts.set(n, (surfaceCounts.get(n) ?? 0) + c);
@@ -1175,8 +1207,8 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
 
     const lemmaSurfaces = new Map<string, string[]>();
     for (const surface of candidateSurfaces) {
-      if (isStopword(surface)) continue;
-      const lemma = lemmaOf(surface);
+      if (isStopword(surface) || surface.length < 3 || !/^[a-z]+$/.test(surface)) continue;
+      const lemma = lemmaOf(surface, vocab);
       const list = lemmaSurfaces.get(lemma) ?? [];
       list.push(surface);
       lemmaSurfaces.set(lemma, list);
@@ -1224,7 +1256,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       }
       for (const note of notes) {
         const kind = noteKindOf(note);
-        if (kind !== "own" && kind !== "source") continue;
+        if (kind !== "own" && kind !== "source" && kind !== "literature") continue;
         const bn = noteBlockNorms.get(note.id)!;
         for (const [blockId, set] of bn) {
           let hit = false;
@@ -1245,6 +1277,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       const lookedUp = st?.lookedUp ?? false;
       const recalled = st?.recalled ?? false;
       const addedManually = st?.addedManually ?? false;
+      const ignored = st?.ignored ?? false;
       const gloss = st?.gloss ?? null;
       const useBlocks = useBlockKeys.size;
       const mastery = deriveMastery(useCount, useBlocks, lookedUp, recalled);
@@ -1276,6 +1309,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
         lookedUp,
         recalled,
         addedManually,
+        ignored,
         review,
       };
       words.push(internal);
@@ -1318,7 +1352,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       let added = 0;
       for (const surface of cands) {
         if (added >= 60) break;
-        const lemma = lemmaOf(surface);
+        const lemma = lemmaOf(surface, vocab);
         const wid = wordIdByLemma.get(lemma);
         if (!wid) continue;
         const key = `${wid}|source|${rec.source.id}`;
@@ -1363,6 +1397,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
 
   function summaryOf(w: LexWordInternal, now: number): WordSummary {
     const due = w.review.enabled && w.mastery !== "owned" && w.review.due_at <= now;
+    const etymology = etymologyOf(w.lemma);
     return {
       id: w.id,
       lemma: w.lemma,
@@ -1382,8 +1417,98 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       looked_up: w.lookedUp,
       recalled: w.recalled,
       added_manually: w.addedManually,
+      ignored: w.ignored,
+      auto_discovered: !w.addedManually && !w.lookedUp,
+      origin_hint: etymology?.hint ?? null,
+      etymology_confidence: etymology?.confidence ?? null,
       first_seen_at: w.firstSeenAt,
       last_used_at: w.lastUsedAt,
+    };
+  }
+
+  function blockSetsFor(lex: LexBuild): Map<string, { blocks: Set<string>; notes: Set<string> }> {
+    const surfaceToId = new Map<string, string>();
+    for (const w of lex.words) {
+      if (w.ignored) continue;
+      surfaceToId.set(w.lemma, w.id);
+      for (const f of w.forms) if (!surfaceToId.has(f.form)) surfaceToId.set(f.form, w.id);
+    }
+    const out = new Map<string, { blocks: Set<string>; notes: Set<string> }>();
+    for (const note of ctx.notes()) {
+      for (const block of note.blocks) {
+        for (const raw of tokenize(block.text)) {
+          const norm = cleanSurface(raw);
+          if (!norm) continue;
+          const wid = surfaceToId.get(norm);
+          if (!wid) continue;
+          let entry = out.get(wid);
+          if (!entry) {
+            entry = { blocks: new Set(), notes: new Set() };
+            out.set(wid, entry);
+          }
+          entry.blocks.add(`${note.id}|${block.id}`);
+          entry.notes.add(note.id);
+        }
+      }
+    }
+    return out;
+  }
+
+  function relatedWords(
+    targetId: string,
+    sets: Map<string, { blocks: Set<string>; notes: Set<string> }>,
+    summaries: Map<string, WordSummary>,
+  ): { cooccurring: RelatedWord[]; nearest: RelatedWord[] } {
+    const target = sets.get(targetId);
+    if (!target) return { cooccurring: [], nearest: [] };
+    const dfA = Math.max(1, target.blocks.size);
+    const all: RelatedWord[] = [];
+    for (const [wid, entry] of sets) {
+      if (wid === targetId) continue;
+      let sharedBlocks = 0;
+      for (const b of entry.blocks) if (target.blocks.has(b)) sharedBlocks++;
+      if (sharedBlocks === 0) continue;
+      const summary = summaries.get(wid);
+      if (!summary) continue;
+      let sharedNotes = 0;
+      for (const n of entry.notes) if (target.notes.has(n)) sharedNotes++;
+      const dfB = Math.max(1, entry.blocks.size);
+      all.push({ word: summary, shared_blocks: sharedBlocks, shared_notes: sharedNotes, score: sharedBlocks / Math.sqrt(dfA * dfB) });
+    }
+    const cooccurring = [...all]
+      .sort((a, b) => b.shared_blocks - a.shared_blocks || b.shared_notes - a.shared_notes || b.score - a.score || a.word.lemma.localeCompare(b.word.lemma))
+      .slice(0, 8);
+    const nearest = [...all]
+      .sort((a, b) => b.score - a.score || b.shared_blocks - a.shared_blocks || a.word.lemma.localeCompare(b.word.lemma))
+      .slice(0, 8);
+    return { cooccurring, nearest };
+  }
+
+  function linksFor(lex: LexBuild, w: LexWordInternal, etymology: Etymology | null, occurrences: WordOccurrence[]): WordLinks {
+    const now = ctx.now();
+    const visible = lex.words.filter((x) => !x.ignored);
+    const summaries = new Map<string, WordSummary>();
+    for (const x of visible) summaries.set(x.id, summaryOf(x, now));
+    const rootKey = etymology?.root_key ?? null;
+    let rootSiblings: WordSummary[] = [];
+    if (rootKey) {
+      rootSiblings = visible
+        .filter((x) => x.id !== w.id && etymologyOf(x.lemma)?.root_key === rootKey)
+        .map((x) => summaries.get(x.id)!)
+        .sort((a, b) => b.source_count + b.use_count - (a.source_count + a.use_count) || a.lemma.localeCompare(b.lemma))
+        .slice(0, 12);
+    }
+    const sets = blockSetsFor(lex);
+    const { cooccurring, nearest } = relatedWords(w.id, sets, summaries);
+    const notes = occurrences.filter((o) => o.note_kind === "own").slice(0, 12);
+    return {
+      root_key: rootKey,
+      root_form: etymology?.root_form ?? null,
+      root_meaning: etymology?.root_meaning ?? null,
+      root_siblings: rootSiblings,
+      cooccurring,
+      nearest,
+      notes,
     };
   }
 
@@ -1417,6 +1542,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
     const kindRank: Record<string, number> = { own: 0, literature: 1, source: 2 };
     occurrences.sort((a, b) => kindRank[a.note_kind] - kindRank[b.note_kind] || b.at - a.at);
     const encounters = lex.encounters.filter((e) => e.word_id === w.id).slice(0, 40);
+    const etymology = etymologyOf(w.lemma);
     return {
       word: summaryOf(w, now),
       family,
@@ -1424,6 +1550,8 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       occurrences,
       encounters,
       review: { ...w.review },
+      etymology,
+      links: linksFor(lex, w, etymology, occurrences),
     };
   }
 
@@ -1436,8 +1564,9 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       if (kind === "literature") continue;
       const seen = new Set<string>();
       for (const block of note.blocks) {
-        for (const w of tokenize(block.text)) {
-          if (isStopword(w)) continue;
+        for (const raw of tokenize(block.text)) {
+          const w = cleanSurface(raw);
+          if (!w) continue;
           if (kind === "own" && w.length >= 3) seen.add(w);
           if (kind === "source" && w.length >= 4) seen.add(w);
         }
@@ -1859,22 +1988,45 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
     async lexiconOverview(): Promise<LexiconOverview> {
       const now = ctx.now();
       const lex = buildLexicon(now);
-      const words = lex.words.map((w) => summaryOf(w, now)).sort((a, b) => b.mastery_index - a.mastery_index || b.use_count - a.use_count || a.lemma.localeCompare(b.lemma));
+      const words = lex.words
+        .filter((w) => !w.ignored)
+        .map((w) => summaryOf(w, now))
+        .sort((a, b) => b.source_count + b.use_count - (a.source_count + a.use_count) || a.lemma.localeCompare(b.lemma));
+      const visibleIds = new Set(words.map((w) => w.id));
+      const families: FamilyView[] = lex.families
+        .map((f) => {
+          const memberIds = f.member_ids.filter((id) => visibleIds.has(id));
+          const members = f.members.filter((_, i) => visibleIds.has(f.member_ids[i]));
+          return { id: f.id, root: f.root, members, member_ids: memberIds, size: memberIds.length };
+        })
+        .filter((f) => f.size > 0)
+        .sort((a, b) => b.size - a.size || a.root.localeCompare(b.root));
       const byMastery: Record<string, number> = {};
       for (const w of words) byMastery[w.mastery] = (byMastery[w.mastery] ?? 0) + 1;
       const due = words.filter((w) => w.due).sort((a, b) => a.due_at - b.due_at || a.lemma.localeCompare(b.lemma));
+      const weekStart = weekKey(now).start;
+      const withEtymology = words.filter((w) => w.origin_hint != null).length;
       return {
         words,
-        families: lex.families,
+        families,
         stats: {
           total_words: words.length,
-          total_families: lex.families.length,
+          total_families: families.length,
           due_count: due.length,
           source_words: words.filter((w) => w.source_count > 0).length,
           own_words: words.filter((w) => w.use_count > 0).length,
           by_mastery: byMastery,
+          auto_words: words.filter((w) => w.auto_discovered).length,
+          new_this_week: words.filter((w) => w.first_seen_at >= weekStart).length,
+          ignored_count: lex.words.filter((w) => w.ignored).length,
+          with_etymology: withEtymology,
+          etymology_coverage: words.length ? withEtymology / words.length : 0,
         },
         due,
+        ignored: lex.words
+          .filter((w) => w.ignored)
+          .map((w) => summaryOf(w, now))
+          .sort((a, b) => a.lemma.localeCompare(b.lemma)),
         growth: vocabularyGrowth(),
         updated_at: now,
       };
@@ -1983,6 +2135,94 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       const lex = buildLexicon(now);
       const w = lex.words.find((x) => x.id === target.id)!;
       return cardOf(lex, w, now);
+    },
+
+    async lexiconSetIgnored(input: LexiconIgnoreInput): Promise<WordCard> {
+      const now = ctx.now();
+      const lexBefore = buildLexicon(now);
+      const target = lexBefore.words.find((x) => x.id === input.word_id || x.lemma === input.word_id.toLowerCase());
+      if (!target) throw new Error(`word not found: ${input.word_id}`);
+      stateOf(target.lemma).ignored = input.ignored;
+      const lex = buildLexicon(now);
+      const w = lex.words.find((x) => x.id === target.id)!;
+      return cardOf(lex, w, now);
+    },
+
+    async lexiconIndex(): Promise<LexiconIndexEntry[]> {
+      const lex = buildLexicon(ctx.now());
+      return lex.words
+        .filter((w) => !w.ignored)
+        .map((w) => ({
+          id: w.id,
+          lemma: w.lemma,
+          forms: w.forms.map((f) => f.form),
+          gloss: w.gloss,
+          family_root: w.familyRoot,
+          origin_hint: etymologyOf(w.lemma)?.hint ?? null,
+        }));
+    },
+
+    async lexiconGraph(): Promise<LexiconGraph> {
+      const now = ctx.now();
+      const lex = buildLexicon(now);
+      const visible = lex.words
+        .filter((w) => !w.ignored)
+        .sort((a, b) => b.useCount + b.sourceCount - (a.useCount + a.sourceCount) || a.lemma.localeCompare(b.lemma))
+        .slice(0, 140);
+      const summaries = new Map<string, WordSummary>();
+      for (const w of visible) summaries.set(w.id, summaryOf(w, now));
+      const selected = new Set(visible.map((w) => w.id));
+      const nodes: LexiconGraphNode[] = [];
+      const edges: LexiconGraphEdge[] = [];
+      const familyCounts = new Map<string, { root: string; count: number }>();
+      const rootCounts = new Map<string, { form: string; meaning: string | null; count: number }>();
+      const wordRoots = new Map<string, string>();
+      for (const w of visible) {
+        nodes.push({
+          id: `w:${w.id}`,
+          label: w.lemma,
+          kind: "word",
+          mastery: w.mastery,
+          family_id: w.familyId,
+          size: 1,
+          hint: summaries.get(w.id)?.origin_hint ?? null,
+        });
+        const fam = familyCounts.get(w.familyId) ?? { root: w.familyRoot, count: 0 };
+        fam.count++;
+        familyCounts.set(w.familyId, fam);
+        const e = etymologyOf(w.lemma);
+        if (e?.root_key) {
+          const rk = e.root_key;
+          const entry = rootCounts.get(rk) ?? { form: e.root_form ?? rk, meaning: e.root_meaning ?? null, count: 0 };
+          entry.count++;
+          rootCounts.set(rk, entry);
+          wordRoots.set(w.id, rk);
+        }
+      }
+      for (const [fid, info] of familyCounts) {
+        if (info.count < 2) continue;
+        nodes.push({ id: `f:${fid}`, label: info.root, kind: "family", mastery: null, family_id: fid, size: info.count, hint: `${info.count} words in this family` });
+        for (const w of visible) if (w.familyId === fid) edges.push({ source: `w:${w.id}`, target: `f:${fid}`, kind: "family", weight: 1 });
+      }
+      for (const [rk, info] of rootCounts) {
+        if (info.count < 2) continue;
+        nodes.push({ id: `r:${rk}`, label: info.form, kind: "root", mastery: null, family_id: null, size: info.count, hint: info.meaning });
+        for (const w of visible) if (wordRoots.get(w.id) === rk) edges.push({ source: `w:${w.id}`, target: `r:${rk}`, kind: "root", weight: 1 });
+      }
+      const sets = blockSetsFor(lex);
+      const seenPairs = new Set<string>();
+      for (const w of visible) {
+        const { nearest } = relatedWords(w.id, sets, summaries);
+        for (const rel of nearest.slice(0, 3)) {
+          if (!selected.has(rel.word.id) || rel.word.id === w.id) continue;
+          const [a, b] = w.id < rel.word.id ? [w.id, rel.word.id] : [rel.word.id, w.id];
+          const key = `${a}|${b}`;
+          if (seenPairs.has(key)) continue;
+          seenPairs.add(key);
+          edges.push({ source: `w:${a}`, target: `w:${b}`, kind: "cooccur", weight: rel.score });
+        }
+      }
+      return { nodes, edges };
     },
 
     async sheetTemplate(paper): Promise<string> {
