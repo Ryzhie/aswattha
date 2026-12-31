@@ -155,6 +155,7 @@ fn sample_note(id: &str, anchor: Option<&str>) -> IndexedNote {
         updated_ms: 1_767_225_600_000,
         extra: BTreeMap::new(),
         moment_ms: vec![],
+        note_moment_ms: vec![],
         content_hash: "hash".into(),
         links: vec![IndexedLink {
             target_key: "target".into(),

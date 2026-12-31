@@ -1472,6 +1472,8 @@ impl Vault {
         let created = self.block_created_map()?;
         let texts = self.block_text_map()?;
         let clusters = detect_clusters(&bonds, &created, &texts);
+        self.index
+            .set_meta("bonds_clusters", &serde_json::to_string(&clusters)?)?;
         let same = bonds.iter().filter(|b| b.kind == BondKind::Bond).count();
         let similar = bonds.iter().filter(|b| b.kind == BondKind::Similar).count();
         let contrasts = bonds.iter().filter(|b| b.kind == BondKind::Contrasts).count();
@@ -1627,9 +1629,17 @@ impl Vault {
     pub(crate) fn attach_mind_to_graph(&mut self, mut graph: Graph) -> Result<Graph> {
         self.ensure_bonds()?;
         let bonds = read_all_bonds(&self.index.conn)?;
-        let created = self.block_created_map()?;
-        let texts = self.block_text_map()?;
-        let clusters = detect_clusters(&bonds, &created, &texts);
+        // Clusters only depend on bonds + block texts, so reuse the ones
+        // computed when the bonds were last built instead of re-running
+        // Louvain + keyword IDF on every graph export.
+        let clusters: Vec<Cluster> = match self.index.get_meta("bonds_clusters")? {
+            Some(raw) => serde_json::from_str(&raw).unwrap_or_default(),
+            None => {
+                let created = self.block_created_map()?;
+                let texts = self.block_text_map()?;
+                detect_clusters(&bonds, &created, &texts)
+            }
+        };
         let mut counts: BTreeMap<(String, String, String), usize> = BTreeMap::new();
         for b in &bonds {
             if b.from_note_id == b.to_note_id {

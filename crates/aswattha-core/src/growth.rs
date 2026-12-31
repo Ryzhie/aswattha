@@ -313,6 +313,14 @@ pub(crate) fn store_note_events(conn: &Connection, note: &IndexedNote) -> Result
     for at in edit_times {
         insert("note_edited", &format!("note:{}", note.id), at, serde_json::json!({}))?;
     }
+    for at in &note.note_moment_ms {
+        insert(
+            "note_moment",
+            &format!("note:{}", note.id),
+            *at,
+            serde_json::json!({}),
+        )?;
+    }
     for b in &note.block_texts {
         insert(
             "block_created",

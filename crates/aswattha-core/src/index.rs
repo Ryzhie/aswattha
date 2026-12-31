@@ -72,6 +72,8 @@ pub struct IndexedNote {
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
     /// Saved moment timestamps (block + note moments) for growth events.
     pub moment_ms: Vec<i64>,
+    /// Saved note-level version timestamps (used by the Home summary).
+    pub note_moment_ms: Vec<i64>,
     pub content_hash: String,
     pub links: Vec<IndexedLink>,
     pub blocks: Vec<IndexedBlock>,
@@ -766,6 +768,19 @@ impl Index {
             out.push(row?);
         }
         Ok(out)
+    }
+
+    /// Count saved note-level versions since `since_ms`, excluding source notes.
+    pub fn note_moments_since(&self, since_ms: i64) -> Result<usize> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM events e JOIN notes n ON n.id = e.note_id
+             WHERE e.kind = 'note_moment' AND e.at_ms >= ?1
+               AND COALESCE(n.note_type, '') != 'source'
+               AND n.path NOT LIKE 'notes/sources/%'",
+            params![since_ms],
+            |row| row.get(0),
+        )?;
+        Ok(n as usize)
     }
 
     pub fn all_note_info(&self) -> Result<Vec<NoteInfoRow>> {

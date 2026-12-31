@@ -2971,6 +2971,10 @@ impl Vault {
         self.attach_mind_to_graph(graph)
     }
 
+    pub fn note_moments_since(&self, since_ms: i64) -> Result<usize> {
+        self.index.note_moments_since(since_ms)
+    }
+
     pub fn backlinks(&mut self, note_query: &str) -> Result<Vec<Backlink>> {
         let id = self.resolve_note_id(note_query)?;
         let notes = self.index.all_notes()?;
@@ -3236,6 +3240,9 @@ impl Vault {
                 .filter(|t| t.kind == "tag" && !t.embedded)
                 .map(|t| t.norm.clone()),
         );
+        let mut note_moment_ms: Vec<i64> = doc.note_moments().iter().map(|m| m.created_at).collect();
+        note_moment_ms.sort_unstable();
+        note_moment_ms.dedup();
         Ok(IndexedNote {
             id: meta.id.clone(),
             path: meta.path.clone(),
@@ -3251,6 +3258,7 @@ impl Vault {
             updated_ms: meta.updated_ms,
             extra: meta.extra.clone(),
             moment_ms,
+            note_moment_ms,
             content_hash: sha256_hex(full.as_bytes()),
             links,
             blocks,

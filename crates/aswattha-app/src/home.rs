@@ -49,7 +49,11 @@ pub struct HomeSummary {
 /// (`fleeting` / `literature` / `developing` / `permanent` / `evergreen` /
 /// `archived`); anything else is a permanent note.
 pub fn note_state(meta: &NoteMeta) -> &'static str {
-    match meta.note_type.as_deref().map(str::trim) {
+    note_state_of(meta.note_type.as_deref())
+}
+
+fn note_state_of(note_type: Option<&str>) -> &'static str {
+    match note_type.map(str::trim) {
         Some("fleeting") => "fleeting",
         Some("literature") => "literature",
         Some("developing") => "developing",
@@ -104,53 +108,44 @@ pub fn summary_with_graph(
     let now = now_ms();
     let week_ago = now - WEEK_MS;
     let nodes: HashMap<&str, &GraphNode> = graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let versions_this_week = vault.note_moments_since(week_ago)?;
 
     let mut notes = 0usize;
     let mut written_this_week = 0usize;
     let mut new_this_week = 0usize;
-    let mut versions_this_week = 0usize;
     let mut activity: HashSet<NaiveDate> = HashSet::new();
     let mut week: Vec<String> = Vec::new();
     let mut last: Option<(i64, NoteSummary)> = None;
     let mut fleeting: Vec<(usize, i64, NoteSummary)> = Vec::new();
     let mut hubs: Vec<(usize, i64, NoteSummary)> = Vec::new();
 
-    for id in vault.all_doc_ids()? {
-        let Ok(doc) = vault.load_doc(&id) else {
-            continue;
-        };
-        let Ok(meta) = doc.meta() else {
-            continue;
-        };
-        if meta.note_type.as_deref() == Some("source") || meta.path.starts_with("notes/sources/") {
+    for summary in vault.list_notes()? {
+        if summary.note_type.as_deref() == Some("source") || summary.path.starts_with("notes/sources/") {
             continue;
         }
-        let summary = NoteSummary::from_meta(&meta, doc.order().len());
         notes += 1;
-        if meta.updated_ms >= week_ago {
+        if summary.updated_ms >= week_ago {
             written_this_week += 1;
         }
-        if meta.created_ms >= week_ago {
+        let created_ms = chrono::DateTime::parse_from_rfc3339(&summary.created)
+            .map(|d| d.timestamp_millis())
+            .unwrap_or(summary.updated_ms);
+        if created_ms >= week_ago {
             new_this_week += 1;
         }
-        versions_this_week += doc
-            .note_moments()
-            .iter()
-            .filter(|m| m.created_at >= week_ago)
-            .count();
-        if let Some(d) = local_date(meta.updated_ms) {
+        if let Some(d) = local_date(summary.updated_ms) {
             activity.insert(d);
         }
-        if last.as_ref().is_none_or(|(ms, _)| meta.updated_ms > *ms) {
-            last = Some((meta.updated_ms, summary.clone()));
+        if last.as_ref().is_none_or(|(ms, _)| summary.updated_ms > *ms) {
+            last = Some((summary.updated_ms, summary.clone()));
         }
-        let node = nodes.get(meta.id.as_str());
+        let node = nodes.get(summary.id.as_str());
         let links = node.map_or(0, |n| n.link_count + n.backlink_count);
-        let state = note_state(&meta);
+        let state = note_state_of(summary.note_type.as_deref());
         if state == "fleeting" {
-            fleeting.push((links, meta.updated_ms, summary.clone()));
+            fleeting.push((links, summary.updated_ms, summary));
         } else if state != "archived" {
-            hubs.push((links, meta.updated_ms, summary));
+            hubs.push((links, summary.updated_ms, summary));
         }
     }
 

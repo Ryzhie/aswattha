@@ -261,6 +261,7 @@ pub fn rebuild_echo(conn: &Connection) -> Result<usize> {
             updated_ms,
             extra: Default::default(),
             moment_ms: vec![],
+            note_moment_ms: vec![],
             content_hash: String::new(),
             links: vec![],
             blocks: vec![],
