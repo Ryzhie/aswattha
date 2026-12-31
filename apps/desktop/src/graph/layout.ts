@@ -7,7 +7,7 @@ import type { Graph, GraphEdge, GraphNode, NoteState, NoteSummary } from "../lib
 import { isRelationKind, relationInfo } from "../zettel/relationModel";
 
 export const REGION_COLORS = ["#5cc8ff", "#58e08c", "#ffc857", "#b78cff", "#ff7ab8", "#4d9dff", "#ff7a5c", "#e06cff", "#3fd4c4", "#9be564"];
-const FIELD_COLOR = "#b9c1e6";
+const FIELD_COLOR = "#c9c2b4";
 
 export interface LayoutNode {
   i: number;
@@ -291,7 +291,7 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
     edges.push({
       a,
       b,
-      color: rel ? rel.hex : bridge ? "#9aa0ff" : na.color,
+      color: rel ? rel.hex : bridge ? "#c9b48f" : na.color,
       alpha: rel ? (bridge ? 0.34 : 0.3) : bridge ? 0.2 : na.region === -1 ? 0.1 : 0.13,
       w: rel ? 1.05 : bridge ? 0.95 : 0.75,
       bridge,
@@ -307,7 +307,7 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[]): GraphLayout {
   const innerEdges = edges.filter((e) => !e.bridge && nodes[e.a].region >= 0).filter((_, i) => i % Math.max(1, Math.floor(edges.length / 8)) === 0).slice(0, 4);
   const fieldEdges = edges.filter((e) => nodes[e.a].region === -1 && nodes[e.b].region === -1).slice(0, 2);
   for (const e of [...bridgeEdges, ...innerEdges, ...fieldEdges]) {
-    pulses.push({ a: e.a, b: e.b, seed: rnd(), color: e.bridge ? "#9aa0ff" : nodes[e.a].color });
+    pulses.push({ a: e.a, b: e.b, seed: rnd(), color: e.bridge ? "#c9b48f" : nodes[e.a].color });
   }
 
   return { nodes, edges, pulses, regions, byId, minCreated, maxCreated };

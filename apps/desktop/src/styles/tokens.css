@@ -1,8 +1,9 @@
 /* ==========================================================================
-Aswattha design tokens — night (default) and day.
-Source: plans/aswattha-ui.md §A10 + rev 3 delta (§A2, §A4, §A1.4).
-One accent (indigo); the other hues are semantic roles only. The 12-hue
-Charm wheel is data colour: Canopy regions, block kinds, marks.
+Aswattha design tokens — night (Onyx default, Ink option) and day (paper).
+Source: plans/aswattha-ui.md §A10 + rev 3 delta (§A2, §A4, §A1.4) + W27 colour pass.
+Night is neutral black with warm-neutral inks; html[data-night="ink"] lifts it
+to soft charcoal. Accent presets are hue accents on the neutral base. The
+12-hue Charm wheel is data colour: Canopy regions, block kinds, marks.
 ========================================================================== */
 :root {
   --font-poster: "Basteleur", "Inter Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
@@ -16,20 +17,20 @@ Charm wheel is data colour: Canopy regions, block kinds, marks.
   --fs-body-lg: 16px; --fs-body: 14px; --fs-ui: 13px; --fs-label: 11.5px; --fs-micro: 10px; --fs-mono: 11px;
   --tr-poster: -.012em; --tr-display: -.03em; --tr-heading: -.018em; --tr-body: -.006em;
 
-  /* night — deep space, low-key light */
-  --bg-0: #07070c; --bg-1: #0d0d16; --bg-2: #11121d;
-  --panel: rgba(18, 19, 29, .74); --panel-solid: #12131d; --panel-soft: rgba(18, 19, 29, .52);
-  --raise: rgba(255, 255, 255, .05); --raise-2: rgba(255, 255, 255, .085);
-  --edge: rgba(255, 255, 255, .08); --edge-strong: rgba(255, 255, 255, .15); --edge-soft: rgba(255, 255, 255, .05);
-  --edge-hi: rgba(255, 255, 255, .07);
-  --ink: #eef0f7; --ink-2: #c9cddc; --dim: #9aa0b4; --faint: #6b7086; --ghost: #454a5e; --on-ink: #0b0c14;
-  --accent: #7c83ff; --accent-hi: #a9adff; --accent-soft: rgba(124, 131, 255, .15); --accent-line: rgba(124, 131, 255, .4);
-  --accent-glow: rgba(124, 131, 255, .45); --accent-bloom: rgba(124, 131, 255, .22); --on-accent: #07070c;
-  --sky: #5cc8ff; --green: #58e08c; --amber: #ffc857; --violet: #b78cff; --rose: #ff7ab8;
+  /* night — Onyx: true black, neutral glass, warm-neutral inks */
+  --bg-0: #050505; --bg-1: #0b0b0b; --bg-2: #121212;
+  --panel: rgba(18, 18, 18, .76); --panel-solid: #121212; --panel-soft: rgba(18, 18, 18, .54);
+  --raise: rgba(255, 250, 240, .055); --raise-2: rgba(255, 250, 240, .09);
+  --edge: rgba(255, 250, 240, .09); --edge-strong: rgba(255, 250, 240, .16); --edge-soft: rgba(255, 250, 240, .055);
+  --edge-hi: rgba(255, 250, 240, .075);
+  --ink: #f4f1eb; --ink-2: #d8d4cb; --dim: #a8a296; --faint: #8f897d; --ghost: #4c483f; --on-ink: #0b0a09;
+  --accent: #7c83ff; --accent-hi: #a9adff; --accent-soft: rgba(124, 131, 255, .15); --accent-line: rgba(124, 131, 255, .42);
+  --accent-glow: rgba(124, 131, 255, .45); --accent-bloom: rgba(124, 131, 255, .22); --on-accent: #050505;
+  --sky: #5cc8ff; --green: #58e08c; --amber: #ffc857; --violet: #b78cff; --rose: #ff7ab8; --emerald: #58e08c;
   --sky-soft: rgba(92, 200, 255, .13); --green-soft: rgba(88, 224, 140, .13); --amber-soft: rgba(255, 200, 87, .13);
-  --violet-soft: rgba(183, 140, 255, .14); --rose-soft: rgba(255, 122, 184, .13);
+  --violet-soft: rgba(183, 140, 255, .14); --rose-soft: rgba(255, 122, 184, .13); --emerald-soft: rgba(88, 224, 140, .13);
   --sky-line: rgba(92, 200, 255, .34); --green-line: rgba(88, 224, 140, .34); --amber-line: rgba(255, 200, 87, .36);
-  --violet-line: rgba(183, 140, 255, .36); --rose-line: rgba(255, 122, 184, .34);
+  --violet-line: rgba(183, 140, 255, .36); --rose-line: rgba(255, 122, 184, .34); --emerald-line: rgba(88, 224, 140, .34);
 
   /* Charm wheel — 12 curated hues (framework §16.1); data only, never chrome */
   --charm-hotpink: #ff5fa2; --charm-coral: #ff7a5c; --charm-amber: #ffc857; --charm-lime: #9be564;
@@ -46,24 +47,24 @@ Charm wheel is data colour: Canopy regions, block kinds, marks.
   --h-sm: 28px; --h-md: 32px; --h-lg: 36px;
   --ease: cubic-bezier(.22, 1, .36, 1); --ease-move: cubic-bezier(.45, 0, .15, 1);
   --t-1: 120ms; --t-2: 180ms; --t-3: 240ms; --t-4: 400ms;
-  --shadow-pop: 0 28px 70px -24px rgba(0, 0, 0, .85), 0 0 0 1px rgba(255, 255, 255, .05);
-  --shadow-card: 0 12px 34px -18px rgba(0, 0, 0, .7);
-  --shadow-soft: 0 8px 22px -12px rgba(0, 0, 0, .7);
+  --shadow-pop: 0 28px 70px -24px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 250, 240, .06);
+  --shadow-card: 0 12px 34px -18px rgba(0, 0, 0, .8);
+  --shadow-soft: 0 8px 22px -12px rgba(0, 0, 0, .8);
   --titlebar-h: 42px; --statusbar-h: 28px; --sidebar-w: 240px; --rail-w: 300px;
-  --dot: rgba(255, 255, 255, .075); --grain-op: .045;
-  --aurora-1: rgba(124, 131, 255, .16); --aurora-2: rgba(92, 200, 255, .085); --aurora-3: rgba(183, 140, 255, .11);
-  --chrome: rgba(9, 9, 15, .88); --sb-bg: rgba(9, 9, 15, .52); --scrim: rgba(3, 3, 8, .6);
-  --mark-bg: rgba(124, 131, 255, .22);
+  --dot: rgba(255, 250, 240, .07); --grain-op: .038;
+  /* canvas: flat neutral base; no washes or blobs behind content */
+  --chrome: rgba(7, 7, 7, .9); --sb-bg: rgba(7, 7, 7, .55); --scrim: rgba(0, 0, 0, .68);
+  --mark-bg: rgba(124, 131, 255, .24);
 
-  /* liquid glass material (§A4, rev 3) — night; data-glass overrides in glass.css */
-  --glass-tint: rgba(20, 22, 36, .52);
-  --glass-tint-strong: rgba(18, 20, 33, .68);
-  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, .09) 0%, rgba(255, 255, 255, .028) 34%, rgba(255, 255, 255, 0) 58%);
-  --glass-blur: 22px; --glass-sat: 1.5; --glass-bright: 1.06;
-  --glass-rim: rgba(255, 255, 255, .17); --glass-rim-2: rgba(255, 255, 255, .05);
-  --glass-spec: rgba(255, 255, 255, .55); --glass-glow: rgba(255, 255, 255, .10);
-  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .28);
-  --glass-shadow: 0 24px 56px -26px rgba(0, 0, 0, .82), 0 2px 10px rgba(0, 0, 0, .38);
+  /* liquid glass material (§A4, rev 3) — night Onyx: neutral black glass */
+  --glass-tint: rgba(18, 18, 18, .58);
+  --glass-tint-strong: rgba(18, 18, 18, .76);
+  --glass-fill: linear-gradient(180deg, rgba(255, 250, 240, .075) 0%, rgba(255, 250, 240, .024) 34%, rgba(255, 250, 240, 0) 58%);
+  --glass-blur: 22px; --glass-sat: 1.25; --glass-bright: 1.04;
+  --glass-rim: rgba(255, 250, 240, .15); --glass-rim-2: rgba(255, 250, 240, .05);
+  --glass-spec: rgba(255, 252, 246, .5); --glass-glow: rgba(255, 252, 246, .08); --glass-spec-2: rgba(255, 252, 246, .14);
+  --glass-inset: inset 0 1px 0 rgba(255, 252, 246, .12), inset 0 -1px 0 rgba(0, 0, 0, .32);
+  --glass-shadow: 0 24px 56px -26px rgba(0, 0, 0, .9), 0 2px 10px rgba(0, 0, 0, .42);
   --glass-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/></svg>");
 
   /* content zoom + legacy glass multiplier */
@@ -71,43 +72,77 @@ Charm wheel is data colour: Canopy regions, block kinds, marks.
 
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px; --s-16: 64px;
 }
-html[data-theme="day"] {
-  --bg-0: #F1F5FB; --bg-1: #E9EEF7; --bg-2: #FFFFFF;
-  --panel: rgba(255, 255, 255, .9); --panel-solid: #FFFFFF; --panel-soft: rgba(255, 255, 255, .68);
-  --raise: rgba(11, 18, 32, .045); --raise-2: rgba(11, 18, 32, .08);
-  --edge: #E3E9F2; --edge-strong: #D5DEEA; --edge-soft: #EDF1F7; --edge-hi: rgba(255, 255, 255, .95);
-  --ink: #0B1220; --ink-2: #1E293B; --dim: #64748B; --faint: #8A97AB; --ghost: #B6C2D4; --on-ink: #FFFFFF;
-  --accent: #4F55E0; --accent-hi: #3D43CC; --accent-soft: rgba(79, 85, 224, .09); --accent-line: rgba(79, 85, 224, .38);
-  --accent-glow: rgba(79, 85, 224, .20); --accent-bloom: rgba(79, 85, 224, .14); --on-accent: #FFFFFF;
-  --sky: #0E8FD0; --green: #0F9D58; --amber: #B87500; --violet: #7A4FD8; --rose: #C93B7E;
-  --sky-soft: rgba(14, 143, 208, .09); --green-soft: rgba(15, 157, 88, .09); --amber-soft: rgba(184, 117, 0, .09);
-  --violet-soft: rgba(122, 79, 216, .09); --rose-soft: rgba(201, 59, 126, .09);
-  --sky-line: rgba(14, 143, 208, .28); --green-line: rgba(15, 157, 88, .28); --amber-line: rgba(184, 117, 0, .28);
-  --violet-line: rgba(122, 79, 216, .28); --rose-line: rgba(201, 59, 126, .28);
-  --teal: #0E8A80; --teal-soft: rgba(14, 138, 128, .09); --teal-line: rgba(14, 138, 128, .28);
-  --shadow-pop: 0 28px 70px -28px rgba(15, 23, 42, .28), 0 0 0 1px rgba(15, 23, 42, .04);
-  --shadow-card: 0 12px 30px -18px rgba(15, 23, 42, .18);
-  --shadow-soft: 0 6px 16px -10px rgba(15, 23, 42, .18);
-  --dot: rgba(11, 18, 32, .10); --grain-op: .022;
-  --aurora-1: rgba(79, 85, 224, .08); --aurora-2: rgba(14, 143, 208, .05); --aurora-3: rgba(122, 79, 216, .06);
-  --chrome: rgba(255, 255, 255, .84); --sb-bg: rgba(255, 255, 255, .58); --scrim: rgba(15, 23, 42, .3);
-  --mark-bg: rgba(79, 85, 224, .14);
-  --glass-tint: rgba(255, 255, 255, .58);
-  --glass-tint-strong: rgba(255, 255, 255, .78);
-  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .2) 34%, rgba(255, 255, 255, 0) 58%);
-  --glass-rim: rgba(15, 23, 42, .10); --glass-rim-2: rgba(15, 23, 42, .04);
-  --glass-spec: rgba(255, 255, 255, .95); --glass-glow: rgba(255, 255, 255, .55);
-  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(15, 23, 42, .05);
-  --glass-shadow: 0 22px 50px -28px rgba(15, 23, 42, .32), 0 2px 8px rgba(15, 23, 42, .06);
+
+/* night — Ink: soft charcoal finish; still neutral, never violet */
+html[data-theme="night"][data-night="ink"] {
+  --bg-0: #0f0f0e; --bg-1: #151514; --bg-2: #1c1c1a;
+  --panel: rgba(28, 28, 26, .76); --panel-solid: #1c1c1a; --panel-soft: rgba(28, 28, 26, .54);
+  --raise: rgba(255, 250, 240, .06); --raise-2: rgba(255, 250, 240, .1);
+  --edge: rgba(255, 250, 240, .1); --edge-strong: rgba(255, 250, 240, .18); --edge-soft: rgba(255, 250, 240, .06);
+  --edge-hi: rgba(255, 250, 240, .08);
+  --chrome: rgba(15, 15, 14, .9); --sb-bg: rgba(15, 15, 14, .58); --scrim: rgba(4, 4, 4, .66);
+  --glass-tint: rgba(28, 28, 26, .6);
+  --glass-tint-strong: rgba(26, 26, 24, .78);
+  --glass-fill: linear-gradient(180deg, rgba(255, 250, 240, .08) 0%, rgba(255, 250, 240, .026) 34%, rgba(255, 250, 240, 0) 58%);
+  --glass-rim: rgba(255, 250, 240, .17); --glass-rim-2: rgba(255, 250, 240, .055);
+  --glass-inset: inset 0 1px 0 rgba(255, 252, 246, .13), inset 0 -1px 0 rgba(0, 0, 0, .3);
+  --glass-shadow: 0 24px 56px -26px rgba(0, 0, 0, .86), 0 2px 10px rgba(0, 0, 0, .4);
 }
 
-/* Accent presets (Settings → Appearance). Indigo is the default in :root. */
-html[data-accent="sky"] { --accent: #5cc8ff; --accent-hi: #9fe0ff; --accent-soft: rgba(92, 200, 255, .14); --accent-line: rgba(92, 200, 255, .42); --accent-glow: rgba(92, 200, 255, .45); --accent-bloom: rgba(92, 200, 255, .2); --aurora-1: rgba(92, 200, 255, .14); }
-html[data-accent="violet"] { --accent: #b78cff; --accent-hi: #d4bcff; --accent-soft: rgba(183, 140, 255, .15); --accent-line: rgba(183, 140, 255, .44); --accent-glow: rgba(183, 140, 255, .45); --accent-bloom: rgba(183, 140, 255, .2); --aurora-1: rgba(183, 140, 255, .16); }
-html[data-accent="amber"] { --accent: #ffc857; --accent-hi: #ffdc94; --accent-soft: rgba(255, 200, 87, .14); --accent-line: rgba(255, 200, 87, .44); --accent-glow: rgba(255, 200, 87, .42); --accent-bloom: rgba(255, 200, 87, .2); --aurora-1: rgba(255, 200, 87, .12); }
-html[data-theme="day"][data-accent="sky"] { --accent: #0E8FD0; --accent-hi: #0B74AA; --accent-soft: rgba(14, 143, 208, .09); --accent-line: rgba(14, 143, 208, .38); --accent-glow: rgba(14, 143, 208, .2); --accent-bloom: rgba(14, 143, 208, .14); }
-html[data-theme="day"][data-accent="violet"] { --accent: #7A4FD8; --accent-hi: #5F38B8; --accent-soft: rgba(122, 79, 216, .09); --accent-line: rgba(122, 79, 216, .38); --accent-glow: rgba(122, 79, 216, .2); --accent-bloom: rgba(122, 79, 216, .14); }
-html[data-theme="day"][data-accent="amber"] { --accent: #B87500; --accent-hi: #8F5A00; --accent-soft: rgba(184, 117, 0, .09); --accent-line: rgba(184, 117, 0, .38); --accent-glow: rgba(184, 117, 0, .2); --accent-bloom: rgba(184, 117, 0, .14); }
+/* day — paper: warm off-white stock, brown-grey inks, warm shadows */
+html[data-theme="day"] {
+  --bg-0: #f5f1e8; --bg-1: #f8f5ee; --bg-2: #fffdf8;
+  --panel: rgba(255, 253, 248, .9); --panel-solid: #fffdf8; --panel-soft: rgba(255, 253, 248, .66);
+  --raise: rgba(60, 48, 30, .05); --raise-2: rgba(60, 48, 30, .09);
+  --edge: #e4dccd; --edge-strong: #d6cbb8; --edge-soft: #ede6d9; --edge-hi: rgba(255, 253, 247, .95);
+  --ink: #1a1712; --ink-2: #3a342b; --dim: #5a5246; --faint: #6a6052; --ghost: #b9ad99; --on-ink: #fffdf8;
+  --accent: #4F55E0; --accent-hi: #3D43CC; --accent-soft: rgba(79, 85, 224, .09); --accent-line: rgba(79, 85, 224, .38);
+  --accent-glow: rgba(79, 85, 224, .20); --accent-bloom: rgba(79, 85, 224, .14); --on-accent: #fffdf8;
+  --sky: #096590; --green: #0A6E3E; --amber: #8F5A00; --violet: #5F38B8; --rose: #A82860; --emerald: #0B6E4C;
+  --sky-soft: rgba(9, 101, 144, .10); --green-soft: rgba(10, 110, 62, .10); --amber-soft: rgba(143, 90, 0, .10);
+  --violet-soft: rgba(95, 56, 184, .10); --rose-soft: rgba(168, 40, 96, .10); --emerald-soft: rgba(11, 110, 76, .10);
+  --sky-line: rgba(9, 101, 144, .32); --green-line: rgba(10, 110, 62, .32); --amber-line: rgba(143, 90, 0, .34);
+  --violet-line: rgba(95, 56, 184, .32); --rose-line: rgba(168, 40, 96, .32); --emerald-line: rgba(11, 110, 76, .30);
+  --teal: #0A625D; --teal-soft: rgba(10, 98, 93, .10); --teal-line: rgba(10, 98, 93, .30);
+  --shadow-pop: 0 28px 70px -28px rgba(70, 55, 35, .26), 0 0 0 1px rgba(70, 55, 35, .05);
+  --shadow-card: 0 12px 30px -18px rgba(70, 55, 35, .20);
+  --shadow-soft: 0 6px 16px -10px rgba(70, 55, 35, .18);
+  --dot: rgba(60, 48, 30, .12); --grain-op: .035;
+  /* paper: warm stock, no washes; richness from tone + grain */
+  --chrome: rgba(250, 247, 240, .86); --sb-bg: rgba(250, 247, 240, .58); --scrim: rgba(40, 32, 20, .32);
+  --mark-bg: rgba(79, 85, 224, .14);
+  --glass-tint: rgba(252, 248, 240, .62);
+  --glass-tint-strong: rgba(253, 250, 243, .82);
+  --glass-fill: linear-gradient(180deg, rgba(255, 253, 247, .6) 0%, rgba(255, 252, 244, .22) 34%, rgba(255, 252, 244, 0) 58%);
+  --glass-sat: 1.15; --glass-bright: 1.02;
+  --glass-rim: rgba(96, 78, 50, .14); --glass-rim-2: rgba(96, 78, 50, .06);
+  --glass-spec: rgba(255, 253, 247, .95); --glass-glow: rgba(255, 252, 244, .6); --glass-spec-2: rgba(255, 253, 247, .55);
+  --glass-inset: inset 0 1px 0 rgba(255, 253, 247, .9), inset 0 -1px 0 rgba(96, 78, 50, .06);
+  --glass-shadow: 0 22px 50px -28px rgba(70, 55, 35, .30), 0 2px 8px rgba(70, 55, 35, .07);
+}
+
+/* Accent presets (Settings → Appearance). Indigo is the default in :root and day.
+   Night presets carry the hue glow; day keeps the warm paper light field. */
+html[data-theme="night"][data-accent="sky"] { --accent: #5cc8ff; --accent-hi: #9fe0ff; --accent-soft: rgba(92, 200, 255, .14); --accent-line: rgba(92, 200, 255, .42); --accent-glow: rgba(92, 200, 255, .45); --accent-bloom: rgba(92, 200, 255, .2); }
+html[data-theme="night"][data-accent="violet"] { --accent: #b78cff; --accent-hi: #d4bcff; --accent-soft: rgba(183, 140, 255, .15); --accent-line: rgba(183, 140, 255, .44); --accent-glow: rgba(183, 140, 255, .45); --accent-bloom: rgba(183, 140, 255, .2); }
+html[data-theme="night"][data-accent="amber"] { --accent: #ffc857; --accent-hi: #ffdc94; --accent-soft: rgba(255, 200, 87, .14); --accent-line: rgba(255, 200, 87, .44); --accent-glow: rgba(255, 200, 87, .42); --accent-bloom: rgba(255, 200, 87, .2); }
+html[data-theme="night"][data-accent="emerald"] { --accent: #58e08c; --accent-hi: #9af0bd; --accent-soft: rgba(88, 224, 140, .14); --accent-line: rgba(88, 224, 140, .42); --accent-glow: rgba(88, 224, 140, .4); --accent-bloom: rgba(88, 224, 140, .2); }
+html[data-theme="night"][data-accent="rose"] { --accent: #ff7ab8; --accent-hi: #ffa9d0; --accent-soft: rgba(255, 122, 184, .14); --accent-line: rgba(255, 122, 184, .42); --accent-glow: rgba(255, 122, 184, .4); --accent-bloom: rgba(255, 122, 184, .2); }
+html[data-theme="day"][data-accent="sky"] { --accent: #0B74AA; --accent-hi: #096590; --accent-soft: rgba(11, 116, 170, .10); --accent-line: rgba(11, 116, 170, .38); --accent-glow: rgba(11, 116, 170, .2); --accent-bloom: rgba(11, 116, 170, .14); }
+html[data-theme="day"][data-accent="violet"] { --accent: #5F38B8; --accent-hi: #4C2C99; --accent-soft: rgba(95, 56, 184, .10); --accent-line: rgba(95, 56, 184, .38); --accent-glow: rgba(95, 56, 184, .2); --accent-bloom: rgba(95, 56, 184, .14); }
+html[data-theme="day"][data-accent="amber"] { --accent: #8F5A00; --accent-hi: #7A4C00; --accent-soft: rgba(143, 90, 0, .10); --accent-line: rgba(143, 90, 0, .38); --accent-glow: rgba(143, 90, 0, .2); --accent-bloom: rgba(143, 90, 0, .14); }
+html[data-theme="day"][data-accent="emerald"] { --accent: #0B6E4C; --accent-hi: #095A3E; --accent-soft: rgba(11, 110, 76, .1); --accent-line: rgba(11, 110, 76, .36); --accent-glow: rgba(11, 110, 76, .2); --accent-bloom: rgba(11, 110, 76, .14); }
+html[data-theme="day"][data-accent="rose"] { --accent: #A82860; --accent-hi: #8C1F50; --accent-soft: rgba(168, 40, 96, .1); --accent-line: rgba(168, 40, 96, .36); --accent-glow: rgba(168, 40, 96, .2); --accent-bloom: rgba(168, 40, 96, .14); }
+
+/* Increased contrast: stronger hairlines and lifted muted inks */
+@media (prefers-contrast: more) {
+  :root { --dim: #c6c0b4; --faint: #a8a296; --edge: rgba(255, 250, 240, .18); --edge-strong: rgba(255, 250, 240, .3); --glass-rim: rgba(255, 250, 240, .32); }
+  html[data-theme="day"] { --dim: #443d33; --faint: #554d42; --edge: #cdc1ac; --edge-strong: #b8ab95; --glass-rim: rgba(96, 78, 50, .34); }
+}
+/* Reduced transparency: glass falls back to opaque paper / black */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme] { --glass-tint: var(--panel-solid); --glass-tint-strong: var(--panel-solid); }
+}
 
 /* Content zoom steps (app-level; chrome stays fixed) */
 html[data-zoom="90"] { --zoom: .9; }

@@ -43,10 +43,10 @@ interface Palette {
 }
 
 const FALLBACK_PALETTE: Palette = {
-  ink: "#eef0f7",
-  dim: "#9aa0b4",
-  faint: "#6b7086",
-  panel: "#12131d",
+  ink: "#f4f1eb",
+  dim: "#a8a296",
+  faint: "#8f897d",
+  panel: "#121212",
   fontSans: '"Inter", system-ui, sans-serif',
   fontMono: '"JetBrains Mono", ui-monospace, monospace',
 };
@@ -58,13 +58,15 @@ const DAY_MAP: Record<string, string> = {
   "#b78cff": "#7A52D6",
   "#ff7ab8": "#CF4A8C",
   "#7c83ff": "#4F55E0",
-  "#6f7489": "#6F7489",
+  "#6f7489": "#7e786d",
   "#3fd4c4": "#0E8A80",
   "#ff7a5c": "#C9502F",
   "#e06cff": "#A63FC7",
   "#4d9dff": "#2563EB",
-  "#9aa0ff": "#4F55E0",
-  "#b9c1e6": "#8B97B5",
+  "#9aa0ff": "#9a7f4f",
+  "#c9b48f": "#9a7f4f",
+  "#c9c2b4": "#8a8172",
+  "#b9c1e6": "#8a8172",
 };
 
 function dayCol(hex: string, day: boolean): string {
@@ -312,7 +314,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.arc(p.x, p.y, 5.6, 0, Math.PI * 2);
     ctx.stroke();
     if (isHover(n.id)) {
-      ctx.strokeStyle = day ? "#0B1220" : "#ffffff";
+      ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 8.2, 0, Math.PI * 2);
@@ -334,7 +336,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.arc(p.x, p.y, 8.4, 0, Math.PI * 2);
     ctx.stroke();
     if (isHover(n.id)) {
-      ctx.strokeStyle = day ? "#0B1220" : "#ffffff";
+      ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 11.6, 0, Math.PI * 2);
@@ -349,7 +351,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.arc(c.x, c.y, 9.5, 0, Math.PI * 2);
     ctx.fill();
     if (!day) {
-      ctx.fillStyle = "rgba(255,255,255,.42)";
+      ctx.fillStyle = "rgba(255,252,246,.42)";
       ctx.beginPath();
       ctx.arc(c.x, c.y, 3.4, 0, Math.PI * 2);
       ctx.fill();
@@ -359,13 +361,13 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.beginPath();
     ctx.arc(c.x, c.y, 13.5, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = rgba(day ? "#0B1220" : "#ffffff", day ? 0.18 : 0.22);
+    ctx.strokeStyle = rgba(day ? "#1a1712" : "#f4f1eb", 0.22);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(c.x, c.y, 17, 0, Math.PI * 2);
     ctx.stroke();
     if (isHover(nh.centre.id)) {
-      ctx.strokeStyle = day ? "#0B1220" : "#ffffff";
+      ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(c.x, c.y, 20.5, 0, Math.PI * 2);

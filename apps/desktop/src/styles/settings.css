@@ -40,7 +40,7 @@ html { --font-scale: 1; }
   box-shadow: inset 0 1px 0 var(--edge-hi), 0 2px 6px rgba(0, 0, 0, .35);
   font-weight: 600;
 }
-html[data-theme="day"] .seg button.on { background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
+html[data-theme="day"] .seg button.on { background: #fffdf8; box-shadow: 0 1px 3px rgba(70, 55, 35, .14); }
 .seg button:disabled { opacity: .5; cursor: default; }
 
 .switch {
@@ -54,7 +54,7 @@ html[data-theme="day"] .seg button.on { background: #fff; box-shadow: 0 1px 3px 
   transition: transform var(--t-2) var(--ease), background var(--t-2) var(--ease);
 }
 .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent-line); }
-.switch[aria-checked="true"]::after { transform: translateX(14px); background: #fff; }
+.switch[aria-checked="true"]::after { transform: translateX(14px); background: #fffdf8; }
 .switch:disabled { opacity: .5; cursor: default; }
 
 .inline-code {
@@ -113,7 +113,7 @@ html[data-theme="day"] .seg button.on { background: #fff; box-shadow: 0 1px 3px 
 
 
 }
-html[data-theme="day"] .s-card { background: rgba(255, 255, 255, .86); box-shadow: inset 0 1px 0 #fff, 0 8px 22px -16px rgba(15, 23, 42, .18); }
+html[data-theme="day"] .s-card { background: rgba(255, 253, 248, .88); box-shadow: inset 0 1px 0 #fffdf8, 0 8px 22px -16px rgba(70, 55, 35, .18); }
 .s-card > .srow-s:first-child { border-top: 0; }
 .s-card > .kv:first-child { border-top: 0; }
 .s-card .srow-s { padding: 13px 0; }
@@ -140,11 +140,10 @@ html[data-theme="day"] .s-card { background: rgba(255, 255, 255, .86); box-shado
 }
 .glance p i {
   width: 6px; height: 6px; border-radius: 50%; background: var(--green); margin-top: 8px; flex: none;
-  box-shadow: 0 0 8px rgba(88, 224, 140, .7);
 }
 .glance p i.amber { background: var(--amber); box-shadow: none; }
 .glance p i.rose { background: var(--rose); box-shadow: none; }
-.glance p i.accent { background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); }
+.glance p i.accent { background: var(--accent); }
 .glance p b { color: var(--ink); font-weight: 600; }
 html[data-theme="day"] .glance p i { box-shadow: none; }
 
@@ -222,7 +221,7 @@ html[data-theme="day"] .glance p i { box-shadow: none; }
 .gh-repo { font: 600 14px/1.2 var(--font-mono); color: var(--ink); word-break: break-all; }
 .gh-sub { font: 400 12px/1.4 var(--font-sans); color: var(--dim); margin-top: 2px; }
 .gh-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
-.gh-dot.on { background: var(--green); box-shadow: 0 0 8px rgba(88, 224, 140, .7); }
+.gh-dot.on { background: var(--green); }
 .gh-dot.busy { background: var(--accent); animation: livePulse 1s var(--ease) infinite; }
 html[data-theme="day"] .gh-dot.on { box-shadow: none; }
 
@@ -249,7 +248,7 @@ html[data-theme="day"] .gh-dot.on { box-shadow: none; }
 }
 .swatch:hover { transform: translateY(-1px); }
 .swatch.on { box-shadow: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--accent); }
-html[data-theme="day"] .swatch { border-color: rgba(15, 23, 42, .16); }
+html[data-theme="day"] .swatch { border-color: rgba(60, 48, 30, .22); }
 .theme-glyph {
   width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center;
   background: var(--raise); border: 1px solid var(--edge); color: var(--dim);
@@ -274,7 +273,7 @@ html[data-theme="day"] .swatch { border-color: rgba(15, 23, 42, .16); }
 
   animation: riseIn var(--t-2) var(--ease) both;
 }
-html[data-theme="night"] .sync-pop { background: rgba(16, 17, 27, .97); }
+html[data-theme="night"] .sync-pop { background: rgba(16, 16, 16, .97); }
 .sync-pop .sp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .sync-pop .sp-state { margin-top: 5px; font: 600 17px/1.1 var(--font-display); letter-spacing: -.02em; color: var(--ink); }
 .sync-pop .sp-grid {
@@ -312,9 +311,9 @@ html[data-theme="night"] .sync-pop { background: rgba(16, 17, 27, .97); }
 }
 
 /* Status bar sync dot states (W12) */
-.statusbar .sdot[data-state="syncing"] { background: var(--accent); box-shadow: 0 0 7px var(--accent-glow); }
-.statusbar .sdot[data-state="offline"] { background: var(--amber); box-shadow: 0 0 7px rgba(255, 200, 87, .6); }
-.statusbar .sdot[data-state="error"] { background: var(--rose); box-shadow: 0 0 7px rgba(255, 122, 184, .6); }
+.statusbar .sdot[data-state="syncing"] { background: var(--accent); }
+.statusbar .sdot[data-state="offline"] { background: var(--amber); }
+.statusbar .sdot[data-state="error"] { background: var(--rose); }
 html[data-theme="day"] .statusbar .sdot { box-shadow: none; }
 
 /* Interface zoom + keyboard shortcuts (Settings → Appearance / About) */

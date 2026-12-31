@@ -1,15 +1,17 @@
 // Default settings and normalisation mirroring crates/aswattha-app/src/settings.rs.
 
-import type { AccentName, AppSettings, GlassLevel, ThemeMode, Visibility } from "./types";
+import type { AccentName, AppSettings, GlassLevel, NightStyle, ThemeMode, Visibility } from "./types";
 
 export const THEME_MODES: ThemeMode[] = ["night", "day", "auto"];
-export const ACCENTS: AccentName[] = ["indigo", "sky", "violet", "amber"];
+export const NIGHT_STYLES: NightStyle[] = ["onyx", "ink"];
+export const ACCENTS: AccentName[] = ["indigo", "sky", "violet", "amber", "emerald", "rose"];
 export const GLASS_LEVELS: GlassLevel[] = ["off", "subtle", "regular", "strong"];
 export const VISIBILITIES: Visibility[] = ["private", "unlisted", "public"];
 export const DEFAULT_PUBLISH_SITE = "https://study.ryzhe.me";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme_mode: "night",
+  night_style: "onyx",
   accent: "indigo",
   glass: "regular",
   font_size: 100,
@@ -52,6 +54,7 @@ export function siteDisplay(site: string): string {
 export function normalizeSettings(input: Partial<AppSettings> | null | undefined): AppSettings {
   const merged: AppSettings = { ...DEFAULT_SETTINGS, ...(input ?? {}) };
   if (!THEME_MODES.includes(merged.theme_mode)) merged.theme_mode = "night";
+  if (!NIGHT_STYLES.includes(merged.night_style)) merged.night_style = "onyx";
   if (!ACCENTS.includes(merged.accent)) merged.accent = "indigo";
   if (!GLASS_LEVELS.includes(merged.glass)) merged.glass = "regular";
   if (!VISIBILITIES.includes(merged.default_visibility)) merged.default_visibility = "unlisted";

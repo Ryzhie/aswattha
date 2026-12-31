@@ -107,8 +107,8 @@ export class Canvas2DRenderer {
       const y1 = sy(-130);
       const r1 = 380 * z;
       const g1 = ctx.createRadialGradient(x1, y1, 0, x1, y1, r1);
-      g1.addColorStop(0, day ? "rgba(79,85,224,.05)" : "rgba(124,131,255,.10)");
-      g1.addColorStop(1, "rgba(124,131,255,0)");
+      g1.addColorStop(0, day ? "rgba(196,176,146,.12)" : "rgba(255,250,242,.05)");
+      g1.addColorStop(1, "rgba(255,250,242,0)");
       ctx.fillStyle = g1;
       ctx.beginPath();
       ctx.arc(x1, y1, r1, 0, Math.PI * 2);
@@ -117,8 +117,8 @@ export class Canvas2DRenderer {
       const y2 = sy(140);
       const r2 = 340 * z;
       const g2 = ctx.createRadialGradient(x2, y2, 0, x2, y2, r2);
-      g2.addColorStop(0, day ? "rgba(122,79,216,.04)" : "rgba(183,140,255,.075)");
-      g2.addColorStop(1, "rgba(183,140,255,0)");
+      g2.addColorStop(0, day ? "rgba(196,176,146,.07)" : "rgba(124,131,255,.06)");
+      g2.addColorStop(1, "rgba(124,131,255,0)");
       ctx.fillStyle = g2;
       ctx.beginPath();
       ctx.arc(x2, y2, r2, 0, Math.PI * 2);
@@ -237,7 +237,7 @@ export class Canvas2DRenderer {
         ctx.globalAlpha = 0.85;
         ctx.drawImage(glowSprite(col, day), x - R, y - R, R * 2, R * 2);
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = day ? "#0B1220" : "#ffffff";
+        ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.arc(x, y, Math.max(6, n.r * z * 2.2 + 3), 0, Math.PI * 2);

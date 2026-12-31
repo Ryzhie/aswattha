@@ -32,9 +32,9 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(120% 100% at 52% 48%, transparent 52%, rgba(3, 3, 8, .5) 100%);
+  background: radial-gradient(120% 100% at 52% 48%, transparent 52%, rgba(0, 0, 0, .55) 100%);
 }
-html[data-theme="day"] .board-vignette { background: radial-gradient(120% 100% at 52% 48%, transparent 58%, rgba(233, 238, 247, .6) 100%); }
+html[data-theme="day"] .board-vignette { background: radial-gradient(120% 100% at 52% 48%, transparent 58%, rgba(241, 235, 222, .68) 100%); }
 
 .board-world {
   position: absolute;
@@ -57,11 +57,11 @@ html[data-theme="day"] .board-vignette { background: radial-gradient(120% 100% a
   position: absolute;
   border: 1.5px dashed var(--edge-strong);
   border-radius: var(--r-lg);
-  background: rgba(255, 255, 255, .015);
+  background: rgba(255, 250, 240, .015);
   pointer-events: none;
   z-index: 1;
 }
-html[data-theme="day"] .board-frame { background: rgba(11, 18, 32, .02); }
+html[data-theme="day"] .board-frame { background: rgba(60, 48, 30, .03); }
 .board-frame.kind-stack { border-style: solid; }
 .board-frame.sel { border-color: var(--accent-line); }
 .board-frame .bf-label {
@@ -126,7 +126,7 @@ html[data-theme="day"] .board-frame { background: rgba(11, 18, 32, .02); }
 .board-card:hover { border-color: var(--edge-strong); }
 .board-card.sel {
   border-color: var(--accent-line);
-  box-shadow: inset 0 1px 0 var(--edge-hi), 0 0 0 3px var(--accent-bloom), 0 14px 34px -14px var(--accent-glow);
+  box-shadow: inset 0 1px 0 var(--edge-hi), 0 0 0 3px var(--accent-bloom);
 }
 .board-card.editing { cursor: text; user-select: text; -webkit-user-select: text; }
 
@@ -224,7 +224,7 @@ html[data-theme="day"] .board-frame { background: rgba(11, 18, 32, .02); }
 .board-card.kind-text.sel {
   background: var(--panel-soft);
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 3px var(--accent-bloom), 0 14px 34px -14px var(--accent-glow);
+  box-shadow: 0 0 0 3px var(--accent-bloom);
 }
 .board-card.kind-text .bc-text {
   font-size: 13.5px;
@@ -351,7 +351,6 @@ html[data-theme="day"] .board-frame { background: rgba(11, 18, 32, .02); }
   height: 2px;
   border-radius: 2px;
   background: var(--accent);
-  box-shadow: 0 0 8px var(--accent-glow);
 }
 .board-tools button svg { width: 15px; height: 15px; }
 
@@ -447,7 +446,7 @@ html[data-theme="day"] .board-frame { background: rgba(11, 18, 32, .02); }
   box-shadow: var(--shadow-pop);
   animation: riseIn var(--t-2) var(--ease) both;
 }
-html[data-theme="night"] .board-menu { background: rgba(16, 17, 27, .96);   }
+html[data-theme="night"] .board-menu { background: rgba(16, 16, 16, .96);   }
 .board-menu .bm-group {
   padding: 6px 8px 6px;
   font: 600 10px/1 var(--font-sans);
@@ -520,7 +519,7 @@ html[data-theme="night"] .board-menu { background: rgba(16, 17, 27, .96);   }
   box-shadow: var(--shadow-pop);
   animation: riseIn var(--t-2) var(--ease) both;
 }
-html[data-theme="night"] .board-pop { background: rgba(16, 17, 27, .96);   }
+html[data-theme="night"] .board-pop { background: rgba(16, 16, 16, .96);   }
 .board-pop form { display: flex; flex-direction: column; gap: 9px; }
 .board-pop .bp-title { font: 600 13px/1.2 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .board-pop label { display: flex; flex-direction: column; gap: 5px; font: 500 11px/1.2 var(--font-sans); color: var(--dim); }

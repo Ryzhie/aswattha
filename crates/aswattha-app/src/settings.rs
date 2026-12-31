@@ -15,7 +15,8 @@ use serde_json::Value;
 use crate::{AppError, AppResult};
 
 pub const THEME_MODES: &[&str] = &["night", "day", "auto"];
-pub const ACCENTS: &[&str] = &["indigo", "sky", "violet", "amber"];
+pub const NIGHT_STYLES: &[&str] = &["onyx", "ink"];
+pub const ACCENTS: &[&str] = &["indigo", "sky", "violet", "amber", "emerald", "rose"];
 pub const GLASS_LEVELS: &[&str] = &["off", "subtle", "regular", "strong"];
 pub const EDITOR_MODES: &[&str] = &["stream", "document"];
 pub const VISIBILITIES: &[&str] = &["private", "unlisted", "public"];
@@ -27,6 +28,7 @@ pub const DEFAULT_BRANCH: &str = "main";
 pub struct AppSettings {
     // Appearance
     pub theme_mode: String,
+    pub night_style: String,
     pub accent: String,
     pub glass: String,
     pub font_size: u32,
@@ -63,6 +65,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             theme_mode: "night".into(),
+            night_style: "onyx".into(),
             accent: "indigo".into(),
             glass: "regular".into(),
             font_size: 100,
@@ -121,6 +124,7 @@ impl AppSettings {
     /// settings in a state the UI cannot render.
     pub fn normalize(&mut self) {
         self.theme_mode = pick(&self.theme_mode, THEME_MODES, "night");
+        self.night_style = pick(&self.night_style, NIGHT_STYLES, "onyx");
         self.accent = pick(&self.accent, ACCENTS, "indigo");
         self.glass = pick(&self.glass, GLASS_LEVELS, "regular");
         self.font_size = self.font_size.clamp(80, 160);

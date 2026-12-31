@@ -203,7 +203,7 @@
   animation: riseIn 150ms var(--ease) both;
 }
 html[data-theme="night"] .rel-who {
-  background: rgba(18, 19, 30, 0.98);
+  background: rgba(18, 18, 18, 0.98);
 }
 .rel-who-head {
   display: flex;
@@ -272,7 +272,7 @@ html[data-theme="night"] .rel-who {
   animation: riseIn 160ms var(--ease) both;
 }
 html[data-theme="night"] .rel-add {
-  background: rgba(18, 19, 30, 0.98);
+  background: rgba(18, 18, 18, 0.98);
 }
 .rel-add-head {
   display: flex;
@@ -456,7 +456,7 @@ html[data-theme="night"] .rel-add {
   animation: riseIn 140ms var(--ease) both;
 }
 html[data-theme="night"] .rel-preview {
-  background: rgba(18, 19, 30, 0.98);
+  background: rgba(18, 18, 18, 0.98);
 }
 .rel-preview-head {
   display: flex;

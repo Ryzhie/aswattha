@@ -144,6 +144,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // (off · subtle · regular · strong) read by glass.css.
   useEffect(() => {
     const root = document.documentElement;
+    root.dataset.night = settings.night_style;
     root.dataset.accent = settings.accent;
     root.dataset.glass = settings.glass;
     root.dataset.fontSize = String(settings.font_size);
@@ -153,6 +154,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     root.dataset.rail = settings.show_rail ? "on" : "off";
     root.style.setProperty("--font-scale", String(settings.font_size / 100));
   }, [
+    settings.night_style,
     settings.accent,
     settings.glass,
     settings.font_size,

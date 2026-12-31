@@ -3,13 +3,15 @@
 // aswattha-publish contract (camelCase for API responses).
 
 export type ThemeMode = "night" | "day" | "auto";
-export type AccentName = "indigo" | "sky" | "violet" | "amber";
+export type AccentName = "indigo" | "sky" | "violet" | "amber" | "emerald" | "rose";
+export type NightStyle = "onyx" | "ink";
 export type GlassLevel = "off" | "subtle" | "regular" | "strong";
 export type Visibility = "private" | "unlisted" | "public";
 export type SyncState = "synced" | "syncing" | "offline" | "error";
 
 export interface AppSettings {
   theme_mode: ThemeMode;
+  night_style: NightStyle;
   accent: AccentName;
   glass: GlassLevel;
   font_size: number;

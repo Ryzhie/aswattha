@@ -4,7 +4,7 @@ import { BrandMark, Icon } from "../lib/icons";
 import { useApp, ZOOM_STEPS } from "../state/store";
 import { siteDisplay } from "../sync/defaults";
 import { useW12, type SettingsSection } from "../sync/SyncProvider";
-import type { AccentName, GlassLevel, ThemeMode, Visibility } from "../sync/types";
+import type { AccentName, GlassLevel, NightStyle, ThemeMode, Visibility } from "../sync/types";
 import "../styles/settings.css";
 
 const NAV: Array<{ id: SettingsSection; label: string }> = [
@@ -25,6 +25,13 @@ const ACCENT_SWATCHES: Array<{ id: AccentName; color: string; label: string }> =
   { id: "sky", color: "#5cc8ff", label: "Sky" },
   { id: "violet", color: "#b78cff", label: "Violet" },
   { id: "amber", color: "#ffc857", label: "Amber" },
+  { id: "emerald", color: "#58e08c", label: "Emerald" },
+  { id: "rose", color: "#ff7ab8", label: "Rose" },
+];
+
+const NIGHT_OPTIONS: Array<{ id: NightStyle; label: string }> = [
+  { id: "onyx", label: "Onyx" },
+  { id: "ink", label: "Ink" },
 ];
 
 const GLASS_OPTIONS: Array<{ id: GlassLevel; label: string }> = [
@@ -972,8 +979,9 @@ export function Settings() {
             <>
               <h2>Appearance</h2>
               <p className="sdesc">
-                Night is the ZettelFlow dark; Day is the light atlas. Basteleur sets the display voice, Inter carries the
-                interface, JetBrains Mono holds the instruments. One accent marks selection, focus and links.
+                Night is neutral black — Onyx is true black, Ink a soft charcoal — with one hue accent for selection, focus
+                and links. Day is warm paper, never flat white. Basteleur sets the display voice, Inter carries the
+                interface, JetBrains Mono holds the instruments.
               </p>
               <div className="s-card">
                 <div className="srow-s">
@@ -1003,6 +1011,24 @@ export function Settings() {
                 </div>
                 <div className="srow-s">
                   <div className="sl">
+                    <div className="st">Night finish</div>
+                    <div className="sd">Onyx is true black with neutral glass; Ink is a soft charcoal. Applies in Night.</div>
+                  </div>
+                  <div className="sc">
+                    <Seg<NightStyle>
+                      label="Night finish"
+                      testId="set-night"
+                      value={settings.night_style}
+                      options={NIGHT_OPTIONS}
+                      onChange={(v) => {
+                        void updateSettings({ night_style: v });
+                        app.toast(`Night · ${v === "ink" ? "Ink" : "Onyx"}`);
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
                     <div className="st">Glass intensity</div>
                     <div className="sd">How much the chrome refracts the light behind it: blur, saturation and rim strength. Off is flat and opaque.</div>
                   </div>
@@ -1022,7 +1048,7 @@ export function Settings() {
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Accent</div>
-                    <div className="sd">One accent for selection, focus and links. Indigo is the house colour; the others stay in the same saturation family.</div>
+                    <div className="sd">One hue accent for selection, focus, links and glow. Indigo is the house colour; the others are real hue choices on the neutral base.</div>
                   </div>
                   <div className="sc">
                     <div className="swatches" role="group" aria-label="Accent">

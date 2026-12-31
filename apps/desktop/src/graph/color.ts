@@ -11,11 +11,13 @@ export const DAY_MAP: Record<string, string> = {
   "#e06cff": "#A63FC7",
   "#3fd4c4": "#0E8A80",
   "#9be564": "#5E9E1E",
-  "#b9c1e6": "#8B97B5",
-  "#aab2d8": "#8B97B5",
-  "#9aa0ff": "#4F55E0",
+  "#b9c1e6": "#8a8172",
+  "#aab2d8": "#8a8172",
+  "#c9c2b4": "#8a8172",
+  "#9aa0ff": "#9a7f4f",
+  "#c9b48f": "#9a7f4f",
   "#7c83ff": "#4F55E0",
-  "#6f7489": "#6F7489",
+  "#6f7489": "#7e786d",
 };
 
 export function colOf(hex: string, day: boolean): string {

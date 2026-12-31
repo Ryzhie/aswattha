@@ -116,16 +116,16 @@ export function renderTemplateSvg(paper: SheetPaper): string {
   const boxH = 12;
   const parts: string[] = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">`);
-  parts.push(`  <rect x="0" y="0" width="${w}" height="${h}" fill="#ffffff"/>`);
-  parts.push(`  <g fill="none" stroke="#1b1c24" stroke-width="0.35" font-family="Inter, Helvetica, Arial, sans-serif">`);
+  parts.push(`  <rect x="0" y="0" width="${w}" height="${h}" fill="#fffdf8"/>`);
+  parts.push(`  <g fill="none" stroke="#1a1712" stroke-width="0.35" font-family="Inter, Helvetica, Arial, sans-serif">`);
   parts.push(`    <rect x="${m}" y="${m}" width="${(w - 2 * m).toFixed(2)}" height="${(h - 2 * m).toFixed(2)}" rx="1.2"/>`);
   parts.push(`    <rect x="${m}" y="${headerTop}" width="${boxW.toFixed(2)}" height="${boxH}" rx="1.2"/>`);
   parts.push(`    <rect x="${(w - m - boxW).toFixed(2)}" y="${headerTop}" width="${boxW.toFixed(2)}" height="${boxH}" rx="1.2"/>`);
-  parts.push(`    <text x="${m + 2.4}" y="${headerTop + 3.2}" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">ID / ADDRESS</text>`);
-  parts.push(`    <text x="${(w - m - boxW + 2.4).toFixed(2)}" y="${headerTop + 3.2}" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">DATE</text>`);
-  parts.push(`    <text x="${(w / 2).toFixed(2)}" y="${headerTop}" text-anchor="middle" font-size="2.6" fill="#1b1c24" stroke="none" letter-spacing=".9" font-weight="600">ASWATTHA · FIELD SHEET</text>`);
+  parts.push(`    <text x="${m + 2.4}" y="${headerTop + 3.2}" font-size="2.3" fill="#6b6357" stroke="none" letter-spacing=".4">ID / ADDRESS</text>`);
+  parts.push(`    <text x="${(w - m - boxW + 2.4).toFixed(2)}" y="${headerTop + 3.2}" font-size="2.3" fill="#6b6357" stroke="none" letter-spacing=".4">DATE</text>`);
+  parts.push(`    <text x="${(w / 2).toFixed(2)}" y="${headerTop}" text-anchor="middle" font-size="2.6" fill="#1a1712" stroke="none" letter-spacing=".9" font-weight="600">ASWATTHA · FIELD SHEET</text>`);
   const legend = "> branch   ? question   ! claim   = definition   + evidence   / contrast   ~ fleeting   \\ aside   1–9 step";
-  parts.push(`    <text x="${m}" y="${(headerBottom + 3.4).toFixed(2)}" font-size="2.15" fill="#7b7f8c" stroke="none">${legend.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`);
+  parts.push(`    <text x="${m}" y="${(headerBottom + 3.4).toFixed(2)}" font-size="2.15" fill="#7e7466" stroke="none">${legend.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`);
   const bodyTop = headerBottom + 6;
   const bodyBottom = footerTop - 2;
   parts.push(`    <line x1="${m}" y1="${bodyTop}" x2="${m}" y2="${bodyBottom}"/>`);
@@ -133,15 +133,15 @@ export function renderTemplateSvg(paper: SheetPaper): string {
   parts.push(`    <line x1="${mainRight}" y1="${bodyTop}" x2="${mainRight}" y2="${bodyBottom}"/>`);
   for (let i = 0; i < 3; i++) {
     const x = m + 3 + i * 3;
-    parts.push(`    <line x1="${x}" y1="${bodyTop}" x2="${x}" y2="${bodyBottom}" stroke="#c9ccd6" stroke-width="0.18" stroke-dasharray="1.1 1.6"/>`);
+    parts.push(`    <line x1="${x}" y1="${bodyTop}" x2="${x}" y2="${bodyBottom}" stroke="#c9bfae" stroke-width="0.18" stroke-dasharray="1.1 1.6"/>`);
   }
-  parts.push(`    <text x="${m + 2.2}" y="${bodyTop + 3}" font-size="1.8" fill="#a5a8b4" stroke="none" letter-spacing=".3">1 2 3</text>`);
+  parts.push(`    <text x="${m + 2.2}" y="${bodyTop + 3}" font-size="1.8" fill="#8a7f6f" stroke="none" letter-spacing=".3">1 2 3</text>`);
   let y = bodyTop + 4;
   let lineIdx = 0;
   while (y <= bodyBottom - 1) {
     const boundary = lineIdx % SHEET_LINES_PER_BLOCK === 0;
     parts.push(
-      `    <line x1="${mainX}" y1="${y.toFixed(2)}" x2="${mainRight}" y2="${y.toFixed(2)}" stroke="${boundary ? "#9ea2b0" : "#d9dce4"}" stroke-width="${boundary ? "0.22" : "0.16"}"/>`,
+      `    <line x1="${mainX}" y1="${y.toFixed(2)}" x2="${mainRight}" y2="${y.toFixed(2)}" stroke="${boundary ? "#a89d8a" : "#e4dccd"}" stroke-width="${boundary ? "0.22" : "0.16"}"/>`,
     );
     y += SHEET_LINE_MM;
     lineIdx++;
@@ -149,16 +149,16 @@ export function renderTemplateSvg(paper: SheetPaper): string {
   for (let level = 1; level <= 3; level++) {
     const gx = mainX + SHEET_INDENT_MM * level;
     if (gx < mainRight - 6) {
-      parts.push(`    <line x1="${gx.toFixed(2)}" y1="${bodyTop}" x2="${gx.toFixed(2)}" y2="${bodyBottom}" stroke="#e4e7ee" stroke-width="0.14" stroke-dasharray="0.5 1.8"/>`);
+      parts.push(`    <line x1="${gx.toFixed(2)}" y1="${bodyTop}" x2="${gx.toFixed(2)}" y2="${bodyBottom}" stroke="#ede6d9" stroke-width="0.14" stroke-dasharray="0.5 1.8"/>`);
     }
   }
   const footerMid = m + (w - 2 * m) * 0.62;
   parts.push(`    <rect x="${m}" y="${footerTop}" width="${(w - 2 * m).toFixed(2)}" height="${footerH}" rx="1.2"/>`);
   parts.push(`    <line x1="${footerMid.toFixed(2)}" y1="${footerTop}" x2="${footerMid.toFixed(2)}" y2="${footerTop + footerH}"/>`);
-  parts.push(`    <text x="${m + 2.4}" y="${footerTop + 3.4}" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">SOURCE · book / page / URL</text>`);
-  parts.push(`    <text x="${(footerMid + 2.4).toFixed(2)}" y="${footerTop + 3.4}" font-size="2.3" fill="#6b6f7d" stroke="none" letter-spacing=".4">THREAD →</text>`);
-  parts.push(`    <line x1="${m + 2.4}" y1="${footerTop + 10.2}" x2="${(footerMid - 2.4).toFixed(2)}" y2="${footerTop + 10.2}" stroke="#c9ccd6" stroke-width="0.18"/>`);
-  parts.push(`    <line x1="${(footerMid + 2.4).toFixed(2)}" y1="${footerTop + 10.2}" x2="${(w - m - 2.4).toFixed(2)}" y2="${footerTop + 10.2}" stroke="#c9ccd6" stroke-width="0.18"/>`);
+  parts.push(`    <text x="${m + 2.4}" y="${footerTop + 3.4}" font-size="2.3" fill="#6b6357" stroke="none" letter-spacing=".4">SOURCE · book / page / URL</text>`);
+  parts.push(`    <text x="${(footerMid + 2.4).toFixed(2)}" y="${footerTop + 3.4}" font-size="2.3" fill="#6b6357" stroke="none" letter-spacing=".4">THREAD →</text>`);
+  parts.push(`    <line x1="${m + 2.4}" y1="${footerTop + 10.2}" x2="${(footerMid - 2.4).toFixed(2)}" y2="${footerTop + 10.2}" stroke="#c9bfae" stroke-width="0.18"/>`);
+  parts.push(`    <line x1="${(footerMid + 2.4).toFixed(2)}" y1="${footerTop + 10.2}" x2="${(w - m - 2.4).toFixed(2)}" y2="${footerTop + 10.2}" stroke="#c9bfae" stroke-width="0.18"/>`);
   parts.push(`  </g>`);
   parts.push(`</svg>`);
   return parts.join("\n") + "\n";

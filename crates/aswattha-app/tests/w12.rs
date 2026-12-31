@@ -33,6 +33,7 @@ fn settings_roundtrip_merge_and_validation() {
     let store = SettingsStore::load(&path);
     let defaults = store.snapshot();
     assert_eq!(defaults.theme_mode, "night");
+    assert_eq!(defaults.night_style, "onyx");
     assert_eq!(defaults.accent, "indigo");
     assert_eq!(defaults.glass, "regular");
     assert_eq!(defaults.font_size, 100);
@@ -43,7 +44,8 @@ fn settings_roundtrip_merge_and_validation() {
     let updated = store
         .update(&json!({
             "theme_mode": "day",
-            "accent": "sky",
+            "night_style": "ink",
+            "accent": "emerald",
             "glass": "strong",
             "font_size": 999,
             "default_visibility": "public",
@@ -54,7 +56,8 @@ fn settings_roundtrip_merge_and_validation() {
         }))
         .unwrap();
     assert_eq!(updated.theme_mode, "day");
-    assert_eq!(updated.accent, "sky");
+    assert_eq!(updated.night_style, "ink");
+    assert_eq!(updated.accent, "emerald");
     assert_eq!(updated.glass, "strong");
     assert_eq!(updated.font_size, 160);
     assert_eq!(updated.default_visibility, "public");
@@ -64,9 +67,10 @@ fn settings_roundtrip_merge_and_validation() {
 
     // Bad enum values fall back to the defaults rather than sticking.
     let bad = store
-        .update(&json!({ "theme_mode": "neon", "accent": "pink", "glass": "huge" }))
+        .update(&json!({ "theme_mode": "neon", "night_style": "neon", "accent": "pink", "glass": "huge" }))
         .unwrap();
     assert_eq!(bad.theme_mode, "night");
+    assert_eq!(bad.night_style, "onyx");
     assert_eq!(bad.accent, "indigo");
     assert_eq!(bad.glass, "regular");
 

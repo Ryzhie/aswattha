@@ -32,7 +32,7 @@ export const PALETTE = [
 ] as const;
 
 export const PALETTE_HEX: Record<string, string> = {
-  gray: "#9aa0b4",
+  gray: "#a8a296",
   brown: "#c69062",
   orange: "#ff9d5c",
   amber: "#ffc857",

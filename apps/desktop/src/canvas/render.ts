@@ -43,15 +43,15 @@ export function readBoardColors(el: HTMLElement): BoardColors {
   const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
   return {
     accent: v("--accent", "#7c83ff"),
-    accentHi: v("--accent-hi", "#a3a8ff"),
-    accentSoft: v("--accent-soft", "rgba(124,131,255,.14)"),
-    dim: v("--dim", "#9aa0b4"),
-    faint: v("--faint", "#6f7489"),
-    ink: v("--ink", "#eef0f7"),
-    ink2: v("--ink-2", "#c4c8d8"),
-    edge: v("--edge", "rgba(255,255,255,.075)"),
-    edgeStrong: v("--edge-strong", "rgba(255,255,255,.14)"),
-    panelSolid: v("--panel-solid", "#12131d"),
+    accentHi: v("--accent-hi", "#a9adff"),
+    accentSoft: v("--accent-soft", "rgba(124,131,255,.15)"),
+    dim: v("--dim", "#a8a296"),
+    faint: v("--faint", "#807a6e"),
+    ink: v("--ink", "#f4f1eb"),
+    ink2: v("--ink-2", "#d8d4cb"),
+    edge: v("--edge", "rgba(255,250,240,.09)"),
+    edgeStrong: v("--edge-strong", "rgba(255,250,240,.16)"),
+    panelSolid: v("--panel-solid", "#121212"),
     day: document.documentElement.dataset.theme === "day",
     relations: {
       supports: v(RELATION_VAR.supports, "#58e08c"),
@@ -60,7 +60,7 @@ export function readBoardColors(el: HTMLElement): BoardColors {
       question: v(RELATION_VAR.question, "#b78cff"),
       example: v(RELATION_VAR.example, "#ffc857"),
       implements: v(RELATION_VAR.implements, "#ffc857"),
-      link: v(RELATION_VAR.link, "#9aa0b4"),
+      link: v(RELATION_VAR.link, "#a8a296"),
     },
   };
 }

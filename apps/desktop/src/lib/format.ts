@@ -121,7 +121,7 @@ export const STATE_COLOR: Record<NoteState, string> = {
   developing: "#b78cff",
   permanent: "#58e08c",
   evergreen: "#7c83ff",
-  archived: "#6f7489",
+  archived: "#807a6e",
 };
 
 const STATES: NoteState[] = ["fleeting", "literature", "developing", "permanent", "evergreen", "archived"];

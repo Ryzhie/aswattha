@@ -432,10 +432,11 @@ export class Gl3dRenderer {
       const c = rgb01(reg.color);
       o = pushInst(this.nebInst, o, reg.cx, -reg.cy, reg.cz, c[0], c[1], c[2], 0.17, 0, 150, 1);
     }
-    let c = rgb01("#7c83ff");
-    o = pushInst(this.nebInst, o, -130, 120, -60, c[0], c[1], c[2], 0.11, 0, 420, 1);
-    c = rgb01("#b78cff");
-    o = pushInst(this.nebInst, o, 150, -130, 80, c[0], c[1], c[2], 0.08, 0, 400, 1);
+    const accentHex = (typeof document !== "undefined" && getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()) || "#7c83ff";
+    let c = rgb01(accentHex);
+    o = pushInst(this.nebInst, o, -130, 120, -60, c[0], c[1], c[2], 0.09, 0, 420, 1);
+    c = rgb01("#efe6d6");
+    o = pushInst(this.nebInst, o, 150, -130, 80, c[0], c[1], c[2], 0.055, 0, 400, 1);
     this.nebCount = o / INST_FLOATS;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.nebBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.nebInst, 0, o);

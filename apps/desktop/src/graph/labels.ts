@@ -75,9 +75,9 @@ export class LabelRenderer {
     const day = state.day;
     this.placed.length = 0;
     const placed = this.placed;
-    const halo = day ? "rgba(241,245,251,.92)" : "rgba(6,6,11,.88)";
-    const inkCol = day ? "#0B1220" : "#eef0f7";
-    const dimCol = day ? "rgba(30,41,59,.82)" : "rgba(200,204,220,.82)";
+    const halo = day ? "rgba(245,241,232,.92)" : "rgba(5,5,5,.88)";
+    const inkCol = day ? "#1a1712" : "#f4f1eb";
+    const dimCol = day ? "rgba(58,52,43,.85)" : "rgba(216,212,203,.82)";
     const drawText = (text: string, x: number, y: number, font: string, fill: string) => {
       ctx.font = font;
       ctx.textAlign = "center";
