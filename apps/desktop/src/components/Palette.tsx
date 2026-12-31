@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { noteState, STATE_COLOR } from "../lib/format";
 import { Icon, type IconName } from "../lib/icons";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type { SearchHit } from "../lib/types";
+import { movePaletteSelection, nearestScrollTop, PALETTE_ROW_PADDING } from "./paletteNav";
 
 interface Item {
   id: string;
@@ -29,6 +30,7 @@ export function Palette() {
   const [sel, setSel] = useState(0);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -193,6 +195,24 @@ export function Palette() {
     setSel((s) => Math.min(Math.max(0, s), Math.max(0, items.length - 1)));
   }, [items.length]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const list = listRef.current;
+    if (!list) return;
+    if (sel === 0) {
+      list.scrollTop = 0;
+      return;
+    }
+    const row = list.querySelector<HTMLElement>(".pal-item.sel");
+    if (!row) return;
+    const listRect = list.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const rowTop = rowRect.top - listRect.top + list.scrollTop;
+    const rowBottom = rowRect.bottom - listRect.top + list.scrollTop;
+    const next = nearestScrollTop(list.scrollTop, list.clientHeight, rowTop, rowBottom, PALETTE_ROW_PADDING);
+    if (next !== list.scrollTop) list.scrollTop = next;
+  }, [open, sel, query]);
+
   if (!open) return null;
 
   const close = () => app.setPaletteOpen(false);
@@ -200,6 +220,12 @@ export function Palette() {
     if (!item) return;
     close();
     item.run();
+  };
+  const pageSize = () => {
+    const list = listRef.current;
+    if (!list) return 5;
+    const rowHeight = list.querySelector<HTMLElement>(".pal-item")?.offsetHeight ?? 38;
+    return Math.max(1, Math.floor(list.clientHeight / rowHeight) - 1);
   };
 
   let lastGroup = "";
@@ -221,10 +247,22 @@ export function Palette() {
             close();
           } else if (e.key === "ArrowDown") {
             e.preventDefault();
-            setSel((s) => (items.length ? (s + 1) % items.length : 0));
+            setSel((s) => movePaletteSelection(s, items.length, "next"));
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
-            setSel((s) => (items.length ? (s - 1 + items.length) % items.length : 0));
+            setSel((s) => movePaletteSelection(s, items.length, "prev"));
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            setSel((s) => movePaletteSelection(s, items.length, "first"));
+          } else if (e.key === "End") {
+            e.preventDefault();
+            setSel((s) => movePaletteSelection(s, items.length, "last"));
+          } else if (e.key === "PageDown") {
+            e.preventDefault();
+            setSel((s) => movePaletteSelection(s, items.length, "page-next", pageSize()));
+          } else if (e.key === "PageUp") {
+            e.preventDefault();
+            setSel((s) => movePaletteSelection(s, items.length, "page-prev", pageSize()));
           } else if (e.key === "Enter") {
             e.preventDefault();
             runItem(items[sel]);
@@ -247,7 +285,7 @@ export function Palette() {
           />
           <kbd>Esc</kbd>
         </div>
-        <div className="pal-list">
+        <div className="pal-list" ref={listRef}>
           {items.length === 0 ? (
             <div className="pal-empty">Nothing matches “{query.trim()}”.</div>
           ) : (
@@ -259,7 +297,7 @@ export function Palette() {
                   {header && <div className="pal-group">{header}</div>}
                   <button
                     className={`pal-item ${i === sel ? "sel" : ""}`}
-                    onMouseEnter={() => setSel(i)}
+                    onMouseMove={() => setSel((s) => (s === i ? s : i))}
                     onClick={() => runItem(item)}
                   >
                     {item.icon ? <Icon name={item.icon} size={14} /> : <span className="pi-dot" style={{ ["--c" as string]: item.dot ?? "var(--faint)" }} />}
