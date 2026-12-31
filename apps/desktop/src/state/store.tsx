@@ -622,6 +622,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyLocation(loc);
     },
     [applyLocation, recordLocation],
+  );
 
   const showInCanopy = useCallback(
     (id: string) => {
