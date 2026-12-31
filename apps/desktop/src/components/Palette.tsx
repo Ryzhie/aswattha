@@ -127,7 +127,21 @@ export function Palette() {
       out.push({ id: s.id, group: "Surfaces", label: s.label, icon: s.icon, run: s.run });
     }
 
+    const splitActions: Array<{ id: string; label: string; icon: IconName; keys?: string[]; run: () => void }> =
+      app.splitKey === null
+        ? [
+            {
+              id: "a:split-right",
+              label: "Split right — open active tab to the right",
+              icon: "split",
+              keys: ["Ctrl", "\\"],
+              run: app.toggleSplitRight,
+            },
+          ]
+        : [{ id: "a:split-close", label: "Close split", icon: "split", keys: ["Ctrl", "\\"], run: app.clearSplit }];
+
     const actions: Array<{ id: string; label: string; icon: IconName; keys?: string[]; run: () => void; when?: boolean }> = [
+      ...splitActions,
       ...(app.canGoBack ? [{ id: "a:back", label: "Go back", icon: "arrowLeft", keys: ["Alt", "←"], run: app.goBack }] : []),
       ...(app.canGoForward ? [{ id: "a:forward", label: "Go forward", icon: "arrowRight", keys: ["Alt", "→"], run: app.goForward }] : []),
       { id: "a:new", label: "New note", icon: "plus", keys: ["N"], run: () => void app.newNote() },
@@ -146,8 +160,8 @@ export function Palette() {
         icon: "save",
         keys: ["Ctrl", "S"],
         run: () => {
-          if (app.activeTab.kind === "note" && app.activeTab.noteId) {
-            const id = app.activeTab.noteId;
+          if (app.focusedTab.kind === "note" && app.focusedTab.noteId) {
+            const id = app.focusedTab.noteId;
             window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: id }));
           } else {
             app.toast("Open a note first to save a version");
@@ -161,8 +175,8 @@ export function Palette() {
         keys: ["Ctrl", "H"],
         run: () => {
           const noteId =
-            app.activeTab.kind === "note" || app.activeTab.kind === "history"
-              ? app.activeTab.noteId
+            app.focusedTab.kind === "note" || app.focusedTab.kind === "history"
+              ? app.focusedTab.noteId
               : app.recentNoteIds[0];
           if (noteId) app.openHistory(noteId);
           else app.toast("Open a note first to see its history");
@@ -188,7 +202,7 @@ export function Palette() {
           else app.openSurface("explore");
         },
       },
-      { id: "a:sidebar", label: "Toggle sidebar", icon: "sidebar", keys: ["Ctrl", "\\"], run: app.toggleSidebar },
+      { id: "a:sidebar", label: "Toggle sidebar", icon: "sidebar", keys: ["Ctrl", "B"], run: app.toggleSidebar },
       { id: "a:zin", label: "Zoom in", icon: "plus", keys: ["Ctrl", "="], run: app.zoomIn },
       { id: "a:zout", label: "Zoom out", icon: "minimize", keys: ["Ctrl", "−"], run: app.zoomOut },
       { id: "a:zreset", label: "Reset zoom", icon: "frame", keys: ["Ctrl", "0"], run: app.resetZoom },

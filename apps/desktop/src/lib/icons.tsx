@@ -92,6 +92,12 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M6 2.5v11" />
     </>
   ),
+  split: (
+    <>
+      <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
+      <path d="M8 2.8v10.4" />
+    </>
+  ),
   rail: (
     <>
       <rect x="2" y="2.5" width="12" height="11" rx="2.2" />

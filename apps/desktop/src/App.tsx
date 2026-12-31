@@ -1,11 +1,21 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { Grain } from "./components/Grain";
 import { Palette } from "./components/Palette";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
-import { TitleBar } from "./components/TitleBar";
+import { TAB_ICON, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
-import { BrandMark } from "./lib/icons";
+import { BrandMark, Icon } from "./lib/icons";
 import { PublishDialog } from "./publish/PublishDialog";
 import { Board } from "./screens/Board";
 import { Cultivate } from "./screens/Cultivate";
@@ -22,7 +32,8 @@ import { Reader } from "./screens/Reader";
 import { SourceReader } from "./screens/SourceReader";
 import { Think } from "./screens/Think";
 import { Welcome } from "./screens/Welcome";
-import { useApp } from "./state/store";
+import { clampSplitRatio, SPLIT_MIN_PANE, type Pane } from "./state/split";
+import { useApp, type Tab } from "./state/store";
 import { SyncProvider } from "./sync/SyncProvider";
 
 function isTyping(target: EventTarget | null): boolean {
@@ -88,17 +99,17 @@ export default function App() {
       if (!vault || paletteOpen) return;
       if (mod && e.shiftKey && e.code === "Backslash") {
         e.preventDefault();
-        if (app.activeTab.kind === "note") app.toggleRail("note");
+        if (app.focusedTab.kind === "note") app.toggleRail("note");
         return;
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === "g") {
         e.preventDefault();
-        if (app.activeTab.kind === "note") app.toggleRail("graph");
+        if (app.focusedTab.kind === "note") app.toggleRail("graph");
         return;
       }
-      if (mod && e.code === "Backslash") {
+      if (mod && !e.shiftKey && e.code === "Backslash") {
         e.preventDefault();
-        app.toggleSidebar();
+        app.toggleSplitRight();
         return;
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
@@ -108,33 +119,33 @@ export default function App() {
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === "h") {
         e.preventDefault();
-        if (app.activeTab.kind === "note") window.dispatchEvent(new CustomEvent("aswattha:highlight-amber"));
+        if (app.focusedTab.kind === "note") window.dispatchEvent(new CustomEvent("aswattha:highlight-amber"));
         return;
       }
       if (mod && e.key.toLowerCase() === "h") {
         e.preventDefault();
         const noteId =
-          app.activeTab.kind === "note" || app.activeTab.kind === "history"
-            ? app.activeTab.noteId
+          app.focusedTab.kind === "note" || app.focusedTab.kind === "history"
+            ? app.focusedTab.noteId
             : app.recentNoteIds[0];
         if (noteId) app.openHistory(noteId);
         else app.toast("Open a note first to see its history");
         return;
       }
       if (mod && e.key.toLowerCase() === "s") {
-        if (app.activeTab.kind === "board") return;
+        if (app.focusedTab.kind === "board") return;
         e.preventDefault();
-        if (app.activeTab.kind === "note" && app.activeTab.noteId) {
-          window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: app.activeTab.noteId }));
+        if (app.focusedTab.kind === "note" && app.focusedTab.noteId) {
+          window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: app.focusedTab.noteId }));
         } else {
           app.toast("Open a note first to save a version");
         }
         return;
       }
       if (mod && e.key.toLowerCase() === "w") {
-        if (app.activeTab.closable) {
+        if (app.focusedTab.closable) {
           e.preventDefault();
-          app.closeTab(app.activeTab.key);
+          app.closeTab(app.focusedTab.key);
         }
         return;
       }
@@ -143,17 +154,22 @@ export default function App() {
         app.cycleTab(e.shiftKey ? -1 : 1);
         return;
       }
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "b" && !isTyping(e.target)) {
+        e.preventDefault();
+        app.toggleSidebar();
+        return;
+      }
       if (mod || e.altKey || isTyping(e.target)) return;
-      if (app.activeTab.kind === "board") return;
+      if (app.focusedTab.kind === "board") return;
       if (e.key === "n" || e.key === "N") {
         e.preventDefault();
         void app.newNote();
       } else if (e.key === "t" || e.key === "T") {
         e.preventDefault();
-        if (app.activeTab.kind === "home") window.dispatchEvent(new CustomEvent("aswattha:focus-think"));
+        if (app.focusedTab.kind === "home") window.dispatchEvent(new CustomEvent("aswattha:focus-think"));
         else app.openSurface("think");
       } else if (e.key === "/") {
-        if (app.activeTab.kind === "explore") return; // Explore focuses its Ask bar
+        if (app.focusedTab.kind === "explore") return; // Explore focuses its Ask bar
         e.preventDefault();
         window.dispatchEvent(new CustomEvent("aswattha:focus-sidebar", { detail: "files" }));
       }
@@ -233,35 +249,191 @@ export default function App() {
   );
 }
 
+const SPLIT_GAP = 7;
+const PANE_HEAD_H = 32;
+const TAB_DRAG_TYPE = "application/x-aswattha-tab";
+
+function renderView(tab: Tab, active: boolean) {
+  switch (tab.kind) {
+    case "home":
+      return <Home />;
+    case "explore":
+      return <Explore active={active} />;
+    case "library":
+      return <Library active={active} />;
+    case "lexicon":
+      return <Lexicon active={active} />;
+    case "think":
+      return <Think />;
+    case "settings":
+      return <Settings />;
+    case "board":
+      return tab.boardId ? <Board boardId={tab.boardId} active={active} /> : null;
+    case "cultivate":
+      return <Cultivate />;
+    case "practice":
+      return <Practice />;
+    case "wizard":
+      return <FlowWizard />;
+    case "reader":
+      return <Reader />;
+    case "source":
+      return <SourceReader sourceId={tab.sourceId!} active={active} />;
+    case "note":
+      return <NoteEditor noteId={tab.noteId!} active={active} />;
+    case "history":
+      return <History noteId={tab.noteId!} active={active} />;
+    default:
+      return null;
+  }
+}
+
 function Workspace() {
   const app = useApp();
-  const { activeTab, tabs, sidebarCollapsed, openBoard } = app;
-  const thinkOpen = tabs.some((t) => t.kind === "think");
-  const settingsOpen = tabs.some((t) => t.kind === "settings");
-  const cultivateOpen = tabs.some((t) => t.kind === "cultivate");
-  const practiceOpen = tabs.some((t) => t.kind === "practice");
-  const wizardOpen = tabs.some((t) => t.kind === "wizard");
-  const readerOpen = tabs.some((t) => t.kind === "reader");
-  const noteTabs = tabs.filter((t) => t.kind === "note");
+  const { tabs, activeKey, splitKey, splitTab, focusedPane, splitRatio, sidebarCollapsed, focusedTab, activeTab } = app;
+  const mainRef = useRef<HTMLElement | null>(null);
+  const dragRef = useRef<{ pointerId: number } | null>(null);
+  const baseBoardResolving = useRef(false);
+  const appRef = useRef(app);
+  appRef.current = app;
+  const [mainWidth, setMainWidth] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [dropPane, setDropPane] = useState<Pane | null>(null);
   const appStyle = { "--sidebar-w": `${app.sidebarWidth}px` } as CSSProperties;
+
+  useLayoutEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const measure = () => setMainWidth(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   useEffect(() => {
-    document.documentElement.dataset.view = activeTab.kind;
+    document.documentElement.dataset.view = focusedTab.kind;
     return () => {
       delete document.documentElement.dataset.view;
     };
-  }, [activeTab.kind]);
-  const baseBoardPending = activeTab.kind === "board" && !activeTab.boardId;
-  const baseBoardResolving = useRef(false);
+  }, [focusedTab.kind]);
+
+  // The pinned Board launcher has no boardId until a board is resolved; do it
+  // for whichever pane is showing the launcher.
+  const baseBoardPending =
+    (activeTab.kind === "board" && !activeTab.boardId) ||
+    (splitTab !== null && splitTab.kind === "board" && !splitTab.boardId);
   useEffect(() => {
     if (!baseBoardPending || baseBoardResolving.current) return;
     baseBoardResolving.current = true;
-    void openBoard().finally(() => {
-      baseBoardResolving.current = false;
-    });
-  }, [baseBoardPending, openBoard]);
-  const boardTabs = tabs.filter((t) => t.kind === "board" && !!t.boardId);
-  const historyTabs = tabs.filter((t) => t.kind === "history");
-  const sourceTabs = tabs.filter((t) => t.kind === "source");
+    void (async () => {
+      try {
+        for (let guard = 0; guard < 3; guard++) {
+          const cur = appRef.current;
+          const leftPending = cur.activeTab.kind === "board" && !cur.activeTab.boardId;
+          const rightPending = cur.splitTab !== null && cur.splitTab.kind === "board" && !cur.splitTab.boardId;
+          if (!leftPending && !rightPending) break;
+          const pane: Pane = rightPending ? "right" : "left";
+          if (cur.focusedPane !== pane) cur.focusPane(pane);
+          await cur.openBoard();
+        }
+      } finally {
+        baseBoardResolving.current = false;
+      }
+    })();
+  }, [baseBoardPending, activeTab, splitTab, focusedPane, app.openBoard]);
+
+  useEffect(() => {
+    const clear = () => setDropPane(null);
+    window.addEventListener("dragend", clear, true);
+    window.addEventListener("drop", clear, true);
+    return () => {
+      window.removeEventListener("dragend", clear, true);
+      window.removeEventListener("drop", clear, true);
+    };
+  }, []);
+
+  const paneArea = Math.max(0, mainWidth - SPLIT_GAP);
+  const ratio = splitKey !== null ? clampSplitRatio(splitRatio, paneArea, SPLIT_MIN_PANE) : 0.5;
+  const leftWidth = splitKey !== null ? Math.round(paneArea * ratio) : mainWidth;
+
+  const paneForDrop = (clientX: number, width: number): Pane => {
+    if (splitKey !== null) return clientX > leftWidth + SPLIT_GAP / 2 ? "right" : "left";
+    return clientX > width / 2 ? "right" : "left";
+  };
+
+  const ratioFromClientX = (clientX: number): number => {
+    const el = mainRef.current;
+    if (!el) return ratio;
+    const rect = el.getBoundingClientRect();
+    const area = Math.max(1, rect.width - SPLIT_GAP);
+    const x = clientX - rect.left - SPLIT_GAP / 2;
+    return clampSplitRatio(x / area, area, SPLIT_MIN_PANE);
+  };
+
+  const onDividerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { pointerId: e.pointerId };
+    setDragging(true);
+    document.body.classList.add("split-resizing");
+  };
+  const onDividerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    app.setSplitRatio(ratioFromClientX(e.clientX));
+  };
+  const endDividerDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDragging(false);
+    document.body.classList.remove("split-resizing");
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+  const onDividerKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const step = e.shiftKey ? 0.1 : 0.02;
+      app.setSplitRatio(clampSplitRatio(ratio + (e.key === "ArrowLeft" ? -step : step), paneArea, SPLIT_MIN_PANE));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      app.setSplitRatio(clampSplitRatio(0, paneArea, SPLIT_MIN_PANE));
+    } else if (e.key === "End") {
+      e.preventDefault();
+      app.setSplitRatio(clampSplitRatio(1, paneArea, SPLIT_MIN_PANE));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      app.setSplitRatio(0.5);
+    }
+  };
+
+  const isTabDrag = (e: ReactDragEvent) => Array.from(e.dataTransfer.types ?? []).includes(TAB_DRAG_TYPE);
+  const onDragOver = (e: ReactDragEvent<HTMLElement>) => {
+    if (!isTabDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pane = paneForDrop(e.clientX - rect.left, rect.width);
+    if (dropPane !== pane) setDropPane(pane);
+  };
+  const onDragLeave = (e: ReactDragEvent<HTMLElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropPane(null);
+  };
+  const onDrop = (e: ReactDragEvent<HTMLElement>) => {
+    if (!isTabDrag(e)) return;
+    e.preventDefault();
+    const key = e.dataTransfer.getData(TAB_DRAG_TYPE);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pane = paneForDrop(e.clientX - rect.left, rect.width);
+    setDropPane(null);
+    if (key) app.dropTabOnPane(key, pane);
+  };
+
+  const focusPaneOnDown = (pane: Pane) => (e: ReactMouseEvent) => {
+    if (splitKey === null || focusedPane === pane) return;
+    if ((e.target as HTMLElement | null)?.closest(".pane-close")) return;
+    app.focusPane(pane);
+  };
 
   return (
     <div className={`app ${sidebarCollapsed ? "sb-collapsed" : ""}`} style={appStyle}>
@@ -274,98 +446,111 @@ function Workspace() {
       <TitleBar />
       <div className="body">
         <Sidebar />
-        <main className="main">
-          <section data-tab-key="home" className={`view view-home ${activeTab.kind === "home" ? "active" : ""}`} aria-label="Home" aria-hidden={activeTab.kind !== "home"}>
-            <Home />
-          </section>
-          <section data-tab-key="explore" className={`view view-explore ${activeTab.kind === "explore" ? "active" : ""}`} aria-label="Explore" aria-hidden={activeTab.kind !== "explore"}>
-            <Explore active={activeTab.kind === "explore"} />
-          </section>
-          <section data-tab-key="library" className={`view view-library ${activeTab.kind === "library" ? "active" : ""}`} aria-label="Library" aria-hidden={activeTab.kind !== "library"}>
-            <Library active={activeTab.kind === "library"} />
-          </section>
-          <section data-tab-key="lexicon" className={`view view-lexicon ${activeTab.kind === "lexicon" ? "active" : ""}`} aria-label="Lexicon" aria-hidden={activeTab.kind !== "lexicon"}>
-            <Lexicon active={activeTab.kind === "lexicon"} />
-          </section>
-          {thinkOpen && (
-            <section data-tab-key="think" className={`view view-think ${activeTab.kind === "think" ? "active" : ""}`} aria-label="Think" aria-hidden={activeTab.kind !== "think"}>
-              <Think />
-            </section>
+        <main
+          ref={mainRef}
+          className={`main ${splitKey !== null ? "split" : ""}`}
+          data-testid="main"
+          data-focus={focusedPane}
+          style={
+            {
+              "--split-left": `${leftWidth}px`,
+              "--split-gap": `${SPLIT_GAP}px`,
+              "--pane-head-h": `${PANE_HEAD_H}px`,
+            } as CSSProperties
+          }
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
+          {tabs.map((tab) => {
+            const pane: Pane = splitKey !== null && tab.key === splitKey ? "right" : "left";
+            const visible = pane === "right" ? tab.key === splitKey : tab.key === activeKey;
+            const paneFocused = pane === focusedPane;
+            const active = visible && paneFocused;
+            return (
+              <section
+                key={tab.key}
+                data-tab-key={tab.key}
+                data-pane={pane}
+                data-pane-visible={visible ? "true" : undefined}
+                data-pane-focused={paneFocused ? "true" : undefined}
+                className={`view view-${tab.kind}${visible ? " active" : ""}`}
+                aria-label={tab.title}
+                aria-hidden={!visible}
+                onMouseDownCapture={() => {
+                  if (splitKey !== null && focusedPane !== pane) app.focusPane(pane);
+                }}
+              >
+                {renderView(tab, active)}
+              </section>
+            );
+          })}
+          {splitKey !== null && splitTab && (
+            <>
+              <div
+                className="pane-outline pane-outline-left"
+                data-focused={focusedPane === "left"}
+                aria-hidden="true"
+              />
+              <div
+                className="pane-outline pane-outline-right"
+                data-focused={focusedPane === "right"}
+                aria-hidden="true"
+              />
+              <div
+                className="pane-head"
+                data-testid="pane-head"
+                data-focused={focusedPane === "right"}
+                onMouseDown={focusPaneOnDown("right")}
+              >
+                <span className="pane-head-chip" aria-hidden="true">
+                  R
+                </span>
+                <Icon name={TAB_ICON[splitTab.kind]} size={12} />
+                <span className="pane-head-title" title={splitTab.title}>
+                  {splitTab.title}
+                </span>
+                <span className="pane-head-dot" data-on={focusedPane === "right"} aria-hidden="true" />
+                <button
+                  type="button"
+                  className="pane-close"
+                  data-testid="pane-close"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    app.clearSplit();
+                  }}
+                  title="Close right pane"
+                  aria-label="Close right pane"
+                >
+                  <Icon name="close" size={10} />
+                </button>
+              </div>
+              <div
+                className={`split-divider${dragging ? " dragging" : ""}`}
+                data-testid="split-divider"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize panes"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(ratio * 100)}
+                tabIndex={0}
+                onPointerDown={onDividerDown}
+                onPointerMove={onDividerMove}
+                onPointerUp={endDividerDrag}
+                onPointerCancel={endDividerDrag}
+                onLostPointerCapture={endDividerDrag}
+                onDoubleClick={() => app.setSplitRatio(0.5)}
+                onKeyDown={onDividerKey}
+                title="Drag to resize · double-click to reset"
+              />
+            </>
           )}
-          {settingsOpen && (
-            <section
-              data-tab-key="settings"
-              className={`view view-settings ${activeTab.kind === "settings" ? "active" : ""}`}
-              aria-label="Settings"
-              aria-hidden={activeTab.kind !== "settings"}
-            >
-              <Settings />
-            </section>
+          {dropPane !== null && (
+            <div className={`split-drop split-drop-${dropPane}`} aria-hidden="true">
+              <span>{dropPane === "right" ? "Open in right pane" : "Open in left pane"}</span>
+            </div>
           )}
-          {boardTabs.map((t) => (
-            <section
-              key={t.key}
-              data-tab-key={t.key}
-              className={`view view-board ${activeTab.key === t.key ? "active" : ""}`}
-              aria-label={t.title}
-              aria-hidden={activeTab.key !== t.key}
-            >
-              <Board boardId={t.boardId!} active={activeTab.key === t.key} />
-            </section>
-          ))}
-          {cultivateOpen && (
-            <section data-tab-key="cultivate" className={`view view-cultivate ${activeTab.kind === "cultivate" ? "active" : ""}`} aria-label="Cultivate" aria-hidden={activeTab.kind !== "cultivate"}>
-              <Cultivate />
-            </section>
-          )}
-          {practiceOpen && (
-            <section data-tab-key="practice" className={`view view-practice ${activeTab.kind === "practice" ? "active" : ""}`} aria-label="Practice" aria-hidden={activeTab.kind !== "practice"}>
-              <Practice />
-            </section>
-          )}
-          {wizardOpen && (
-            <section data-tab-key="wizard" className={`view view-wizard ${activeTab.kind === "wizard" ? "active" : ""}`} aria-label="Flow wizard" aria-hidden={activeTab.kind !== "wizard"}>
-              <FlowWizard />
-            </section>
-          )}
-          {readerOpen && (
-            <section data-tab-key="reader" className={`view view-reader ${activeTab.kind === "reader" ? "active" : ""}`} aria-label="Reader" aria-hidden={activeTab.kind !== "reader"}>
-              <Reader />
-            </section>
-          )}
-          {sourceTabs.map((t) => (
-            <section
-              key={t.key}
-              data-tab-key={t.key}
-              className={`view view-source ${activeTab.key === t.key ? "active" : ""}`}
-              aria-label={t.title}
-              aria-hidden={activeTab.key !== t.key}
-            >
-              <SourceReader sourceId={t.sourceId!} active={activeTab.key === t.key} />
-            </section>
-          ))}
-          {noteTabs.map((t) => (
-            <section
-              key={t.key}
-              data-tab-key={t.key}
-              className={`view view-note ${activeTab.key === t.key ? "active" : ""}`}
-              aria-label={t.title}
-              aria-hidden={activeTab.key !== t.key}
-            >
-              <NoteEditor noteId={t.noteId!} active={activeTab.key === t.key} />
-            </section>
-          ))}
-          {historyTabs.map((t) => (
-            <section
-              key={t.key}
-              data-tab-key={t.key}
-              className={`view view-history ${activeTab.key === t.key ? "active" : ""}`}
-              aria-label={t.title}
-              aria-hidden={activeTab.key !== t.key}
-            >
-              <History noteId={t.noteId!} active={activeTab.key === t.key} />
-            </section>
-          ))}
         </main>
       </div>
       <StatusBar />

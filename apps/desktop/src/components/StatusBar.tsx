@@ -69,7 +69,7 @@ function GlyphMatrix({ syncState }: { syncState: string }) {
 export function StatusBar() {
   const app = useApp();
   const w12 = useW12();
-  const { activeTab, notes, graph, home, thoughts, noteStatus, indexedAt, backend, vault } = app;
+  const { focusedTab: activeTab, notes, graph, home, thoughts, noteStatus, indexedAt, backend, vault } = app;
   const boardStatus = useBoardStatus();
   const sync = w12.sync;
   const now = useTicker(15000);

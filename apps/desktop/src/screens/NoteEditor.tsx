@@ -1031,7 +1031,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         </div>
       </div>
 
-      {app.rail.open && (
+      {app.rail.open && active && (
         <NoteRail
           noteId={noteId}
           meta={meta}

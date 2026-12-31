@@ -4,7 +4,7 @@ import { useApp, type TabKind } from "../state/store";
 import { SyncPill } from "../sync/SyncPill";
 import { useW12 } from "../sync/SyncProvider";
 
-const TAB_ICON: Record<TabKind, IconName> = {
+export const TAB_ICON: Record<TabKind, IconName> = {
   home: "home",
   explore: "explore",
   think: "think",
@@ -21,19 +21,27 @@ const TAB_ICON: Record<TabKind, IconName> = {
   source: "book",
 };
 
+const TAB_DRAG_TYPE = "application/x-aswattha-tab";
+
 export function TitleBar() {
   const app = useApp();
   const w12 = useW12();
-  const { tabs, activeKey, theme, backend } = app;
+  const { tabs, activeKey, splitKey, focusedPane, theme, backend } = app;
   const tabsRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [overflowCount, setOverflowCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState<{ key: string; x: number; y: number } | null>(null);
 
   const selectTab = (key: string) => {
     const tab = tabs.find((t) => t.key === key);
     if (!tab) return;
     setMenuOpen(false);
+    setCtxMenu(null);
+    if (app.splitKey !== null) {
+      app.activateTab(key);
+      return;
+    }
     if (key === activeKey) return;
     if (tab.kind === "note" && tab.noteId) app.openNote(tab.noteId);
     else if (tab.kind === "board") {
@@ -63,7 +71,7 @@ export function TitleBar() {
 
   useLayoutEffect(() => {
     measure();
-  }, [tabs]);
+  }, [tabs, activeKey, splitKey, focusedPane]);
 
   useEffect(() => {
     const el = tabsRef.current;
@@ -73,12 +81,13 @@ export function TitleBar() {
     return () => ro.disconnect();
   }, []);
 
-  // Scroll the active tab into view by adjusting scrollLeft — never
+  // Scroll the focused pane's tab into view by adjusting scrollLeft — never
   // scrollIntoView, which drags ancestors along.
   useEffect(() => {
     const el = tabsRef.current;
     if (!el) return;
-    const active = el.querySelector<HTMLElement>(".tab.active");
+    const active =
+      el.querySelector<HTMLElement>(".tab.tab-focus") ?? el.querySelector<HTMLElement>(".tab.active");
     if (active) {
       const left = active.offsetLeft;
       const right = left + active.offsetWidth;
@@ -86,7 +95,7 @@ export function TitleBar() {
       else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth + 6;
     }
     measure();
-  }, [activeKey, tabs.length]);
+  }, [activeKey, splitKey, focusedPane, tabs.length]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -104,9 +113,28 @@ export function TitleBar() {
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest?.(".tab-ctx")) setCtxMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCtxMenu(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [ctxMenu]);
+
+  const focusedTabKey = focusedPane === "right" && splitKey !== null ? splitKey : activeKey;
+  const ctxTab = ctxMenu ? tabs.find((t) => t.key === ctxMenu.key) : null;
+
   return (
     <header className="titlebar" data-tauri-drag-region>
-      <button className="icon-btn" onClick={app.toggleSidebar} title="Toggle sidebar (Ctrl+\)" aria-label="Toggle sidebar">
+      <button className="icon-btn" onClick={app.toggleSidebar} title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
         <Icon name="sidebar" />
       </button>
       <div className="nav-history" role="group" aria-label="Navigation history">
@@ -149,17 +177,55 @@ export function TitleBar() {
         >
           {tabs.map((tab) => {
             const isActive = tab.key === activeKey;
+            const inRight = splitKey !== null && tab.key === splitKey;
+            const shown = isActive || inRight;
+            const isFocused = shown && tab.key === focusedTabKey;
             return (
               <button
                 key={tab.key}
-                className={`tab ${isActive ? "active" : ""}`}
+                className={`tab ${isActive ? "active" : ""} ${inRight ? "in-right" : ""} ${shown ? "shown" : ""} ${isFocused ? "tab-focus" : ""}`}
                 onClick={() => selectTab(tab.key)}
-                title={tab.title}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenuOpen(false);
+                  setCtxMenu({ key: tab.key, x: e.clientX, y: e.clientY });
+                }}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(TAB_DRAG_TYPE, tab.key);
+                  e.dataTransfer.setData("text/plain", tab.key);
+                  e.dataTransfer.effectAllowed = "move";
+                  setMenuOpen(false);
+                  setCtxMenu(null);
+                }}
+                title={inRight ? `${tab.title} · right pane` : tab.title}
                 role="tab"
                 aria-selected={isActive}
+                data-tab-key={tab.key}
+                data-in-right={inRight ? "true" : undefined}
               >
                 <Icon name={TAB_ICON[tab.kind]} size={13} />
+                {inRight && (
+                  <span className="tab-rchip" aria-hidden="true">
+                    R
+                  </span>
+                )}
                 <span className="tab-label">{tab.title}</span>
+                {isActive && !inRight && (
+                  <span
+                    className="tab-split"
+                    role="button"
+                    data-testid="tab-split"
+                    aria-label="Open to the right"
+                    title="Open to the right"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      app.setSplit(tab.key);
+                    }}
+                  >
+                    <Icon name="split" size={11} />
+                  </span>
+                )}
                 {tab.closable && (
                   <span
                     className="tx"
@@ -192,15 +258,19 @@ export function TitleBar() {
         {menuOpen && (
           <div className="tabs-menu" role="menu" data-testid="tabs-menu">
             <div className="tabs-menu-eyebrow">Open tabs · {tabs.length}</div>
-            {tabs.map((tab) => (
+            {tabs.map((tab) => {
+              const inRight = splitKey !== null && tab.key === splitKey;
+              const shown = tab.key === activeKey || inRight;
+              return (
               <button
                 key={tab.key}
                 role="menuitem"
-                className={`tabs-menu-item ${tab.key === activeKey ? "on" : ""}`}
+                className={`tabs-menu-item ${shown ? "on" : ""} ${inRight ? "in-right" : ""}`}
                 onClick={() => selectTab(tab.key)}
               >
                 <Icon name={TAB_ICON[tab.kind]} size={12} />
                 <span className="tabs-menu-label">{tab.title}</span>
+                {inRight && <span className="tab-rchip">R</span>}
                 {tab.closable ? (
                   <span
                     className="tm-close"
@@ -217,7 +287,63 @@ export function TitleBar() {
                   <span className="tm-pin">pinned</span>
                 )}
               </button>
-            ))}
+              );
+            })}
+          </div>
+        )}
+        {ctxMenu && ctxTab && (
+          <div
+            className="tab-ctx"
+            role="menu"
+            data-testid="tab-ctx-menu"
+            style={{
+              left: Math.max(8, Math.min(ctxMenu.x, window.innerWidth - 224)),
+              top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 168)),
+            }}
+          >
+            <div className="tab-ctx-eyebrow">{ctxTab.title}</div>
+            {splitKey !== ctxTab.key && (
+              <button
+                role="menuitem"
+                className="tab-ctx-item"
+                data-testid="ctx-open-right"
+                onClick={() => {
+                  app.setSplit(ctxTab.key);
+                  setCtxMenu(null);
+                }}
+              >
+                <Icon name="split" size={12} />
+                <span>Open to the right</span>
+              </button>
+            )}
+            {splitKey !== null && (
+              <button
+                role="menuitem"
+                className="tab-ctx-item"
+                data-testid="ctx-move-pane"
+                onClick={() => {
+                  app.moveToOtherPane(ctxTab.key);
+                  setCtxMenu(null);
+                }}
+              >
+                <Icon name="split" size={12} />
+                <span>{splitKey === ctxTab.key ? "Move to left pane" : "Move to right pane"}</span>
+              </button>
+            )}
+            {ctxTab.closable && (
+              <button
+                role="menuitem"
+                className="tab-ctx-item"
+                data-testid="ctx-close"
+                onClick={() => {
+                  app.closeTab(ctxTab.key);
+                  setCtxMenu(null);
+                }}
+              >
+                <Icon name="close" size={12} />
+                <span>Close tab</span>
+              </button>
+            )}
           </div>
         )}
       </div>

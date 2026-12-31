@@ -31,7 +31,6 @@ import {
   createHistory,
   currentLocation,
   defaultTabTitle,
-  ensureTab,
   goBack as historyGoBack,
   goForward as historyGoForward,
   homeLocation,
@@ -43,7 +42,30 @@ import {
   type TabKind,
 } from "./navigation";
 import { applyScrollTop, findViewRoot, hasBlockRow, readScrollTop } from "./viewState";
+import {
+  activateTabNav,
+  clampStoredRatio,
+  clearSplitNav,
+  closeTabNav,
+  dropTabOnPaneNav,
+  focusPaneNav,
+  loadSplitLayout,
+  loadSplitRatio,
+  moveToOtherPaneNav,
+  restoreSplitNav,
+  retitleTabNav,
+  routeOpenNav,
+  saveSplitLayout,
+  saveSplitRatio,
+  splitWithNav,
+  toggleSplitNav,
+  withTabNav,
+  type NavState,
+  type Pane,
+  type SplitLayout,
+} from "./split";
 
+export type { Pane } from "./split";
 export type { TabKind } from "./navigation";
 export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history" | "source">;
 export type Theme = "night" | "day";
@@ -102,6 +124,12 @@ interface AppStore {
   tabs: Tab[];
   activeKey: string;
   activeTab: Tab;
+  splitKey: string | null;
+  splitTab: Tab | null;
+  focusedPane: Pane;
+  focusedKey: string;
+  focusedTab: Tab;
+  splitRatio: number;
   theme: Theme;
   themeMode: ThemeMode;
   zoom: number;
@@ -145,6 +173,14 @@ interface AppStore {
   openNote(id: string, titleHint?: string): void;
   openHistory(id: string): void;
   openSource(id: string, title?: string): void;
+  activateTab(key: string): void;
+  setSplit(key: string): void;
+  clearSplit(): void;
+  toggleSplitRight(): void;
+  focusPane(pane: Pane): void;
+  moveToOtherPane(key: string): void;
+  dropTabOnPane(key: string, pane: Pane): void;
+  setSplitRatio(ratio: number): void;
   closeTab(key: string): void;
   cycleTab(dir: 1 | -1): void;
   newNote(input?: Partial<NewNoteInput>): Promise<NoteSummary | null>;
@@ -270,6 +306,21 @@ export const BASE_TABS: Tab[] = [
   { key: "board", kind: "board", title: "Board", closable: false },
 ];
 
+function focusedKeyOf(nav: NavState): string {
+  return nav.focusedPane === "right" && nav.splitKey !== null ? nav.splitKey : nav.activeKey;
+}
+
+function prefillForTab(
+  tab: Tab,
+  prefills: { think: string | null; cultivate: string | null; reader: string | null },
+  clear = false,
+): string | null | undefined {
+  if (tab.kind === "think") return clear ? null : prefills.think;
+  if (tab.kind === "cultivate") return clear ? null : prefills.cultivate;
+  if (tab.kind === "reader") return clear ? null : prefills.reader;
+  return undefined;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const backend = useMemo(() => getBackend(), []);
   const [booting, setBooting] = useState(true);
@@ -281,8 +332,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [graph, setGraph] = useState<Graph | null>(null);
   const [home, setHome] = useState<HomeSummary | null>(null);
   const [thoughts, setThoughts] = useState<Thought[]>([]);
-  const [tabs, setTabs] = useState<Tab[]>(BASE_TABS);
-  const [activeKey, setActiveKey] = useState("home");
+  const [nav, setNav] = useState<NavState>(() => ({
+    tabs: BASE_TABS,
+    activeKey: "home",
+    splitKey: null,
+    focusedPane: "left",
+  }));
+  const navRef = useRef<NavState>(nav);
+  navRef.current = nav;
+  const updateNav = useCallback((fn: (cur: NavState) => NavState) => {
+    const prev = navRef.current;
+    const next = fn(prev);
+    if (next === prev) return;
+    navRef.current = next;
+    setNav(next);
+  }, []);
+  const { tabs, activeKey, splitKey, focusedPane } = nav;
+  const [splitRatio, setSplitRatioState] = useState<number>(() => loadSplitRatio());
+  const [initialLayout] = useState<SplitLayout | null>(() => loadSplitLayout());
+  const initialLayoutRef = useRef<SplitLayout | null>(initialLayout);
+  const bootedRef = useRef(false);
   const [themeMode, setThemeModeState] = useState<ThemeMode>(loadThemeMode);
   const [systemDark, setSystemDark] = useState<boolean>(() => systemTheme() === "night");
   const [zoom, setZoomState] = useState<number>(loadZoom);
@@ -306,10 +375,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [noteStatus, setNoteStatus] = useState<NoteStatus | null>(null);
   const [historyState, setHistoryState] = useState<HistoryState>(() => createHistory());
   const historyRef = useRef<HistoryState>(historyState);
-  const tabsRef = useRef<Tab[]>(tabs);
-  tabsRef.current = tabs;
-  const activeKeyRef = useRef(activeKey);
-  activeKeyRef.current = activeKey;
   const prefillRef = useRef({ think: thinkPrefill, cultivate: cultivatePrefill, reader: readerPrefill });
   prefillRef.current = { think: thinkPrefill, cultivate: cultivatePrefill, reader: readerPrefill };
   const activeBlocksRef = useRef<Map<string, string>>(new Map());
@@ -381,6 +446,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [sidebarWidth]);
 
+  useEffect(() => {
+    if (!bootedRef.current) return;
+    saveSplitLayout(nav);
+  }, [nav]);
+
+  useEffect(() => {
+    saveSplitRatio(splitRatio);
+  }, [splitRatio]);
+
   const upsertNote = useCallback((summary: NoteSummary) => {
     const prev = notesRef.current;
     const idx = prev.findIndex((n) => n.id === summary.id);
@@ -433,11 +507,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadVault = useCallback(
     async (info: VaultInfo) => {
       setVault(info);
-      setTabs(BASE_TABS);
-      setActiveKey("home");
-      tabsRef.current = BASE_TABS;
-      activeKeyRef.current = "home";
-      const freshHistory = createHistory(homeLocation());
+      const layout = initialLayoutRef.current;
+      initialLayoutRef.current = null;
+      const nextNav: NavState = layout
+        ? restoreSplitNav(BASE_TABS, layout)
+        : { tabs: BASE_TABS, activeKey: "home", splitKey: null, focusedPane: "left" };
+      navRef.current = nextNav;
+      setNav(nextNav);
+      bootedRef.current = true;
+      const restoredTab = nextNav.tabs.find((t) => t.key === focusedKeyOf(nextNav)) ?? nextNav.tabs[0];
+      const freshHistory = createHistory(restoredTab ? locationFromTab(restoredTab) : homeLocation());
       historyRef.current = freshHistory;
       setHistoryState(freshHistory);
       restoreSeqRef.current += 1;
@@ -505,47 +584,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ── History-aware navigation ─────────────────────────────────────────────
   // applyLocation performs the tab/prefill switch for a location without
-  // touching history; recordLocation captures where the user is leaving and
-  // pushes the new location; moveHistory walks the stack without pushing.
+  // touching history; it targets the focused pane (left → activeKey, right →
+  // splitKey). recordLocation captures where the user is leaving and pushes
+  // the new location; moveHistory walks the stack without pushing.
   const applyLocation = useCallback(
     (loc: NavLocation, opts?: { fromHistory?: boolean; titleUpdate?: string | null }) => {
       if (!opts?.fromHistory) restoreSeqRef.current += 1;
-      const prevTabs = tabsRef.current;
-      const existing = prevTabs.find((t) => t.key === loc.tabKey);
-      let nextTabs = prevTabs;
-      if (!existing) {
-        let title = opts?.titleUpdate ?? loc.title ?? defaultTabTitle(loc.kind);
-        if (loc.kind === "note" && loc.noteId) {
-          const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
-          if (fresh) title = opts?.titleUpdate ?? fresh;
-        } else if (loc.kind === "history" && loc.noteId) {
-          const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
-          if (fresh) title = `History · ${fresh}`;
+      const existed = navRef.current.tabs.some((t) => t.key === loc.tabKey);
+      updateNav((prev) => {
+        const existing = prev.tabs.find((t) => t.key === loc.tabKey);
+        let next = prev;
+        if (!existing) {
+          let title = opts?.titleUpdate ?? loc.title ?? defaultTabTitle(loc.kind);
+          if (loc.kind === "note" && loc.noteId) {
+            const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
+            if (fresh) title = opts?.titleUpdate ?? fresh;
+          } else if (loc.kind === "history" && loc.noteId) {
+            const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
+            if (fresh) title = `History · ${fresh}`;
+          }
+          const tab: Tab = {
+            key: loc.tabKey,
+            kind: loc.kind,
+            title,
+            closable: loc.kind !== "home" && loc.kind !== "explore",
+            ...(loc.noteId !== undefined ? { noteId: loc.noteId } : {}),
+            ...(loc.boardId !== undefined ? { boardId: loc.boardId } : {}),
+            ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
+          };
+          next = withTabNav(prev, tab, true);
+        } else if (opts?.titleUpdate && existing.title !== opts.titleUpdate) {
+          next = retitleTabNav(prev, loc.tabKey, opts.titleUpdate);
         }
-        nextTabs = ensureTab(prevTabs, { ...loc, title }).tabs;
-      } else if (opts?.titleUpdate && existing.title !== opts.titleUpdate) {
-        const titleUpdate = opts.titleUpdate;
-        nextTabs = prevTabs.map((t) => (t.key === loc.tabKey ? { ...t, title: titleUpdate } : t));
-      }
-      if (nextTabs !== prevTabs) {
-        tabsRef.current = nextTabs;
-        setTabs(nextTabs);
-      }
-      activeKeyRef.current = loc.tabKey;
-      setActiveKey(loc.tabKey);
+        return routeOpenNav(next, loc.tabKey);
+      });
       setPaletteOpen(false);
-      if (loc.kind === "think" && (!opts?.fromHistory || !existing)) setThinkPrefill(loc.prefill ?? null);
-      if (loc.kind === "cultivate" && (!opts?.fromHistory || !existing)) setCultivatePrefill(loc.prefill ?? null);
-      if (loc.kind === "reader" && (!opts?.fromHistory || !existing)) setReaderPrefill(loc.prefill ?? null);
+      if (loc.kind === "think" && (!opts?.fromHistory || !existed)) setThinkPrefill(loc.prefill ?? null);
+      if (loc.kind === "cultivate" && (!opts?.fromHistory || !existed)) setCultivatePrefill(loc.prefill ?? null);
+      if (loc.kind === "reader" && (!opts?.fromHistory || !existed)) setReaderPrefill(loc.prefill ?? null);
       if ((loc.kind === "note" || loc.kind === "history") && loc.noteId) rememberRecent(loc.noteId);
     },
-    [rememberRecent],
+    [rememberRecent, updateNav],
   );
 
   const captureCurrentIntoHistory = useCallback((): HistoryState => {
     const state = historyRef.current;
     const cur = currentLocation(state);
-    const active = activeKeyRef.current;
+    const active = focusedKeyOf(navRef.current);
     if (!cur || cur.tabKey !== active) return state;
     const root = findViewRoot(active);
     const patch: { scroll?: number; blockId?: string | null } = {};
@@ -598,6 +683,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [captureCurrentIntoHistory],
   );
 
+  const tabLocation = useCallback(
+    (tab: Tab, clearPrefill = false): NavLocation => locationFromTab(tab, prefillForTab(tab, prefillRef.current, clearPrefill)),
+    [],
+  );
+
   const moveHistory = useCallback(
     (dir: -1 | 1) => {
       const captured = captureCurrentIntoHistory();
@@ -605,10 +695,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!move) return;
       historyRef.current = move.state;
       setHistoryState(move.state);
-      applyLocation(move.target, { fromHistory: true });
+      const nav = navRef.current;
+      const targetKey = move.target.tabKey;
+      if (nav.splitKey !== null && targetKey === nav.splitKey) {
+        updateNav((cur) => focusPaneNav(cur, "right"));
+      } else if (nav.splitKey !== null && targetKey === nav.activeKey) {
+        updateNav((cur) => focusPaneNav(cur, "left"));
+      } else {
+        applyLocation(move.target, { fromHistory: true });
+      }
       restoreViewState(move.target);
     },
-    [applyLocation, captureCurrentIntoHistory, restoreViewState],
+    [applyLocation, captureCurrentIntoHistory, restoreViewState, updateNav],
   );
 
   const goBack = useCallback(() => moveHistory(-1), [moveHistory]);
@@ -642,14 +740,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearLexiconFocus = useCallback(() => setLexiconFocus(null), []);
 
-  const setTabTitle = useCallback((key: string, title: string) => {
-    const prev = tabsRef.current;
-    const cur = prev.find((t) => t.key === key);
-    if (!cur || cur.title === title) return;
-    const next = prev.map((t) => (t.key === key ? { ...t, title } : t));
-    tabsRef.current = next;
-    setTabs(next);
-  }, []);
+  const setTabTitle = useCallback(
+    (key: string, title: string) => {
+      updateNav((cur) => retitleTabNav(cur, key, title));
+    },
+    [updateNav],
+  );
 
   const openBoard = useCallback(
     async (boardId?: string, title?: string): Promise<void> => {
@@ -716,7 +812,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openSource = useCallback(
     (id: string, title?: string) => {
       const key = `source:${id}`;
-      const existing = tabsRef.current.find((t) => t.key === key);
+      const existing = navRef.current.tabs.find((t) => t.key === key);
       const loc: NavLocation = { tabKey: key, kind: "source", sourceId: id, title: title ?? existing?.title ?? "Source" };
       recordLocation(loc);
       applyLocation(loc, { titleUpdate: title ?? null });
@@ -726,64 +822,62 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const closeTab = useCallback(
     (key: string) => {
-      const prev = tabsRef.current;
-      const tab = prev.find((t) => t.key === key);
+      const prev = navRef.current;
+      const tab = prev.tabs.find((t) => t.key === key);
       if (!tab || !tab.closable) return;
-      const next = prev.filter((t) => t.key !== key);
-      tabsRef.current = next;
-      setTabs(next);
-      if (activeKeyRef.current !== key) return;
-      const idx = prev.findIndex((t) => t.key === key);
-      let fallback = next[Math.min(idx, next.length - 1)] ?? next[0];
-      if (fallback && fallback.kind === "board" && !fallback.boardId) {
-        fallback = [...next].reverse().find((t) => !(t.kind === "board" && !t.boardId)) ?? fallback;
-      }
-      if (!fallback) return;
-      const prefills = prefillRef.current;
-      const prefill =
-        fallback.kind === "think"
-          ? prefills.think
-          : fallback.kind === "cultivate"
-            ? prefills.cultivate
-            : fallback.kind === "reader"
-              ? prefills.reader
+      let next = closeTabNav(prev, key);
+      const closedActive = prev.activeKey === key;
+      const closedFocused = focusedKeyOf(prev) === key;
+      if (closedActive) {
+        const active = next.tabs.find((t) => t.key === next.activeKey);
+        if (active && active.kind === "board" && !active.boardId) {
+          const idx = prev.tabs.findIndex((t) => t.key === key);
+          const fallback = next.tabs[Math.min(idx, next.tabs.length - 1)] ?? next.tabs[0];
+          let pick =
+            fallback && fallback.key !== next.splitKey && !(fallback.kind === "board" && !fallback.boardId)
+              ? fallback
               : undefined;
-      const loc = locationFromTab(fallback, prefill);
+          if (!pick) {
+            pick = [...next.tabs]
+              .reverse()
+              .find((t) => t.key !== next.splitKey && !(t.kind === "board" && !t.boardId));
+          }
+          if (pick) next = { ...next, activeKey: pick.key };
+        }
+      }
+      updateNav(() => next);
+      if (!closedFocused) return;
+      const fallback = next.tabs.find((t) => t.key === next.activeKey);
+      if (!fallback) return;
+      const loc = tabLocation(fallback);
       recordLocation(loc);
-      applyLocation(loc);
     },
-    [applyLocation, recordLocation],
+    [recordLocation, tabLocation, updateNav],
   );
 
   const cycleTab = useCallback(
     (dir: 1 | -1) => {
-      const prev = tabsRef.current;
-      const cur = activeKeyRef.current;
-      const idx = prev.findIndex((t) => t.key === cur);
+      const prev = navRef.current;
+      const inRight = prev.splitKey !== null && prev.focusedPane === "right";
+      const ring = prev.splitKey !== null ? prev.tabs.filter((t) => t.key !== (inRight ? prev.activeKey : prev.splitKey)) : prev.tabs;
+      if (ring.length === 0) return;
+      const cur = inRight ? prev.splitKey! : prev.activeKey;
+      const idx = ring.findIndex((t) => t.key === cur);
       if (idx === -1) return;
-      let next = prev[(idx + dir + prev.length) % prev.length];
+      let next = ring[(idx + dir + ring.length) % ring.length];
       if (next && next.kind === "board" && !next.boardId) {
         if (dir === 1) {
           void openBoard();
           return;
         }
-        next = prev[(prev.indexOf(next) + dir + prev.length) % prev.length];
+        next = ring[(ring.indexOf(next) + dir + ring.length) % ring.length];
       }
       if (!next || next.key === cur) return;
-      const prefills = prefillRef.current;
-      const prefill =
-        next.kind === "think"
-          ? prefills.think
-          : next.kind === "cultivate"
-            ? prefills.cultivate
-            : next.kind === "reader"
-              ? prefills.reader
-              : undefined;
-      const loc = locationFromTab(next, prefill);
+      const loc = tabLocation(next);
       recordLocation(loc);
       applyLocation(loc);
     },
-    [applyLocation, openBoard, recordLocation],
+    [applyLocation, openBoard, recordLocation, tabLocation],
   );
 
   const newNote = useCallback(
@@ -815,14 +909,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const updated = await backend.renameNote(id, title);
         upsertNote(updated);
-        setTabs((prev) =>
-          prev.map((t) =>
-            t.key === `note:${id}`
-              ? { ...t, title: updated.title }
-              : t.key === `history:${id}`
-                ? { ...t, title: `History · ${updated.title}` }
-                : t,
-          ),
+        updateNav((cur) =>
+          retitleTabNav(retitleTabNav(cur, `note:${id}`, updated.title), `history:${id}`, `History · ${updated.title}`),
         );
         void refreshGraph();
         void refreshHome();
@@ -841,7 +929,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [backend, refreshGraph, refreshHome, toast, upsertNote],
+    [backend, refreshGraph, refreshHome, toast, updateNav, upsertNote],
   );
 
   const moveNote = useCallback(
@@ -934,7 +1022,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const res = await backend.writeNote(id, body);
         upsertNote(res.note);
-        setTabs((prev) => prev.map((t) => (t.key === `note:${id}` ? { ...t, title: res.note.title } : t)));
+        updateNav((cur) => retitleTabNav(cur, `note:${id}`, res.note.title));
         scheduleGraphRefresh();
         return res;
       } catch (e) {
@@ -942,7 +1030,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return null;
       }
     },
-    [backend, scheduleGraphRefresh, toast, upsertNote],
+    [backend, scheduleGraphRefresh, toast, updateNav, upsertNote],
   );
 
   const saveVersion = useCallback(
@@ -1048,6 +1136,101 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [backend, openNote, refreshGraph, refreshHome, toast, upsertNote],
   );
 
+  const activateTab = useCallback(
+    (key: string) => {
+      const cur = navRef.current;
+      const tab = cur.tabs.find((t) => t.key === key);
+      if (!tab) return;
+      if (key === cur.activeKey && cur.focusedPane === "left") return;
+      const inRight = cur.splitKey !== null && key === cur.splitKey;
+      if (inRight) {
+        recordLocation(tabLocation(tab));
+        updateNav((prev) => activateTabNav(prev, key));
+        setPaletteOpen(false);
+        if ((tab.kind === "note" || tab.kind === "history") && tab.noteId) rememberRecent(tab.noteId);
+        return;
+      }
+      const freshTitle =
+        tab.kind === "note" && tab.noteId ? notesRef.current.find((n) => n.id === tab.noteId)?.title : undefined;
+      const nextTab: Tab = freshTitle && freshTitle !== tab.title ? { ...tab, title: freshTitle } : tab;
+      recordLocation(tabLocation(nextTab, true));
+      updateNav((prev) => activateTabNav(nextTab !== tab ? withTabNav(prev, nextTab, true) : prev, key));
+      setPaletteOpen(false);
+      if (tab.kind === "think") setThinkPrefill(null);
+      if (tab.kind === "cultivate") setCultivatePrefill(null);
+      if (tab.kind === "reader") setReaderPrefill(null);
+      if ((tab.kind === "note" || tab.kind === "history") && tab.noteId) rememberRecent(tab.noteId);
+    },
+    [rememberRecent, recordLocation, tabLocation, updateNav],
+  );
+
+  const recordFocusedTab = useCallback(
+    (tab: Tab | null | undefined) => {
+      if (tab) recordLocation(tabLocation(tab));
+    },
+    [recordLocation, tabLocation],
+  );
+
+  const setSplit = useCallback(
+    (key: string) => {
+      const nav = navRef.current;
+      const tab = nav.tabs.find((t) => t.key === key);
+      if (!tab) return;
+      recordLocation(tabLocation(tab));
+      updateNav((cur) => splitWithNav(cur, key));
+      setPaletteOpen(false);
+    },
+    [recordLocation, tabLocation, updateNav],
+  );
+
+  const clearSplit = useCallback(() => {
+    const nav = navRef.current;
+    if (nav.splitKey === null) return;
+    const leftTab = nav.tabs.find((t) => t.key === nav.activeKey);
+    if (nav.focusedPane === "right") recordFocusedTab(leftTab);
+    updateNav((cur) => clearSplitNav(cur));
+  }, [recordFocusedTab, updateNav]);
+
+  const toggleSplitRight = useCallback(() => {
+    const nav = navRef.current;
+    if (nav.splitKey !== null && nav.focusedPane === "right") {
+      recordFocusedTab(nav.tabs.find((t) => t.key === nav.activeKey));
+    }
+    updateNav((cur) => toggleSplitNav(cur));
+  }, [recordFocusedTab, updateNav]);
+
+  const focusPane = useCallback(
+    (pane: Pane) => {
+      updateNav((cur) => focusPaneNav(cur, pane));
+    },
+    [updateNav],
+  );
+
+  const moveToOtherPane = useCallback(
+    (key: string) => {
+      const tab = navRef.current.tabs.find((t) => t.key === key);
+      if (!tab) return;
+      recordLocation(tabLocation(tab));
+      updateNav((cur) => moveToOtherPaneNav(cur, key));
+      setPaletteOpen(false);
+    },
+    [recordLocation, tabLocation, updateNav],
+  );
+
+  const dropTabOnPane = useCallback(
+    (key: string, pane: Pane) => {
+      const tab = navRef.current.tabs.find((t) => t.key === key);
+      if (!tab) return;
+      recordLocation(tabLocation(tab));
+      updateNav((cur) => dropTabOnPaneNav(cur, key, pane));
+    },
+    [recordLocation, tabLocation, updateNav],
+  );
+
+  const setSplitRatio = useCallback((ratio: number) => {
+    setSplitRatioState(clampStoredRatio(ratio));
+  }, []);
+
   const clearThinkPrefill = useCallback(() => setThinkPrefill(null), []);
   const clearCultivatePrefill = useCallback(() => setCultivatePrefill(null), []);
   const clearReaderPrefill = useCallback(() => setReaderPrefill(null), []);
@@ -1148,6 +1331,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const activeTab = useMemo(() => tabs.find((t) => t.key === activeKey) ?? tabs[0], [tabs, activeKey]);
+  const splitTab = useMemo(() => (splitKey ? (tabs.find((t) => t.key === splitKey) ?? null) : null), [tabs, splitKey]);
+  const focusedKey = focusedPane === "right" && splitKey ? splitKey : activeKey;
+  const focusedTab = focusedPane === "right" && splitTab ? splitTab : activeTab;
 
   const value: AppStore = {
     backend,
@@ -1163,6 +1349,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     tabs,
     activeKey,
     activeTab,
+    splitKey,
+    splitTab,
+    focusedPane,
+    focusedKey,
+    focusedTab,
+    splitRatio,
     theme,
     themeMode,
     zoom,
@@ -1204,6 +1396,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openNote,
     openHistory,
     openSource,
+    activateTab,
+    setSplit,
+    clearSplit,
+    toggleSplitRight,
+    focusPane,
+    moveToOtherPane,
+    dropTabOnPane,
+    setSplitRatio,
     closeTab,
     cycleTab,
     newNote,
