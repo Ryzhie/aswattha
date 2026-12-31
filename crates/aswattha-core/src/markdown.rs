@@ -693,6 +693,99 @@ pub fn extract_wikilinks(body: &str) -> Vec<Wikilink> {
         .collect()
 }
 
+/// Rewrite wiki-links and embeds in `body` where `f` returns a replacement
+/// token (full `[[...]]` / `![[...]]` syntax); returning `None` keeps the
+/// original text. Fenced code blocks and inline code spans are left
+/// untouched, using the same scanning rules as [`extract_references`].
+pub fn rewrite_references(body: &str, mut f: impl FnMut(&Reference) -> Option<String>) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut fence: Option<(char, usize)> = None;
+    for line in body.split_inclusive('\n') {
+        let (content, ending) = match line.strip_suffix('\n') {
+            Some(rest) => match rest.strip_suffix('\r') {
+                Some(c) => (c, "\r\n"),
+                None => (rest, "\n"),
+            },
+            None => (line, ""),
+        };
+        let (_, trimmed) = strip_indent(content);
+        if let Some((ch, len)) = fence {
+            if is_closing_fence(trimmed, ch, len) {
+                fence = None;
+            }
+            out.push_str(line);
+            continue;
+        }
+        if let Some(fl) = opening_fence(trimmed) {
+            fence = Some(fl);
+            out.push_str(line);
+            continue;
+        }
+        let chars: Vec<char> = content.chars().collect();
+        let mut piece = String::with_capacity(content.len());
+        let mut last = 0usize;
+        let mut i = 0usize;
+        let mut changed = false;
+        while i < chars.len() {
+            if chars[i] == '`' {
+                // skip inline code span (matching run of backticks)
+                let mut run = 0;
+                while i + run < chars.len() && chars[i + run] == '`' {
+                    run += 1;
+                }
+                i += run;
+                let mut found = false;
+                while i < chars.len() {
+                    if chars[i] == '`' {
+                        let mut close = 0;
+                        while i + close < chars.len() && chars[i + close] == '`' {
+                            close += 1;
+                        }
+                        if close == run {
+                            i += close;
+                            found = true;
+                            break;
+                        }
+                        i += close;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if !found {
+                    break;
+                }
+                continue;
+            }
+            if chars[i] == '[' && i + 1 < chars.len() && chars[i + 1] == '[' {
+                if let Some(end) = find_closing_brackets(&chars, i + 2) {
+                    let inner: String = chars[i + 2..end].iter().collect();
+                    let embed = i > 0 && chars[i - 1] == '!';
+                    if let Some(reference) = Reference::parse(&inner, embed) {
+                        if let Some(replacement) = f(&reference) {
+                            let start = if embed { i - 1 } else { i };
+                            piece.extend(&chars[last..start]);
+                            piece.push_str(&replacement);
+                            last = end + 2;
+                            changed = true;
+                        }
+                    }
+                    i = end + 2;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        if changed {
+            piece.extend(&chars[last..]);
+            out.push_str(&piece);
+            out.push_str(ending);
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
 fn find_closing_brackets(chars: &[char], from: usize) -> Option<usize> {
     let mut i = from;
     while i + 1 < chars.len() {
@@ -1159,5 +1252,26 @@ mod tests {
             let blood = extract_references(&body);
             assert_eq!(blood, rust, "reference scan differs on fuzz case {case}: {body:?}");
         }
+    }
+
+    #[test]
+    fn rewrites_references_but_leaves_code_untouched() {
+        let body = "See [[Alpha]] and [[Alpha|the alpha]] and ![[Alpha#Intro]].\n\n`[[Alpha]]` and ``[[Alpha]]`` stay.\n\n```\n[[Alpha]]\n```\n\nEnd [[Beta#^blk_1|label]] and [[#Local]].";
+        let out = rewrite_references(body, |r| {
+            if r.target == "Alpha" {
+                let mut next = r.clone();
+                next.target = "Alpha Renamed".into();
+                Some(next.syntax())
+            } else {
+                None
+            }
+        });
+        assert_eq!(
+            out,
+            "See [[Alpha Renamed]] and [[Alpha Renamed|the alpha]] and ![[Alpha Renamed#Intro]].\n\n`[[Alpha]]` and ``[[Alpha]]`` stay.\n\n```\n[[Alpha]]\n```\n\nEnd [[Beta#^blk_1|label]] and [[#Local]]."
+        );
+        // No-op rewrites return the input byte-for-byte (including CRLF).
+        let crlf = "Line one [[Alpha]]\r\nLine two [[Beta]].\r\n";
+        assert_eq!(rewrite_references(crlf, |_| None), crlf);
     }
 }

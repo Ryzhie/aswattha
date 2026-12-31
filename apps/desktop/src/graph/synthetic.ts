@@ -386,6 +386,15 @@ export function createSyntheticBackend(count: number): Backend {
     async moveNote(id: string, path: string) {
       return { ...(byId.get(id) ?? sorted[0]), path };
     },
+    async listFolders() {
+      return [] as string[];
+    },
+    async createFolder() {
+      return readOnly("create folder");
+    },
+    async renameFolder() {
+      return readOnly("rename folder");
+    },
     async resolveNote(query: string) {
       const q = query.toLowerCase();
       return sorted.find((n) => n.title.toLowerCase().includes(q)) ?? null;

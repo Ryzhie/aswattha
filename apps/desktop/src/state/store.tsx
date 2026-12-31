@@ -95,6 +95,7 @@ interface AppStore {
   bootError: string | null;
   recentVaults: string[];
   notes: NoteSummary[];
+  folders: string[];
   graph: Graph | null;
   home: HomeSummary | null;
   thoughts: Thought[];
@@ -147,6 +148,8 @@ interface AppStore {
   newNote(input?: Partial<NewNoteInput>): Promise<NoteSummary | null>;
   renameNote(id: string, title: string): Promise<boolean>;
   moveNote(id: string, folder: string): Promise<boolean>;
+  createFolder(parent: string, name: string): Promise<string | null>;
+  renameFolder(path: string, newName: string): Promise<boolean>;
   saveNote(id: string, body: string): Promise<NoteWriteResult | null>;
   saveVersion(id: string, label?: string): Promise<NoteMoment | null>;
   keepThought(text: string): Promise<Thought | null>;
@@ -270,6 +273,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bootError, setBootError] = useState<string | null>(null);
   const [recentVaults, setRecentVaults] = useState<string[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [home, setHome] = useState<HomeSummary | null>(null);
   const [thoughts, setThoughts] = useState<Thought[]>([]);
@@ -406,16 +410,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshAll = useCallback(async () => {
     if (!vault) return;
-    const [n, g, h, t] = await Promise.allSettled([
+    const [n, g, h, t, f] = await Promise.allSettled([
       backend.listNotes(),
       backend.graph(),
       backend.homeSummary(),
       backend.listThoughts(),
+      backend.listFolders(),
     ]);
     if (n.status === "fulfilled") setNotes(n.value);
     if (g.status === "fulfilled") setGraph(g.value);
     if (h.status === "fulfilled") setHome(h.value);
     if (t.status === "fulfilled") setThoughts(t.value);
+    if (f.status === "fulfilled") setFolders(f.value);
     setIndexedAt(Date.now());
   }, [backend, vault]);
 
@@ -432,19 +438,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       restoreSeqRef.current += 1;
       setRailRaw({ open: readGraphPanelPref(), tab: "graph" });
       setNotes([]);
+      setFolders([]);
       setGraph(null);
       setHome(null);
       setThoughts([]);
-      const [n, g, h, t] = await Promise.allSettled([
+      const [n, g, h, t, f] = await Promise.allSettled([
         backend.listNotes(),
         backend.graph(),
         backend.homeSummary(),
         backend.listThoughts(),
+        backend.listFolders(),
       ]);
       if (n.status === "fulfilled") setNotes(n.value);
       if (g.status === "fulfilled") setGraph(g.value);
       if (h.status === "fulfilled") setHome(h.value);
       if (t.status === "fulfilled") setThoughts(t.value);
+      if (f.status === "fulfilled") setFolders(f.value);
       setIndexedAt(Date.now());
     },
     [backend],
@@ -803,13 +812,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ),
         );
         void refreshGraph();
+        void refreshHome();
+        void backend
+          .listNotes()
+          .then((list) => {
+            notesRef.current = list;
+            setNotes(list);
+          })
+          .catch(() => {
+            /* keep the upserted summary */
+          });
         return true;
       } catch (e) {
         toast(`Could not rename: ${String(e)}`, "error");
         return false;
       }
     },
-    [backend, refreshGraph, toast, upsertNote],
+    [backend, refreshGraph, refreshHome, toast, upsertNote],
   );
 
   const moveNote = useCallback(
@@ -846,6 +865,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     },
     [backend, refreshGraph, refreshHome, toast, upsertNote],
+  );
+
+  const createFolder = useCallback(
+    async (parent: string, name: string): Promise<string | null> => {
+      const cleanParent = parent.replace(/\\/g, "/").replace(/^notes\//, "").replace(/^\/+|\/+$/g, "");
+      const cleanName = name.trim();
+      if (!cleanName) return null;
+      const rel = cleanParent ? `${cleanParent}/${cleanName}` : cleanName;
+      try {
+        const tree = await backend.createFolder(rel);
+        notesRef.current = tree.notes;
+        setNotes(tree.notes);
+        setFolders(tree.folders);
+        return rel;
+      } catch (e) {
+        toast(`Could not create folder: ${String(e)}`, "error");
+        return null;
+      }
+    },
+    [backend, toast],
+  );
+
+  const renameFolder = useCallback(
+    async (path: string, newName: string): Promise<boolean> => {
+      const cleanName = newName.trim();
+      if (!cleanName) return false;
+      try {
+        const tree = await backend.renameFolder(path, cleanName);
+        notesRef.current = tree.notes;
+        setNotes(tree.notes);
+        setFolders(tree.folders);
+        void refreshGraph();
+        void refreshHome();
+        return true;
+      } catch (e) {
+        toast(`Could not rename folder: ${String(e)}`, "error");
+        return false;
+      }
+    },
+    [backend, refreshGraph, refreshHome, toast],
   );
 
   const scheduleGraphRefresh = useCallback(() => {
@@ -1083,6 +1142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     bootError,
     recentVaults,
     notes,
+    folders,
     graph,
     home,
     thoughts,
@@ -1134,6 +1194,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     newNote,
     renameNote,
     moveNote,
+    createFolder,
+    renameFolder,
     saveNote,
     saveVersion,
     keepThought,

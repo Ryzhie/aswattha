@@ -158,12 +158,41 @@ export interface FolderNode {
   count: number;
 }
 
-export function buildTree(notes: NoteSummary[]): FolderNode[] {
+/** Parent folder path ("" for a top-level folder). */
+export function folderParent(path: string): string {
+  const clean = path.replace(/\\/g, "/").replace(/^notes\//, "").replace(/\/+$/, "");
+  const idx = clean.lastIndexOf("/");
+  return idx === -1 ? "" : clean.slice(0, idx);
+}
+
+/** Last path segment of a folder path. */
+export function folderName(path: string): string {
+  const clean = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return clean.slice(clean.lastIndexOf("/") + 1);
+}
+
+/** First free default name under `parent` ("New folder", "New folder 2", …). */
+export function uniqueFolderName(parent: string, existing: Iterable<string>, base = "New folder"): string {
+  const taken = new Set(existing);
+  const join = (name: string) => (parent ? `${parent}/${name}` : name);
+  if (!taken.has(join(base))) return base;
+  for (let n = 2; n < 10_000; n++) {
+    const name = `${base} ${n}`;
+    if (!taken.has(join(name))) return name;
+  }
+  return `${base} ${Date.now()}`;
+}
+
+/**
+ * Build the sidebar folder tree from notes merged with the vault's real
+ * directories (`folders`, relative to `notes/`). Empty directories become
+ * visible folder nodes with count 0.
+ */
+export function buildTree(notes: NoteSummary[], folders: string[] = []): FolderNode[] {
   const root: FolderNode = { name: "", path: "", folders: [], notes: [], count: 0 };
   const map = new Map<string, FolderNode>([["", root]]);
-  for (const n of notes) {
-    const folder = folderOf(n.path);
-    const parts = folder ? folder.split("/") : [];
+  const ensureFolder = (folder: string): FolderNode => {
+    const parts = folder ? folder.split("/").filter(Boolean) : [];
     let cur = root;
     let acc = "";
     for (const part of parts) {
@@ -176,6 +205,14 @@ export function buildTree(notes: NoteSummary[]): FolderNode[] {
       }
       cur = next;
     }
+    return cur;
+  };
+  for (const raw of folders) {
+    const clean = raw.replace(/\\/g, "/").replace(/^notes\//, "").replace(/^\/+|\/+$/g, "");
+    if (clean) ensureFolder(clean);
+  }
+  for (const n of notes) {
+    const cur = ensureFolder(folderOf(n.path));
     cur.notes.push(n);
     // bump counts up the chain
     let walk: FolderNode | undefined = cur;

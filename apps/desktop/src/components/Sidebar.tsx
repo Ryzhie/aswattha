@@ -1,13 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type DragEvent as ReactDragEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   buildTree,
   clockTime,
   dayLabel,
   escapeHtml,
   fmt,
+  folderName,
   folderOf,
+  folderParent,
   noteState,
   STATE_COLOR,
+  uniqueFolderName,
   type FolderNode,
 } from "../lib/format";
 import { Icon } from "../lib/icons";
@@ -55,6 +70,16 @@ function visibleOutline(tree: BlockTreeView): OutlineRow[] {
   return out;
 }
 
+type RenameTarget = { kind: "folder"; path: string } | { kind: "note"; id: string };
+
+interface MenuState {
+  kind: "folder" | "note" | "root";
+  x: number;
+  y: number;
+  folderPath?: string;
+  noteId?: string;
+}
+
 interface TreeFolderProps {
   node: FolderNode;
   depth: number;
@@ -69,8 +94,16 @@ interface TreeFolderProps {
   onNoteDragStart: (e: ReactDragEvent, id: string) => void;
   onNoteDragEnd: () => void;
   onFolderDragOver: (e: ReactDragEvent, path: string) => void;
-  onFolderDragLeave: (path: string) => void;
+  onFolderDragLeave: (e: ReactDragEvent, path: string) => void;
   onFolderDrop: (e: ReactDragEvent, path: string) => void;
+  renaming: RenameTarget | null;
+  renameValue: string;
+  renameInputRef: RefObject<HTMLInputElement | null>;
+  onRenameChange: (value: string) => void;
+  onRenameKeyDown: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
+  onRenameBlur: () => void;
+  onFolderContextMenu: (e: ReactMouseEvent, path: string) => void;
+  onNoteContextMenu: (e: ReactMouseEvent, id: string) => void;
 }
 
 function TreeFolder({
@@ -89,30 +122,68 @@ function TreeFolder({
   onFolderDragOver,
   onFolderDragLeave,
   onFolderDrop,
+  renaming,
+  renameValue,
+  renameInputRef,
+  onRenameChange,
+  onRenameKeyDown,
+  onRenameBlur,
+  onFolderContextMenu,
+  onNoteContextMenu,
 }: TreeFolderProps) {
   const open = !collapsed.has(node.path);
   const fkey = `folder:${node.path}`;
   const pathActive = onPath.has(node.path);
+  const folderRenaming = renaming?.kind === "folder" && renaming.path === node.path;
   return (
     <div className="tree-group">
-      <button
-        className={`folder-row ${open ? "open" : ""} ${pathActive ? "on-path" : ""} ${dropFolder === node.path ? "drop-target" : ""}`}
-        data-row={fkey}
-        data-folder={node.path}
-        tabIndex={tabbableKey === fkey ? 0 : -1}
-        aria-expanded={open}
-        onClick={() => toggle(node.path)}
-        style={{ ["--depth" as string]: depth }}
-        onDragOver={(e) => onFolderDragOver(e, node.path)}
-        onDragLeave={() => onFolderDragLeave(node.path)}
-        onDrop={(e) => onFolderDrop(e, node.path)}
-      >
-        <span className="tw">
-          <Icon name="chevronRight" size={10} className="chev" />
-        </span>
-        <span className="fname">{node.name}</span>
-        <span className="fcount">{fmt(node.count)}</span>
-      </button>
+      {folderRenaming ? (
+        <div
+          className={`folder-row open renaming ${pathActive ? "on-path" : ""}`}
+          data-folder={node.path}
+          data-testid="rename-row-folder"
+          style={{ ["--depth" as string]: depth }}
+        >
+          <span className="tw">
+            <Icon name="chevronRight" size={10} className="chev" />
+          </span>
+          <input
+            ref={renameInputRef}
+            className="rename-input"
+            data-testid="rename-input"
+            autoFocus
+            value={renameValue}
+            aria-label={`Rename folder ${node.name}`}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => onRenameChange(e.target.value)}
+            onKeyDown={onRenameKeyDown}
+            onBlur={onRenameBlur}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </div>
+      ) : (
+        <button
+          className={`folder-row ${open ? "open" : ""} ${pathActive ? "on-path" : ""} ${dropFolder === node.path ? "drop-target" : ""}`}
+          data-row={fkey}
+          data-folder={node.path}
+          tabIndex={tabbableKey === fkey ? 0 : -1}
+          aria-expanded={open}
+          onClick={() => toggle(node.path)}
+          onContextMenu={(e) => onFolderContextMenu(e, node.path)}
+          style={{ ["--depth" as string]: depth }}
+          onDragEnter={(e) => onFolderDragOver(e, node.path)}
+          onDragOver={(e) => onFolderDragOver(e, node.path)}
+          onDragLeave={(e) => onFolderDragLeave(e, node.path)}
+          onDrop={(e) => onFolderDrop(e, node.path)}
+        >
+          <span className="tw">
+            <Icon name="chevronRight" size={10} className="chev" />
+          </span>
+          <span className="fname">{node.name}</span>
+          <span className="fcount">{fmt(node.count)}</span>
+        </button>
+      )}
       {open && (
         <>
           {node.folders.map((f) => (
@@ -133,11 +204,48 @@ function TreeFolder({
               onFolderDragOver={onFolderDragOver}
               onFolderDragLeave={onFolderDragLeave}
               onFolderDrop={onFolderDrop}
+              renaming={renaming}
+              renameValue={renameValue}
+              renameInputRef={renameInputRef}
+              onRenameChange={onRenameChange}
+              onRenameKeyDown={onRenameKeyDown}
+              onRenameBlur={onRenameBlur}
+              onFolderContextMenu={onFolderContextMenu}
+              onNoteContextMenu={onNoteContextMenu}
             />
           ))}
           {node.notes.map((n) => {
             const state = noteState(n);
             const nkey = `note:${n.id}`;
+            const noteRenaming = renaming?.kind === "note" && renaming.id === n.id;
+            if (noteRenaming) {
+              return (
+                <div
+                  key={n.id}
+                  className={`note-row renaming ${activeNoteId === n.id ? "active" : ""}`}
+                  data-note-id={n.id}
+                  data-testid="rename-row-note"
+                  style={{ ["--depth" as string]: depth + 1 }}
+                >
+                  <span className="tw leaf" aria-hidden="true" />
+                  <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
+                  <input
+                    ref={renameInputRef}
+                    className="rename-input"
+                    data-testid="rename-input"
+                    autoFocus
+                    value={renameValue}
+                    aria-label={`Rename note ${n.title}`}
+                    spellCheck={false}
+                    autoComplete="off"
+                    onChange={(e) => onRenameChange(e.target.value)}
+                    onKeyDown={onRenameKeyDown}
+                    onBlur={onRenameBlur}
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                </div>
+              );
+            }
             return (
               <button
                 key={n.id}
@@ -148,6 +256,7 @@ function TreeFolder({
                 draggable
                 style={{ ["--depth" as string]: depth + 1 }}
                 onClick={() => onOpen(n.id)}
+                onContextMenu={(e) => onNoteContextMenu(e, n.id)}
                 onDragStart={(e) => onNoteDragStart(e, n.id)}
                 onDragEnd={onNoteDragEnd}
                 title={`${n.path} · ${state}`}
@@ -212,9 +321,18 @@ export function Sidebar() {
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   const [outline, setOutline] = useState<{ noteId: string; title: string; rows: OutlineRow[] } | null>(null);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [renaming, setRenaming] = useState<RenameTarget | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const plusRef = useRef<HTMLButtonElement | null>(null);
+  const skipBlurRef = useRef(false);
+  const committingRef = useRef(false);
+  const dragNoteRef = useRef<string | null>(null);
 
   const notesById = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
-  const tree = useMemo(() => buildTree(notes), [notes]);
+  const tree = useMemo(() => buildTree(notes, app.folders), [notes, app.folders]);
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return null;
@@ -363,6 +481,276 @@ export function Sidebar() {
     });
   };
 
+  const focusRowWhenReady = (key: string, tries = 0) => {
+    requestAnimationFrame(() => {
+      const el = scrollRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
+      if (el) {
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "nearest" });
+      } else if (tries < 12) {
+        focusRowWhenReady(key, tries + 1);
+      }
+    });
+  };
+
+  const expandPath = (path: string) => {
+    if (!path) return;
+    setCollapsed((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      let acc = path.replace(/^notes\//, "").replace(/^\/+|\/+$/g, "");
+      while (acc) {
+        if (next.delete(acc)) changed = true;
+        acc = folderParent(acc);
+      }
+      return changed ? next : prev;
+    });
+  };
+
+  // ── context menu ────────────────────────────────────────────────────────
+  const openMenu = (e: ReactMouseEvent, state: Omit<MenuState, "x" | "y">) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const width = 224;
+    const height = state.kind === "folder" ? 168 : state.kind === "root" ? 96 : 56;
+    const x = Math.max(8, Math.min(e.clientX, window.innerWidth - width - 8));
+    const y = Math.max(8, Math.min(e.clientY, window.innerHeight - height - 8));
+    setMenu({ ...state, x, y });
+  };
+
+  const onFolderContextMenu = (e: ReactMouseEvent, path: string) => openMenu(e, { kind: "folder", folderPath: path });
+  const onNoteContextMenu = (e: ReactMouseEvent, id: string) => openMenu(e, { kind: "note", noteId: id });
+
+  const openNewMenu = () => {
+    const rect = plusRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 200;
+    const height = 96;
+    const x = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+    const y = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height - 8));
+    setMenu((cur) => (cur?.kind === "root" ? null : { kind: "root", x, y }));
+  };
+
+  const closeMenu = (refocus = false) => {
+    const cur = menu;
+    setMenu(null);
+    if (!refocus || !cur) return;
+    if (cur.kind === "folder" && cur.folderPath) focusRow(`folder:${cur.folderPath}`);
+    else if (cur.kind === "note" && cur.noteId) focusRow(`note:${cur.noteId}`);
+  };
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (ev: MouseEvent) => {
+      const t = ev.target as HTMLElement | null;
+      if (t?.closest(".sb-menu")) return;
+      setMenu(null);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        closeMenu(true);
+      }
+    };
+    const onDismiss = () => setMenu(null);
+    document.addEventListener("mousedown", onDown, true);
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onDismiss);
+    window.addEventListener("blur", onDismiss);
+    const first = menuRef.current?.querySelector<HTMLButtonElement>(".sbm-item");
+    first?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener("mousedown", onDown, true);
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", onDismiss);
+      window.removeEventListener("blur", onDismiss);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu]);
+
+  const onMenuKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(".sbm-item") ?? []);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!items.length) return;
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = items[(idx + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length];
+      next?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu(true);
+    } else if (e.key === "Tab") {
+      setMenu(null);
+    }
+  };
+
+  // ── inline rename ───────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!renaming) return;
+    let tries = 0;
+    let raf = 0;
+    const tryFocus = () => {
+      const el = renameInputRef.current;
+      if (el) {
+        // autoFocus + onFocus select already ran on mount; only take focus
+        // when something else still holds it, so a fast typist is never
+        // re-selected mid-keystroke.
+        if (document.activeElement !== el) {
+          el.focus({ preventScroll: true });
+          el.select();
+        }
+        return;
+      }
+      if (tries++ < 12) raf = requestAnimationFrame(tryFocus);
+    };
+    raf = requestAnimationFrame(tryFocus);
+    return () => cancelAnimationFrame(raf);
+  }, [renaming]);
+
+  const beginFolderRename = (path: string) => {
+    setMenu(null);
+    skipBlurRef.current = false;
+    committingRef.current = false;
+    setRenaming({ kind: "folder", path });
+    setRenameValue(folderName(path));
+  };
+
+  const beginNoteRename = (id: string, title: string) => {
+    setMenu(null);
+    skipBlurRef.current = false;
+    committingRef.current = false;
+    setRenaming({ kind: "note", id });
+    setRenameValue(title);
+  };
+
+  const startRenameNote = (id: string) => {
+    const n = notesById.get(id);
+    if (n) beginNoteRename(id, n.title);
+  };
+
+  const cancelRename = () => {
+    skipBlurRef.current = true;
+    setRenaming(null);
+    setRenameValue("");
+  };
+
+  const finishRename = (nextFocusKey: string) => {
+    skipBlurRef.current = true;
+    setRenaming(null);
+    setRenameValue("");
+    setFocusKey(nextFocusKey);
+    focusRowWhenReady(nextFocusKey);
+  };
+
+  const refocusRename = () => {
+    requestAnimationFrame(() => {
+      const el = renameInputRef.current;
+      if (el) {
+        el.focus({ preventScroll: true });
+        el.select();
+      }
+    });
+  };
+
+  const commitRename = async () => {
+    if (!renaming || committingRef.current) return;
+    const target = renaming;
+    const value = renameValue.trim();
+    committingRef.current = true;
+    try {
+      if (target.kind === "folder") {
+        const oldPath = target.path;
+        if (!value || value === folderName(oldPath)) {
+          cancelRename();
+          return;
+        }
+        const ok = await app.renameFolder(oldPath, value);
+        if (!ok) {
+          refocusRename();
+          return;
+        }
+        const parent = folderParent(oldPath);
+        const newPath = parent ? `${parent}/${value}` : value;
+        setCollapsed((prev) => {
+          let changed = false;
+          const next = new Set<string>();
+          for (const p of prev) {
+            if (p === oldPath || p.startsWith(`${oldPath}/`)) {
+              next.add(`${newPath}${p.slice(oldPath.length)}`);
+              changed = true;
+            } else {
+              next.add(p);
+            }
+          }
+          let acc = newPath;
+          while (acc) {
+            if (next.delete(acc)) changed = true;
+            acc = folderParent(acc);
+          }
+          return changed ? next : prev;
+        });
+        finishRename(`folder:${newPath}`);
+      } else {
+        const note = notesById.get(target.id);
+        if (!value || value === note?.title) {
+          cancelRename();
+          return;
+        }
+        const ok = await app.renameNote(target.id, value);
+        if (!ok) {
+          refocusRename();
+          return;
+        }
+        finishRename(`note:${target.id}`);
+      }
+    } finally {
+      committingRef.current = false;
+    }
+  };
+
+  const onRenameKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void commitRename();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      cancelRename();
+    }
+  };
+
+  const onRenameBlur = () => {
+    if (skipBlurRef.current) {
+      skipBlurRef.current = false;
+      return;
+    }
+    void commitRename();
+  };
+
+  // ── create actions ──────────────────────────────────────────────────────
+  const newFolderIn = async (parent: string) => {
+    setMenu(null);
+    const cleanParent = parent.replace(/\\/g, "/").replace(/^notes\//, "").replace(/^\/+|\/+$/g, "");
+    const name = uniqueFolderName(cleanParent, app.folders, "New folder");
+    const createdPath = await app.createFolder(cleanParent, name);
+    if (!createdPath) return;
+    setFilter("");
+    expandPath(createdPath);
+    beginFolderRename(createdPath);
+    setFocusKey(`folder:${createdPath}`);
+  };
+
+  const newNoteIn = async (folder: string) => {
+    setMenu(null);
+    const clean = folder.replace(/\\/g, "/").replace(/^notes\//, "").replace(/^\/+|\/+$/g, "");
+    const created = await app.newNote({ folder: clean || null });
+    if (!created) return;
+    setFilter("");
+    if (clean) expandPath(clean);
+    expandPath(folderParent(created.path.replace(/^notes\//, "")));
+  };
+
   const onTreeKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (sidebarMode !== "files" || rows.length === 0) return;
     const target = e.target as HTMLElement;
@@ -387,6 +775,12 @@ export function Sidebar() {
     }
     if (idx === -1) return;
     const row = rows[idx];
+    if (e.key === "F2") {
+      e.preventDefault();
+      if (row.kind === "folder") beginFolderRename(row.id);
+      else startRenameNote(row.id);
+      return;
+    }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (row.kind === "folder") toggleFolder(row.id);
@@ -462,42 +856,45 @@ export function Sidebar() {
     } catch {
       /* ignore */
     }
+    dragNoteRef.current = id;
     setDragNote(id);
   }, []);
   const onNoteDragEnd = useCallback(() => {
+    dragNoteRef.current = null;
     setDragNote(null);
     setDropFolder(null);
   }, []);
-  const onFolderDragOver = useCallback(
-    (e: ReactDragEvent, path: string) => {
-      if (!dragNote) return;
-      e.preventDefault();
-      try {
-        e.dataTransfer.dropEffect = "move";
-      } catch {
-        /* ignore */
-      }
-      if (dropFolder !== path) setDropFolder(path);
-    },
-    [dragNote, dropFolder],
-  );
-  const onFolderDragLeave = useCallback((path: string) => {
+  const onFolderDragOver = useCallback((e: ReactDragEvent, path: string) => {
+    if (!dragNoteRef.current) return;
+    e.preventDefault();
+    try {
+      e.dataTransfer.dropEffect = "move";
+    } catch {
+      /* ignore */
+    }
+    setDropFolder((cur) => (cur === path ? cur : path));
+  }, []);
+  const onFolderDragLeave = useCallback((e: ReactDragEvent, path: string) => {
+    const current = e.currentTarget as HTMLElement;
+    const related = e.relatedTarget as Node | null;
+    if (related && current.contains(related)) return;
     setDropFolder((cur) => (cur === path ? null : cur));
   }, []);
   const onFolderDrop = useCallback(
     (e: ReactDragEvent, path: string) => {
       e.preventDefault();
-      let id = dragNote;
+      let id = dragNoteRef.current;
       try {
         id = e.dataTransfer.getData("application/x-aswattha-note") || id;
       } catch {
         /* ignore */
       }
+      dragNoteRef.current = null;
       setDragNote(null);
       setDropFolder(null);
       if (id) void app.moveNote(id, path);
     },
-    [app, dragNote],
+    [app],
   );
 
   const jumpToBlock = (noteId: string, blockId: string) => {
@@ -506,6 +903,30 @@ export function Sidebar() {
   };
 
   const outlineOpen = sidebarMode === "files" && outline && outline.noteId === activeNoteId;
+
+  const treeProps = {
+    collapsed,
+    toggle: toggleFolder,
+    activeNoteId,
+    onOpen: (id: string) => app.openNote(id),
+    onPath: activePathFolders,
+    tabbableKey,
+    dragNote,
+    dropFolder,
+    onNoteDragStart,
+    onNoteDragEnd,
+    onFolderDragOver,
+    onFolderDragLeave,
+    onFolderDrop,
+    renaming,
+    renameValue,
+    renameInputRef,
+    onRenameChange: setRenameValue,
+    onRenameKeyDown,
+    onRenameBlur,
+    onFolderContextMenu,
+    onNoteContextMenu,
+  };
 
   return (
     <aside className="sidebar" aria-label="Vault">
@@ -551,7 +972,15 @@ export function Sidebar() {
             />
             <kbd>/</kbd>
           </div>
-          <button className="sb-new" onClick={() => void app.newNote()} title="New note (N)" aria-label="New note">
+          <button
+            ref={plusRef}
+            className="sb-new"
+            onClick={openNewMenu}
+            title="New note or folder"
+            aria-label="New note or folder"
+            aria-haspopup="menu"
+            aria-expanded={menu?.kind === "root"}
+          >
             <Icon name="plus" size={12} />
           </button>
         </div>
@@ -604,45 +1033,70 @@ export function Sidebar() {
         </div>
       )}
 
-      <div className="sb-scroll" ref={scrollRef} onKeyDown={onTreeKey}>
+      <div
+        className="sb-scroll"
+        ref={scrollRef}
+        onKeyDown={onTreeKey}
+        onContextMenu={(e) => {
+          const t = e.target as HTMLElement;
+          if (t.closest(".folder-row, .note-row, .sb-menu, input, .sb-outline")) return;
+          openMenu(e, { kind: "root" });
+        }}
+      >
         {sidebarMode === "files" &&
-          (notes.length === 0 ? (
-            <div className="sb-empty">No notes yet. Press N to write the first one.</div>
-          ) : filtered ? (
+          (filtered ? (
             filtered.length === 0 ? (
               <div className="sb-empty">Nothing matches “{filter}”.</div>
             ) : (
               filtered.map((n) => {
                 const state = noteState(n);
+                const nkey = `note:${n.id}`;
+                if (renaming?.kind === "note" && renaming.id === n.id) {
+                  return (
+                    <div
+                      key={n.id}
+                      className={`note-row renaming ${activeNoteId === n.id ? "active" : ""}`}
+                      data-note-id={n.id}
+                      data-testid="rename-row-note"
+                    >
+                      <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
+                      <input
+                        ref={renameInputRef}
+                        className="rename-input"
+                        data-testid="rename-input"
+                        autoFocus
+                        value={renameValue}
+                        aria-label={`Rename note ${n.title}`}
+                        spellCheck={false}
+                        autoComplete="off"
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={onRenameKeyDown}
+                        onBlur={onRenameBlur}
+                        onFocus={(e) => e.currentTarget.select()}
+                      />
+                    </div>
+                  );
+                }
                 return (
-                  <button key={n.id} className={`note-row ${activeNoteId === n.id ? "active" : ""}`} onClick={() => app.openNote(n.id)}>
+                  <button
+                    key={n.id}
+                    className={`note-row ${activeNoteId === n.id ? "active" : ""}`}
+                    data-row={nkey}
+                    data-note-id={n.id}
+                    tabIndex={tabbableKey === nkey ? 0 : -1}
+                    onClick={() => app.openNote(n.id)}
+                    onContextMenu={(e) => onNoteContextMenu(e, n.id)}
+                  >
                     <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
                     <span className="ntitle">{n.title}</span>
                   </button>
                 );
               })
             )
+          ) : tree.length === 0 ? (
+            <div className="sb-empty">No notes yet. Press N to write the first one.</div>
           ) : (
-            tree.map((folder) => (
-              <TreeFolder
-                key={folder.path}
-                node={folder}
-                depth={0}
-                collapsed={collapsed}
-                toggle={toggleFolder}
-                activeNoteId={activeNoteId}
-                onOpen={(id) => app.openNote(id)}
-                onPath={activePathFolders}
-                tabbableKey={tabbableKey}
-                dragNote={dragNote}
-                dropFolder={dropFolder}
-                onNoteDragStart={onNoteDragStart}
-                onNoteDragEnd={onNoteDragEnd}
-                onFolderDragOver={onFolderDragOver}
-                onFolderDragLeave={onFolderDragLeave}
-                onFolderDrop={onFolderDrop}
-              />
-            ))
+            tree.map((folder) => <TreeFolder key={folder.path} node={folder} depth={0} {...treeProps} />)
           ))}
 
         {sidebarMode === "search" &&
@@ -690,6 +1144,62 @@ export function Sidebar() {
 
         {sidebarMode === "tags" && <TagsPanel filter={tagFilter} />}
       </div>
+
+      {menu &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="sb-menu"
+            role="menu"
+            data-testid="sidebar-menu"
+            data-menu-kind={menu.kind}
+            style={{ left: menu.x, top: menu.y }}
+            onKeyDown={onMenuKeyDown}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            {menu.kind === "folder" && (
+              <>
+                <div className="sbm-head" title={menu.folderPath}>
+                  {menu.folderPath}
+                </div>
+                <button className="sbm-item" role="menuitem" onClick={() => void newNoteIn(menu.folderPath ?? "")}>
+                  <Icon name="note" size={13} />
+                  New note here
+                </button>
+                <button className="sbm-item" role="menuitem" onClick={() => void newFolderIn(menu.folderPath ?? "")}>
+                  <Icon name="folder" size={13} />
+                  New folder here
+                </button>
+                <div className="sbm-sep" />
+                <button className="sbm-item" role="menuitem" onClick={() => beginFolderRename(menu.folderPath ?? "")}>
+                  <Icon name="edit" size={13} />
+                  Rename…
+                  <kbd>F2</kbd>
+                </button>
+              </>
+            )}
+            {menu.kind === "note" && (
+              <button className="sbm-item" role="menuitem" onClick={() => menu.noteId && startRenameNote(menu.noteId)}>
+                <Icon name="edit" size={13} />
+                Rename…
+                <kbd>F2</kbd>
+              </button>
+            )}
+            {menu.kind === "root" && (
+              <>
+                <button className="sbm-item" role="menuitem" onClick={() => void newNoteIn("")}>
+                  <Icon name="note" size={13} />
+                  New note
+                </button>
+                <button className="sbm-item" role="menuitem" onClick={() => void newFolderIn("")}>
+                  <Icon name="folder" size={13} />
+                  New folder
+                </button>
+              </>
+            )}
+          </div>,
+          document.body,
+        )}
 
       {outlineOpen && outline && (
         <div className="sb-outline show" data-testid="sb-outline" aria-label="Note outline">

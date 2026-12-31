@@ -533,6 +533,19 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     viewRef.current?.dispatch({ effects: refreshPreview.of(null) });
   }, [app.notes, loaded]);
 
+  // Keep the open note's title/path in sync when the sidebar renames it or
+  // its folder — the tab stays open and the breadcrumb follows the file.
+  useEffect(() => {
+    const summary = app.notes.find((n) => n.id === noteId);
+    if (!summary) return;
+    setMeta((m) => {
+      if (!m) return m;
+      if (m.title === summary.title && m.path === summary.path && m.aliases.join("\u0000") === summary.aliases.join("\u0000")) return m;
+      return { ...m, title: summary.title, path: summary.path, aliases: summary.aliases };
+    });
+    if (document.activeElement !== titleRef.current) setTitle(summary.title);
+  }, [app.notes, noteId]);
+
   // Focus the editor when a note becomes the active tab so you can type at once.
   useEffect(() => {
     if (!active || !loaded || !meta) return;

@@ -300,6 +300,18 @@ impl AppState {
         self.with_vault(|v| Ok(v.notes_with_tag(tag)?))
     }
 
+    pub fn list_folders(&self) -> AppResult<Vec<String>> {
+        self.with_vault(|v| Ok(v.list_folders()?))
+    }
+
+    pub fn create_folder(&self, rel_path: &str) -> AppResult<VaultTree> {
+        self.with_vault(|v| Ok(v.create_folder(rel_path)?))
+    }
+
+    pub fn rename_folder(&self, path: &str, new_name: &str) -> AppResult<VaultTree> {
+        self.with_vault(|v| Ok(v.rename_folder(path, new_name)?))
+    }
+
     pub fn search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>> {
         self.with_vault(|v| Ok(v.search(query, limit)?))
     }

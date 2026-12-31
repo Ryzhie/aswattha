@@ -135,6 +135,12 @@ export interface NewNoteInput {
   extra?: Record<string, unknown>;
 }
 
+/** Snapshot returned by folder mutations: refreshed notes + real folders. */
+export interface VaultTree {
+  notes: NoteSummary[];
+  folders: string[];
+}
+
 export interface SearchHit {
   note_id: string;
   path: string;
@@ -471,6 +477,9 @@ export interface Backend {
   tagCounts(): Promise<TagCount[]>;
   renameTag(from: string, to: string): Promise<TagRenameResult>;
   deleteTag(tag: string): Promise<TagDeleteResult>;
+  listFolders(): Promise<string[]>;
+  createFolder(relPath: string): Promise<VaultTree>;
+  renameFolder(path: string, newName: string): Promise<VaultTree>;
   resolveNote(query: string): Promise<NoteSummary | null>;
   search(query: string, limit?: number): Promise<SearchHit[]>;
   graph(): Promise<Graph>;

@@ -512,12 +512,15 @@ fn note_rename_move_version_and_backstop_commands() {
     assert_eq!(graph["edges"].as_array().unwrap().len(), 1);
     assert_eq!(graph["edges"][0]["to"], alpha_id.as_str());
 
-    // Rename keeps the id and path; the old title stays as an alias.
+    // Rename keeps the id, moves the file to the new slug, and keeps the old
+    // title as an alias.
     let renamed = r.run_json(&["note", "rename", &alpha_id, "Alpha Renamed", "--json"]);
     assert_eq!(renamed["id"], alpha_id.as_str());
     assert_eq!(renamed["title"], "Alpha Renamed");
-    assert_eq!(renamed["path"], alpha_path.as_str());
+    assert_eq!(renamed["path"], "notes/alpha-renamed.md");
     assert_eq!(renamed["aliases"], serde_json::json!(["Alpha"]));
+    assert!(!r.root.join(&alpha_path).exists());
+    assert!(r.root.join("notes/alpha-renamed.md").exists());
     let graph = r.run_json(&["graph", "--json"]);
     assert_eq!(graph["edges"][0]["to"], alpha_id.as_str());
     assert_eq!(graph["unresolved"].as_array().unwrap().len(), 0);
@@ -580,16 +583,16 @@ fn note_rename_move_version_and_backstop_commands() {
     assert_eq!(no_change["change_count"], 0);
 
     let shown = r.run(&["version", "show", &beta_id, &v1_id]);
-    assert!(shown.contains("Links to [[Alpha]]."));
+    assert!(shown.contains("Links to [[Alpha Renamed]]."));
     assert!(!shown.contains("updated"));
 
     let restored = r.run_json(&["version", "restore", &beta_id, &v1_id, "--json"]);
-    assert_eq!(restored["blocks"][0]["text"], "Links to [[Alpha]].");
+    assert_eq!(restored["blocks"][0]["text"], "Links to [[Alpha Renamed]].");
     let shown_now = r.run_json(&["note", "show", &beta_id, "--json"]);
-    assert_eq!(shown_now["blocks"][0]["text"], "Links to [[Alpha]].");
+    assert_eq!(shown_now["blocks"][0]["text"], "Links to [[Alpha Renamed]].");
     assert!(fs::read_to_string(r.root.join("notes/beta.md"))
         .unwrap()
-        .contains("Links to [[Alpha]]."));
+        .contains("Links to [[Alpha Renamed]]."));
     let versions = r.run_json(&["version", "list", &beta_id, "--json"]);
     let labels: Vec<&str> = versions
         .as_array()

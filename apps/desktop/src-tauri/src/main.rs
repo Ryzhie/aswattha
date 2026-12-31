@@ -39,7 +39,7 @@ use aswattha_core::lexicon::{
 };
 use aswattha_core::model::{
     Backlink, BlockView, CommitResult, Fork, Graph, HistoryView, Lens, LinkRef, Moment, NoteAtView,
-    NoteMoment, NoteSummary, SearchHit, TagCount, TagDeleteResult, TagRenameResult,
+    NoteMoment, NoteSummary, SearchHit, TagCount, TagDeleteResult, TagRenameResult, VaultTree,
 };
 use aswattha_core::sources::{
     Annotation, LibraryView, MirrorView, NewAnnotation, NewSource, QuoteToNoteInput, Shelf,
@@ -563,6 +563,28 @@ async fn notes_with_tag(
     tag: String,
 ) -> Result<Vec<String>, String> {
     state.notes_with_tag(&tag).map_err(err)
+}
+
+#[tauri::command]
+async fn folders_list(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    state.list_folders().map_err(err)
+}
+
+#[tauri::command]
+async fn folder_create(
+    state: State<'_, AppState>,
+    rel_path: String,
+) -> Result<VaultTree, String> {
+    state.create_folder(&rel_path).map_err(err)
+}
+
+#[tauri::command]
+async fn folder_rename(
+    state: State<'_, AppState>,
+    path: String,
+    new_name: String,
+) -> Result<VaultTree, String> {
+    state.rename_folder(&path, &new_name).map_err(err)
 }
 
 #[tauri::command]
@@ -1534,6 +1556,9 @@ fn main() {
             tag_rename,
             tag_delete,
             notes_with_tag,
+            folders_list,
+            folder_create,
+            folder_rename,
             note_resolve,
             search,
             graph,

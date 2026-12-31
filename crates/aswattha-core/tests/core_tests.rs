@@ -1205,14 +1205,16 @@ fn rename_and_move_keep_id_and_links() {
     let graph = v.graph().unwrap();
     assert_eq!(graph.edges.len(), 1);
 
-    // Rename: id and path stay; the old title becomes an alias.
+    // Rename: id is kept, the file moves to the new slug in the same folder,
+    // the old title becomes an alias, and title links are rewritten.
     let renamed = v.rename_note(&alpha.id, "Alpha Renamed").unwrap();
     assert_eq!(renamed.id, alpha.id);
     assert_eq!(renamed.title, "Alpha Renamed");
-    assert_eq!(
-        renamed.path, alpha.path,
-        "rename is a metadata change; file stays"
-    );
+    assert_eq!(renamed.path, "notes/alpha-renamed.md");
+    assert!(!tv.path(&alpha.path).exists());
+    assert!(!tv.path("notes/alpha.md.json").exists());
+    assert!(tv.path("notes/alpha-renamed.md").exists());
+    assert!(tv.path("notes/alpha-renamed.md.json").exists());
     assert_eq!(renamed.aliases, vec!["Alpha"]);
     let content = fs::read_to_string(tv.path(&renamed.path)).unwrap();
     let (parsed, _) = parse_note_file(&content).unwrap();
@@ -1221,7 +1223,9 @@ fn rename_and_move_keep_id_and_links() {
     assert_eq!(parsed.aliases, vec!["Alpha"]);
     assert_projection_matches(&v, &alpha.id);
 
-    // Links by the old title still resolve via the alias.
+    // Title links are rewritten; the old title still resolves via the alias.
+    let beta_body = aswattha_core::projector::render_body(&v.load_doc(&beta.id).unwrap());
+    assert!(beta_body.contains("[[Alpha Renamed]]"), "{beta_body}");
     let graph = v.graph().unwrap();
     assert_eq!(graph.edges.len(), 1);
     assert_eq!(graph.edges[0].to, alpha.id);
@@ -1238,6 +1242,8 @@ fn rename_and_move_keep_id_and_links() {
     assert_eq!(moved.path, "notes/archive/alpha-renamed.md");
     assert!(!tv.path(&alpha.path).exists());
     assert!(!tv.path("notes/alpha.md.json").exists());
+    assert!(!tv.path("notes/alpha-renamed.md").exists());
+    assert!(!tv.path("notes/alpha-renamed.md.json").exists());
     assert!(tv.path("notes/archive/alpha-renamed.md").exists());
     assert!(tv.path("notes/archive/alpha-renamed.md.json").exists());
     let graph = v.graph().unwrap();

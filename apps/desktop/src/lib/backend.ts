@@ -82,6 +82,7 @@ import type {
   ThoughtPatch,
   UpdateAnnotationInput,
   VaultInfo,
+  VaultTree,
   WordCard,
 } from "./types";
 
@@ -116,6 +117,9 @@ function createTauriBackend(): Backend {
     tagCounts: () => call<TagCount[]>("tags_list"),
     renameTag: (from: string, to: string) => call<TagRenameResult>("tag_rename", { from, to }),
     deleteTag: (tag: string) => call<TagDeleteResult>("tag_delete", { tag }),
+    listFolders: () => call<string[]>("folders_list"),
+    createFolder: (relPath: string) => call<VaultTree>("folder_create", { relPath }),
+    renameFolder: (path: string, newName: string) => call<VaultTree>("folder_rename", { path, newName }),
     resolveNote: (query: string) => call<NoteSummary | null>("note_resolve", { query }),
     search: (query: string, limit = 20) => call<SearchHit[]>("search", { query, limit }),
     graph: () => call<Graph>("graph"),

@@ -57,6 +57,7 @@ import type {
   Thought,
   ThoughtPatch,
   VaultInfo,
+  VaultTree,
 } from "./types";
 
 interface DemoTake {
@@ -1477,6 +1478,179 @@ export function createDemoBackend(): Backend {
     return { nodes, edges, unresolved };
   }
 
+  // ── folders (real directories in the vault; demo keeps an explicit set) ──
+  const RESERVED_FOLDER_NAMES = new Set(["attachments", "assets", "sources"]);
+  const explicitFolders = new Set<string>();
+
+  function isReservedFolderName(name: string): boolean {
+    return !name || name.startsWith(".") || RESERVED_FOLDER_NAMES.has(name.toLowerCase());
+  }
+
+  function validateFolderName(input: string): string {
+    const name = input.trim();
+    if (!name || name === "." || name === "..") throw new Error("folder name cannot be empty");
+    if (name.includes("/") || name.includes("\\") || name.includes("\0")) {
+      throw new Error(`folder name cannot contain slashes: ${name}`);
+    }
+    if (name.startsWith(".")) throw new Error(`folder name cannot start with '.': ${name}`);
+    if (RESERVED_FOLDER_NAMES.has(name.toLowerCase())) throw new Error(`reserved folder name: ${name}`);
+    return name;
+  }
+
+  function normalizeFolderPath(input: string): string {
+    const raw = input.trim().replace(/\\/g, "/");
+    if (!raw) throw new Error("folder path cannot be empty");
+    if (raw.startsWith("/")) throw new Error(`folder path must be relative: ${input}`);
+    let trimmed = raw.replace(/\/+$/, "");
+    if (trimmed.startsWith("./")) trimmed = trimmed.slice(2);
+    if (trimmed === "notes") trimmed = "";
+    else if (trimmed.startsWith("notes/")) trimmed = trimmed.slice("notes/".length);
+    if (!trimmed) throw new Error("folder path cannot be empty");
+    return trimmed
+      .split("/")
+      .map((seg) => validateFolderName(seg))
+      .join("/");
+  }
+
+  function derivedFolders(): Set<string> {
+    const set = new Set<string>();
+    const add = (folder: string) => {
+      if (!folder) return;
+      let acc = "";
+      for (const part of folder.split("/")) {
+        if (!part) continue;
+        acc = acc ? `${acc}/${part}` : part;
+        set.add(acc);
+      }
+    };
+    for (const n of notes) {
+      const norm = n.path.replace(/\\/g, "/").replace(/^notes\//, "");
+      const idx = norm.lastIndexOf("/");
+      if (idx !== -1) add(norm.slice(0, idx));
+    }
+    for (const f of explicitFolders) add(f);
+    return set;
+  }
+
+  function listFolders(): string[] {
+    return [...derivedFolders()]
+      .filter((f) => f.split("/").every((seg) => !isReservedFolderName(seg)))
+      .sort();
+  }
+
+  function tree(): VaultTree {
+    return {
+      notes: notes.map(summaryOf).sort((a, b) => b.updated_ms - a.updated_ms),
+      folders: listFolders(),
+    };
+  }
+
+  function createFolder(relPath: string): VaultTree {
+    const folder = normalizeFolderPath(relPath);
+    explicitFolders.add(folder);
+    return tree();
+  }
+
+  function rewriteLinkText(text: string, map: (target: string) => string | null): string {
+    const links = extractWikilinks(text);
+    if (!links.length) return text;
+    let out = text;
+    for (let i = links.length - 1; i >= 0; i--) {
+      const l = links[i];
+      const next = map(l.target);
+      if (!next || next === l.target) continue;
+      let inner = next;
+      if (l.heading) inner += `#${l.heading}`;
+      if (l.label) inner += `|${l.label}`;
+      out = out.slice(0, l.start) + `${l.embed ? "!" : ""}[[${inner}]]` + out.slice(l.end);
+    }
+    return out;
+  }
+
+  function rewriteLinksAcrossNotes(map: (target: string) => string | null): void {
+    const t = now();
+    for (const n of notes) {
+      let touched = false;
+      for (const b of n.blocks) {
+        let changed = false;
+        for (const take of b.takes) {
+          const next = rewriteLinkText(take.text, map);
+          if (next !== take.text) {
+            take.text = next;
+            take.updated_at = t;
+            changed = true;
+          }
+        }
+        if (changed) {
+          const chosen = b.takes.find((x) => x.id === b.chosen_take);
+          if (chosen) b.text = chosen.text;
+          b.updated_at = t;
+          touched = true;
+        }
+      }
+      if (touched) n.updated_ms = t;
+    }
+  }
+
+  function renameFolder(path: string, newName: string): VaultTree {
+    const folder = normalizeFolderPath(path);
+    const name = validateFolderName(newName);
+    const existing = derivedFolders();
+    if (!existing.has(folder)) throw new Error(`folder not found: ${folder}`);
+    const parent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
+    const nextFolder = parent ? `${parent}/${name}` : name;
+    if (nextFolder === folder) return tree();
+    if (existing.has(nextFolder)) throw new Error(`folder already exists: ${nextFolder}`);
+    const prefix = `notes/${folder}/`;
+    const t = now();
+    const moved: Array<[string, string]> = [];
+    for (const n of notes) {
+      if (!n.path.startsWith(prefix)) continue;
+      const oldPath = n.path;
+      const newPath = `notes/${nextFolder}/${n.path.slice(prefix.length)}`;
+      n.path = newPath;
+      n.updated_ms = t;
+      moved.push([oldPath, newPath]);
+    }
+    for (const f of [...explicitFolders]) {
+      if (f === folder) {
+        explicitFolders.delete(f);
+        explicitFolders.add(nextFolder);
+      } else if (f.startsWith(`${folder}/`)) {
+        explicitFolders.delete(f);
+        explicitFolders.add(`${nextFolder}/${f.slice(folder.length + 1)}`);
+      }
+    }
+    explicitFolders.add(nextFolder);
+    const map = new Map<string, string>();
+    for (const [oldPath, newPath] of moved) {
+      const oldNoExt = oldPath.replace(/\.md$/, "");
+      const newNoExt = newPath.replace(/\.md$/, "");
+      const oldRel = oldNoExt.replace(/^notes\//, "");
+      const newRel = newNoExt.replace(/^notes\//, "");
+      for (const [o, next] of [
+        [oldPath, newPath],
+        [oldNoExt, newNoExt],
+        [`${oldRel}.md`, `${newRel}.md`],
+        [oldRel, newRel],
+      ]) {
+        if (o.includes("/")) map.set(o.toLowerCase(), next);
+      }
+    }
+    if (map.size) rewriteLinksAcrossNotes((target) => map.get(target.trim().toLowerCase()) ?? null);
+    return tree();
+  }
+
+  function titleSlug(title: string): string {
+    const s = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 80)
+      .replace(/^-+|-+$/g, "");
+    return s || "note";
+  }
+
   function uniquePath(folder: string | null | undefined, title: string): string {
     const clean = (folder ?? "")
       .replace(/\\/g, "/")
@@ -1561,11 +1735,42 @@ export function createDemoBackend(): Backend {
   function renameNote(id: string, title: string): NoteSummary {
     const note = findNote(id);
     const next = title.trim();
-    if (next && next !== note.title) {
-      if (!note.aliases.includes(note.title)) note.aliases.push(note.title);
-      note.title = next;
-      note.updated_ms = now();
+    if (!next) throw new Error("title cannot be empty");
+    if (next.includes("\n") || next.includes("\r")) throw new Error("title cannot contain newlines");
+    if (next === note.title) return summaryOf(note);
+    const oldTitle = note.title;
+    const oldPath = note.path;
+    const folder = oldPath.includes("/") ? oldPath.slice(0, oldPath.lastIndexOf("/")) : "notes";
+    const slug = titleSlug(next);
+    let candidate = `${folder}/${slug}.md`;
+    let n = 2;
+    while (candidate !== oldPath && notes.some((x) => x.id !== note.id && x.path === candidate)) {
+      candidate = `${folder}/${slug}-${n}.md`;
+      n++;
     }
+    if (!note.aliases.includes(oldTitle)) note.aliases.push(oldTitle);
+    note.title = next;
+    note.path = candidate;
+    note.updated_ms = now();
+    const oldSlug = pathSlug(oldPath);
+    const newSlug = pathSlug(candidate);
+    const oldNoExt = oldPath.replace(/\.md$/, "");
+    const newNoExt = candidate.replace(/\.md$/, "");
+    const oldRel = oldNoExt.replace(/^notes\//, "");
+    const newRel = newNoExt.replace(/^notes\//, "");
+    const oldTitleKey = oldTitle.trim().toLowerCase();
+    const map = new Map<string, string>([[oldTitleKey, next]]);
+    if (oldSlug.toLowerCase() !== oldTitleKey) map.set(oldSlug.toLowerCase(), newSlug);
+    for (const [o, v] of [
+      [oldPath, candidate],
+      [oldNoExt, newNoExt],
+      [`${oldRel}.md`, `${newRel}.md`],
+      [oldRel, newRel],
+    ]) {
+      const key = o.toLowerCase();
+      if (!map.has(key)) map.set(key, v);
+    }
+    rewriteLinksAcrossNotes((target) => map.get(target.trim().toLowerCase()) ?? null);
     return summaryOf(note);
   }
 
@@ -2528,6 +2733,15 @@ export function createDemoBackend(): Backend {
     },
     async deleteTag(tag: string) {
       return deleteTag(tag);
+    },
+    async listFolders() {
+      return listFolders();
+    },
+    async createFolder(relPath: string) {
+      return createFolder(relPath);
+    },
+    async renameFolder(path: string, newName: string) {
+      return renameFolder(path, newName);
     },
     async resolveNote(query: string) {
       try {

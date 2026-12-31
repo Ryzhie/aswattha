@@ -15,7 +15,7 @@ use crate::index::{
 };
 use crate::markdown::{
     char_to_byte, extract_frontmatter_relations, extract_references, first_heading,
-    is_single_block, parse_outline, slugify, OutlineBlock,
+    is_single_block, parse_outline, rewrite_references, slugify, OutlineBlock,
 };
 use crate::reference::{block_heading, Reference};
 use crate::model::*;
@@ -538,13 +538,20 @@ impl Vault {
         })
     }
 
-    /// Rename a note's title. The old title is kept as an alias so existing
-    /// wiki-links keep resolving; the file path and note id are unchanged.
+    /// Rename a note's title. Obsidian-style: the file moves to the new slug
+    /// filename in the same folder (keeping the ULID id), the old title stays
+    /// as an alias, and wiki-links that addressed the note by its old title,
+    /// filename or path are rewritten to the new title/path.
     pub fn rename_note(&mut self, note_query: &str, new_title: &str) -> Result<NoteSummary> {
         let new_title = new_title.trim();
         if new_title.is_empty() {
             return Err(AswatthaError::InvalidArgument(
                 "title cannot be empty".into(),
+            ));
+        }
+        if new_title.contains('\n') || new_title.contains('\r') {
+            return Err(AswatthaError::InvalidArgument(
+                "title cannot contain newlines".into(),
             ));
         }
         let id = self.resolve_note_id(note_query)?;
@@ -554,19 +561,138 @@ impl Vault {
         if old_title == new_title {
             return Ok(NoteSummary::from_meta(&meta, doc.order().len()));
         }
+        let old_path = meta.path.clone();
+        let new_path = self.sibling_note_path(&old_path, new_title)?;
         meta.title = new_title.to_string();
         if !old_title.trim().is_empty() && !meta.aliases.iter().any(|a| a == &old_title) {
-            meta.aliases.push(old_title);
+            meta.aliases.push(old_title.clone());
         }
+        meta.path = new_path.clone();
         let now = now_ms();
         meta.updated = format_rfc3339(now);
         meta.updated_ms = now;
         doc.write_meta(&meta)?;
         doc.commit();
         self.save_doc(&doc)?;
+        if new_path != old_path {
+            let old_md = self.root.join(&old_path);
+            if old_md.exists() {
+                std::fs::remove_file(old_md)?;
+            }
+            let old_sidecar = self.root.join(format!("{}.json", old_path));
+            if old_sidecar.exists() {
+                std::fs::remove_file(old_sidecar)?;
+            }
+        }
         self.project_doc_checked(&doc)?;
         self.index_doc(&doc)?;
+        self.rewrite_links_after_note_rename(&old_title, &old_path, new_title, &new_path)?;
+        let doc = self.load_doc(&id)?;
+        let meta = doc.meta()?;
         Ok(NoteSummary::from_meta(&meta, doc.order().len()))
+    }
+
+    /// Allocate the new path for a renamed note: same folder, slug of the new
+    /// title, `-2`, `-3`, … on collision. Keeps the current path when the slug
+    /// is unchanged.
+    fn sibling_note_path(&self, old_path: &str, new_title: &str) -> Result<String> {
+        let folder = old_path.rsplit_once('/').map(|(f, _)| f).unwrap_or("");
+        let slug = slugify(new_title);
+        let base = if folder.is_empty() {
+            format!("notes/{slug}")
+        } else {
+            format!("{folder}/{slug}")
+        };
+        for n in 1..10_000 {
+            let candidate = if n == 1 {
+                format!("{base}.md")
+            } else {
+                format!("{base}-{n}.md")
+            };
+            if candidate == old_path {
+                return Ok(candidate);
+            }
+            if self.root.join(&candidate).exists() || self.index.path_in_use(&candidate)? {
+                continue;
+            }
+            return Ok(candidate);
+        }
+        Err(AswatthaError::Other(
+            "could not allocate a unique note path".into(),
+        ))
+    }
+
+    fn rewrite_links_after_note_rename(
+        &mut self,
+        old_title: &str,
+        old_path: &str,
+        new_title: &str,
+        new_path: &str,
+    ) -> Result<()> {
+        let old_slug = old_path
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(".md")
+            .to_string();
+        let new_slug = new_path
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(".md")
+            .to_string();
+        let mut map: HashMap<String, String> = HashMap::new();
+        let old_title_key = old_title.trim().to_lowercase();
+        if !old_title_key.is_empty() {
+            map.insert(old_title_key.clone(), new_title.to_string());
+        }
+        let old_slug_key = old_slug.to_lowercase();
+        if !old_slug_key.is_empty() && old_slug_key != old_title_key {
+            map.insert(old_slug_key, new_slug);
+        }
+        for (old, new) in path_variants(old_path, new_path) {
+            map.entry(old.to_lowercase()).or_insert(new);
+        }
+        self.rewrite_links(|target| {
+            let key = target.trim().replace('\\', "/").to_lowercase();
+            map.get(&key).cloned()
+        })?;
+        Ok(())
+    }
+
+    /// Rewrite wiki-link targets across every note using `map`; notes whose
+    /// body changes are re-imported (preserving block identity) and reindexed.
+    fn rewrite_links(&mut self, mut map: impl FnMut(&str) -> Option<String>) -> Result<usize> {
+        let tombstones = self.load_tombstones()?;
+        let ids = self.all_doc_ids()?;
+        let mut changed = 0usize;
+        for id in ids {
+            if tombstones.contains_key(&id) {
+                continue;
+            }
+            let doc = match self.load_doc(&id) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let body = projector::render_body(&doc);
+            let next = rewrite_references(&body, |reference| {
+                if reference.target.is_empty() {
+                    return None;
+                }
+                let target = map(&reference.target)?;
+                if target == reference.target {
+                    return None;
+                }
+                let mut replaced = reference.clone();
+                replaced.target = target;
+                Some(replaced.syntax())
+            });
+            if next != body {
+                self.set_body(&id, &next)?;
+                changed += 1;
+            }
+        }
+        Ok(changed)
     }
 
     /// Move a note to a new vault-relative path, keeping its id and links.
@@ -607,6 +733,112 @@ impl Vault {
         self.project_doc_checked(&doc)?;
         self.index_doc(&doc)?;
         Ok(NoteSummary::from_meta(&meta, doc.order().len()))
+    }
+
+    // ----- folders ------------------------------------------------------
+
+    /// Create a folder (relative to `notes/`, nested paths allowed). Returns
+    /// the refreshed notes + folder tree so empty folders appear immediately.
+    pub fn create_folder(&mut self, rel_path: &str) -> Result<VaultTree> {
+        let folder = normalize_folder_path(rel_path)?;
+        let abs = notes_dir(&self.root).join(&folder);
+        if abs.exists() && !abs.is_dir() {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "a file already exists at notes/{folder}"
+            )));
+        }
+        std::fs::create_dir_all(&abs)?;
+        self.vault_tree()
+    }
+
+    /// Rename a folder (relative to `notes/`). The directory is renamed on
+    /// disk and every note under it has its path rewritten in the document,
+    /// projection, index and links; returns the refreshed notes + folder tree.
+    pub fn rename_folder(&mut self, path: &str, new_name: &str) -> Result<VaultTree> {
+        let folder = normalize_folder_path(path)?;
+        let new_name = validate_folder_name(new_name)?;
+        let old_dir = notes_dir(&self.root).join(&folder);
+        if !old_dir.is_dir() {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "folder not found: {folder}"
+            )));
+        }
+        let parent = folder.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+        let new_folder = if parent.is_empty() {
+            new_name
+        } else {
+            format!("{parent}/{new_name}")
+        };
+        if new_folder == folder {
+            return self.vault_tree();
+        }
+        let new_dir = notes_dir(&self.root).join(&new_folder);
+        if new_dir.exists() {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "folder already exists: {new_folder}"
+            )));
+        }
+        if let Some(parent_abs) = new_dir.parent() {
+            std::fs::create_dir_all(parent_abs)?;
+        }
+        std::fs::rename(&old_dir, &new_dir)?;
+        let old_prefix = format!("notes/{folder}/");
+        let now = now_ms();
+        let mut moved: Vec<(String, String)> = Vec::new();
+        for id in self.all_doc_ids()? {
+            let doc = match self.load_doc(&id) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let mut meta = doc.meta()?;
+            let Some(rest) = meta.path.strip_prefix(&old_prefix).map(str::to_string) else {
+                continue;
+            };
+            let old_path = meta.path.clone();
+            let new_path = format!("notes/{new_folder}/{rest}");
+            meta.path = new_path.clone();
+            meta.updated = format_rfc3339(now);
+            meta.updated_ms = now;
+            doc.write_meta(&meta)?;
+            doc.commit();
+            self.save_doc(&doc)?;
+            self.project_doc_checked(&doc)?;
+            self.index_doc(&doc)?;
+            moved.push((old_path, new_path));
+        }
+        if !moved.is_empty() {
+            let mut map: HashMap<String, String> = HashMap::new();
+            for (old_path, new_path) in &moved {
+                for (old, new) in path_variants(old_path, new_path) {
+                    if old.contains('/') {
+                        map.insert(old.to_lowercase(), new);
+                    }
+                }
+            }
+            if !map.is_empty() {
+                self.rewrite_links(|target| {
+                    let key = target.trim().replace('\\', "/").to_lowercase();
+                    map.get(&key).cloned()
+                })?;
+            }
+        }
+        self.vault_tree()
+    }
+
+    /// Every real directory under `notes/` (relative paths, e.g. `01 SPECS`),
+    /// excluding hidden/metadata folders and attachments/assets/sources.
+    pub fn list_folders(&self) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        collect_folders(&notes_dir(&self.root), "", &mut out)?;
+        out.sort();
+        Ok(out)
+    }
+
+    /// Notes plus the real folder list — the sidebar tree's source of truth.
+    pub fn vault_tree(&mut self) -> Result<VaultTree> {
+        let notes = self.list_notes()?;
+        let folders = self.list_folders()?;
+        Ok(VaultTree { notes, folders })
     }
 
     pub fn edit_block(
@@ -3160,6 +3392,121 @@ fn normalize_note_path(input: &str) -> Result<String> {
         }
     }
     Ok(p)
+}
+
+/// Folder names that never appear in the note tree (metadata, attachments,
+/// library sources, VCS and other hidden directories).
+fn is_reserved_folder_name(name: &str) -> bool {
+    if name.is_empty() || name.starts_with('.') {
+        return true;
+    }
+    matches!(
+        name.to_lowercase().as_str(),
+        "attachments" | "assets" | "sources"
+    )
+}
+
+/// Validate a single folder name (no separators, no traversal, not hidden).
+fn validate_folder_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() || name == "." || name == ".." {
+        return Err(AswatthaError::InvalidArgument(
+            "folder name cannot be empty".into(),
+        ));
+    }
+    if name.contains('/') || name.contains('\\') || name.contains('\0') {
+        return Err(AswatthaError::InvalidArgument(format!(
+            "folder name cannot contain slashes: {name}"
+        )));
+    }
+    if name.starts_with('.') {
+        return Err(AswatthaError::InvalidArgument(format!(
+            "folder name cannot start with '.': {name}"
+        )));
+    }
+    if is_reserved_folder_name(name) {
+        return Err(AswatthaError::InvalidArgument(format!(
+            "reserved folder name: {name}"
+        )));
+    }
+    Ok(name.to_string())
+}
+
+/// Normalize a folder path relative to `notes/`. Rejects absolute paths,
+/// traversal, hidden/reserved segments and empty names.
+fn normalize_folder_path(input: &str) -> Result<String> {
+    let raw = input.trim().replace('\\', "/");
+    if raw.is_empty() {
+        return Err(AswatthaError::InvalidArgument(
+            "folder path cannot be empty".into(),
+        ));
+    }
+    if raw.starts_with('/') {
+        return Err(AswatthaError::InvalidArgument(format!(
+            "folder path must be relative: {input}"
+        )));
+    }
+    let trimmed = raw.trim_end_matches('/');
+    let trimmed = trimmed.strip_prefix("./").unwrap_or(trimmed);
+    let trimmed = if trimmed == "notes" {
+        ""
+    } else {
+        trimmed.strip_prefix("notes/").unwrap_or(trimmed)
+    };
+    if trimmed.is_empty() {
+        return Err(AswatthaError::InvalidArgument(
+            "folder path cannot be empty".into(),
+        ));
+    }
+    let mut segs = Vec::new();
+    for seg in trimmed.split('/') {
+        segs.push(validate_folder_name(seg)?);
+    }
+    Ok(segs.join("/"))
+}
+
+/// Path spellings that can address a note in a wiki-link, paired old → new:
+/// with/without `.md` and with/without the `notes/` prefix.
+fn path_variants(old_path: &str, new_path: &str) -> Vec<(String, String)> {
+    let old_norm = old_path.replace('\\', "/");
+    let new_norm = new_path.replace('\\', "/");
+    let old_no_ext = old_norm.strip_suffix(".md").unwrap_or(&old_norm).to_string();
+    let new_no_ext = new_norm.strip_suffix(".md").unwrap_or(&new_norm).to_string();
+    let old_rel = old_norm.strip_prefix("notes/").unwrap_or(&old_norm).to_string();
+    let new_rel = new_norm.strip_prefix("notes/").unwrap_or(&new_norm).to_string();
+    let old_rel_no_ext = old_rel.strip_suffix(".md").unwrap_or(&old_rel).to_string();
+    let new_rel_no_ext = new_rel.strip_suffix(".md").unwrap_or(&new_rel).to_string();
+    vec![
+        (old_norm.clone(), new_norm.clone()),
+        (old_no_ext, new_no_ext),
+        (old_rel, new_rel),
+        (old_rel_no_ext, new_rel_no_ext),
+    ]
+}
+
+fn collect_folders(dir: &Path, prefix: &str, out: &mut Vec<String>) -> Result<()> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if is_reserved_folder_name(&name) {
+            continue;
+        }
+        let ft = entry.file_type()?;
+        if ft.is_dir() {
+            let rel = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            out.push(rel.clone());
+            collect_folders(&entry.path(), &rel, out)?;
+        }
+    }
+    Ok(())
 }
 
 fn collect_markdown_files(dir: &Path, prefix: &str, out: &mut Vec<String>) -> Result<()> {

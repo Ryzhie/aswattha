@@ -58,6 +58,15 @@ impl NoteSummary {
     }
 }
 
+/// Snapshot of a vault's notes and real folders (paths relative to `notes/`),
+/// returned by folder mutations so a client can refresh its tree in one round
+/// trip. Empty folders are included.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VaultTree {
+    pub notes: Vec<NoteSummary>,
+    pub folders: Vec<String>,
+}
+
 /// A single take ("variant") of a block: one mutable text plus metadata.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TakeMeta {
