@@ -78,7 +78,7 @@ html[data-theme] .seg, html[data-theme] .chips .chip, html[data-theme] .glass-bt
 html[data-theme] .glass-btn { border-radius: 11px; }
 html[data-theme] .view-toggle { border-radius: 11px; }
 html[data-theme] .chips .chip { box-shadow: var(--glass-inset), 0 10px 26px -18px rgba(0, 0, 0, .7); }
-html[data-theme] .chip.on { border-color: var(--accent-line); background-color: var(--accent-soft); box-shadow: var(--glass-inset), 0 0 0 3px var(--accent-bloom); }
+html[data-theme] .chip.on { border-color: var(--accent-line); background-color: var(--accent-soft); box-shadow: none; }
 html[data-theme] .thinkbar { border-color: rgba(124, 131, 255, .32); box-shadow: var(--glass-inset), 0 24px 60px -30px rgba(124, 131, 255, .55), 0 2px 10px rgba(0, 0, 0, .35); }
 html[data-theme] .refuge { border-color: rgba(183, 140, 255, .32); box-shadow: var(--glass-inset), 0 24px 60px -32px rgba(183, 140, 255, .5); }
 html[data-theme="day"] .thinkbar { border-color: rgba(79, 85, 224, .28); }

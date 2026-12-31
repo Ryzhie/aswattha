@@ -159,15 +159,17 @@ html[data-theme="day"] .graph-vignette { background: radial-gradient(120% 100% a
   display: flex; flex-wrap: wrap; gap: 8px; z-index: 12;
 }
 .chip {
-  display: inline-flex; align-items: center; gap: 7px; height: 29px; padding: 0 11px; border-radius: var(--r-pill);
-  background: var(--panel-soft);   border: 1px solid var(--edge);
-  font: 500 12px/1 var(--font-sans); color: var(--ink-2); letter-spacing: .002em; white-space: nowrap;
-  transition: transform var(--t-2) var(--ease), border-color var(--t-2) var(--ease), background var(--t-2) var(--ease), box-shadow var(--t-2) var(--ease), color var(--t-2) var(--ease);
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: var(--r-pill);
+  background: transparent; border: 1px solid var(--edge);
+  font: 500 11.5px/1 var(--font-sans); color: var(--dim); letter-spacing: 0; white-space: nowrap;
+  transition: border-color var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
-.chip b { font: 600 11.5px/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
-.chip:hover { transform: translateY(-2px); border-color: var(--accent-line); background: var(--panel); color: var(--ink); box-shadow: 0 6px 18px -8px var(--accent-glow); }
-.chip.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); box-shadow: 0 0 0 3px var(--accent-bloom); }
-.chip.on b { color: var(--accent-hi); }
+.chip b { font: 500 10.5px/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.chip:hover { border-color: var(--edge-strong); background: var(--raise); color: var(--ink); }
+.chip.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+.chip.on b { color: var(--ink-2); }
+html[data-theme="day"] .chip, html[data-theme="day"] .chip b { color: var(--ink-2); }
+html[data-theme="day"] .chip.on { color: var(--ink); }
 
 .regions { position: absolute; left: 24px; top: 158px; width: 186px; z-index: 11; }
 .regions-eyebrow {

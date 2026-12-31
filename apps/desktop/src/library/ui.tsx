@@ -164,9 +164,9 @@ export const READING_LABEL: Record<ReadingState, string> = {
 
 export const READING_HUE: Record<ReadingState, string> = {
   unread: "dim",
-  reading: "sky",
+  reading: "accent",
   finished: "green",
-  abandoned: "rose",
+  abandoned: "dim",
 };
 
 export function CoverTile({ kind, title, size = "md" }: { kind: string; title: string; size?: "sm" | "md" | "lg" }) {
