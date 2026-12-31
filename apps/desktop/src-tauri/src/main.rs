@@ -30,8 +30,8 @@ use aswattha_app::{
 use aswattha_core::diff::DiffResult;
 use aswattha_core::fields::CaptureSheet;
 use aswattha_core::library::{
-    BookCollection, BookDetail, BookFilter, BookHighlight, BookPatch, CoverData, HighlightPatch, ImportReport, ImportResult, LibraryView,
-    NewHighlightInput, ScanReport,
+    BookCollection, BookDetail, BookFilter, BookHighlight, BookPatch, CoverData, HighlightPatch, ImportReport, ImportResult,
+    LibraryView as BookLibraryView, NewHighlightInput, ScanReport,
 };
 use aswattha_core::lexicon::{
     GrowthPoint, LexiconLookupInput, LexiconOverview, LexiconReviewInput, WordCard,
@@ -1158,7 +1158,7 @@ fn book_pick_files() -> Vec<String> {
 }
 
 #[tauri::command]
-async fn books_view(state: State<'_, AppState>, filter: BookFilter) -> Result<LibraryView, String> {
+async fn books_view(state: State<'_, AppState>, filter: BookFilter) -> Result<BookLibraryView, String> {
     state.books_view(filter).map_err(err)
 }
 
