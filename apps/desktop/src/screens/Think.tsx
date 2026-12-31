@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STATE_LABEL, clockTime, dayLabel } from "../lib/format";
 import type { CrystallizeOptions, CrystallizePreview, NoteState, Thought } from "../lib/types";
-import { STATES } from "../zettel/states";
+import { inferTitle, suggestRelationTarget, suggestStateForText } from "../zettel/infer";
+import { NotePicker } from "../zettel/NotePicker";
+import { StateSuggestionPill } from "../zettel/NoteStatePanel";
+import { STATES, type StateSuggestion } from "../zettel/states";
 import { useApp } from "../state/store";
 import { HoldButton } from "./NoteEditor";
 
@@ -40,6 +43,7 @@ export function Think() {
   const [crystalFor, setCrystalFor] = useState<Thought | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const keptTimer = useRef<number | null>(null);
+  const aboutSuggestion = useMemo(() => suggestRelationTarget(text, notes), [text, notes]);
 
   useEffect(() => {
     if (thinkPrefill !== null) {
@@ -106,14 +110,14 @@ export function Think() {
     else app.toast(`No note titled “${about}” yet`);
   };
 
-  const toggleExpand = (id: string, mode: "challenge" | "fork" | "connect", initial = "") => {
+  const toggleExpand = (id: string, mode: "challenge" | "fork" | "connect", initial = "", thoughtText = "") => {
     if (expanded?.id === id && expanded.mode === mode) {
       setExpanded(null);
       return;
     }
     setExpanded({ id, mode });
     setDraft(initial);
-    setConnectTarget(notes[0]?.title ?? "");
+    setConnectTarget(mode === "connect" ? (suggestRelationTarget(thoughtText, notes)?.target ?? "") : "");
   };
 
   const submitExpand = async (t: Thought) => {
@@ -167,19 +171,17 @@ export function Think() {
           <span className="hint-line">No title. No state. Invisible to the graph and to every count.</span>
           <div className="thinkbar-actions">
             <span className={`kept-msg ${keptMsg ? "show" : ""}`}>{keptMsg}</span>
-            <select
-              className="zt-about-select"
-              aria-label="About a note (optional)"
+            <NotePicker
+              notes={notes}
               value={about}
-              onChange={(e) => setAbout(e.target.value)}
-            >
-              <option value="">No note — just a thought</option>
-              {notes.map((n) => (
-                <option key={n.id} value={n.title}>
-                  about {n.title}
-                </option>
-              ))}
-            </select>
+              onChange={setAbout}
+              placeholder="About a note (optional)"
+              ariaLabel="About a note (optional)"
+              suggestions={aboutSuggestion && aboutSuggestion.target !== about ? [{ title: aboutSuggestion.target, why: aboutSuggestion.reason }] : undefined}
+              compact
+              testId="think-about-picker"
+              className="zt-think-picker"
+            />
             <button className="pill-ink" onClick={() => void keep()}>
               Keep it
             </button>
@@ -321,13 +323,19 @@ export function Think() {
                       {expanded.mode === "connect" && (
                         <>
                           <label>Connect to a note</label>
-                          <select value={connectTarget} onChange={(e) => setConnectTarget(e.target.value)}>
-                            {notes.map((n) => (
-                              <option key={n.id} value={n.title}>
-                                {n.title}
-                              </option>
-                            ))}
-                          </select>
+                          <NotePicker
+                            notes={notes}
+                            value={connectTarget}
+                            onChange={setConnectTarget}
+                            placeholder="Search a note…"
+                            ariaLabel="Connect to a note"
+                            suggestions={
+                              suggestRelationTarget(t.text, notes) && suggestRelationTarget(t.text, notes)!.target !== connectTarget
+                                ? [{ title: suggestRelationTarget(t.text, notes)!.target, why: suggestRelationTarget(t.text, notes)!.reason }]
+                                : undefined
+                            }
+                            testId="think-connect-picker"
+                          />
                         </>
                       )}
                       <div className="zt-inline-actions">
@@ -359,7 +367,7 @@ export function Think() {
                   <button onClick={() => toggleExpand(t.id, "fork", t.text)} title="Keep a variant alongside">
                     Fork
                   </button>
-                  <button onClick={() => toggleExpand(t.id, "connect")} title="Link this thought to a note">
+                  <button onClick={() => toggleExpand(t.id, "connect", "", t.text)} title="Link this thought to a note">
                     Connect
                   </button>
                   {status !== "decided_against" && (
@@ -400,12 +408,26 @@ function CrystallizeSheet({
 }) {
   const app = useApp();
   const { notes } = app;
-  const [title, setTitle] = useState("");
-  const [state, setState] = useState<NoteState>("fleeting");
-  const [about, setAbout] = useState(thought.about ?? "");
+  const start = useMemo(() => suggestStateForText(thought.text), [thought.text]);
+  const aboutGuess = useMemo(() => suggestRelationTarget(thought.text, notes), [thought.text, notes]);
+  const [title, setTitle] = useState(() => inferTitle(thought.text));
+  const [stateOverride, setStateOverride] = useState<NoteState | null>(null);
+  const [about, setAbout] = useState(thought.about ?? aboutGuess?.target ?? "");
   const [preview, setPreview] = useState<CrystallizePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const state: NoteState = stateOverride ?? start.state;
+  const suggestion: StateSuggestion = useMemo(
+    () => ({
+      state: start.state,
+      label: `${STATE_LABEL[start.state]} — ${start.reason}`,
+      reason: start.reason,
+      allowed: true,
+      rule: "Suggested from what the thought says",
+      evidence: { words: 0, links: 0, edits: 0, relations: 0, hasSource: false, hasKernel: false, returnsPassed: false },
+    }),
+    [start],
+  );
   const opts: CrystallizeOptions = useMemo(
     () => ({ title: title || null, state, about: about || null }),
     [title, state, about],
@@ -463,27 +485,38 @@ function CrystallizeSheet({
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
-        <div className="zt-form-grid">
+        <div className="zt-crystal-fields">
           <div className="zt-form-row">
-            <label htmlFor="crystal-state">State</label>
-            <select id="crystal-state" value={state} onChange={(e) => setState(e.target.value as NoteState)}>
-              {STATES.filter((s) => s !== "archived").map((s) => (
-                <option key={s} value={s}>
-                  {STATE_LABEL[s]}
-                </option>
-              ))}
-            </select>
+            <label>State</label>
+            <div className="zt-crystal-state">
+              <StateSuggestionPill suggestion={suggestion} current={state} onApply={(to) => setStateOverride(to)} />
+              <div className="zt-flow-chips" role="group" aria-label="State">
+                {STATES.filter((s) => s !== "archived").map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`zt-chip ${state === s ? "on" : ""}`}
+                    aria-pressed={state === s}
+                    data-testid={`crystal-state-${s}`}
+                    onClick={() => setStateOverride(s)}
+                  >
+                    {STATE_LABEL[s]}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
           <div className="zt-form-row">
             <label htmlFor="crystal-about">About a note (optional)</label>
-            <select id="crystal-about" value={about} onChange={(e) => setAbout(e.target.value)}>
-              <option value="">None</option>
-              {notes.map((n) => (
-                <option key={n.id} value={n.title}>
-                  {n.title}
-                </option>
-              ))}
-            </select>
+            <NotePicker
+              notes={notes}
+              value={about}
+              onChange={(v) => setAbout(v)}
+              placeholder="Search a note…"
+              ariaLabel="About a note (optional)"
+              suggestions={aboutGuess && aboutGuess.target !== about ? [{ title: aboutGuess.target, why: aboutGuess.reason }] : undefined}
+              testId="crystal-about-picker"
+            />
           </div>
         </div>
 

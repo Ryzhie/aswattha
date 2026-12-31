@@ -6,15 +6,24 @@ import {
   STATES,
   STATE_MEANING,
   checkTransition,
+  countEdits,
   extraString,
   hasRelations,
   relationsFromExtra,
+  suggestState,
   type StateEvidence,
+  type StateSuggestion,
 } from "../zettel/states";
+import { inferRelationKind, suggestSourceNotes } from "../zettel/infer";
+import { NotePicker } from "../zettel/NotePicker";
+import { StateSuggestionPill } from "../zettel/NoteStatePanel";
 import { keyTerms } from "../zettel/practice";
 import { resolveNote } from "../zettel/ways";
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
+
+const CHALLENGE_KINDS = ["contrasts", "contradicts", "questions"];
+const CONNECT_KINDS = ["supports", "extends", "contrasts", "exemplifies", "refines", "used-by", "prerequisite-of", "causes"];
 
 type MoveId = "advance" | "challenge" | "connect" | "question" | "source";
 
@@ -40,6 +49,7 @@ export function Cultivate() {
   const [move, setMove] = useState<MoveId>("advance");
   const [log, setLog] = useState<SessionMove[]>([]);
   const [evidence, setEvidence] = useState<StateEvidence>({ returnsPassed: false, contexts: 0 });
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (cultivatePrefill) {
@@ -48,12 +58,22 @@ export function Cultivate() {
     }
   }, [cultivatePrefill, app]);
 
+  useEffect(() => {
+    setMove("advance");
+    setLog([]);
+  }, [noteId]);
+
   const note = notes.find((n) => n.id === noteId) ?? null;
   const read = note ? reads.get(note.id) : undefined;
   const extra = read?.note.extra ?? {};
   const body = read?.markdown ?? "";
   const state = note ? noteState(note) : "permanent";
   const relations = relationsFromExtra(extra);
+  const edits = read ? countEdits(read.note.blocks, extra) : countEdits(undefined, extra);
+  const suggestion =
+    note && read
+      ? suggestState({ current: state, body, extra, tags: note.tags, links: evidence.contexts, edits, returnsPassed: evidence.returnsPassed })
+      : null;
 
   const loadEvidence = useCallback(async () => {
     if (!note) return;
@@ -143,18 +163,19 @@ export function Cultivate() {
         )}
 
         <section className="zt-section">
-          <div className="zt-section-title">Or pick any note</div>
-          <div className="zt-pick-row">
-            <select value={noteId} onChange={(e) => setNoteId(e.target.value)} aria-label="Choose a note to cultivate">
-              <option value="">Choose a note…</option>
-              {notes.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.title}
-                </option>
-              ))}
-            </select>
+          <div className="zt-section-title">Or search any note</div>
+          <div className="zt-cultivate-search">
+            <NotePicker
+              notes={notes}
+              value={query}
+              onChange={(v) => setQuery(v)}
+              onPick={(n) => setNoteId(n.id)}
+              placeholder="Search notes by title, tag or word…"
+              ariaLabel="Choose a note to cultivate"
+              testId="cultivate-note-search"
+            />
           </div>
-          <p className="zt-form-hint">Pick a note and the session opens on it straight away.</p>
+          <p className="zt-form-hint">Type a few letters — the session opens on the note you pick.</p>
         </section>
       </div>
     );
@@ -221,13 +242,14 @@ export function Cultivate() {
 
       <div className="zt-cultivate-grid">
         <div className="zt-cultivate-main">
-          {move === "advance" && (
+          {move === "advance" && suggestion && (
             <AdvanceMove
               note={note}
               extra={extra}
               body={body}
               state={state}
               evidence={evidence}
+              suggestion={suggestion}
               onAdvance={async (to, reason) => {
                 try {
                   const updated = await backend.setNoteState(note.id, to, reason || undefined);
@@ -388,6 +410,7 @@ function AdvanceMove({
   body,
   state,
   evidence,
+  suggestion,
   onAdvance,
 }: {
   note: NoteSummary;
@@ -395,57 +418,65 @@ function AdvanceMove({
   body: string;
   state: ReturnType<typeof noteState>;
   evidence: StateEvidence;
+  suggestion: StateSuggestion;
   onAdvance: (to: string, reason: string) => Promise<void>;
 }) {
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   return (
     <div className="zt-card zt-move-card">
       <div className="zt-section-title">Advance the state</div>
       <p className="zt-panel-sub">
-        Promotion is deliberate and follows the rule shown; demotion is always allowed; archived is not deletion. Each transition is
-        recorded as a moment in History (“Was X, now Y”).
+        The evidence picks the state — one tap moves it. Promotion follows the rule shown; demotion is always allowed; archived is not
+        deletion. Every move is recorded in History.
       </p>
-      <div className="zt-form-row">
-        <label htmlFor="advance-reason">Reason (optional — recorded in History)</label>
-        <input
-          id="advance-reason"
-          type="text"
-          placeholder="cold test passed, source added, evidence withdrawn…"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
+      <div className="zt-advance-suggest">
+        <StateSuggestionPill
+          suggestion={suggestion}
+          current={state}
+          busy={busy}
+          onApply={async (to, reason) => {
+            setBusy(true);
+            await onAdvance(to, reason);
+            setBusy(false);
+          }}
         />
+        {suggestion.state === state && <span className="zt-form-hint">The evidence already fits the current state.</span>}
       </div>
-      <div className="zt-state-grid">
-        {STATES.map((s) => {
-          const check = checkTransition({ from: state, to: s, extra, tags: note.tags, body, evidence });
-          const current = s === state;
-          return (
-            <button
-              key={s}
-              className={`zt-state-card ${current ? "current" : ""} ${check.allowed ? "" : "blocked"}`}
-              disabled={current || !check.allowed || busy}
-              onClick={async () => {
-                setBusy(true);
-                await onAdvance(s, reason.trim());
-                setBusy(false);
-                setReason("");
-              }}
-              title={check.rule}
-            >
-              <span className="zt-state-opt-top">
-                <span className="state-chip" data-s={STATE_HUE[s]}>
-                  <i />
-                  <span>{STATE_LABEL[s]}</span>
+      <button type="button" className="zt-text-btn zt-advance-more" onClick={() => setShowAll((v) => !v)}>
+        {showAll ? "Hide other states" : "Or pick another state…"}
+      </button>
+      {showAll && (
+        <div className="zt-state-grid">
+          {STATES.map((s) => {
+            const check = checkTransition({ from: state, to: s, extra, tags: note.tags, body, evidence });
+            const current = s === state;
+            return (
+              <button
+                key={s}
+                className={`zt-state-card ${current ? "current" : ""} ${check.allowed ? "" : "blocked"}`}
+                disabled={current || !check.allowed || busy}
+                onClick={async () => {
+                  setBusy(true);
+                  await onAdvance(s, s === suggestion.state ? suggestion.reason : "");
+                  setBusy(false);
+                }}
+                title={check.rule}
+              >
+                <span className="zt-state-opt-top">
+                  <span className="state-chip" data-s={STATE_HUE[s]}>
+                    <i />
+                    <span>{STATE_LABEL[s]}</span>
+                  </span>
+                  {current && <em>current</em>}
                 </span>
-                {current && <em>current</em>}
-              </span>
-              <span className="zt-state-opt-meaning">{STATE_MEANING[s]}</span>
-              <span className={`zt-state-opt-rule ${check.allowed ? "" : "blocked"}`}>{check.rule}</span>
-            </button>
-          );
-        })}
-      </div>
+                <span className="zt-state-opt-meaning">{STATE_MEANING[s]}</span>
+                <span className={`zt-state-opt-rule ${check.allowed ? "" : "blocked"}`}>{check.rule}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -472,7 +503,7 @@ function ChallengeMove({
   const [mine, setMine] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [choice, setChoice] = useState(0);
-  const [kind, setKind] = useState("contrasts");
+  const [kindOverride, setKindOverride] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const candidates = useMemo(() => {
@@ -506,6 +537,8 @@ function ChallengeMove({
   }, [note.id, notes, reads, relations]);
 
   const active = candidates[Math.min(choice, Math.max(0, candidates.length - 1))];
+  const suggested = inferRelationKind(`${mine} ${active?.note.title ?? ""}`, { allowed: CHALLENGE_KINDS, defaultKind: "contrasts" });
+  const kind = kindOverride && CHALLENGE_KINDS.includes(kindOverride) ? kindOverride : suggested.kind;
 
   if (!revealed) {
     return (
@@ -547,7 +580,14 @@ function ChallengeMove({
         <>
           <div className="zt-proposal-list">
             {candidates.map((c, i) => (
-              <button key={c.note.id} className={`zt-proposal-item ${choice === i ? "on" : ""}`} onClick={() => setChoice(i)}>
+              <button
+                key={c.note.id}
+                className={`zt-proposal-item ${choice === i ? "on" : ""}`}
+                onClick={() => {
+                  setChoice(i);
+                  setKindOverride(null);
+                }}
+              >
                 <b>{c.note.title}</b>
                 <span>{c.reason}</span>
               </button>
@@ -560,15 +600,27 @@ function ChallengeMove({
                 <span className="zt-meta-chip">found by: {active.reason}</span>
               </div>
               <div className="zt-bridge-row">
-                <label htmlFor="challenge-kind">Record it as</label>
-                <select id="challenge-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-                  {RELATION_TYPES.filter((r) => ["contrasts", "contradicts", "questions"].includes(r.id)).map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label} — {r.hint}
-                    </option>
+                <label>Record it as</label>
+                <div className="zt-rel-chips" role="group" aria-label="Relation type">
+                  {RELATION_TYPES.filter((r) => CHALLENGE_KINDS.includes(r.id)).map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`zt-chip zt-rel-kind ${kind === r.id ? "on" : ""}`}
+                      title={r.hint}
+                      aria-pressed={kind === r.id}
+                      data-testid={`challenge-kind-${r.id}`}
+                      onClick={() => setKindOverride(r.id)}
+                    >
+                      {r.label}
+                    </button>
                   ))}
-                </select>
+                </div>
                 <span className="zt-bridge-target">→ {active.note.title}</span>
+              </div>
+              <div className="zt-rel-preview" data-testid="challenge-preview">
+                Will record: <b>{kind}</b> → <b>“{active.note.title}”</b>
+                {kindOverride ? "" : ` · suggested because ${suggested.reason}`}
               </div>
               <div className="zt-verdict-row">
                 <button
@@ -580,6 +632,7 @@ function ChallengeMove({
                     setBusy(false);
                     setRevealed(false);
                     setMine("");
+                    setKindOverride(null);
                   }}
                 >
                   Accept
@@ -693,23 +746,21 @@ function ConnectMove({
       <p className="zt-panel-sub">Notes that share tags or terms with this one but are not joined yet. Each is a proposal with its evidence.</p>
       <div className="zt-connect-list">
         {visible.map((p) => {
-          const kind = kinds[p.note.id] ?? p.kind;
+          const inferred = inferRelationKind(`${p.evidence} ${p.note.title} ${reads.get(p.note.id)?.markdown?.slice(0, 220) ?? ""}`, {
+            allowed: CONNECT_KINDS,
+            defaultKind: p.kind,
+          });
+          const kind = kinds[p.note.id] ?? inferred.kind;
           return (
             <div className="zt-connect-item" key={p.note.id}>
               <div className="zt-connect-main">
                 <b>{p.note.title}</b>
                 <span>{p.evidence}</span>
               </div>
-              <select aria-label="Relation type" value={kind} onChange={(e) => setKinds((k) => ({ ...k, [p.note.id]: e.target.value }))}>
-                {RELATION_TYPES.filter((r) => ["supports", "extends", "contrasts", "exemplifies", "refines", "prerequisite-of", "causes"].includes(r.id)).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
               <div className="zt-connect-actions">
                 <button
                   className="pill-ink zt-mini"
+                  data-testid={`connect-accept-${p.note.id}`}
                   disabled={busy === p.note.id}
                   onClick={async () => {
                     setBusy(p.note.id);
@@ -738,6 +789,27 @@ function ConnectMove({
                 >
                   Reject
                 </button>
+              </div>
+              <div className="zt-connect-pick">
+                <div className="zt-rel-chips" role="group" aria-label={`Relation type for ${p.note.title}`}>
+                  {RELATION_TYPES.filter((r) => CONNECT_KINDS.includes(r.id)).map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`zt-chip zt-rel-kind ${kind === r.id ? "on" : ""}`}
+                      title={r.hint}
+                      aria-pressed={kind === r.id}
+                      data-testid={`connect-kind-${r.id}`}
+                      onClick={() => setKinds((k) => ({ ...k, [p.note.id]: r.id }))}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="zt-rel-preview" data-testid="connect-preview">
+                  Will add: <b>{kind}</b> → <b>“{p.note.title}”</b>
+                  {kinds[p.note.id] ? "" : ` · suggested because ${inferred.reason}`}
+                </div>
               </div>
             </div>
           );
@@ -813,6 +885,10 @@ function SourceMove({
   const [source, setSource] = useState(extraString(extra, "source"));
   const [cites, setCites] = useState("");
   const [busy, setBusy] = useState(false);
+  const suggestions = useMemo(
+    () => suggestSourceNotes(source, notes, note.id).map((s) => ({ title: s.note.title, why: s.why })),
+    [source, notes, note.id],
+  );
   return (
     <div className="zt-card zt-move-card">
       <div className="zt-section-title">Where did it come from?</div>
@@ -831,19 +907,26 @@ function SourceMove({
       </div>
       <div className="zt-form-row">
         <label htmlFor="source-cites">Cite a note in the vault (optional)</label>
-        <select id="source-cites" value={cites} onChange={(e) => setCites(e.target.value)}>
-          <option value="">No note to cite</option>
-          {notes.filter((n) => n.id !== note.id).map((n) => (
-            <option key={n.id} value={n.title}>
-              {n.title}
-            </option>
-          ))}
-        </select>
+        <NotePicker
+          notes={notes.filter((n) => n.id !== note.id)}
+          value={cites}
+          onChange={(v) => setCites(v)}
+          placeholder="Search a note to cite…"
+          ariaLabel="Cite a note in the vault"
+          suggestions={suggestions}
+          testId="source-cites-picker"
+        />
       </div>
+      {cites.trim() && (
+        <div className="zt-rel-preview" data-testid="source-cites-preview">
+          Will record the source and add <b>cites</b> → <b>“{cites.trim()}”</b>
+        </div>
+      )}
       <div className="zt-inline-actions">
         <span className="zt-spacer" />
         <button
           className="pill-ink"
+          data-testid="source-accept"
           disabled={!source.trim() || busy}
           onClick={async () => {
             setBusy(true);

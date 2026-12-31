@@ -2,6 +2,7 @@
 // Mirrors crates/aswattha-core/src/state.rs so the editor and practice screens
 // can explain every rule before the backend enforces it.
 
+import { STATE_LABEL } from "../lib/format";
 import type { NoteState } from "../lib/types";
 
 export const STATES: NoteState[] = ["fleeting", "literature", "developing", "permanent", "evergreen", "archived"];
@@ -202,4 +203,140 @@ export function checkTransition(opts: {
 
 export function extraString(extra: Record<string, unknown> | null | undefined, key: string): string {
   return extraStr(extra, key) ?? "";
+}
+
+// ----- state suggestion ----------------------------------------------------
+// The evidence a note already carries implies the state it has earned. The
+// UI shows this as one pill with its reason and a one-tap apply — never a
+// form. The suggested state is always reachable through checkTransition.
+
+export interface StateSuggestionInput {
+  current?: NoteState;
+  body: string;
+  extra?: Record<string, unknown> | null;
+  tags?: string[];
+  links?: number;
+  edits?: number;
+  returnsPassed?: boolean;
+}
+
+export interface StateSuggestion {
+  state: NoteState;
+  /** "Developing — 6 links, edited 4 times" */
+  label: string;
+  reason: string;
+  allowed: boolean;
+  rule: string;
+  evidence: {
+    words: number;
+    links: number;
+    edits: number;
+    relations: number;
+    hasSource: boolean;
+    hasKernel: boolean;
+    returnsPassed: boolean;
+  };
+}
+
+const STATE_LADDER: NoteState[] = ["evergreen", "permanent", "developing", "literature", "fleeting"];
+
+/** Edits from block moments beyond the initial write plus state history. */
+export function countEdits(blocks: { moment_count?: number }[] | undefined, extra?: Record<string, unknown> | null): number {
+  const fromBlocks = (blocks ?? []).reduce((acc, b) => acc + Math.max(0, (b.moment_count ?? 1) - 1), 0);
+  const history = Array.isArray(extra?.state_history) ? extra!.state_history.length : 0;
+  return fromBlocks + history;
+}
+
+function plural(n: number, one: string): string {
+  return `${n} ${n === 1 ? one : one + "s"}`;
+}
+
+function stateReason(state: NoteState, e: StateSuggestion["evidence"]): string {
+  const linkPart = e.links > 0 ? plural(e.links, "link") : "";
+  const editPart = e.edits > 0 ? `edited ${plural(e.edits, "time")}` : "";
+  const wordPart = plural(e.words, "word");
+  switch (state) {
+    case "evergreen":
+      return ["Return passed", linkPart || plural(e.relations, "typed relation")].filter(Boolean).join(", ");
+    case "permanent":
+      return (
+        [e.hasKernel ? "claim written" : "", linkPart || (e.relations ? plural(e.relations, "typed relation") : ""), editPart]
+          .filter(Boolean)
+          .slice(0, 3)
+          .join(", ") || wordPart
+      );
+    case "developing": {
+      const parts = [linkPart, editPart];
+      if (!parts[0]) parts.unshift(e.hasKernel ? "claim written" : wordPart);
+      return parts.filter(Boolean).join(", ");
+    }
+    case "literature":
+      return ["source recorded", wordPart, editPart].filter(Boolean).join(", ");
+    case "fleeting":
+      return [wordPart, e.links === 0 ? "no links yet" : ""].filter(Boolean).join(", ");
+    case "archived":
+      return "withdrawn or superseded";
+  }
+}
+
+export function suggestState(input: StateSuggestionInput): StateSuggestion {
+  const body = input.body ?? "";
+  const extra = input.extra ?? {};
+  const tags = input.tags ?? [];
+  const current = input.current;
+  const wordTotal = words(body);
+  const links = Math.max(0, input.links ?? 0);
+  const edits = Math.max(0, input.edits ?? 0);
+  const rels = relationsFromExtra(extra).length;
+  const hasSrc = hasSource(extra, tags) || /^\s*(source|reading)\s*:/im.test(body);
+  const kernel = hasKernel(extra) || /^\s*(claim|kernel)\s*:/im.test(body);
+  const wiki = hasWikilink(body);
+  const returnsPassed = !!input.returnsPassed;
+  const evidence: StateSuggestion["evidence"] = {
+    words: wordTotal,
+    links,
+    edits,
+    relations: rels,
+    hasSource: hasSrc,
+    hasKernel: kernel,
+    returnsPassed,
+  };
+
+  let earned: NoteState;
+  if (returnsPassed && links >= 2) earned = "evergreen";
+  else if (kernel && (rels > 0 || wiki || links > 0) && wordTotal >= 20) earned = "permanent";
+  else if (hasSrc && wordTotal >= 4) earned = "literature";
+  else if (kernel || rels > 0 || wiki || links > 0 || wordTotal >= 40) earned = "developing";
+  else earned = "fleeting";
+
+  const check = (to: NoteState) =>
+    checkTransition({
+      from: current ?? to,
+      to,
+      extra,
+      tags,
+      body,
+      evidence: { returnsPassed, contexts: links },
+    });
+
+  let chosen: NoteState = earned;
+  let verdict = check(earned);
+  if (!verdict.allowed) {
+    const start = Math.max(0, STATE_LADDER.indexOf(earned));
+    for (let i = start; i < STATE_LADDER.length; i++) {
+      const cand = STATE_LADDER[i];
+      const v = check(cand);
+      if (v.allowed) {
+        chosen = cand;
+        verdict = v;
+        break;
+      }
+    }
+  }
+  if (current === "archived" && chosen !== "archived") {
+    chosen = "archived";
+    verdict = { allowed: true, rule: "Archived — withdrawn or superseded, still searchable." };
+  }
+  const reason = stateReason(chosen, evidence);
+  return { state: chosen, label: `${STATE_LABEL[chosen]} — ${reason}`, reason, allowed: verdict.allowed, rule: verdict.rule, evidence };
 }
