@@ -1,28 +1,52 @@
-// Notion-style selection toolbar: bold / italic / code / link, highlight
-// colours and text colours from the core palette. Appears above the selected
-// text in a block's edit textarea.
+// Notion-style selection toolbar: bold / italic / strikethrough / underline /
+// code / link, five highlight colours and five text colours from the core
+// palette. Appears above the selected text in a block's editing surface and
+// shows which marks are active on the current selection.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LinkGlyph } from "./glyphs";
-import { PALETTE, PALETTE_HEX } from "./marks";
+import { HIGHLIGHT_COLORS, PALETTE_HEX, TEXT_COLOR_NAMES, type MarkActive } from "./marks";
 import type { MarkKind } from "./types";
 
 export interface MarkToolbarProps {
   /** Viewport rect of the selection (start line). */
   rect: { left: number; top: number; bottom: number };
   existingLinkUrl: string | null;
+  active?: MarkActive;
   onApply: (kind: MarkKind, color?: string | null) => void;
   onApplyLink: (url: string) => void;
+  onClear?: () => void;
   onClose: () => void;
   /** Increment to open the link URL input (Ctrl/Cmd+K). */
   linkSignal?: number;
 }
 
+const EMPTY_ACTIVE: MarkActive = {
+  bold: false,
+  italic: false,
+  strikethrough: false,
+  underline: false,
+  code: false,
+  link: false,
+  highlight: null,
+  color: null,
+  linkUrl: null,
+};
+
 function prettyColor(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-export function MarkToolbar({ rect, existingLinkUrl, onApply, onApplyLink, onClose, linkSignal = 0 }: MarkToolbarProps) {
+export function MarkToolbar({
+  rect,
+  existingLinkUrl,
+  active = EMPTY_ACTIVE,
+  onApply,
+  onApplyLink,
+  onClear,
+  onClose,
+  linkSignal = 0,
+}: MarkToolbarProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: rect.left, top: rect.top - 10 });
@@ -55,7 +79,8 @@ export function MarkToolbar({ rect, existingLinkUrl, onApply, onApplyLink, onClo
   }, [linkSignal]);
 
   const stop = (e: React.MouseEvent) => {
-    e.preventDefault();
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag !== "INPUT") e.preventDefault();
     e.stopPropagation();
   };
 
@@ -66,12 +91,15 @@ export function MarkToolbar({ rect, existingLinkUrl, onApply, onApplyLink, onClo
     setLinkOpen(false);
   };
 
+  const stateAttr = (on: boolean) => ({ "data-active": on ? "true" : "false", "aria-pressed": on });
+
   return (
     <div
       ref={ref}
       className="ts-toolbar"
       role="toolbar"
       aria-label="Text formatting"
+      data-testid="mark-toolbar"
       style={{ left: pos.left, top: pos.top }}
       onMouseDown={stop}
       onKeyDown={(e) => {
@@ -83,25 +111,78 @@ export function MarkToolbar({ rect, existingLinkUrl, onApply, onApplyLink, onClo
       }}
     >
       <div className="ts-toolbar-row">
-        <button type="button" className="ts-tb-btn ts-tb-bold" data-mark="bold" title="Bold (Ctrl+B)" onClick={() => onApply("bold")}>
+        <button
+          type="button"
+          className={`ts-tb-btn ts-tb-bold ${active.bold ? "on" : ""}`}
+          data-mark="bold"
+          title="Bold (Ctrl+B)"
+          {...stateAttr(active.bold)}
+          onClick={() => onApply("bold")}
+        >
           B
         </button>
-        <button type="button" className="ts-tb-btn ts-tb-italic" data-mark="italic" title="Italic (Ctrl+I)" onClick={() => onApply("italic")}>
+        <button
+          type="button"
+          className={`ts-tb-btn ts-tb-italic ${active.italic ? "on" : ""}`}
+          data-mark="italic"
+          title="Italic (Ctrl+I)"
+          {...stateAttr(active.italic)}
+          onClick={() => onApply("italic")}
+        >
           I
         </button>
-        <button type="button" className="ts-tb-btn ts-tb-code" data-mark="code" title="Inline code (Ctrl+E)" onClick={() => onApply("code")}>
+        <button
+          type="button"
+          className={`ts-tb-btn ts-tb-strike ${active.strikethrough ? "on" : ""}`}
+          data-mark="strikethrough"
+          title="Strikethrough (Ctrl+Shift+X)"
+          {...stateAttr(active.strikethrough)}
+          onClick={() => onApply("strikethrough")}
+        >
+          S
+        </button>
+        <button
+          type="button"
+          className={`ts-tb-btn ts-tb-underline ${active.underline ? "on" : ""}`}
+          data-mark="underline"
+          title="Underline (Ctrl+U)"
+          {...stateAttr(active.underline)}
+          onClick={() => onApply("underline")}
+        >
+          U
+        </button>
+        <button
+          type="button"
+          className={`ts-tb-btn ts-tb-code ${active.code ? "on" : ""}`}
+          data-mark="code"
+          title="Inline code (Ctrl+E)"
+          {...stateAttr(active.code)}
+          onClick={() => onApply("code")}
+        >
           {"</>"}
         </button>
         <span className="ts-tb-sep" />
         <button
           type="button"
-          className={`ts-tb-btn ts-tb-link ${linkOpen ? "on" : ""}`}
+          className={`ts-tb-btn ts-tb-link ${linkOpen || active.link ? "on" : ""}`}
           data-mark="link"
           title="Link (Ctrl+K)"
+          {...stateAttr(linkOpen || active.link)}
           onClick={() => setLinkOpen((v) => !v)}
         >
           <LinkGlyph size={13} />
         </button>
+        {onClear && (
+          <button
+            type="button"
+            className="ts-tb-btn ts-tb-clear"
+            data-mark="clear"
+            title="Clear formatting"
+            onClick={onClear}
+          >
+            Clear
+          </button>
+        )}
         <span className="ts-tb-hint">{linkOpen ? "URL or [[wikilink]]" : "Marks"}</span>
       </div>
       {linkOpen && (
@@ -132,23 +213,27 @@ export function MarkToolbar({ rect, existingLinkUrl, onApply, onApplyLink, onClo
       <div className="ts-swatch-row" data-swatches="highlight">
         <span className="ts-swatch-label">Highlight</span>
         <div className="ts-swatches">
-          {PALETTE.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={`ts-swatch ts-swatch-hl ts-hl-${name}`}
-              data-hl={name}
-              title={`Highlight ${prettyColor(name)}`}
-              style={{ ["--sw" as string]: PALETTE_HEX[name] }}
-              onClick={() => onApply("highlight", name)}
-            />
-          ))}
+          {HIGHLIGHT_COLORS.map((name) => {
+            const on = active.highlight === name;
+            return (
+              <button
+                key={name}
+                type="button"
+                className={`ts-swatch ts-swatch-hl ts-hl-${name} ${on ? "on" : ""}`}
+                data-hl={name}
+                title={`Highlight ${prettyColor(name)}`}
+                {...stateAttr(on)}
+                style={{ ["--sw" as string]: PALETTE_HEX[name] }}
+                onClick={() => onApply("highlight", name)}
+              />
+            );
+          })}
           <button
             type="button"
             className="ts-swatch ts-swatch-none"
             data-hl="none"
-            title="Remove highlight / default highlight"
-            onClick={() => onApply("highlight", null)}
+            title="Remove highlight"
+            onClick={() => onApply("highlight", "none")}
           >
             ⊘
           </button>
@@ -157,17 +242,21 @@ export function MarkToolbar({ rect, existingLinkUrl, onApply, onApplyLink, onClo
       <div className="ts-swatch-row" data-swatches="color">
         <span className="ts-swatch-label">Text colour</span>
         <div className="ts-swatches">
-          {PALETTE.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={`ts-swatch ts-swatch-fg ts-fg-${name}`}
-              data-fg={name}
-              title={`Text ${prettyColor(name)}`}
-              style={{ ["--sw" as string]: PALETTE_HEX[name] }}
-              onClick={() => onApply("color", name)}
-            />
-          ))}
+          {TEXT_COLOR_NAMES.map((name) => {
+            const on = active.color === name;
+            return (
+              <button
+                key={name}
+                type="button"
+                className={`ts-swatch ts-swatch-fg ts-fg-${name} ${on ? "on" : ""}`}
+                data-fg={name}
+                title={`Text ${prettyColor(name)}`}
+                {...stateAttr(on)}
+                style={{ ["--sw" as string]: PALETTE_HEX[name] }}
+                onClick={() => onApply("color", name)}
+              />
+            );
+          })}
           <button
             type="button"
             className="ts-swatch ts-swatch-none"

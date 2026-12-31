@@ -1,7 +1,10 @@
 // CodeMirror 6 live preview: hides Markdown markers on non-active lines,
-// styles headings / emphasis / code / quotes, and renders [[wikilinks]] as
-// links. Clicking a rendered link opens the note (or creates it when missing);
-// Alt+click puts the cursor into the link to edit its raw [[…]] source.
+// styles headings / emphasis / strike / underline / code / quotes / marks,
+// and renders [[wikilinks]] as links. Markers for a mark are hidden while the
+// caret/selection is outside its range and revealed (dimmed) when the caret
+// enters it — Obsidian Live Preview behaviour. Clicking a rendered link opens
+// the note (or creates it when missing); Alt+click puts the cursor into the
+// link to edit its raw [[…]] source.
 
 import { syntaxTree } from "@codemirror/language";
 import { EditorState, Facet, Range, StateEffect } from "@codemirror/state";
@@ -12,14 +15,20 @@ import {
   ViewPlugin,
   ViewUpdate,
 } from "@codemirror/view";
+import { PALETTE_HEX, isPaletteColor } from "../../editor/marks";
 
 export interface LivePreviewConfig {
   isResolved(target: string): boolean;
   openLink(target: string): void;
 }
 
+export const DEFAULT_PREVIEW_CONFIG: LivePreviewConfig = {
+  isResolved: () => true,
+  openLink: () => {},
+};
+
 export const livePreviewConfig = Facet.define<LivePreviewConfig, LivePreviewConfig>({
-  combine: (values) => values[0] ?? { isResolved: () => true, openLink: () => {} },
+  combine: (values) => values[0] ?? DEFAULT_PREVIEW_CONFIG,
 });
 
 /** Dispatch to force the decoration pass to re-run (e.g. notes list changed). */
@@ -75,12 +84,19 @@ function hideMarkWithSpace(state: EditorState, from: number, to: number, ctx: Ct
   addReplace(ctx, from, end);
 }
 
-function buildDecorations(view: EditorView): DecorationSet {
-  const state = view.state;
-  const config = state.facet(livePreviewConfig);
+/**
+ * Build the live-preview decoration set for `state` over the given document
+ * range (the editor passes its viewport). Pure: needs no DOM, so it is unit
+ * tested directly with an EditorState.
+ */
+export function buildPreviewDecorations(
+  state: EditorState,
+  vpFrom: number,
+  vpTo: number,
+  config: LivePreviewConfig = DEFAULT_PREVIEW_CONFIG,
+): DecorationSet {
   const ctx: Ctx = { state, config, ranges: [], replaced: [], codeRanges: [] };
   const doc = state.doc;
-  const { from: vpFrom, to: vpTo } = view.viewport;
   const tree = syntaxTree(state);
 
   // Pass 1: collect code ranges (so wikilinks inside code stay literal).
@@ -111,6 +127,26 @@ function buildDecorations(view: EditorView): DecorationSet {
             hideMarkWithSpace(state, mark.from, mark.to, ctx);
           } else {
             ctx.ranges.push(markDeco("cm-md-mark").range(mark.from, mark.to));
+          }
+        }
+        return;
+      }
+      if (name === "Link") {
+        const marks = node.node.getChildren("LinkMark");
+        const url = node.node.getChild("URL");
+        if (marks.length >= 4 && url) {
+          const innerFrom = marks[0].to;
+          const innerTo = marks[1].from;
+          const active = cursorTouches(state, node.from, node.to);
+          if (!active) {
+            addReplace(ctx, marks[0].from, marks[0].to);
+            addReplace(ctx, marks[1].from, node.to);
+            if (innerTo > innerFrom) ctx.ranges.push(markDeco("cm-link", { title: url ? doc.sliceString(url.from, url.to) : "" }).range(innerFrom, innerTo));
+          } else {
+            for (const m of marks) {
+              if (m.from >= vpFrom && m.to <= vpTo) ctx.ranges.push(markDeco("cm-md-mark").range(m.from, m.to));
+            }
+            if (innerTo > innerFrom) ctx.ranges.push(markDeco("cm-link").range(innerFrom, innerTo));
           }
         }
         return;
@@ -236,9 +272,9 @@ function buildDecorations(view: EditorView): DecorationSet {
     }
   }
 
-  // Pass 4: highlight ==text== and inline colour spans <span style="color:#hex">…</span>.
-  const overlaps = (a: number, b: number) =>
-    ctx.replaced.some(([x, y]) => a < y && b > x) || ctx.codeRanges.some(([x, y]) => a < y && b > x);
+  // Pass 4: highlight ==text== / ==colour:text==, text colour {colour:text}
+  // and <span style="color:#hex">…</span>, and <u>underline</u>.
+  const inCode = (a: number, b: number) => ctx.codeRanges.some(([x, y]) => a < y && b > x);
   const markSpan = (from: number, to: number, deco: Decoration) => {
     let segs: [number, number][] = [[from, to]];
     for (const [a, b] of ctx.replaced) {
@@ -257,67 +293,114 @@ function buildDecorations(view: EditorView): DecorationSet {
   };
   type Pending = { from: number; to: number; deco: Decoration; active: boolean; openFrom: number; openTo: number; closeFrom: number; closeTo: number };
   const pending: Pending[] = [];
-
-  const sre = /<span style="color:(#[0-9a-fA-F]{3,8})">([^<\n]+?)<\/span>/g;
-  let sm: RegExpExecArray | null;
-  while ((sm = sre.exec(text))) {
-    const start = vpFrom + sm.index;
-    const end = start + sm[0].length;
-    if (overlaps(start, end)) continue;
-    const hex = sm[1];
-    const openLen = sm[0].indexOf(">") + 1;
-    const innerFrom = start + openLen;
-    const innerTo = end - 7;
-    if (innerTo <= innerFrom) continue;
-    const active = cursorTouches(state, start, end);
-    if (!active) {
-      addReplace(ctx, start, innerFrom);
-      addReplace(ctx, innerTo, end);
-    }
-    pending.push({
-      from: innerFrom,
-      to: innerTo,
-      deco: Decoration.mark({ class: "cm-fg", attributes: { style: `color:${hex}` } }),
-      active,
-      openFrom: start,
-      openTo: innerFrom,
-      closeFrom: innerTo,
-      closeTo: end,
-    });
-  }
-  const hre = /==([^=\n]+?)==/g;
-  let hm: RegExpExecArray | null;
-  while ((hm = hre.exec(text))) {
-    const start = vpFrom + hm.index;
-    const end = start + hm[0].length;
-    if (overlaps(start, end)) continue;
-    const innerFrom = start + 2;
-    const innerTo = end - 2;
-    if (innerTo <= innerFrom) continue;
-    const active = cursorTouches(state, start, end);
-    if (!active) {
-      addReplace(ctx, start, innerFrom);
-      addReplace(ctx, innerTo, end);
-    }
-    pending.push({
-      from: innerFrom,
-      to: innerTo,
-      deco: markDeco("cm-hl"),
-      active,
-      openFrom: start,
-      openTo: innerFrom,
-      closeFrom: innerTo,
-      closeTo: end,
-    });
-  }
-  for (const p of pending) {
+  const pushPending = (p: Pending) => {
     if (p.active) {
       ctx.ranges.push(markDeco("cm-md-mark").range(p.openFrom, p.openTo));
       ctx.ranges.push(markDeco("cm-md-mark").range(p.closeFrom, p.closeTo));
     } else {
-      markSpan(p.from, p.to, p.deco);
+      addReplace(ctx, p.openFrom, p.openTo);
+      addReplace(ctx, p.closeFrom, p.closeTo);
     }
+    pending.push(p);
+  };
+
+  const spanRe = /<span style="color:(#[0-9a-fA-F]{3,8})">([^<\n]+?)<\/span>/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = spanRe.exec(text))) {
+    const start = vpFrom + sm.index;
+    const end = start + sm[0].length;
+    if (inCode(start, end)) continue;
+    const hex = sm[1].toLowerCase();
+    const openLen = sm[0].indexOf(">") + 1;
+    const innerFrom = start + openLen;
+    const innerTo = end - 7;
+    if (innerTo <= innerFrom) continue;
+    const palette = Object.entries(PALETTE_HEX).find(([, h]) => h.toLowerCase() === hex)?.[0];
+    const deco = palette
+      ? markDeco(`cm-fg cm-fg-${palette}`)
+      : Decoration.mark({ class: "cm-fg", attributes: { style: `color:${sm[1]}` } });
+    pushPending({
+      from: innerFrom,
+      to: innerTo,
+      deco,
+      active: cursorTouches(state, start, end),
+      openFrom: start,
+      openTo: innerFrom,
+      closeFrom: innerTo,
+      closeTo: end,
+    });
   }
+
+  const colourRe = /\{([a-zA-Z]+):([^{}\n]+?)\}/g;
+  let cm: RegExpExecArray | null;
+  while ((cm = colourRe.exec(text))) {
+    const start = vpFrom + cm.index;
+    const end = start + cm[0].length;
+    if (inCode(start, end)) continue;
+    const rawColour = cm[1].trim().toLowerCase();
+    if (!isPaletteColor(rawColour)) continue;
+    const openLen = 1 + cm[1].length + 1;
+    const innerFrom = start + openLen;
+    const innerTo = end - 1;
+    if (innerTo <= innerFrom) continue;
+    pushPending({
+      from: innerFrom,
+      to: innerTo,
+      deco: markDeco(`cm-fg cm-fg-${rawColour}`),
+      active: cursorTouches(state, start, end),
+      openFrom: start,
+      openTo: innerFrom,
+      closeFrom: innerTo,
+      closeTo: end,
+    });
+  }
+
+  const hlRe = /==(?:([a-zA-Z]+):)?([^=\n]+?)==/g;
+  let hm: RegExpExecArray | null;
+  while ((hm = hlRe.exec(text))) {
+    const start = vpFrom + hm.index;
+    const end = start + hm[0].length;
+    if (inCode(start, end)) continue;
+    const maybeColour = hm[1] ? hm[1].toLowerCase() : null;
+    const colour = maybeColour && isPaletteColor(maybeColour) ? maybeColour : null;
+    const prefixLen = colour && hm[1] ? hm[1].length + 1 : 0;
+    const innerFrom = start + 2 + prefixLen;
+    const innerTo = end - 2;
+    if (innerTo <= innerFrom) continue;
+    pushPending({
+      from: innerFrom,
+      to: innerTo,
+      deco: markDeco(colour ? `cm-hl cm-hl-${colour}` : "cm-hl cm-hl-default"),
+      active: cursorTouches(state, start, end),
+      openFrom: start,
+      openTo: innerFrom,
+      closeFrom: innerTo,
+      closeTo: end,
+    });
+  }
+
+  const underRe = /<u>([\s\S]*?)<\/u>/g;
+  let um: RegExpExecArray | null;
+  while ((um = underRe.exec(text))) {
+    const start = vpFrom + um.index;
+    const end = start + um[0].length;
+    if (inCode(start, end)) continue;
+    const innerFrom = start + 3;
+    const innerTo = end - 4;
+    if (innerTo <= innerFrom) continue;
+    pushPending({
+      from: innerFrom,
+      to: innerTo,
+      deco: markDeco("cm-underline"),
+      active: cursorTouches(state, start, end),
+      openFrom: start,
+      openTo: innerFrom,
+      closeFrom: innerTo,
+      closeTo: end,
+    });
+  }
+
+  for (const p of pending) markSpan(p.from, p.to, p.deco);
 
   return Decoration.set(ctx.ranges, true);
 }
@@ -326,7 +409,7 @@ export const livePreview = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     constructor(view: EditorView) {
-      this.decorations = buildDecorations(view);
+      this.decorations = buildPreviewDecorations(view.state, view.viewport.from, view.viewport.to, view.state.facet(livePreviewConfig));
     }
     update(update: ViewUpdate) {
       if (
@@ -335,7 +418,12 @@ export const livePreview = ViewPlugin.fromClass(
         update.viewportChanged ||
         update.transactions.some((tr) => tr.effects.some((e) => e.is(refreshPreview)))
       ) {
-        this.decorations = buildDecorations(update.view);
+        this.decorations = buildPreviewDecorations(
+          update.state,
+          update.view.viewport.from,
+          update.view.viewport.to,
+          update.state.facet(livePreviewConfig),
+        );
       }
     }
   },

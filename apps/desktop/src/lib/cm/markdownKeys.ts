@@ -1,8 +1,19 @@
 // Markdown editing helpers for CodeMirror: Enter continues lists / task lists /
-// quotes (and clears an empty item), Mod-B / Mod-I toggle bold and italic.
+// quotes (Source view), and the formatting shortcuts toggle marks live:
+// Mod-B bold · Mod-I italic · Mod-U underline · Mod-E inline code ·
+// Mod-Shift-X strikethrough · Mod-Shift-H highlight amber.
 
+import { redo } from "@codemirror/commands";
+import { EditorView } from "@codemirror/view";
 import type { KeyBinding } from "@codemirror/view";
-import type { EditorView } from "@codemirror/view";
+import {
+  toggleBold,
+  toggleCode,
+  toggleHighlight,
+  toggleItalic,
+  toggleStrikethrough,
+  toggleUnderline,
+} from "./marks";
 
 export function continueMarkdown(view: EditorView): boolean {
   const { state } = view;
@@ -54,50 +65,43 @@ export function continueMarkdown(view: EditorView): boolean {
   return false;
 }
 
-export function toggleWrap(view: EditorView, mark: string): boolean {
-  const { state } = view;
-  const sel = state.selection.main;
-  const doc = state.doc;
-  const len = mark.length;
-  const selected = state.sliceDoc(sel.from, sel.to);
-  const before = state.sliceDoc(Math.max(0, sel.from - len), sel.from);
-  const after = state.sliceDoc(sel.to, Math.min(doc.length, sel.to + len));
+/** Formatting shortcuts shared by the stream blocks and the Source view. */
+export const formatKeymap: KeyBinding[] = [
+  { key: "Mod-b", run: toggleBold, preventDefault: true },
+  { key: "Mod-i", run: toggleItalic, preventDefault: true },
+  { key: "Mod-u", run: toggleUnderline, preventDefault: true },
+  { key: "Mod-e", run: toggleCode, preventDefault: true },
+  { key: "Mod-Shift-x", run: toggleStrikethrough, preventDefault: true },
+  {
+    key: "Mod-Shift-h",
+    run: (view) => toggleHighlight(view, "amber"),
+    preventDefault: true,
+    stopPropagation: true,
+  },
+];
 
-  if (before === mark && after === mark) {
-    view.dispatch({
-      changes: [
-        { from: sel.from - len, to: sel.from, insert: "" },
-        { from: sel.to, to: sel.to + len, insert: "" },
-      ],
-      selection: { anchor: sel.from - len, head: sel.to - len },
-    });
-    return true;
-  }
-  if (selected.length >= 2 * len && selected.startsWith(mark) && selected.endsWith(mark)) {
-    const inner = selected.slice(len, selected.length - len);
-    view.dispatch({
-      changes: { from: sel.from, to: sel.to, insert: inner },
-      selection: { anchor: sel.from, head: sel.from + inner.length },
-    });
-    return true;
-  }
-  if (sel.empty) {
-    view.dispatch({
-      changes: { from: sel.from, insert: mark + mark },
-      selection: { anchor: sel.from + len },
-    });
-    return true;
-  }
-  const insert = mark + selected + mark;
-  view.dispatch({
-    changes: { from: sel.from, to: sel.to, insert },
-    selection: { anchor: sel.from + len, head: sel.from + len + selected.length },
+/** Mod-K with a non-empty selection opens the link input (App's global Mod-K
+ * is the command palette; preventing propagation keeps it from firing too). */
+export function linkShortcut(openLink: () => void) {
+  return EditorView.domEventHandlers({
+    keydown(event, view) {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k") {
+        if (view.state.selection.main.empty) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        openLink();
+        return true;
+      }
+      return false;
+    },
   });
-  return true;
 }
+
+/** Redo on both conventions (Ctrl+Shift+Z everywhere, Ctrl+Y via historyKeymap). */
+export const redoKeymap: KeyBinding[] = [{ key: "Mod-Shift-z", run: redo, preventDefault: true }];
 
 export const markdownKeymap: KeyBinding[] = [
   { key: "Enter", run: continueMarkdown },
-  { key: "Mod-b", run: (view) => toggleWrap(view, "**") },
-  { key: "Mod-i", run: (view) => toggleWrap(view, "*") },
+  ...formatKeymap,
+  ...redoKeymap,
 ];

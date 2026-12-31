@@ -5,6 +5,8 @@
 //! inline syntax and parsed into byte-offset spans (`MarkSpan`) on write.
 //!
 //! * `**bold**`, `*italic*`, `***bold italic***`
+//! * `~~strikethrough~~`
+//! * `<u>underline</u>`
 //! * `` `code` ``
 //! * `[label](url)`
 //! * `[[target]]`, `[[target|label]]`, `![[target]]`
@@ -30,6 +32,8 @@ pub fn is_palette_color(name: &str) -> bool {
 pub enum MarkKind {
     Bold,
     Italic,
+    Strikethrough,
+    Underline,
     Code,
     Link,
     Wikilink,
@@ -43,6 +47,8 @@ impl MarkKind {
         match self {
             MarkKind::Bold => "bold",
             MarkKind::Italic => "italic",
+            MarkKind::Strikethrough => "strikethrough",
+            MarkKind::Underline => "underline",
             MarkKind::Code => "code",
             MarkKind::Link => "link",
             MarkKind::Wikilink => "wikilink",
@@ -56,6 +62,10 @@ impl MarkKind {
         match s.trim().to_ascii_lowercase().replace('-', "_").as_str() {
             "bold" | "strong" => Some(MarkKind::Bold),
             "italic" | "italics" | "em" => Some(MarkKind::Italic),
+            "strikethrough" | "strike" | "strike_through" | "strikeout" | "del" => {
+                Some(MarkKind::Strikethrough)
+            }
+            "underline" | "under" | "u" => Some(MarkKind::Underline),
             "code" => Some(MarkKind::Code),
             "link" => Some(MarkKind::Link),
             "wikilink" | "wiki" => Some(MarkKind::Wikilink),
@@ -324,6 +334,60 @@ fn parse_segment(sc: &Scanner, from: usize, to: usize, out: &mut Vec<MarkSpan>) 
             i += 1;
             continue;
         }
+        // Strikethrough ~~...~~ (exactly two tildes; `~~~` stays literal).
+        if c == '~' {
+            let run = run_len(sc, i, to, '~');
+            if run == 2 {
+                if let Some(close) = find_double_tilde_close(sc, i + 2, to) {
+                    if close > i + 2 {
+                        let mut nested = Vec::new();
+                        let inner_plain = parse_segment(sc, i + 2, close, &mut nested);
+                        out.push(MarkSpan {
+                            kind: MarkKind::Strikethrough,
+                            start: sc.bo(i + 2),
+                            end: sc.bo(close),
+                            raw_start: sc.bo(i),
+                            raw_end: sc.bo(close + 2),
+                            color: None,
+                            target: None,
+                            text: inner_plain.clone(),
+                        });
+                        out.extend(nested);
+                        plain.push_str(&inner_plain);
+                        i = close + 2;
+                        continue;
+                    }
+                }
+            }
+            for _ in 0..run {
+                plain.push('~');
+            }
+            i += run;
+            continue;
+        }
+        // Underline <u>...</u>.
+        if c == '<' && i + 2 < to && sc.chars[i + 1] == 'u' && sc.chars[i + 2] == '>' {
+            if let Some(close) = find_sequence(sc, i + 3, to, "</u>") {
+                if close > i + 3 {
+                    let mut nested = Vec::new();
+                    let inner_plain = parse_segment(sc, i + 3, close, &mut nested);
+                    out.push(MarkSpan {
+                        kind: MarkKind::Underline,
+                        start: sc.bo(i + 3),
+                        end: sc.bo(close),
+                        raw_start: sc.bo(i),
+                        raw_end: sc.bo(close + 4),
+                        color: None,
+                        target: None,
+                        text: inner_plain.clone(),
+                    });
+                    out.extend(nested);
+                    plain.push_str(&inner_plain);
+                    i = close + 4;
+                    continue;
+                }
+            }
+        }
         // Highlight ==...==
         if c == '=' && i + 1 < to && sc.chars[i + 1] == '=' {
             if let Some(close) = find_sequence(sc, i + 2, to, "==") {
@@ -473,6 +537,36 @@ fn find_italic_close(sc: &Scanner, from: usize, to: usize) -> Option<usize> {
     None
 }
 
+fn find_double_tilde_close(sc: &Scanner, from: usize, to: usize) -> Option<usize> {
+    let mut j = from;
+    while j < to {
+        let c = sc.chars[j];
+        if c == '\\' {
+            j += 2;
+            continue;
+        }
+        if c == '`' {
+            let n = run_len(sc, j, to, '`');
+            if let Some(close) = find_code_close(sc, j + n, to, n) {
+                j = close + n;
+                continue;
+            }
+            j += n;
+            continue;
+        }
+        if c == '~' {
+            let n = run_len(sc, j, to, '~');
+            if n == 2 {
+                return Some(j);
+            }
+            j += n;
+            continue;
+        }
+        j += 1;
+    }
+    None
+}
+
 /// Split a `colour:` prefix (palette name only) off the start of `inner`,
 /// returning the colour and the byte offset in `inner` where the content
 /// starts.
@@ -584,6 +678,8 @@ pub fn apply_mark(
     let wrapped = match kind {
         MarkKind::Bold => format!("**{sel}**"),
         MarkKind::Italic => format!("*{sel}*"),
+        MarkKind::Strikethrough => format!("~~{sel}~~"),
+        MarkKind::Underline => format!("<u>{sel}</u>"),
         MarkKind::Code => {
             let max_run = sel
                 .chars()
@@ -692,7 +788,7 @@ mod tests {
 
     #[test]
     fn parses_each_mark_kind() {
-        let text = "**bold** *ital* `code` [label](https://x.test) [[Alpha#H|al]] ==hl== ==amber:hot== {red:red text} ![[B#^blk_1]]";
+        let text = "**bold** *ital* ~~gone~~ <u>under</u> `code` [label](https://x.test) [[Alpha#H|al]] ==hl== ==amber:hot== {red:red text} ![[B#^blk_1]]";
         let marks = parse_marks(text);
         let kinds: Vec<(MarkKind, Option<&str>)> = marks
             .iter()
@@ -703,6 +799,8 @@ mod tests {
             vec![
                 (MarkKind::Bold, None),
                 (MarkKind::Italic, None),
+                (MarkKind::Strikethrough, None),
+                (MarkKind::Underline, None),
                 (MarkKind::Code, None),
                 (MarkKind::Link, None),
                 (MarkKind::Wikilink, None),
@@ -712,6 +810,14 @@ mod tests {
                 (MarkKind::Embed, None),
             ]
         );
+        let strike = marks.iter().find(|m| m.kind == MarkKind::Strikethrough).unwrap();
+        assert_eq!(strike.text, "gone");
+        assert_eq!(&text[strike.start..strike.end], "gone");
+        assert_eq!(&text[strike.raw_start..strike.raw_end], "~~gone~~");
+        let under = marks.iter().find(|m| m.kind == MarkKind::Underline).unwrap();
+        assert_eq!(under.text, "under");
+        assert_eq!(&text[under.start..under.end], "under");
+        assert_eq!(&text[under.raw_start..under.raw_end], "<u>under</u>");
         let bold = &marks[0];
         assert_eq!(bold.text, "bold");
         assert_eq!(&text[bold.start..bold.end], "bold");
@@ -737,10 +843,10 @@ mod tests {
 
     #[test]
     fn strip_marks_returns_plain_text() {
-        let text = "A **bold** and *it* with `code` [link](u) [[N|lab]] ==hl== {blue:blue} end.";
+        let text = "A **bold** and *it* with ~~strike~~ <u>under</u> `code` [link](u) [[N|lab]] ==hl== {blue:blue} end.";
         assert_eq!(
             strip_marks(text),
-            "A bold and it with code link lab hl blue end."
+            "A bold and it with strike under code link lab hl blue end."
         );
         assert_eq!(strip_marks("no marks here"), "no marks here");
         assert_eq!(strip_marks("5 * 3 = 15"), "5 * 3 = 15");
@@ -792,5 +898,48 @@ mod tests {
         assert!(apply_mark(text, 5, 9, MarkKind::Highlight, Some("nope")).is_err());
         assert!(apply_mark(text, 9, 5, MarkKind::Bold, None).is_err());
         assert!(apply_mark("éx", 1, 2, MarkKind::Bold, None).is_err());
+    }
+
+    #[test]
+    fn strike_and_underline_round_trip() {
+        let text = "make this quiet";
+        let struck = apply_mark(text, 5, 9, MarkKind::Strikethrough, None).unwrap();
+        assert_eq!(struck, "make ~~this~~ quiet");
+        let marks = parse_marks(&struck);
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0].kind, MarkKind::Strikethrough);
+        assert_eq!(marks[0].text, "this");
+        assert_eq!(strip_marks(&struck), text);
+
+        let underlined = apply_mark(text, 5, 9, MarkKind::Underline, None).unwrap();
+        assert_eq!(underlined, "make <u>this</u> quiet");
+        let marks = parse_marks(&underlined);
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0].kind, MarkKind::Underline);
+        assert_eq!(marks[0].text, "this");
+        assert_eq!(strip_marks(&underlined), text);
+
+        let both = apply_mark(&struck, 5, 13, MarkKind::Underline, None).unwrap();
+        assert_eq!(both, "make <u>~~this~~</u> quiet");
+        let kinds: Vec<MarkKind> = parse_marks(&both).iter().map(|m| m.kind).collect();
+        assert_eq!(kinds, vec![MarkKind::Underline, MarkKind::Strikethrough]);
+        assert_eq!(strip_marks(&both), text);
+    }
+
+    #[test]
+    fn mark_kind_aliases_and_literal_tildes() {
+        assert_eq!(MarkKind::parse("strike"), Some(MarkKind::Strikethrough));
+        assert_eq!(MarkKind::parse("strike-through"), Some(MarkKind::Strikethrough));
+        assert_eq!(MarkKind::parse("strikethrough"), Some(MarkKind::Strikethrough));
+        assert_eq!(MarkKind::parse("u"), Some(MarkKind::Underline));
+        assert_eq!(MarkKind::parse("underline"), Some(MarkKind::Underline));
+        assert_eq!(MarkKind::Strikethrough.as_str(), "strikethrough");
+        assert_eq!(MarkKind::Underline.as_str(), "underline");
+        // Fences and unclosed tags stay literal.
+        assert!(parse_marks("~~~\ncode\n~~~").is_empty());
+        assert!(parse_marks("a ~~b").is_empty());
+        assert!(parse_marks("a <u>b").is_empty());
+        assert_eq!(strip_marks("~~~\ncode\n~~~"), "~~~\ncode\n~~~");
+        assert_eq!(strip_marks("a ~single~ tilde"), "a ~single~ tilde");
     }
 }

@@ -84,9 +84,44 @@ html[data-theme="day"] .cm-code-line { background: #F7F9FD; }
   color: transparent;
 }
 
-/* Highlight ==text== and inline colour spans */
-.cm-hl { background: var(--mark-bg); border-radius: 3px; box-shadow: 0 0 0 1px var(--mark-bg); }
+/* Underline <u>text</u> */
+.cm-underline { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+.cm-link { color: var(--sky, #5cc8ff); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--sky, #5cc8ff) 55%, transparent); text-underline-offset: 3px; cursor: pointer; }
+
+/* Highlight ==text== / ==colour:text== and text colour {colour:text} */
+.cm-hl { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0 1px; }
+.cm-hl-default { background: color-mix(in srgb, var(--mk-amber, #ffc857) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-amber, #ffc857) 48%, transparent); }
+.cm-hl-gray { background: color-mix(in srgb, var(--mk-gray, #9aa0b4) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-gray, #9aa0b4) 48%, transparent); }
+.cm-hl-brown { background: color-mix(in srgb, var(--mk-brown, #c69062) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-brown, #c69062) 48%, transparent); }
+.cm-hl-orange { background: color-mix(in srgb, var(--mk-orange, #ff9d5c) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-orange, #ff9d5c) 48%, transparent); }
+.cm-hl-amber { background: color-mix(in srgb, var(--mk-amber, #ffc857) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-amber, #ffc857) 48%, transparent); }
+.cm-hl-yellow { background: color-mix(in srgb, var(--mk-yellow, #f2e36b) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-yellow, #f2e36b) 48%, transparent); }
+.cm-hl-green { background: color-mix(in srgb, var(--mk-green, #58e08c) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-green, #58e08c) 48%, transparent); }
+.cm-hl-teal { background: color-mix(in srgb, var(--mk-teal, #45d6c4) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-teal, #45d6c4) 48%, transparent); }
+.cm-hl-sky { background: color-mix(in srgb, var(--mk-sky, #5cc8ff) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-sky, #5cc8ff) 48%, transparent); }
+.cm-hl-blue { background: color-mix(in srgb, var(--mk-blue, #6ea8ff) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-blue, #6ea8ff) 48%, transparent); }
+.cm-hl-indigo { background: color-mix(in srgb, var(--mk-indigo, #8a90ff) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-indigo, #8a90ff) 48%, transparent); }
+.cm-hl-violet { background: color-mix(in srgb, var(--mk-violet, #b78cff) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-violet, #b78cff) 48%, transparent); }
+.cm-hl-purple { background: color-mix(in srgb, var(--mk-purple, #c98bf5) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-purple, #c98bf5) 48%, transparent); }
+.cm-hl-pink { background: color-mix(in srgb, var(--mk-pink, #ff93cf) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-pink, #ff93cf) 48%, transparent); }
+.cm-hl-red { background: color-mix(in srgb, var(--mk-red, #ff7070) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-red, #ff7070) 48%, transparent); }
+.cm-hl-rose { background: color-mix(in srgb, var(--mk-rose, #ff7ab8) 26%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mk-rose, #ff7ab8) 48%, transparent); }
 .cm-fg { font-weight: 500; }
+.cm-fg-gray { color: var(--mk-gray, #9aa0b4); }
+.cm-fg-brown { color: var(--mk-brown, #c69062); }
+.cm-fg-orange { color: var(--mk-orange, #ff9d5c); }
+.cm-fg-amber { color: var(--mk-amber, #ffc857); }
+.cm-fg-yellow { color: var(--mk-yellow, #f2e36b); }
+.cm-fg-green { color: var(--mk-green, #58e08c); }
+.cm-fg-teal { color: var(--mk-teal, #45d6c4); }
+.cm-fg-sky { color: var(--mk-sky, #5cc8ff); }
+.cm-fg-blue { color: var(--mk-blue, #6ea8ff); }
+.cm-fg-indigo { color: var(--mk-indigo, #8a90ff); }
+.cm-fg-violet { color: var(--mk-violet, #b78cff); }
+.cm-fg-purple { color: var(--mk-purple, #c98bf5); }
+.cm-fg-pink { color: var(--mk-pink, #ff93cf); }
+.cm-fg-red { color: var(--mk-red, #ff7070); }
+.cm-fg-rose { color: var(--mk-rose, #ff7ab8); }
 
 /* Selection formatting bubble (rendered in a portal, fixed in viewport coords) */
 .fmt-bubble {

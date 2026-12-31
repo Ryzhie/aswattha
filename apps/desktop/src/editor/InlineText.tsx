@@ -29,11 +29,13 @@ interface StyleSpan {
 const KIND_ORDER: Record<string, number> = {
   bold: 0,
   italic: 1,
-  highlight: 2,
-  color: 3,
-  link: 4,
-  wikilink: 5,
-  code: 6,
+  strikethrough: 2,
+  underline: 3,
+  highlight: 4,
+  color: 5,
+  link: 6,
+  wikilink: 7,
+  code: 8,
 };
 
 function styleElement(s: StyleSpan, inner: ReactNode, key: string, ctx: InlineCtx): ReactNode {
@@ -49,6 +51,18 @@ function styleElement(s: StyleSpan, inner: ReactNode, key: string, ctx: InlineCt
         <em className="ts-em" key={key}>
           {inner}
         </em>
+      );
+    case "strikethrough":
+      return (
+        <s className="ts-strike" key={key}>
+          {inner}
+        </s>
+      );
+    case "underline":
+      return (
+        <u className="ts-underline" key={key}>
+          {inner}
+        </u>
       );
     case "code":
       return (

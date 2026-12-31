@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { autocompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history as cmHistory, historyKeymap } from "@codemirror/commands";
-import { markdown as markdownLang, markdownLanguage } from "@codemirror/lang-markdown";
+import { streamMarkdown } from "../lib/cm/markdown";
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import {
@@ -11,9 +11,16 @@ import {
   livePreviewHandlers,
   refreshPreview,
 } from "../lib/cm/livePreview";
-import { markdownKeymap } from "../lib/cm/markdownKeys";
-import { setTextColor, TEXT_COLORS, toggleEmphasis, toggleHighlight } from "../lib/cm/marks";
+import { linkShortcut, markdownKeymap } from "../lib/cm/markdownKeys";
+import {
+  applyLink as cmApplyLink,
+  clearMarks as cmClearMarks,
+  toggleHighlight,
+  toggleMark,
+} from "../lib/cm/marks";
 import { wikilinkCompletionSource } from "../lib/cm/wikilinks";
+import { activeMarksAt, type MarkActive } from "../editor/marks";
+import { MarkToolbar } from "../editor/MarkToolbar";
 import {
   breadcrumbOf,
   clockTime,
@@ -262,7 +269,19 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     }
   });
   const [popover, setPopover] = useState<PopoverState | null>(null);
-  const [fmtBubble, setFmtBubble] = useState<{ top: number; left: number; highlight: boolean } | null>(null);
+  const [selRect, setSelRect] = useState<{ left: number; top: number; bottom: number } | null>(null);
+  const [markActive, setMarkActive] = useState<MarkActive>({
+    bold: false,
+    italic: false,
+    strikethrough: false,
+    underline: false,
+    code: false,
+    link: false,
+    highlight: null,
+    color: null,
+    linkUrl: null,
+  });
+  const [linkSignal, setLinkSignal] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
   const [streamStats, setStreamStats] = useState<{ blocks: number; branches: number } | null>(null);
 
@@ -429,7 +448,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         cmHistory(),
         Prec.highest(keymap.of(markdownKeymap)),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        markdownLang({ base: markdownLanguage }),
+        streamMarkdown,
         EditorView.lineWrapping,
         autocompletion({
           override: [wikilinkCompletionSource(() => notesRef.current)],
@@ -446,28 +465,28 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         }),
         livePreview,
         livePreviewHandlers,
+        linkShortcut(() => setLinkSignal((v) => v + 1)),
         placeholder("Start anywhere."),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !suppressRef.current) onChangeRef.current(u.state.doc.toString());
           if (u.selectionSet || u.docChanged || u.focusChanged) {
             const sel = u.state.selection.main;
-            const lineA = u.state.doc.lineAt(sel.from).number;
-            const lineB = u.state.doc.lineAt(sel.to).number;
-            if (!u.view.hasFocus || sel.empty || sel.to - sel.from > 500 || lineA !== lineB) {
-              setFmtBubble(null);
+            const active = document.activeElement as HTMLElement | null;
+            const inToolbar = !!active?.closest?.(".ts-toolbar");
+            if (sel.empty || (!u.view.hasFocus && !inToolbar)) {
+              setSelRect(null);
             } else {
               const a = u.view.coordsAtPos(sel.from);
               const b = u.view.coordsAtPos(sel.to);
               if (!a || !b) {
-                setFmtBubble(null);
+                setSelRect(null);
               } else {
-                const text = u.state.doc.sliceString(sel.from, sel.to);
-                const before = u.state.doc.sliceString(Math.max(0, sel.from - 2), sel.from);
-                const after = u.state.doc.sliceString(sel.to, Math.min(u.state.doc.length, sel.to + 2));
-                const highlight = (/^==[\s\S]+==$/.test(text) && text.length > 4) || (before === "==" && after === "==");
-                const left = Math.min(Math.max(170, (a.left + b.right) / 2), window.innerWidth - 170);
-                const top = Math.max(60, Math.min(a.top, b.top) - 10);
-                setFmtBubble({ top, left, highlight });
+                setSelRect({
+                  left: (a.left + b.right) / 2,
+                  top: Math.min(a.top, b.top),
+                  bottom: Math.max(a.bottom, b.bottom),
+                });
+                setMarkActive(activeMarksAt(u.state.doc.toString(), sel.from, sel.to));
               }
             }
           }
@@ -707,7 +726,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
 
   useEffect(() => {
     const onHighlight = () => {
-      if (mode === "source" && viewRef.current) toggleHighlight(viewRef.current);
+      if (mode === "source" && viewRef.current) toggleHighlight(viewRef.current, "amber");
     };
     window.addEventListener("aswattha:highlight-amber", onHighlight);
     return () => window.removeEventListener("aswattha:highlight-amber", onHighlight);
@@ -938,73 +957,36 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         </div>
       )}
       {active && null}
-      {fmtBubble &&
+      {selRect &&
         createPortal(
-          <div
-            className="fmt-bubble"
-            style={{ left: fmtBubble.left, top: fmtBubble.top }}
-            onMouseDown={(e) => e.preventDefault()}
-            role="toolbar"
-            aria-label="Format selection"
-          >
-            <button
-              className="fb-btn"
-              title="Bold (Ctrl+B)"
-              aria-label="Bold"
-              onClick={() => {
-                const v = viewRef.current;
-                if (v) toggleEmphasis(v, "**");
-              }}
-            >
-              <b>B</b>
-            </button>
-            <button
-              className="fb-btn"
-              title="Italic (Ctrl+I)"
-              aria-label="Italic"
-              onClick={() => {
-                const v = viewRef.current;
-                if (v) toggleEmphasis(v, "*");
-              }}
-            >
-              <i>I</i>
-            </button>
-            <button
-              className={`fb-btn fb-hl ${fmtBubble.highlight ? "on" : ""}`}
-              title="Highlight (==text==)"
-              aria-label="Highlight"
-              aria-pressed={fmtBubble.highlight}
-              onClick={() => {
-                const v = viewRef.current;
-                if (v) toggleHighlight(v);
-              }}
-            >
-              H
-            </button>
-            <span className="fb-sep" />
-            {TEXT_COLORS.map((c) => (
-              <button
-                key={c.id}
-                className="fb-sw"
-                style={{ background: c.hex }}
-                title={`${c.label} text`}
-                aria-label={`${c.label} text colour`}
-                onClick={() => {
-                  const v = viewRef.current;
-                  if (v) setTextColor(v, c.hex);
-                }}
-              />
-            ))}
-            <button
-              className="fb-sw none"
-              title="Clear colour"
-              aria-label="Clear text colour"
-              onClick={() => {
-                const v = viewRef.current;
-                if (v) setTextColor(v, null);
-              }}
-            />
-          </div>,
+          <MarkToolbar
+            rect={selRect}
+            existingLinkUrl={markActive.linkUrl}
+            active={markActive}
+            onApply={(kind, color) => {
+              const v = viewRef.current;
+              if (!v) return;
+              toggleMark(v, kind, color);
+              v.focus();
+            }}
+            onApplyLink={(url) => {
+              const v = viewRef.current;
+              if (!v) return;
+              cmApplyLink(v, url);
+              v.focus();
+            }}
+            onClear={() => {
+              const v = viewRef.current;
+              if (!v) return;
+              cmClearMarks(v);
+              v.focus();
+            }}
+            onClose={() => {
+              setSelRect(null);
+              viewRef.current?.focus();
+            }}
+            linkSignal={linkSignal}
+          />,
           document.body,
         )}
     </div>

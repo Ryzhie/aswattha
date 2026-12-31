@@ -3,15 +3,16 @@
 // * indent guides, fold chips, branch affordance (hover + Tab), branch-path
 //   breadcrumb, copyable block-id gutter
 // * live embed cards (![[note#block]], ![[note#heading]], ![[note]])
-// * inline marks rendered + edited (Notion-style selection toolbar)
+// * every block edits in a CodeMirror 6 live-preview surface: bold, italic,
+//   strikethrough, underline, code, link, highlight and text colour restyle
+//   in place with markers hidden away from the caret (undoable transactions)
 // * plain-click links + [[ / ![[ autocomplete over notes, headings, blocks
-// * framework sigils (?, !, =, +, /, ~, \, >, 1.) with a kind menu
+// * framework sigils (?, !, =, +, /, ~, \, >, 1.) with live kind inference
 
 import {
   Fragment,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,10 +20,13 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
+import { defaultKeymap, history as cmHistory, historyKeymap } from "@codemirror/commands";
+import { EditorState, Prec } from "@codemirror/state";
+import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import type { HistoryView, Moment } from "../lib/types";
 import { useApp } from "../state/store";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
-import { autoSizeTextarea, caretRect } from "./caret";
+import { BlockEditor } from "./BlockEditor";
 import { EmbedCard, shortBlockId } from "./EmbedCard";
 import { consumeBlockFocus, requestBlockFocus } from "./focusBus";
 import {
@@ -38,18 +42,32 @@ import {
 import { InlineText, type InlineCtx } from "./InlineText";
 import { LinkSuggest } from "./LinkSuggest";
 import {
+  activeMarksAt,
   applyLink,
-  applyLinkAt,
   applyMark,
-  applyWikilink,
-  linkUrlAt,
   parseMarks,
+  planApplyLink,
+  planApplyWikilink,
+  planClearMarks,
+  planToggleMark,
   stripMarks,
-  toggleMarkAt,
+  type MarkActive,
+  type MarkPlan,
 } from "./marks";
 import { MarkToolbar } from "./MarkToolbar";
 import { SigilMenu } from "./SigilMenu";
-import { applySigil, blockBody, blockKind, blockSigil, parseSigil, sigilDef, type BlockKind } from "./sigils";
+import {
+  applySigil,
+  blockBody,
+  blockKind,
+  blockSigil,
+  inferKind,
+  liveKindOf,
+  parseSigil,
+  sigilDef,
+  sigilOf,
+  type BlockKind,
+} from "./sigils";
 import { splitSentences } from "./sentences";
 import type {
   BlockTreeNode,
@@ -60,6 +78,9 @@ import type {
   ReferenceStatus,
   ThoughtBlockView,
 } from "./types";
+import { streamMarkdown } from "../lib/cm/markdown";
+import { livePreview, livePreviewConfig, livePreviewHandlers, refreshPreview } from "../lib/cm/livePreview";
+import { linkShortcut, redoKeymap } from "../lib/cm/markdownKeys";
 import "./editor.css";
 
 export interface ThoughtEditorProps {
@@ -73,6 +94,8 @@ export interface ThoughtEditorProps {
 
 interface EditState {
   blockId: string;
+  /** Stable React/CM identity for this editing session (blockId, or a temp id across an optimistic split). */
+  sessionKey: string;
   text: string;
   initial: string;
   selStart: number;
@@ -111,6 +134,39 @@ interface SelRect {
   left: number;
   top: number;
   bottom: number;
+}
+
+interface CmHandlers {
+  onUpdate(update: ViewUpdate): void;
+  onEnter(): void;
+  onTab(): void;
+  onShiftTab(): void;
+  onEscape(): boolean;
+  onArrow(dir: 1 | -1): boolean;
+  onLink(): void;
+  applyMark(kind: MarkKind, color?: string | null): void;
+  isResolved(target: string): boolean;
+  openWiki(target: string): void;
+}
+
+const EMPTY_MARK_ACTIVE: MarkActive = {
+  bold: false,
+  italic: false,
+  strikethrough: false,
+  underline: false,
+  code: false,
+  link: false,
+  highlight: null,
+  color: null,
+  linkUrl: null,
+};
+
+function ElbowGlyph() {
+  return (
+    <svg className="ts-elbow" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
+      <path d="M2 0 V5.5 Q2 9.5 6 9.5 H11" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 interface RailEntry {
@@ -244,14 +300,19 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const [suggest, setSuggest] = useState<SuggestState | null>(null);
   const [sigilMenu, setSigilMenu] = useState<SigilState | null>(null);
   const [selRect, setSelRect] = useState<SelRect | null>(null);
+  const [markActive, setMarkActive] = useState<MarkActive>(EMPTY_MARK_ACTIVE);
   const [linkSignal, setLinkSignal] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
 
-  const editRef = useRef<HTMLTextAreaElement | null>(null);
-  const draftRef = useRef<HTMLTextAreaElement | null>(null);
   const streamRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const cmViewRef = useRef<EditorView | null>(null);
+  const stateCacheRef = useRef<Map<string, EditorState>>(new Map());
+  const stableRowKeys = useRef<Map<string, string>>(new Map());
+  const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const splitSeq = useRef(0);
+  const autoKindRef = useRef<Map<string, BlockKind>>(new Map());
 
   const editStateRef = useRef<EditState | null>(null);
   const draftStateRef = useRef<DraftState | null>(null);
@@ -267,6 +328,76 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   sigilRef.current = sigilMenu;
   const suggestSeq = useRef(0);
   const draftSeq = useRef(0);
+  const resolvedRef = useRef<Record<string, ReferenceStatus>>({});
+  resolvedRef.current = resolved;
+
+  const enqueueSave = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = saveChainRef.current.then(fn, fn);
+    saveChainRef.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }, []);
+
+  const rowKeyOf = useCallback((id: string) => stableRowKeys.current.get(id) ?? id, []);
+
+  const cmHandlersRef = useRef<CmHandlers>({
+    onUpdate: () => {},
+    onEnter: () => {},
+    onTab: () => {},
+    onShiftTab: () => {},
+    onEscape: () => false,
+    onArrow: () => false,
+    onLink: () => {},
+    applyMark: () => {},
+    isResolved: () => true,
+    openWiki: () => {},
+  });
+
+  const cmExtensions = useMemo(() => {
+    const call = (fn: () => void) => () => {
+      fn();
+      return true;
+    };
+    const fmt = (kind: MarkKind, color: string | null = null) => () => {
+      cmHandlersRef.current.applyMark(kind, color);
+      return true;
+    };
+    const blockKeys = Prec.highest(
+      keymap.of([
+        { key: "Mod-b", run: fmt("bold"), preventDefault: true },
+        { key: "Mod-i", run: fmt("italic"), preventDefault: true },
+        { key: "Mod-u", run: fmt("underline"), preventDefault: true },
+        { key: "Mod-e", run: fmt("code"), preventDefault: true },
+        { key: "Mod-Shift-x", run: fmt("strikethrough"), preventDefault: true },
+        { key: "Mod-Shift-h", run: fmt("highlight", "amber"), preventDefault: true, stopPropagation: true },
+        ...redoKeymap,
+        { key: "Enter", run: call(() => cmHandlersRef.current.onEnter()), preventDefault: true },
+        { key: "Mod-Enter", run: call(() => cmHandlersRef.current.onTab()), preventDefault: true },
+        { key: "Tab", run: call(() => cmHandlersRef.current.onTab()), preventDefault: true },
+        { key: "Shift-Tab", run: call(() => cmHandlersRef.current.onShiftTab()), preventDefault: true },
+        { key: "Escape", run: () => cmHandlersRef.current.onEscape() },
+        { key: "ArrowDown", run: () => cmHandlersRef.current.onArrow(1) },
+        { key: "ArrowUp", run: () => cmHandlersRef.current.onArrow(-1) },
+      ]),
+    );
+    return [
+      cmHistory(),
+      blockKeys,
+      keymap.of([...defaultKeymap, ...historyKeymap]),
+      streamMarkdown,
+      EditorView.lineWrapping,
+      livePreviewConfig.of({
+        isResolved: (t: string) => cmHandlersRef.current.isResolved(t),
+        openLink: (t: string) => cmHandlersRef.current.openWiki(t),
+      }),
+      livePreview,
+      livePreviewHandlers,
+      linkShortcut(() => cmHandlersRef.current.onLink()),
+      EditorView.updateListener.of((u) => cmHandlersRef.current.onUpdate(u)),
+    ];
+  }, []);
 
   const thought = app.backend.thought;
 
@@ -300,7 +431,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     setSuggest(null);
     setSigilMenu(null);
     setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
     setFocusedId(null);
+    stateCacheRef.current.clear();
+    stableRowKeys.current.clear();
+    autoKindRef.current.clear();
+    cmViewRef.current = null;
     (async () => {
       try {
         const [t, e] = await Promise.all([thought.tree(noteId), thought.embeds(noteId)]);
@@ -351,6 +487,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       cancelled = true;
     };
   }, [tree, noteId, thought]);
+
+  // Re-evaluate wikilink resolved styling inside the editing surface.
+  useEffect(() => {
+    cmViewRef.current?.dispatch({ effects: refreshPreview.of(null) });
+  }, [resolved]);
 
   // ---- focus / scroll ---------------------------------------------------
 
@@ -455,16 +596,21 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const commitEdit = useCallback(async (): Promise<string | null> => {
     const ed = editStateRef.current;
     if (!ed) return null;
+    const view = cmViewRef.current;
+    const liveText = view ? view.state.doc.toString() : ed.text;
     editStateRef.current = null;
     setEdit(null);
     setSuggest(null);
     setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
     const nid = noteIdRef.current;
     const api = appRef.current.backend.thought;
-    const raw = ed.text.replace(/\s+$/, "");
+    const raw = liveText.replace(/\s+$/, "");
     if (!raw.trim()) {
       try {
-        await api.deleteBlock(nid, ed.blockId);
+        await enqueueSave(async () => {
+          await api.deleteBlock(nid, ed.blockId);
+        });
         await refresh();
       } catch (e) {
         appRef.current.toast(errText(e), "error");
@@ -474,6 +620,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const block = findBlock(treeRef.current, ed.blockId);
     const currentKind = block ? blockKind(block) : "plain";
     const parsed = parseSigil(raw);
+    const inferred = inferKind(raw);
     let text = raw;
     let nextKind: BlockKind | null = null;
     let branchDepth = 0;
@@ -489,25 +636,35 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     } else if (parsed.kind !== "plain" && parsed.kind !== "heading" && parsed.body.trim()) {
       text = parsed.body.trim();
       nextKind = parsed.kind;
+    } else if (inferred !== "plain" && currentKind === "plain") {
+      nextKind = inferred;
+    } else if (inferred !== "plain" && autoKindRef.current.get(ed.blockId) === currentKind && inferred !== currentKind) {
+      nextKind = inferred;
+    } else if (inferred === "plain" && autoKindRef.current.get(ed.blockId) === currentKind && currentKind !== "plain") {
+      nextKind = "plain";
     }
     const desired = nextKind ?? currentKind;
     if (text === ed.initial && !branchDepth && desired === currentKind) return ed.blockId;
     try {
-      if (text !== ed.initial) await api.editBlock(nid, ed.blockId, text);
-      for (let i = 0; i < branchDepth; i++) {
-        try {
-          await api.indentBlock(nid, ed.blockId);
-        } catch {
-          break;
+      await enqueueSave(async () => {
+        if (text !== ed.initial) await api.editBlock(nid, ed.blockId, text);
+        for (let i = 0; i < branchDepth; i++) {
+          try {
+            await api.indentBlock(nid, ed.blockId);
+          } catch {
+            break;
+          }
         }
-      }
-      if (desired !== currentKind) {
-        try {
-          await api.setKind(nid, ed.blockId, desired);
-        } catch (e) {
-          appRef.current.toast(errText(e), "info");
+        if (desired !== currentKind) {
+          try {
+            await api.setKind(nid, ed.blockId, desired);
+            if (inferred !== "plain" && desired === inferred) autoKindRef.current.set(ed.blockId, desired);
+            else autoKindRef.current.delete(ed.blockId);
+          } catch (e) {
+            appRef.current.toast(errText(e), "info");
+          }
         }
-      }
+      });
       await refresh();
       return ed.blockId;
     } catch (e) {
@@ -515,19 +672,24 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       await refresh();
       return null;
     }
-  }, [refresh]);
+  }, [enqueueSave, refresh]);
 
   const commitDraft = useCallback(async (opts?: { asSibling?: boolean }): Promise<string | null> => {
     const d = draftStateRef.current;
     if (!d) return null;
+    const view = cmViewRef.current;
+    const liveText = view ? view.state.doc.toString() : d.text;
     draftStateRef.current = null;
     setDraft(null);
     setSuggest(null);
-    const raw = d.text.replace(/\s+$/, "");
+    setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
+    const raw = liveText.replace(/\s+$/, "");
     if (!raw.trim()) return null;
     const nid = noteIdRef.current;
     const api = appRef.current.backend.thought;
     const parsed = parseSigil(raw);
+    const inferred = inferKind(raw);
     let body = raw;
     let typedKind: BlockKind | null = null;
     if (parsed.kind === "branch" || parsed.kind === "branch_span") {
@@ -540,30 +702,36 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     } else if (parsed.kind !== "plain" && parsed.body.trim()) {
       body = parsed.body.trim();
       typedKind = parsed.kind;
+    } else if (inferred !== "plain") {
+      typedKind = inferred;
     }
     const isBranch = typedKind === "branch" || typedKind === "branch_span";
     try {
-      let created: ThoughtBlockView;
-      if (d.mode === "root" || !d.anchorId) {
-        created = await api.insertBlock(nid, 0, body);
-      } else if (d.mode === "child" && !opts?.asSibling) {
-        created = await api.branchBlock(nid, d.anchorId, body);
-      } else if (isBranch) {
-        created = await api.branchBlock(nid, d.anchorId, body);
-      } else {
-        created = await api.branchBlock(nid, d.anchorId, body);
-        created = await api.outdentBlock(nid, created.id);
-      }
-      const createdKind = blockKind(created);
-      let desired: BlockKind | null = typedKind && typedKind !== createdKind ? typedKind : null;
-      if (desired && (desired === "branch" || desired === "branch_span") && !created.parent) desired = null;
-      if (desired) {
-        try {
-          created = await api.setKind(nid, created.id, desired);
-        } catch (e) {
-          appRef.current.toast(errText(e), "info");
+      const created = await enqueueSave(async () => {
+        let block: ThoughtBlockView;
+        if (d.mode === "root" || !d.anchorId) {
+          block = await api.insertBlock(nid, 0, body);
+        } else if (d.mode === "child" && !opts?.asSibling) {
+          block = await api.branchBlock(nid, d.anchorId, body);
+        } else if (isBranch) {
+          block = await api.branchBlock(nid, d.anchorId, body);
+        } else {
+          block = await api.branchBlock(nid, d.anchorId, body);
+          block = await api.outdentBlock(nid, block.id);
         }
-      }
+        const createdKind = blockKind(block);
+        let desired: BlockKind | null = typedKind && typedKind !== createdKind ? typedKind : null;
+        if (desired && (desired === "branch" || desired === "branch_span") && !block.parent) desired = null;
+        if (desired) {
+          try {
+            block = await api.setKind(nid, block.id, desired);
+            if (inferred !== "plain" && desired === inferred) autoKindRef.current.set(block.id, desired);
+          } catch (e) {
+            appRef.current.toast(errText(e), "info");
+          }
+        }
+        return block;
+      });
       await refresh();
       return created.id;
     } catch (e) {
@@ -571,7 +739,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       await refresh();
       return null;
     }
-  }, [refresh]);
+  }, [enqueueSave, refresh]);
 
   const startEdit = useCallback(async (block: ThoughtBlockView, opts?: { caret?: number }) => {
     await commitDraft();
@@ -580,38 +748,34 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     await commitEdit();
     const text = block.text;
     const caret = opts?.caret ?? text.length;
-    const st: EditState = { blockId: block.id, text, initial: text, selStart: caret, selEnd: caret };
+    const st: EditState = { blockId: block.id, sessionKey: block.id, text, initial: text, selStart: caret, selEnd: caret };
     editStateRef.current = st;
     setEdit(st);
     setFocusedId(block.id);
     setSuggest(null);
     setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
   }, [commitDraft, commitEdit]);
 
-  const startEditById = useCallback(async (blockId: string, caret?: number) => {
-    const block = findBlock(treeRef.current, blockId);
-    if (block) await startEdit(block, { caret });
-  }, [startEdit]);
-
-  const openDraft = useCallback(async (mode: DraftState["mode"], anchorId: string | null) => {
-    await commitEdit();
-    await commitDraft();
+  const openDraft = useCallback((mode: DraftState["mode"], anchorId: string | null) => {
+    // Fire the commits (they clear edit/draft synchronously) and open the new
+    // block in the same React batch: the branch row and caret appear at once.
+    void commitEdit();
+    void commitDraft();
     const key = `draft_${++draftSeq.current}`;
     const st: DraftState = { key, mode, anchorId, text: "", selStart: 0, selEnd: 0 };
     draftStateRef.current = st;
     setDraft(st);
     setSigilMenu(null);
+    setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
     if (anchorId) setFocusedId(anchorId);
     if (mode === "child" && anchorId && foldedRef.current.has(anchorId)) {
       const next = new Set(foldedRef.current);
       next.delete(anchorId);
       foldedRef.current = next;
       setFolded(next);
-      try {
-        await appRef.current.backend.thought.fold(noteIdRef.current, anchorId, false);
-      } catch {
-        /* best effort */
-      }
+      void appRef.current.backend.thought.fold(noteIdRef.current, anchorId, false).catch(() => {});
     }
   }, [commitEdit, commitDraft]);
 
@@ -621,6 +785,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     setEdit(null);
     setSuggest(null);
     setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
     if (ed) setFocusedId(ed.blockId);
   }, []);
 
@@ -630,62 +795,40 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     setDraft(null);
     setSuggest(null);
     setSigilMenu(null);
+    setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
     if (d?.anchorId) setFocusedId(d.anchorId);
   }, []);
 
-  // Focus + selection restore for the editing textarea.
-  useLayoutEffect(() => {
-    if (!edit) return;
-    const el = editRef.current;
-    if (!el) return;
-    autoSizeTextarea(el);
-    if (document.activeElement !== el) el.focus();
-    if (el.selectionStart !== edit.selStart || el.selectionEnd !== edit.selEnd) {
-      el.setSelectionRange(edit.selStart, edit.selEnd);
-    }
-  }, [edit?.blockId, edit?.selStart, edit?.selEnd, edit?.text]);
-
-  // Focus + selection restore for the draft textarea.
-  useLayoutEffect(() => {
-    if (!draft) return;
-    const el = draftRef.current;
-    if (!el) return;
-    autoSizeTextarea(el);
-    if (document.activeElement !== el) el.focus();
-    if (el.selectionStart !== draft.selStart || el.selectionEnd !== draft.selEnd) {
-      el.setSelectionRange(draft.selStart, draft.selEnd);
-    }
-  }, [draft?.key, draft?.text, draft?.selStart, draft?.selEnd]);
-
   // ---- autocomplete ------------------------------------------------------
 
-  const detectSuggest = useCallback((target: "edit" | "draft", text: string, caret: number, el: HTMLTextAreaElement) => {
+  const detectSuggestAt = useCallback((view: EditorView, text: string, caret: number) => {
     const before = text.slice(0, caret);
     const m = /(!?)\[\[([^\[\]\n]*)$/.exec(before);
     if (!m) {
       suggestSeq.current++;
-      setSuggest((prev) => (prev && prev.target === target ? null : prev));
+      setSuggest((prev) => (prev ? null : prev));
       return;
     }
     const mode = m[1] === "!" ? "embed" : "link";
     const query = m[2];
     const from = caret - m[0].length;
-    const rect = caretRect(el, caret);
+    const coords = view.coordsAtPos(caret);
+    const rect = coords ? { left: coords.left, top: coords.top, bottom: coords.bottom } : { left: 120, top: 120, bottom: 140 };
     const seq = ++suggestSeq.current;
-    const api = appRef.current.backend.thought;
-    void api
+    void appRef.current.backend.thought
       .suggestLinks(query, 12)
       .then((items) => {
         if (suggestSeq.current !== seq) return;
         setSuggest({
-          target,
+          target: editStateRef.current ? "edit" : "draft",
           mode,
           from,
           to: caret,
           query,
           items,
           index: 0,
-          rect: { left: rect.left, top: rect.top, bottom: rect.bottom },
+          rect,
         });
       })
       .catch(() => {
@@ -704,44 +847,24 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   }, []);
 
   const applySuggestion = useCallback((s: SuggestState, item: LinkSuggestion | null) => {
-    const isEdit = s.target === "edit";
+    const view = cmViewRef.current;
+    if (!view) return;
     const raw = item ? item.target : s.query.trim();
     if (!raw) return;
     const insert = `${s.mode === "embed" ? "![[" : "[["}${raw}]]`;
-    const from = s.from;
+    let from = s.from;
     let to = s.to;
-    if (isEdit) {
-      const st = editStateRef.current;
-      if (!st) return;
-      const text = st.text;
-      if (text.slice(to, to + 2) === "]]") to += 2;
-      const newText = text.slice(0, from) + insert + text.slice(to);
-      const caret = from + insert.length;
-      const next: EditState = { ...st, text: newText, selStart: caret, selEnd: caret };
-      editStateRef.current = next;
-      setEdit(next);
-    } else {
-      const st = draftStateRef.current;
-      if (!st) return;
-      const text = st.text;
-      if (text.slice(to, to + 2) === "]]") to += 2;
-      const newText = text.slice(0, from) + insert + text.slice(to);
-      const caret = from + insert.length;
-      const next: DraftState = { ...st, text: newText, selStart: caret, selEnd: caret };
-      draftStateRef.current = next;
-      setDraft(next);
-    }
-    const caret = from + insert.length;
+    const doc = view.state.doc;
+    if (doc.sliceString(to, Math.min(doc.length, to + 2)) === "]]") to += 2;
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      scrollIntoView: true,
+      userEvent: "input.complete",
+    });
     setSuggest(null);
     suggestSeq.current++;
-    requestAnimationFrame(() => {
-      const el = isEdit ? editRef.current : draftRef.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(caret, caret);
-        autoSizeTextarea(el);
-      }
-    });
+    view.focus();
   }, []);
 
   const pickActiveSuggestion = useCallback(() => {
@@ -757,27 +880,23 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   }, [applySuggestion, canCreateFrom]);
 
   const handleSuggestKey = useCallback(
-    (e: ReactKeyboardEvent<HTMLTextAreaElement>): boolean => {
+    (key: string): boolean => {
       const s = suggestRef.current;
       if (!s) return false;
       const total = s.items.length + (canCreateFrom(s) ? 1 : 0);
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
+      if (key === "ArrowDown") {
         setSuggest((cur) => (cur ? { ...cur, index: (cur.index + 1) % Math.max(1, total) } : cur));
         return true;
       }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
+      if (key === "ArrowUp") {
         setSuggest((cur) => (cur ? { ...cur, index: (cur.index - 1 + Math.max(1, total)) % Math.max(1, total) } : cur));
         return true;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
+      if (key === "Enter" || key === "Tab") {
         pickActiveSuggestion();
         return true;
       }
-      if (e.key === "Escape") {
-        e.preventDefault();
+      if (key === "Escape") {
         setSuggest(null);
         return true;
       }
@@ -786,177 +905,190 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     [canCreateFrom, pickActiveSuggestion],
   );
 
-  // ---- selection toolbar -------------------------------------------------
+  // ---- live editing surface (CodeMirror 6) --------------------------------
 
-  const updateSelectionRect = useCallback((el: HTMLTextAreaElement, selStart: number, selEnd: number) => {
-    if (selEnd <= selStart) {
+  const updateSelectionFromView = useCallback((view: EditorView) => {
+    const sel = view.state.selection.main;
+    if (sel.empty) {
+      setSelRect((prev) => (prev ? null : prev));
+      setMarkActive((prev) => (prev === EMPTY_MARK_ACTIVE ? prev : EMPTY_MARK_ACTIVE));
+      return;
+    }
+    const a = view.coordsAtPos(sel.from);
+    const b = view.coordsAtPos(sel.to);
+    if (!a || !b) {
       setSelRect(null);
       return;
     }
-    const a = caretRect(el, selStart);
-    const b = caretRect(el, selEnd);
-    const left = a.top === b.top ? (a.left + b.left + 8) / 2 : a.left + 24;
+    const left = a.top === b.top ? (a.left + b.right) / 2 : a.left + 24;
     setSelRect({ left, top: a.top, bottom: Math.max(a.bottom, b.bottom) });
+    setMarkActive(activeMarksAt(view.state.doc.toString(), sel.from, sel.to));
   }, []);
 
-  const syncSelection = useCallback((e: { currentTarget: HTMLTextAreaElement }) => {
-    const el = e.currentTarget;
+  const applyMarkToActive = useCallback((kind: MarkKind, color?: string | null) => {
+    const view = cmViewRef.current;
+    if (!view) return;
+    const before = view.state.doc.toString();
+    const sel = view.state.selection.main;
+    const plan = planToggleMark(before, sel.from, sel.to, kind, color);
+    if (!plan) return;
+    view.dispatch({
+      changes: plan.changes,
+      selection: { anchor: plan.selStart, head: plan.selEnd },
+      userEvent: "input.format",
+      scrollIntoView: true,
+    });
+    const after = view.state.doc.toString();
     const ed = editStateRef.current;
     if (!ed) return;
-    if (ed.selStart !== el.selectionStart || ed.selEnd !== el.selectionEnd) {
-      const next = { ...ed, selStart: el.selectionStart, selEnd: el.selectionEnd };
-      editStateRef.current = next;
-      setEdit(next);
-    }
-    updateSelectionRect(el, el.selectionStart, el.selectionEnd);
-  }, [updateSelectionRect]);
-
-  useEffect(() => {
-    if (!edit) return;
-    const onSel = () => {
-      const el = editRef.current;
-      if (!el || document.activeElement !== el) return;
-      syncSelection({ currentTarget: el });
-    };
-    document.addEventListener("selectionchange", onSel);
-    return () => document.removeEventListener("selectionchange", onSel);
-  }, [edit?.blockId, syncSelection]);
-
-  const applyMarkFromToolbar = useCallback(async (kind: MarkKind, color?: string | null) => {
-    const ed = editStateRef.current;
-    if (!ed) return;
-    const text = ed.text;
-    const selStart = ed.selStart;
-    const selEnd = ed.selEnd;
-    if (selEnd <= selStart) return;
+    const blockId = ed.blockId;
     const nid = noteIdRef.current;
     const api = appRef.current.backend.thought;
-    const startByte = utf16ToByte(text, selStart);
-    const endByte = utf16ToByte(text, selEnd);
-    let local: ReturnType<typeof toggleMarkAt> = null;
-    if (color === "none") {
-      const existing = parseMarks(text).find((m) => m.kind === kind && m.start <= startByte && m.end >= endByte);
-      if (!existing) return;
-      local = toggleMarkAt(text, selStart, selEnd, kind, existing.color ?? null);
-    } else {
-      local = toggleMarkAt(text, selStart, selEnd, kind, color ?? null);
-    }
-    if (!local) return;
+    const startByte = utf16ToByte(before, sel.from);
+    const endByte = utf16ToByte(before, sel.to);
     let wrapText: string | null = null;
-    try {
-      wrapText = applyMark(text, startByte, endByte, kind, color === "none" ? null : color ?? null);
-    } catch {
-      wrapText = null;
-    }
-    try {
-      let saved: ThoughtBlockView;
-      if (wrapText !== null && local.text === wrapText && color !== "none") {
-        saved = await api.markBlock(nid, ed.blockId, startByte, endByte, kind, color ?? null);
-      } else {
-        saved = await api.editBlock(nid, ed.blockId, local.text);
+    if (color !== "none" && sel.to > sel.from) {
+      try {
+        wrapText = applyMark(before, startByte, endByte, kind, color ?? null);
+      } catch {
+        wrapText = null;
       }
-      const next: EditState = { blockId: ed.blockId, text: saved.text, initial: saved.text, selStart: local.selStart, selEnd: local.selEnd };
-      editStateRef.current = next;
-      setEdit(next);
-      setSuggest(null);
-      setSelRect(null);
-      await refresh();
-      requestAnimationFrame(() => {
-        const el = editRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(local!.selStart, local!.selEnd);
-          autoSizeTextarea(el);
-        }
-      });
-    } catch (e) {
-      appRef.current.toast(errText(e), "error");
     }
-  }, [refresh]);
+    const useRpc = wrapText !== null && wrapText === after;
+    void enqueueSave(async () => {
+      try {
+        let saved: ThoughtBlockView;
+        if (useRpc) saved = await api.markBlock(nid, blockId, startByte, endByte, kind, color ?? null);
+        else saved = await api.editBlock(nid, blockId, after);
+        const cur = editStateRef.current;
+        if (cur && cur.blockId === blockId) {
+          const next = { ...cur, initial: saved.text };
+          editStateRef.current = next;
+          setEdit(next);
+        }
+        await refresh();
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    });
+  }, [enqueueSave, refresh]);
+
+  const applyLinkToActive = useCallback((url: string) => {
+    const view = cmViewRef.current;
+    if (!view) return;
+    const value = url.trim();
+    if (!value) return;
+    const before = view.state.doc.toString();
+    const sel = view.state.selection.main;
+    if (sel.empty) return;
+    let plan: MarkPlan | null;
+    let rpcText: string | null = null;
+    if (value.startsWith("[[") && value.endsWith("]]")) {
+      plan = planApplyWikilink(before, sel.from, sel.to, value.slice(2, -2));
+    } else {
+      plan = planApplyLink(before, sel.from, sel.to, value);
+      try {
+        rpcText = applyLink(before, utf16ToByte(before, sel.from), utf16ToByte(before, sel.to), value);
+      } catch {
+        rpcText = null;
+      }
+    }
+    if (!plan) return;
+    view.dispatch({
+      changes: plan.changes,
+      selection: { anchor: plan.selStart, head: plan.selEnd },
+      userEvent: "input.format",
+      scrollIntoView: true,
+    });
+    const after = view.state.doc.toString();
+    const ed = editStateRef.current;
+    if (!ed) return;
+    const blockId = ed.blockId;
+    const nid = noteIdRef.current;
+    const api = appRef.current.backend.thought;
+    const startByte = utf16ToByte(before, sel.from);
+    const endByte = utf16ToByte(before, sel.to);
+    const useRpc = rpcText !== null && rpcText === after;
+    void enqueueSave(async () => {
+      try {
+        let saved: ThoughtBlockView;
+        if (useRpc) saved = await api.markLink(nid, blockId, startByte, endByte, value);
+        else saved = await api.editBlock(nid, blockId, after);
+        const cur = editStateRef.current;
+        if (cur && cur.blockId === blockId) {
+          const next = { ...cur, initial: saved.text };
+          editStateRef.current = next;
+          setEdit(next);
+        }
+        await refresh();
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    });
+  }, [enqueueSave, refresh]);
+
+  const clearActiveMarks = useCallback(() => {
+    const view = cmViewRef.current;
+    if (!view) return;
+    const before = view.state.doc.toString();
+    const sel = view.state.selection.main;
+    const plan = planClearMarks(before, sel.from, sel.to);
+    if (!plan) return;
+    view.dispatch({
+      changes: plan.changes,
+      selection: { anchor: plan.selStart, head: plan.selEnd },
+      userEvent: "input.format",
+      scrollIntoView: true,
+    });
+    const after = view.state.doc.toString();
+    const ed = editStateRef.current;
+    if (!ed) return;
+    const blockId = ed.blockId;
+    const nid = noteIdRef.current;
+    const api = appRef.current.backend.thought;
+    void enqueueSave(async () => {
+      try {
+        const saved = await api.editBlock(nid, blockId, after);
+        const cur = editStateRef.current;
+        if (cur && cur.blockId === blockId) {
+          const next = { ...cur, initial: saved.text };
+          editStateRef.current = next;
+          setEdit(next);
+        }
+        await refresh();
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    });
+  }, [enqueueSave, refresh]);
+
+  const persistHistoryEdit = useCallback((blockId: string, text: string) => {
+    if (!text.trim()) return;
+    const nid = noteIdRef.current;
+    const api = appRef.current.backend.thought;
+    void enqueueSave(async () => {
+      try {
+        const saved = await api.editBlock(nid, blockId, text);
+        const cur = editStateRef.current;
+        if (cur && cur.blockId === blockId) {
+          const next = { ...cur, initial: saved.text };
+          editStateRef.current = next;
+          setEdit(next);
+        }
+        await refresh();
+      } catch {
+        /* the next commit retries */
+      }
+    });
+  }, [enqueueSave, refresh]);
 
   useEffect(() => {
     const onHighlight = () => {
-      const ed = editStateRef.current;
-      if (ed && ed.selEnd > ed.selStart) void applyMarkFromToolbar("highlight", "amber");
+      if (editStateRef.current) applyMarkToActive("highlight", "amber");
     };
     window.addEventListener("aswattha:highlight-amber", onHighlight);
     return () => window.removeEventListener("aswattha:highlight-amber", onHighlight);
-  }, [applyMarkFromToolbar]);
-
-  const applyLinkFromToolbar = useCallback(async (url: string) => {
-    const ed = editStateRef.current;
-    if (!ed) return;
-    const text = ed.text;
-    const selStart = ed.selStart;
-    const selEnd = ed.selEnd;
-    if (selEnd <= selStart) return;
-    const nid = noteIdRef.current;
-    const api = appRef.current.backend.thought;
-    const startByte = utf16ToByte(text, selStart);
-    const endByte = utf16ToByte(text, selEnd);
-    try {
-      let saved: ThoughtBlockView;
-      let selFrom: number;
-      let selTo: number;
-      if (url.startsWith("[[") && url.endsWith("]]")) {
-        const target = url.slice(2, -2).trim();
-        if (!target) return;
-        const sel = text.slice(selStart, selEnd);
-        const newText = applyWikilink(text, startByte, endByte, target);
-        const labeled = sel.trim() !== target;
-        selFrom = selStart + 2 + (labeled ? target.length + 1 : 0);
-        selTo = selFrom + sel.length;
-        saved = await api.editBlock(nid, ed.blockId, newText);
-      } else {
-        const local = applyLinkAt(text, selStart, selEnd, url);
-        if (!local) return;
-        const wrapText = applyLink(text, startByte, endByte, url);
-        if (local.text === wrapText) saved = await api.markLink(nid, ed.blockId, startByte, endByte, url);
-        else saved = await api.editBlock(nid, ed.blockId, local.text);
-        selFrom = local.selStart;
-        selTo = local.selEnd;
-      }
-      const next: EditState = { blockId: ed.blockId, text: saved.text, initial: saved.text, selStart: selFrom, selEnd: selTo };
-      editStateRef.current = next;
-      setEdit(next);
-      setSuggest(null);
-      setSelRect(null);
-      await refresh();
-      requestAnimationFrame(() => {
-        const el = editRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(selFrom, selTo);
-          autoSizeTextarea(el);
-        }
-      });
-    } catch (e) {
-      appRef.current.toast(errText(e), "error");
-    }
-  }, [refresh]);
-
-  const insertPair = useCallback((kind: "bold" | "italic" | "code") => {
-    const ed = editStateRef.current;
-    const el = editRef.current;
-    if (!ed || !el) return;
-    const text = ed.text;
-    const a = el.selectionStart;
-    const b = el.selectionEnd;
-    const marker = kind === "bold" ? "**" : kind === "italic" ? "*" : "`";
-    const newText = text.slice(0, a) + marker + marker + text.slice(b);
-    const caret = a + marker.length;
-    const next: EditState = { ...ed, text: newText, selStart: caret, selEnd: caret };
-    editStateRef.current = next;
-    setEdit(next);
-    requestAnimationFrame(() => {
-      const t = editRef.current;
-      if (t) {
-        t.focus();
-        t.setSelectionRange(caret, caret);
-        autoSizeTextarea(t);
-      }
-    });
-  }, []);
+  }, [applyMarkToActive]);
 
   // ---- block operations --------------------------------------------------
 
@@ -1137,14 +1269,16 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
 
   const openSigilMenuForDraft = useCallback(() => {
     const d = draftStateRef.current;
-    const el = draftRef.current;
+    const el = cmViewRef.current?.dom ?? null;
     if (!d || !el) return;
     const rect = el.getBoundingClientRect();
+    const view = cmViewRef.current;
+    const cur = view ? view.state.doc.toString() : d.text;
     setSigilMenu({
       target: "draft",
       x: rect.left,
       y: rect.bottom + 6,
-      current: parseSigil(d.text).kind,
+      current: parseSigil(cur).kind,
     });
   }, []);
 
@@ -1155,18 +1289,20 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     if (menu.target === "draft") {
       const d = draftStateRef.current;
       if (!d) return;
-      const nextText = applySigil(d.text, kind);
+      const view = cmViewRef.current;
+      const curText = view ? view.state.doc.toString() : d.text;
+      const nextText = applySigil(curText, kind);
+      if (view) {
+        view.dispatch({
+          changes: { from: 0, to: curText.length, insert: nextText },
+          selection: { anchor: nextText.length },
+          scrollIntoView: true,
+        });
+        view.focus();
+      }
       const next: DraftState = { ...d, text: nextText, selStart: nextText.length, selEnd: nextText.length };
       draftStateRef.current = next;
       setDraft(next);
-      requestAnimationFrame(() => {
-        const el = draftRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(nextText.length, nextText.length);
-          autoSizeTextarea(el);
-        }
-      });
       return;
     }
     const blockId = menu.blockId;
@@ -1195,167 +1331,251 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     }
   }, [refresh]);
 
-  // ---- textarea handlers -------------------------------------------------
+  // ---- CodeMirror handlers -------------------------------------------------
 
-  const onEditChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const el = e.target;
-    const ed = editStateRef.current;
-    if (!ed) return;
-    const next: EditState = { ...ed, text: el.value, selStart: el.selectionStart, selEnd: el.selectionEnd };
-    editStateRef.current = next;
-    setEdit(next);
-    autoSizeTextarea(el);
-    detectSuggest("edit", el.value, el.selectionStart, el);
-    updateSelectionRect(el, el.selectionStart, el.selectionEnd);
-  };
-
-  const enterInEdit = useCallback(async (block: ThoughtBlockView) => {
-    const ed = editStateRef.current;
-    const el = editRef.current;
-    if (!ed || !el) return;
-    const selStart = el.selectionStart;
-    const selEnd = el.selectionEnd;
-    if (selStart !== selEnd) {
-      await commitEdit();
-      return;
+  const splitEditAt = useCallback((ed: EditState, text: string, pos: number) => {
+    const left = text.slice(0, pos).trimEnd();
+    const right = text.slice(pos).trimStart();
+    if (!left.trim() || !right.trim()) return;
+    const nid = noteIdRef.current;
+    const api = appRef.current.backend.thought;
+    const blockId = ed.blockId;
+    const block = findBlock(treeRef.current, blockId);
+    const tempId = `blk_tmp_${++splitSeq.current}`;
+    if (block && treeRef.current) {
+      const kind = blockKind(block);
+      const newBlock: ThoughtBlockView = {
+        ...block,
+        id: tempId,
+        text: right,
+        kind: kind === "heading" ? "plain" : kind,
+        step: kind === "heading" ? null : block.step ?? null,
+        parent: block.parent ?? null,
+      };
+      const insertAfter = (nodes: BlockTreeNode[]): BlockTreeNode[] => {
+        const out: BlockTreeNode[] = [];
+        for (const n of nodes) {
+          if (n.block.id === blockId) {
+            out.push({ ...n, block: { ...n.block, text: left } });
+            out.push({ block: newBlock, folded: false, children: [] });
+          } else {
+            out.push({ ...n, children: insertAfter(n.children) });
+          }
+        }
+        return out;
+      };
+      const nextTree: BlockTreeView = { ...treeRef.current, roots: insertAfter(treeRef.current.roots) };
+      treeRef.current = nextTree;
+      setTree(nextTree);
     }
-    const text = ed.text;
-    const before = text.slice(0, selStart);
-    const after = text.slice(selStart);
-    if (before.trim() && after.trim()) {
-      editStateRef.current = null;
-      setEdit(null);
-      setSuggest(null);
-      setSelRect(null);
+    stableRowKeys.current.set(tempId, tempId);
+    const nextEdit: EditState = { blockId: tempId, sessionKey: tempId, text: right, initial: right, selStart: 0, selEnd: 0 };
+    editStateRef.current = nextEdit;
+    setEdit(nextEdit);
+    setSuggest(null);
+    setSelRect(null);
+    setMarkActive(EMPTY_MARK_ACTIVE);
+    void enqueueSave(async () => {
       try {
-        const [, second] = await appRef.current.backend.thought.splitBlock(noteIdRef.current, ed.blockId, utf16ToChar(text, selStart));
+        await api.editBlock(nid, blockId, text);
+        const [, second] = await api.splitBlock(nid, blockId, utf16ToChar(text, pos));
+        stableRowKeys.current.set(second.id, tempId);
+        const cur = editStateRef.current;
+        if (cur && cur.blockId === tempId) {
+          const updated = { ...cur, blockId: second.id };
+          editStateRef.current = updated;
+          setEdit(updated);
+        }
         await refresh();
-        await startEditById(second.id, 0);
-      } catch (err) {
-        appRef.current.toast(errText(err), "error");
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+        if (editStateRef.current?.blockId === tempId) {
+          editStateRef.current = null;
+          setEdit(null);
+        }
         await refresh();
       }
-      return;
-    }
-    const id = await commitEdit();
-    if (id) await openDraft("sibling", id);
-    void block;
-  }, [commitEdit, openDraft, refresh, startEditById]);
+    });
+  }, [enqueueSave, refresh]);
 
-  const branchChildFromEdit = useCallback(async (block: ThoughtBlockView) => {
-    const id = await commitEdit();
-    await openDraft("child", id ?? block.id);
-  }, [commitEdit, openDraft]);
-
-  const outdentFromEdit = useCallback(async (block: ThoughtBlockView) => {
-    await commitEdit();
-    try {
-      await appRef.current.backend.thought.outdentBlock(noteIdRef.current, block.id);
-      await refresh();
-      setFocusedId(block.id);
-    } catch (e) {
-      appRef.current.toast(errText(e), "info");
-    }
-  }, [commitEdit, refresh]);
-
-  const onEditKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>, block: ThoughtBlockView) => {
-    const mod = e.metaKey || e.ctrlKey;
-    if (handleSuggestKey(e)) return;
-    if (mod && (e.key.toLowerCase() === "b" || e.key.toLowerCase() === "i" || e.key.toLowerCase() === "e")) {
-      e.preventDefault();
-      const kind = e.key.toLowerCase() === "b" ? "bold" : e.key.toLowerCase() === "i" ? "italic" : "code";
-      const el = e.currentTarget;
-      if (el.selectionEnd > el.selectionStart) void applyMarkFromToolbar(kind, null);
-      else insertPair(kind);
-      return;
-    }
-    if (mod && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      const el = e.currentTarget;
-      if (el.selectionEnd > el.selectionStart) {
-        syncSelection({ currentTarget: el });
-        setLinkSignal((v) => v + 1);
+  const onCmUpdate = (u: ViewUpdate) => {
+    const view = u.view;
+    const text = u.state.doc.toString();
+    const sel = u.state.selection.main;
+    if (u.docChanged) {
+      const ed = editStateRef.current;
+      if (ed) {
+        const next = { ...ed, text, selStart: sel.from, selEnd: sel.to };
+        editStateRef.current = next;
+        setEdit(next);
       }
-      return;
+      const d = draftStateRef.current;
+      if (d) {
+        const next = { ...d, text, selStart: sel.from, selEnd: sel.to };
+        draftStateRef.current = next;
+        setDraft(next);
+      }
+      const isHistory = u.transactions.some((tr) => tr.isUserEvent("undo") || tr.isUserEvent("redo"));
+      if (isHistory && editStateRef.current) persistHistoryEdit(editStateRef.current.blockId, text);
+    } else if (u.selectionSet) {
+      const ed = editStateRef.current;
+      if (ed && (ed.selStart !== sel.from || ed.selEnd !== sel.to)) {
+        const next = { ...ed, selStart: sel.from, selEnd: sel.to };
+        editStateRef.current = next;
+        setEdit(next);
+      }
+      const d = draftStateRef.current;
+      if (d && (d.selStart !== sel.from || d.selEnd !== sel.to)) {
+        const next = { ...d, selStart: sel.from, selEnd: sel.to };
+        draftStateRef.current = next;
+        setDraft(next);
+      }
     }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (selRect) {
-        setSelRect(null);
+    if (u.docChanged || u.selectionSet) {
+      if (view.hasFocus) detectSuggestAt(view, text, sel.from);
+      if (editStateRef.current) updateSelectionFromView(view);
+    }
+    if (u.focusChanged) {
+      if (view.hasFocus) {
+        if (editStateRef.current) updateSelectionFromView(view);
+      } else if (!isInsidePopover(document.activeElement)) {
+        if (editStateRef.current) void commitEdit();
+        else if (draftStateRef.current) void commitDraft();
+      }
+    }
+  };
+
+  const onCmEnter = () => {
+    if (handleSuggestKey("Enter")) return;
+    const ed = editStateRef.current;
+    const view = cmViewRef.current;
+    if (ed && view) {
+      const sel = view.state.selection.main;
+      if (!sel.empty) {
+        void commitEdit();
         return;
       }
+      const text = view.state.doc.toString();
+      const before = text.slice(0, sel.from);
+      const after = text.slice(sel.from);
+      if (before.trim() && after.trim()) {
+        splitEditAt(ed, text, sel.from);
+        return;
+      }
+      openDraft("sibling", ed.blockId);
+      return;
+    }
+    const d = draftStateRef.current;
+    if (!d) return;
+    const dtext = view ? view.state.doc.toString() : d.text;
+    if (!dtext.trim()) {
+      openSigilMenuForDraft();
+      return;
+    }
+    void (async () => {
+      const created = await commitDraft();
+      if (created) openDraft("sibling", created);
+    })();
+  };
+
+  const onCmTab = () => {
+    if (handleSuggestKey("Tab")) return;
+    const ed = editStateRef.current;
+    if (ed) {
+      openDraft("child", ed.blockId);
+      return;
+    }
+    const d = draftStateRef.current;
+    if (!d) return;
+    const view = cmViewRef.current;
+    const dtext = view ? view.state.doc.toString() : d.text;
+    if (!dtext.trim()) {
+      openSigilMenuForDraft();
+      return;
+    }
+    void (async () => {
+      const created = await commitDraft();
+      if (created) openDraft("child", created);
+    })();
+  };
+
+  const onCmShiftTab = () => {
+    const ed = editStateRef.current;
+    if (ed) {
+      const block = findBlock(treeRef.current, ed.blockId);
+      void (async () => {
+        await commitEdit();
+        if (!block) return;
+        try {
+          await enqueueSave(() => appRef.current.backend.thought.outdentBlock(noteIdRef.current, block.id));
+          await refresh();
+          setFocusedId(block.id);
+        } catch (e) {
+          appRef.current.toast(errText(e), "info");
+        }
+      })();
+      return;
+    }
+    const d = draftStateRef.current;
+    if (!d) return;
+    if (d.mode === "child") void commitDraft({ asSibling: true });
+    else discardDraft();
+  };
+
+  const onCmEscape = () => {
+    if (handleSuggestKey("Escape")) return true;
+    if (sigilRef.current) {
+      setSigilMenu(null);
+      return true;
+    }
+    if (selRect) {
+      setSelRect(null);
+      return true;
+    }
+    if (editStateRef.current) {
       cancelEdit();
-      return;
+      return true;
     }
-    if (e.key === "Tab" && !e.shiftKey) {
-      e.preventDefault();
-      void branchChildFromEdit(block);
-      return;
-    }
-    if (e.key === "Tab" && e.shiftKey) {
-      e.preventDefault();
-      void outdentFromEdit(block);
-      return;
-    }
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void enterInEdit(block);
-    }
-  };
-
-  const onDraftChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const el = e.target;
-    const d = draftStateRef.current;
-    if (!d) return;
-    const next: DraftState = { ...d, text: el.value, selStart: el.selectionStart, selEnd: el.selectionEnd };
-    draftStateRef.current = next;
-    setDraft(next);
-    autoSizeTextarea(el);
-    detectSuggest("draft", el.value, el.selectionStart, el);
-  };
-
-  const onDraftKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    const d = draftStateRef.current;
-    if (!d) return;
-    if (handleSuggestKey(e)) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (sigilRef.current) {
-        setSigilMenu(null);
-        return;
-      }
+    if (draftStateRef.current) {
       discardDraft();
-      return;
+      return true;
     }
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      if (!d.text.trim()) {
-        openSigilMenuForDraft();
-        return;
-      }
-      void (async () => {
-        const created = await commitDraft();
-        if (created) await openDraft("sibling", created);
-      })();
-      return;
+    return false;
+  };
+
+  const onCmArrow = (dir: 1 | -1) => handleSuggestKey(dir > 0 ? "ArrowDown" : "ArrowUp");
+
+  const onCmLink = () => {
+    const view = cmViewRef.current;
+    if (!view) return;
+    if (view.state.selection.main.empty) return;
+    setSuggest(null);
+    updateSelectionFromView(view);
+    setLinkSignal((v) => v + 1);
+  };
+
+  const cmIsResolved = (target: string): boolean => {
+    const map = resolvedRef.current;
+    if (map[target] !== undefined) return map[target] === "resolved";
+    for (const [k, v] of Object.entries(map)) {
+      if (k.split("#")[0].trim() === target) return v === "resolved";
     }
-    if (e.key === "Tab" && !e.shiftKey) {
-      e.preventDefault();
-      if (!d.text.trim()) {
-        openSigilMenuForDraft();
-        return;
-      }
-      void (async () => {
-        const created = await commitDraft();
-        if (created) await openDraft("child", created);
-      })();
-      return;
-    }
-    if (e.key === "Tab" && e.shiftKey) {
-      e.preventDefault();
-      if (d.mode === "child") void commitDraft({ asSibling: true });
-      else discardDraft();
-    }
+    return true;
+  };
+
+  cmHandlersRef.current = {
+    onUpdate: onCmUpdate,
+    onEnter: onCmEnter,
+    onTab: onCmTab,
+    onShiftTab: onCmShiftTab,
+    onEscape: onCmEscape,
+    onArrow: onCmArrow,
+    onLink: onCmLink,
+    applyMark: (kind, color) => applyMarkToActive(kind, color ?? null),
+    isResolved: cmIsResolved,
+    openWiki: (target) => {
+      void openWiki(target);
+    },
   };
 
   const onRowKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>, block: ThoughtBlockView) => {
@@ -1544,39 +1764,49 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
 
   const renderEditArea = (block: ThoughtBlockView) => {
     if (!edit) return null;
+    const liveKind = liveKindOf(edit.text, blockKind(block));
     return (
-      <textarea
-        ref={editRef}
-        className="ts-edit"
-        data-edit-block={block.id}
-        aria-label={`Edit block ${shortBlockId(block.id)}`}
-        value={edit.text}
-        rows={1}
-        spellCheck={false}
-        onChange={onEditChange}
-        onKeyDown={(e) => onEditKeyDown(e, block)}
-        onKeyUp={syncSelection}
-        onClick={syncSelection}
-        onSelect={syncSelection}
-        onMouseUp={syncSelection}
-        onInput={(e) => autoSizeTextarea(e.currentTarget)}
-        onBlur={(e) => {
-          if (isInsidePopover(e.relatedTarget)) return;
-          void commitEdit();
-        }}
-      />
+      <div className="ts-edit-wrap">
+        {liveKind !== "plain" && (
+          <span
+            className={`ts-live-kind ts-kind-chip ts-kind-${liveKind}`}
+            data-live-kind={liveKind}
+            title={`${sigilDef(liveKind)?.label ?? liveKind} — inferred as you type`}
+            aria-hidden
+          >
+            {sigilOf(liveKind, liveKind === "step" ? parseSigil(edit.text).step ?? 1 : null)}
+          </span>
+        )}
+        <BlockEditor
+          key={edit.sessionKey}
+          sessionKey={edit.sessionKey}
+          initialText={edit.initial}
+          initialSelStart={edit.selStart}
+          initialSelEnd={edit.selEnd}
+          extensions={cmExtensions}
+          className="ts-edit"
+          ariaLabel={`Edit block ${shortBlockId(block.id)}`}
+          dataEditBlock={block.id}
+          stateCache={stateCacheRef.current}
+          onView={(v) => {
+            cmViewRef.current = v;
+          }}
+        />
+      </div>
     );
   };
 
   const renderDraftRow = (depth: number): ReactNode => {
     const d = draft;
     if (!d) return null;
+    const liveKind = inferKind(d.text);
     return (
       <div
         key={d.key}
-        className="ts-row ts-draft"
+        className={`ts-row ts-draft ${liveKind !== "plain" ? `kind-${liveKind}` : ""}`}
         data-draft-mode={d.mode}
         data-depth={depth}
+        data-kind={liveKind}
         style={{ "--depth": depth } as CSSProperties}
       >
         <div className="ts-gutter">
@@ -1586,25 +1816,37 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           {Array.from({ length: depth }).map((_, i) => (
             <span key={i} className="ts-guide" style={{ left: 8 + i * 22 }} />
           ))}
-          <div className="ts-lead">{depth > 0 ? <span className="ts-branch-glyph" aria-hidden>↳</span> : <span className="ts-dot" aria-hidden />}</div>
+          <div className="ts-lead">{depth > 0 ? <ElbowGlyph /> : <span className="ts-node" aria-hidden />}</div>
           <div className="ts-content">
-            <textarea
-              ref={draftRef}
-              className="ts-edit ts-draft-input"
-              data-draft-input
-              aria-label="New block"
-              value={d.text}
-              rows={1}
-              spellCheck={false}
-              placeholder={d.mode === "child" ? "Branch a thought… (Tab for kinds)" : "Write a sentence… (Tab for kinds)"}
-              onChange={onDraftChange}
-              onKeyDown={onDraftKeyDown}
-              onInput={(e) => autoSizeTextarea(e.currentTarget)}
-              onBlur={(e) => {
-                if (isInsidePopover(e.relatedTarget)) return;
-                void commitDraft();
-              }}
-            />
+            <div className="ts-edit-wrap">
+              {liveKind !== "plain" && (
+                <span
+                  className={`ts-live-kind ts-kind-chip ts-kind-${liveKind}`}
+                  data-live-kind={liveKind}
+                  title="Inferred as you type"
+                  aria-hidden
+                >
+                  {sigilOf(liveKind, liveKind === "step" ? parseSigil(d.text).step ?? 1 : null)}
+                </span>
+              )}
+              <BlockEditor
+                key={d.key}
+                sessionKey={d.key}
+                initialText={d.text}
+                initialSelStart={d.selStart}
+                initialSelEnd={d.selEnd}
+                extensions={cmExtensions}
+                placeholder={d.mode === "child" ? "Branch a thought… (Tab for kinds)" : "Write a sentence… (Tab for kinds)"}
+                className="ts-edit ts-draft-input"
+                ariaLabel="New block"
+                dataDraftInput
+                stateCache={stateCacheRef.current}
+                cacheable={false}
+                onView={(v) => {
+                  cmViewRef.current = v;
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -1616,7 +1858,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const isFolded = folded.has(block.id);
     const hasKids = node.children.length > 0;
     const isEditing = edit?.blockId === block.id;
-    const kind = blockKind(block);
+    const storedKind = blockKind(block);
+    const kind = isEditing && edit ? liveKindOf(edit.text, storedKind) : storedKind;
     const sigil = blockSigil(block);
     const body = blockBody(block);
     const canIndent = prevSiblingOf(tree, block.id) !== null;
@@ -1628,7 +1871,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const inChain = chainIds.has(block.id);
     const hiddenDesc = hasKids ? countDescendants(node) : 0;
     return (
-      <Fragment key={block.id}>
+      <Fragment key={rowKeyOf(block.id)}>
         <div
           className={`ts-row ${isEditing ? "editing" : ""} ${focusedId === block.id ? "focused" : ""} ${
             flashId === block.id ? "flash" : ""
@@ -1644,7 +1887,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           }}
           onKeyDown={(e) => onRowKeyDown(e, block)}
           onFocus={(e) => {
-            if (e.target === e.currentTarget) setFocusedId(block.id);
+            if (e.target !== e.currentTarget) return;
+            // Pointer focus must not reveal the branch crumb on mousedown: the
+            // 44px shift would move the row out from under the cursor before
+            // mouseup, swallowing the click that opens the editor. Keyboard
+            // focus (:focus-visible) still updates the focused block at once.
+            if (e.currentTarget.matches(":focus-visible")) setFocusedId(block.id);
           }}
           onClick={(e) => {
             if (isEditing) return;
@@ -1665,7 +1913,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 void copyAnchor(block.id);
               }}
             >
-              {copiedId === block.id ? <CopyGlyph size={11} /> : <span>^{shortBlockId(block.id)}</span>}
+              {copiedId === block.id ? (
+                <CopyGlyph size={11} />
+              ) : (
+                <>
+                  <span className="ts-id-caret">^</span>
+                  <span>{shortBlockId(block.id)}</span>
+                </>
+              )}
             </button>
             {histEntries.length > 0 && (
               <div className="ts-hist" aria-label="Block history">
@@ -1725,11 +1980,9 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                   <span className="ts-fold-count">{node.children.length}</span>
                 </button>
               ) : depth > 0 ? (
-                <span className="ts-branch-glyph" aria-hidden>
-                  ↳
-                </span>
+                <ElbowGlyph />
               ) : (
-                <span className="ts-dot" aria-hidden />
+                <span className="ts-node" aria-hidden />
               )}
             </div>
             <div className="ts-content">
@@ -1852,8 +2105,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             </div>
           </div>
         </div>
-        {!isFolded && node.children.map((c) => renderRow(c, depth + 1))}
         {draftChild && renderDraftRow(depth + 1)}
+        {!isFolded && node.children.map((c) => renderRow(c, depth + 1))}
         {draftSibling && renderDraftRow(depth)}
       </Fragment>
     );
@@ -1943,12 +2196,17 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       {selRect && edit && !suggest && (
         <MarkToolbar
           rect={selRect}
-          existingLinkUrl={linkUrlAt(edit.text, edit.selStart, edit.selEnd)}
-          onApply={(kind, color) => void applyMarkFromToolbar(kind, color)}
-          onApplyLink={(url) => void applyLinkFromToolbar(url)}
+          existingLinkUrl={markActive.linkUrl}
+          active={markActive}
+          onApply={(kind, color) => applyMarkToActive(kind, color)}
+          onApplyLink={(url) => {
+            applyLinkToActive(url);
+            cmViewRef.current?.focus();
+          }}
+          onClear={clearActiveMarks}
           onClose={() => {
             setSelRect(null);
-            editRef.current?.focus();
+            cmViewRef.current?.focus();
           }}
           linkSignal={linkSignal}
         />

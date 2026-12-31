@@ -197,6 +197,41 @@ export function blockSigil(block: BlockSigilSource): string {
   return sigilOf(kind, blockStep(block));
 }
 
+const PREFIX_KINDS: Array<[RegExp, BlockKind]> = [
+  [/^claim\s*:/i, "claim"],
+  [/^definition\s*:/i, "definition"],
+  [/^def\s*:/i, "definition"],
+  [/^evidence\s*:/i, "evidence"],
+  [/^example\s*:/i, "evidence"],
+  [/^contrast\s*:/i, "contrast"],
+  [/^counter\s*:/i, "contrast"],
+  [/^aside\s*:/i, "aside"],
+  [/^question\s*:/i, "question"],
+];
+
+/**
+ * Infer a block's kind from what was typed: an explicit leading sigil wins,
+ * then content cues (a trailing `?` is a question, `claim:`/`=` prefixes, …).
+ */
+export function inferKind(text: string): BlockKind {
+  const parsed = parseSigil(text);
+  if (parsed.kind !== "plain") return parsed.kind;
+  const trimmed = text.trim();
+  if (!trimmed) return "plain";
+  for (const [re, kind] of PREFIX_KINDS) {
+    if (re.test(trimmed)) return kind;
+  }
+  if (trimmed.startsWith("=")) return "definition";
+  if (/\?$/.test(trimmed)) return "question";
+  return "plain";
+}
+
+/** Live kind while typing: an inferred cue wins over the stored kind. */
+export function liveKindOf(text: string, stored: BlockKind = "plain"): BlockKind {
+  const inferred = inferKind(text);
+  return inferred !== "plain" ? inferred : stored;
+}
+
 /** Block text without its sigil prefix (headings keep hashes in `text`). */
 export function blockBody(block: BlockSigilSource): string {
   const kind = blockKind(block);

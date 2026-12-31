@@ -859,6 +859,22 @@ mod tests {
     }
 
     #[test]
+    fn inline_mark_syntax_round_trips() {
+        let body = "**bold** *italic* ~~strike~~ <u>underline</u> `code` ==amber:hot== {red:colour} [[Alpha|al]].\n\nSecond block with ~~gone~~ and <u>kept</u>.\n";
+        let blocks = parse_blocks(body);
+        assert_eq!(blocks.len(), 2);
+        assert!(is_single_block(&blocks[0]));
+        assert!(is_single_block(&blocks[1]));
+        assert_eq!(render_blocks(&blocks), body);
+        assert_eq!(parse_blocks(&render_blocks(&blocks)), blocks);
+        let outline = parse_outline(body);
+        assert_eq!(outline.len(), 2);
+        assert_eq!(outline[0].text, blocks[0]);
+        assert_eq!(render_outline_blocks(&outline), body);
+        assert_eq!(parse_outline(&render_outline_blocks(&outline)), outline);
+    }
+
+    #[test]
     fn empty_body_has_no_blocks() {
         assert!(parse_blocks("").is_empty());
         assert!(parse_blocks("   \n\n").is_empty());

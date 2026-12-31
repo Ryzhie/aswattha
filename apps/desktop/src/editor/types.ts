@@ -4,7 +4,17 @@
 import type { BlockView } from "../lib/types";
 import type { BlockKind } from "./sigils";
 
-export type MarkKind = "bold" | "italic" | "code" | "link" | "wikilink" | "embed" | "highlight" | "color";
+export type MarkKind =
+  | "bold"
+  | "italic"
+  | "strikethrough"
+  | "underline"
+  | "code"
+  | "link"
+  | "wikilink"
+  | "embed"
+  | "highlight"
+  | "color";
 
 export interface MarkSpan {
   kind: MarkKind;

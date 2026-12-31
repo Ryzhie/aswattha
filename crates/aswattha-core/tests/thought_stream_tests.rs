@@ -465,6 +465,27 @@ fn inline_marks_apply_parse_and_roundtrip() {
         .any(|m| m.kind == MarkKind::Highlight && m.text == "hl"));
     assert!(child_marks.marks.iter().any(|m| m.kind == MarkKind::Italic));
     assert!(child_marks.marks.iter().any(|m| m.kind == MarkKind::Code));
+
+    // Strikethrough + underline parse from text and apply through mark_block.
+    let styled = v
+        .branch_block(&note.id, &block_id, "~~gone~~ and <u>kept</u> and plain")
+        .unwrap();
+    let styled_marks = v.marks(&note.id).unwrap();
+    let sm = styled_marks.iter().find(|m| m.block_id == styled.id).unwrap();
+    assert!(sm.marks.iter().any(|m| m.kind == MarkKind::Strikethrough && m.text == "gone"));
+    assert!(sm.marks.iter().any(|m| m.kind == MarkKind::Underline && m.text == "kept"));
+    let plain_start = styled.text.find("plain").unwrap();
+    let struck = v
+        .mark_block(&note.id, &styled.id, plain_start, plain_start + "plain".len(), MarkKind::Strikethrough, None)
+        .unwrap();
+    assert_eq!(struck.text, "~~gone~~ and <u>kept</u> and ~~plain~~");
+    let underlined = v
+        .branch_block(&note.id, &block_id, "underline me")
+        .unwrap();
+    let under = v
+        .mark_block(&note.id, &underlined.id, 0, "underline".len(), MarkKind::Underline, None)
+        .unwrap();
+    assert_eq!(under.text, "<u>underline</u> me");
     assert_projection_matches(&v, &note.id);
 
     // Unmark strips syntax back to plain text.

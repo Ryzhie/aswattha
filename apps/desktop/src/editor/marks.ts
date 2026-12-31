@@ -1,8 +1,8 @@
 // Inline marks — a faithful TypeScript mirror of `aswattha-core/src/marks.rs`.
 //
 // Canonical syntax lives in the block's Markdown text:
-//   **bold**  *italic*  ***bold italic***  `code`  [label](url)
-//   [[target]]  [[target|label]]  ![[target]]
+//   **bold**  *italic*  ***bold italic***  ~~strikethrough~~  <u>underline</u>
+//   `code`  [label](url)  [[target]]  [[target|label]]  ![[target]]
 //   ==highlight==  ==colour:highlight==  {colour:text}
 //
 // `parseMarks` returns byte-offset spans identical to the Rust `MarkSpan`
@@ -48,6 +48,12 @@ export const PALETTE_HEX: Record<string, string> = {
   red: "#ff7070",
   rose: "#ff7ab8",
 };
+
+/** The five highlight colours shown in the toolbar (rev-3 design tokens). */
+export const HIGHLIGHT_COLORS = ["amber", "green", "sky", "violet", "rose"] as const;
+
+/** The five text colours shown in the toolbar (accent slot = indigo, then sky/green/amber/rose). */
+export const TEXT_COLOR_NAMES = ["indigo", "sky", "green", "amber", "rose"] as const;
 
 export function isPaletteColor(name: string): boolean {
   return (PALETTE as readonly string[]).includes(name.trim().toLowerCase());
@@ -172,6 +178,35 @@ function findItalicClose(sc: Scanner, from: number, to: number): number | null {
         continue;
       }
       return j;
+    }
+    j++;
+  }
+  return null;
+}
+
+function findDoubleTildeClose(sc: Scanner, from: number, to: number): number | null {
+  let j = from;
+  while (j < to) {
+    const c = sc.chars[j];
+    if (c === "\\") {
+      j += 2;
+      continue;
+    }
+    if (c === "`") {
+      const n = runLen(sc, j, to, "`");
+      const close = findCodeClose(sc, j + n, to, n);
+      if (close !== null) {
+        j = close + n;
+        continue;
+      }
+      j += n;
+      continue;
+    }
+    if (c === "~") {
+      const n = runLen(sc, j, to, "~");
+      if (n === 2) return j;
+      j += n;
+      continue;
     }
     j++;
   }
@@ -454,6 +489,58 @@ function parseSegment(sc: Scanner, from: number, to: number, out: MarkSpan[]): s
       i++;
       continue;
     }
+    if (c === "~") {
+      const run = runLen(sc, i, end, "~");
+      if (run === 2) {
+        const close = findDoubleTildeClose(sc, i + 2, end);
+        if (close !== null && close > i + 2) {
+          const nested: MarkSpan[] = [];
+          const innerPlain = parseSegment(sc, i + 2, close, nested);
+          push(
+            {
+              kind: "strikethrough",
+              start: sc.bo(i + 2),
+              end: sc.bo(close),
+              raw_start: sc.bo(i),
+              raw_end: sc.bo(close + 2),
+              color: null,
+              target: null,
+            },
+            innerPlain,
+          );
+          out.push(...nested);
+          plain += innerPlain;
+          i = close + 2;
+          continue;
+        }
+      }
+      plain += sc.slice(i, i + run);
+      i += run;
+      continue;
+    }
+    if (c === "<" && i + 2 < end && sc.chars[i + 1] === "u" && sc.chars[i + 2] === ">") {
+      const close = findSequence(sc, i + 3, end, "</u>");
+      if (close !== null && close > i + 3) {
+        const nested: MarkSpan[] = [];
+        const innerPlain = parseSegment(sc, i + 3, close, nested);
+        push(
+          {
+            kind: "underline",
+            start: sc.bo(i + 3),
+            end: sc.bo(close),
+            raw_start: sc.bo(i),
+            raw_end: sc.bo(close + 4),
+            color: null,
+            target: null,
+          },
+          innerPlain,
+        );
+        out.push(...nested);
+        plain += innerPlain;
+        i = close + 4;
+        continue;
+      }
+    }
     if (c === "=" && i + 1 < end && sc.chars[i + 1] === "=") {
       const close = findSequence(sc, i + 2, end, "==");
       if (close !== null && close > i + 2) {
@@ -526,7 +613,18 @@ export function stripMarks(text: string): string {
 }
 
 export function isMarkKind(value: string): value is MarkKind {
-  return ["bold", "italic", "code", "link", "wikilink", "embed", "highlight", "color"].includes(value);
+  return [
+    "bold",
+    "italic",
+    "strikethrough",
+    "underline",
+    "code",
+    "link",
+    "wikilink",
+    "embed",
+    "highlight",
+    "color",
+  ].includes(value);
 }
 
 function validateRange(text: string, start: number, end: number): void {
@@ -567,6 +665,10 @@ export function wrapSyntaxFor(sel: string, kind: MarkKind, color?: string | null
       return { open: "**", close: "**", pad: "" };
     case "italic":
       return { open: "*", close: "*", pad: "" };
+    case "strikethrough":
+      return { open: "~~", close: "~~", pad: "" };
+    case "underline":
+      return { open: "<u>", close: "</u>", pad: "" };
     case "code": {
       let maxRun = 0;
       let cur = 0;
@@ -653,6 +755,324 @@ function coveringMark(text: string, selStartByte: number, selEndByte: number, ki
   return best;
 }
 
+export interface MarkChange {
+  from: number;
+  to: number;
+  insert: string;
+}
+
+export interface MarkPlan {
+  changes: MarkChange[];
+  selStart: number;
+  selEnd: number;
+}
+
+export interface MarkActive {
+  bold: boolean;
+  italic: boolean;
+  strikethrough: boolean;
+  underline: boolean;
+  code: boolean;
+  link: boolean;
+  highlight: string | null;
+  color: string | null;
+  linkUrl: string | null;
+}
+
+export function applyChanges(text: string, changes: MarkChange[]): string {
+  const sorted = [...changes].sort((a, b) => a.from - b.from || a.to - b.to);
+  let out = text;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const c = sorted[i];
+    out = out.slice(0, c.from) + c.insert + out.slice(c.to);
+  }
+  return out;
+}
+
+export function mapPosition(pos: number, changes: MarkChange[]): number {
+  let delta = 0;
+  for (const c of [...changes].sort((a, b) => a.from - b.from || a.to - b.to)) {
+    if (c.to <= pos && !(c.from === c.to && c.from === pos)) {
+      delta += c.insert.length - (c.to - c.from);
+    } else if (c.from < pos && c.to > pos) {
+      return c.from + delta + c.insert.length;
+    } else if (c.from === pos && c.to > pos) {
+      return c.from + delta;
+    }
+  }
+  return pos + delta;
+}
+
+function removalPlan(text: string, selStart: number, selEnd: number, existing: MarkSpan, kind: MarkKind): MarkPlan {
+  const rs = byteToUtf16(text, existing.raw_start);
+  const cs = byteToUtf16(text, existing.start);
+  const ce = byteToUtf16(text, existing.end);
+  const re = byteToUtf16(text, existing.raw_end);
+  const openRaw = text.slice(rs, cs);
+  const closeRaw = text.slice(ce, re);
+  let openLen = openRaw.length;
+  let closeLen = closeRaw.length;
+  if ((kind === "bold" || kind === "italic") && openRaw === "***" && closeRaw === "***") {
+    // ***both***: removing bold leaves *italic*, removing italic leaves **bold**.
+    openLen = kind === "bold" ? 2 : 1;
+    closeLen = kind === "bold" ? 2 : 1;
+  }
+  const changes: MarkChange[] = [];
+  if (openLen > 0) changes.push({ from: rs, to: rs + openLen, insert: "" });
+  if (closeLen > 0) changes.push({ from: re - closeLen, to: re, insert: "" });
+  return { changes, selStart: mapPosition(selStart, changes), selEnd: mapPosition(selEnd, changes) };
+}
+
+/**
+ * Plan a toggle of `kind` over a UTF-16 selection: remove the covering mark,
+ * recolour it, or wrap the selection in fresh syntax. Pure — callers apply the
+ * returned changes to either a textarea string or a CodeMirror transaction.
+ */
+export function planToggleMark(
+  text: string,
+  selStart: number,
+  selEnd: number,
+  kind: MarkKind,
+  color?: string | null,
+): MarkPlan | null {
+  if (selStart > selEnd || selEnd > text.length) return null;
+  if (kind === "link" || kind === "wikilink" || kind === "embed") return null;
+  const removeOnly = color === "none";
+  let normColor: string | null = null;
+  if (kind === "highlight" || kind === "color") {
+    if (!removeOnly) {
+      if (color == null) {
+        if (kind === "color") return null;
+        normColor = null;
+      } else {
+        normColor = normalizeColor(color);
+        if (!normColor) return null;
+      }
+    }
+  }
+  const marks = parseMarks(text);
+  const startByte = utf16ToByte(text, selStart);
+  const endByte = utf16ToByte(text, selEnd);
+  let existing: MarkSpan | null = null;
+  for (const m of marks) {
+    if (m.kind !== kind) continue;
+    if (m.start <= startByte && m.end >= endByte) {
+      if (!existing || m.raw_end - m.raw_start < existing.raw_end - existing.raw_start) existing = m;
+    }
+  }
+  if (!existing && selEnd > selStart) {
+    for (const m of marks) {
+      if (m.kind !== kind) continue;
+      if (m.raw_start >= startByte && m.raw_end <= endByte) {
+        if (!existing || m.raw_end - m.raw_start < existing.raw_end - existing.raw_start) existing = m;
+      }
+    }
+  }
+  if (existing) {
+    if (removeOnly) return removalPlan(text, selStart, selEnd, existing, kind);
+    let remove = false;
+    if (kind === "highlight") {
+      remove = (existing.color ?? "amber") === (normColor ?? "amber");
+    } else if (kind === "color") {
+      remove = existing.color === normColor;
+    } else {
+      remove = true;
+    }
+    if (remove) return removalPlan(text, selStart, selEnd, existing, kind);
+    const rs = byteToUtf16(text, existing.raw_start);
+    const cs = byteToUtf16(text, existing.start);
+    const ce = byteToUtf16(text, existing.end);
+    const re = byteToUtf16(text, existing.raw_end);
+    const content = text.slice(cs, ce);
+    const { open, close } = wrapSyntaxFor(content, kind, normColor);
+    const changes: MarkChange[] = [
+      { from: rs, to: cs, insert: open },
+      { from: ce, to: re, insert: close },
+    ];
+    return { changes, selStart: mapPosition(selStart, changes), selEnd: mapPosition(selEnd, changes) };
+  }
+  if (removeOnly) return null;
+  if (selStart === selEnd) {
+    if (kind === "highlight" || kind === "color") return null;
+    const { open, close } = wrapSyntaxFor("", kind, null);
+    const before = text.slice(Math.max(0, selStart - open.length), selStart);
+    const after = text.slice(selStart, Math.min(text.length, selStart + close.length));
+    const italicOnBold =
+      kind === "italic" &&
+      text.slice(Math.max(0, selStart - 2), selStart) === "**" &&
+      text.slice(selStart, Math.min(text.length, selStart + 2)) === "**";
+    if (before === open && after === close && !italicOnBold) {
+      const changes: MarkChange[] = [
+        { from: selStart - open.length, to: selStart, insert: "" },
+        { from: selStart, to: selStart + close.length, insert: "" },
+      ];
+      return { changes, selStart: selStart - open.length, selEnd: selStart - open.length };
+    }
+    const changes: MarkChange[] = [{ from: selStart, to: selStart, insert: open + close }];
+    const caret = selStart + open.length;
+    return { changes, selStart: caret, selEnd: caret };
+  }
+  const selected = text.slice(selStart, selEnd);
+  const { open, close, pad } = wrapSyntaxFor(selected, kind, normColor);
+  const changes: MarkChange[] = [
+    { from: selStart, to: selStart, insert: open + pad },
+    { from: selEnd, to: selEnd, insert: pad + close },
+  ];
+  const innerStart = selStart + open.length + pad.length;
+  return { changes, selStart: innerStart, selEnd: innerStart + selected.length };
+}
+
+/** Plan wrapping or re-targeting a Markdown link over a UTF-16 selection. */
+export function planApplyLink(text: string, selStart: number, selEnd: number, url: string): MarkPlan | null {
+  const u = url.trim();
+  if (selStart >= selEnd || !u) return null;
+  const startByte = utf16ToByte(text, selStart);
+  const endByte = utf16ToByte(text, selEnd);
+  const existing = coveringMark(text, startByte, endByte, "link");
+  const selLen = selEnd - selStart;
+  if (existing) {
+    const rs = byteToUtf16(text, existing.raw_start);
+    const re = byteToUtf16(text, existing.raw_end);
+    const cs = byteToUtf16(text, existing.start);
+    const ce = byteToUtf16(text, existing.end);
+    const content = text.slice(cs, ce);
+    const changes: MarkChange[] = [{ from: rs, to: re, insert: `[${content}](${u})` }];
+    const newSelStart = rs + 1 + (selStart - cs);
+    return { changes, selStart: newSelStart, selEnd: newSelStart + selLen };
+  }
+  const selected = text.slice(selStart, selEnd);
+  const changes: MarkChange[] = [{ from: selStart, to: selEnd, insert: `[${selected}](${u})` }];
+  return { changes, selStart: selStart + 1, selEnd: selStart + 1 + selLen };
+}
+
+/** Plan wrapping a selection as `[[target]]` / `[[target|label]]`. */
+export function planApplyWikilink(text: string, selStart: number, selEnd: number, target: string): MarkPlan | null {
+  const t = target.trim();
+  if (selStart >= selEnd || !t) return null;
+  const selected = text.slice(selStart, selEnd);
+  const labeled = selected.trim() !== t;
+  const wrapped = labeled ? `[[${t}|${selected}]]` : `[[${t}]]`;
+  const labelStart = selStart + 2 + (labeled ? t.length + 1 : 0);
+  return {
+    changes: [{ from: selStart, to: selEnd, insert: wrapped }],
+    selStart: labelStart,
+    selEnd: labelStart + selected.length,
+  };
+}
+
+/** Remove every mark that covers the selection (link included), one undoable step. */
+export function planClearMarks(text: string, selStart: number, selEnd: number): MarkPlan | null {
+  if (selStart >= selEnd) return null;
+  let cur = text;
+  let s = selStart;
+  let e = selEnd;
+  let changed = false;
+  for (let pass = 0; pass < 10; pass++) {
+    const active = activeMarksAt(cur, s, e);
+    const kinds: MarkKind[] = ["code", "highlight", "color", "link", "bold", "italic", "strikethrough", "underline"];
+    const kind = kinds.find((k) => {
+      if (k === "bold") return active.bold;
+      if (k === "italic") return active.italic;
+      if (k === "strikethrough") return active.strikethrough;
+      if (k === "underline") return active.underline;
+      if (k === "code") return active.code;
+      if (k === "highlight") return active.highlight !== null;
+      if (k === "color") return active.color !== null;
+      return active.link;
+    });
+    if (!kind) break;
+    if (kind === "link") {
+      const plan = removeLinkPlan(cur, s, e);
+      if (!plan) break;
+      cur = applyChanges(cur, plan.changes);
+      s = plan.selStart;
+      e = plan.selEnd;
+      changed = true;
+      continue;
+    }
+    const plan = planToggleMark(cur, s, e, kind, "none");
+    if (!plan) break;
+    cur = applyChanges(cur, plan.changes);
+    s = plan.selStart;
+    e = plan.selEnd;
+    changed = true;
+  }
+  if (!changed) return null;
+  return {
+    changes: [{ from: 0, to: text.length, insert: cur }],
+    selStart: s,
+    selEnd: e,
+  };
+}
+
+function removeLinkPlan(text: string, selStart: number, selEnd: number): MarkPlan | null {
+  const existing = coveringMark(text, utf16ToByte(text, selStart), utf16ToByte(text, selEnd), "link");
+  if (!existing) return null;
+  const rs = byteToUtf16(text, existing.raw_start);
+  const re = byteToUtf16(text, existing.raw_end);
+  const cs = byteToUtf16(text, existing.start);
+  const ce = byteToUtf16(text, existing.end);
+  const content = text.slice(cs, ce);
+  const changes: MarkChange[] = [{ from: rs, to: re, insert: content }];
+  return { changes, selStart: mapPosition(selStart, changes), selEnd: mapPosition(selEnd, changes) };
+}
+
+/** Active marks covering a selection, for the toolbar's pressed state. */
+export function activeMarksAt(text: string, selStart: number, selEnd: number): MarkActive {
+  const a = Math.max(0, Math.min(selStart, text.length));
+  const b = Math.max(a, Math.min(selEnd, text.length));
+  const startByte = utf16ToByte(text, a);
+  const endByte = utf16ToByte(text, b);
+  const active: MarkActive = {
+    bold: false,
+    italic: false,
+    strikethrough: false,
+    underline: false,
+    code: false,
+    link: false,
+    highlight: null,
+    color: null,
+    linkUrl: null,
+  };
+  let bestHl: MarkSpan | null = null;
+  let bestFg: MarkSpan | null = null;
+  for (const m of parseMarks(text)) {
+    const contentCovers = m.start <= startByte && m.end >= endByte && (b > a || (startByte >= m.start && startByte <= m.end));
+    const rawCovers = b > a && m.raw_start >= startByte && m.raw_end <= endByte;
+    if (!contentCovers && !rawCovers) continue;
+    switch (m.kind) {
+      case "bold":
+        active.bold = true;
+        break;
+      case "italic":
+        active.italic = true;
+        break;
+      case "strikethrough":
+        active.strikethrough = true;
+        break;
+      case "underline":
+        active.underline = true;
+        break;
+      case "code":
+        active.code = true;
+        break;
+      case "link":
+        active.link = true;
+        active.linkUrl = m.target ?? null;
+        break;
+      case "highlight":
+        if (!bestHl || m.raw_end - m.raw_start < bestHl.raw_end - bestHl.raw_start) bestHl = m;
+        break;
+      case "color":
+        if (!bestFg || m.raw_end - m.raw_start < bestFg.raw_end - bestFg.raw_start) bestFg = m;
+        break;
+    }
+  }
+  if (bestHl) active.highlight = bestHl.color ?? "amber";
+  if (bestFg) active.color = bestFg.color ?? null;
+  return active;
+}
+
 /**
  * Toggle a mark over a UTF-16 selection. If a mark of the same kind already
  * covers the selection it is removed (or recoloured for highlight/colour);
@@ -665,67 +1085,16 @@ export function toggleMarkAt(
   kind: MarkKind,
   color?: string | null,
 ): LocalEdit | null {
-  if (selStart >= selEnd) return null;
-  if (kind === "link" || kind === "wikilink" || kind === "embed") return null;
-  const startByte = utf16ToByte(text, selStart);
-  const endByte = utf16ToByte(text, selEnd);
-  const normColor = kind === "highlight" || kind === "color" ? normalizeColor(color ?? "") : null;
-  if ((kind === "highlight" && color) || kind === "color") {
-    if (!normColor) return null;
-  }
-  const existing = coveringMark(text, startByte, endByte, kind);
-  const selLen = selEnd - selStart;
-  if (existing) {
-    const rawStartU16 = byteToUtf16(text, existing.raw_start);
-    const rawEndU16 = byteToUtf16(text, existing.raw_end);
-    const contentStartU16 = byteToUtf16(text, existing.start);
-    const contentEndU16 = byteToUtf16(text, existing.end);
-    const content = text.slice(contentStartU16, contentEndU16);
-    const sameColor = (existing.color ?? null) === normColor;
-    if (kind === "bold" || kind === "italic" || kind === "code" || sameColor) {
-      const newText = text.slice(0, rawStartU16) + content + text.slice(rawEndU16);
-      const newStartByte = existing.raw_start + (startByte - existing.start);
-      const newEndByte = existing.raw_start + (endByte - existing.start);
-      return {
-        text: newText,
-        selStart: byteToUtf16(newText, newStartByte),
-        selEnd: byteToUtf16(newText, newEndByte),
-      };
-    }
-    const { open, close, pad } = wrapSyntaxFor(content, kind, normColor);
-    const newText = text.slice(0, rawStartU16) + open + pad + content + pad + close + text.slice(rawEndU16);
-    const openU16 = open.length + pad.length;
-    const innerStart = rawStartU16 + openU16;
-    const newSelStart = innerStart + (selStart - contentStartU16);
-    return { text: newText, selStart: newSelStart, selEnd: newSelStart + selLen };
-  }
-  const selected = text.slice(selStart, selEnd);
-  const { open, close, pad } = wrapSyntaxFor(selected, kind, normColor);
-  const newText = text.slice(0, selStart) + open + pad + selected + pad + close + text.slice(selEnd);
-  const innerStart = selStart + open.length + pad.length;
-  return { text: newText, selStart: innerStart, selEnd: innerStart + selLen };
+  const plan = planToggleMark(text, selStart, selEnd, kind, color);
+  if (!plan) return null;
+  return { text: applyChanges(text, plan.changes), selStart: plan.selStart, selEnd: plan.selEnd };
 }
 
 /** Wrap or re-target a Markdown link over a UTF-16 selection. */
 export function applyLinkAt(text: string, selStart: number, selEnd: number, url: string): LocalEdit | null {
-  if (selStart >= selEnd || !url.trim()) return null;
-  const startByte = utf16ToByte(text, selStart);
-  const endByte = utf16ToByte(text, selEnd);
-  const existing = coveringMark(text, startByte, endByte, "link");
-  const selLen = selEnd - selStart;
-  if (existing) {
-    const rawStartU16 = byteToUtf16(text, existing.raw_start);
-    const rawEndU16 = byteToUtf16(text, existing.raw_end);
-    const contentStartU16 = byteToUtf16(text, existing.start);
-    const contentEndU16 = byteToUtf16(text, existing.end);
-    const content = text.slice(contentStartU16, contentEndU16);
-    const newText = text.slice(0, rawStartU16) + `[${content}](${url.trim()})` + text.slice(rawEndU16);
-    const newSelStart = rawStartU16 + 1 + (selStart - contentStartU16);
-    return { text: newText, selStart: newSelStart, selEnd: newSelStart + selLen };
-  }
-  const selected = text.slice(selStart, selEnd);
-  const newText = text.slice(0, selStart) + `[${selected}](${url.trim()})` + text.slice(selEnd);
-  return { text: newText, selStart: selStart + 1, selEnd: selStart + 1 + selLen };
+  const plan = planApplyLink(text, selStart, selEnd, url);
+  if (!plan) return null;
+  return { text: applyChanges(text, plan.changes), selStart: plan.selStart, selEnd: plan.selEnd };
 }
 
 /** URL of an existing link mark covering the selection, if any. */
