@@ -70,7 +70,7 @@ html[data-zoom="125"] .about-name { transform: translateY(.183em); }
 .ts-actions { padding-top: 2.5px; }
 
 /* ── 4/6/8 gap rhythm ───────────────────────────────────────────────────── */
-.tab { gap: 6px; }
+.tab { gap: 6px; flex-shrink: 0; }
 .sync-pill { gap: 6px; }
 .t-eyebrow { gap: 6px; }
 .chip { gap: 6px; }
