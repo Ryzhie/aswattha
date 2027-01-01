@@ -25,7 +25,9 @@ import { VoiceSurface } from "../voice/VoiceSurface";
 import { ConceptLine } from "../components/ConceptLine";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
-import { Button } from "../ui";
+import { Button, Skeleton } from "../ui";
+import { useAfter } from "../lib/loading";
+import { peekNote, prefetchNote } from "../lib/prefetch";
 import type {
   Backlink,
   HistoryView,
@@ -237,6 +239,33 @@ function NoteRail({
   );
 }
 
+// Under 150 ms this shows nothing; past that it holds the stream's shape and
+// says what it is doing, so opening a stream is never a dead blank frame.
+function NoteOpening({ voiceOpen }: { voiceOpen: boolean }) {
+  const show = useAfter(true, 150);
+  return (
+    <div className={`note-wrap${voiceOpen ? " is-voice" : ""}`} data-testid="note-opening">
+      {show && (
+        <div className="note-opening">
+          <div className="ss-head">
+            <Skeleton w={140} h={11} />
+            <Skeleton w="52%" h={34} />
+            <Skeleton w={260} h={13} />
+          </div>
+          <div className="ss-prose">
+            {["94%", "86%", "78%", "90%", "58%"].map((w, i) => (
+              <Skeleton key={i} w={w} h={14} />
+            ))}
+          </div>
+          <div className="wait-note" role="status">
+            Opening the stream…
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function NoteEditor({ noteId, active }: { noteId: string; active: boolean }) {
   const app = useApp();
   const w12 = useW12();
@@ -277,38 +306,44 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const graphTimer = useRef<number | null>(null);
   const saveNowRef = useRef<() => Promise<boolean>>(async () => true);
 
-  // Load the note + history whenever the note id changes.
+  // Load the note + history whenever the note id changes. A note the pointer
+  // already touched is in the prefetch cache: it paints on the first frame,
+  // then a fresh read validates behind it while the editor stays composed.
   useEffect(() => {
     let cancelled = false;
-    setLoaded(false);
     setError(null);
     if (graphTimer.current) {
       window.clearTimeout(graphTimer.current);
       graphTimer.current = null;
     }
+    const apply = (read: NoteRead, hist: HistoryView) => {
+      setMeta(read.note);
+      setTitle(read.note.title);
+      setBacklinks(read.backlinks);
+      setLinks(read.links);
+      setHistory(hist);
+      setMarkdown(read.markdown);
+      latestBody.current = read.markdown;
+      dirtyRef.current = false;
+      setDirty(false);
+      setSaving(false);
+      setSaveFailed(false);
+      setSavedAt(Date.now());
+      setLoaded(true);
+      if (read.note.title === "Untitled") {
+        requestAnimationFrame(() => titleRef.current?.select());
+      }
+    };
+    const cached = peekNote(noteId);
+    if (cached) apply(cached.read, cached.history);
+    else setLoaded(false);
     (async () => {
       try {
-        const [read, hist] = await Promise.all([
-          appRef.current.backend.readNote(noteId),
-          appRef.current.backend.history(noteId),
-        ]);
+        const entry = await prefetchNote(appRef.current.backend, noteId);
         if (cancelled) return;
-        setMeta(read.note);
-        setTitle(read.note.title);
-        setBacklinks(read.backlinks);
-        setLinks(read.links);
-        setHistory(hist);
-        setMarkdown(read.markdown);
-        latestBody.current = read.markdown;
-        dirtyRef.current = false;
-        setDirty(false);
-        setSaving(false);
-        setSaveFailed(false);
-        setSavedAt(Date.now());
-        setLoaded(true);
-        if (read.note.title === "Untitled") {
-          requestAnimationFrame(() => titleRef.current?.select());
-        }
+        if (!entry) throw new Error("note not found");
+        if (cached && dirtyRef.current) return;
+        apply(entry.read, entry.history);
       } catch (e) {
         if (!cancelled) setError(String(e));
       }
@@ -772,11 +807,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   }
 
   if (!loaded || !meta) {
-    return (
-      <div className={`note-wrap${voiceOpen ? " is-voice" : ""}`}>
-        <div className="t-mono faint">opening stream…</div>
-      </div>
-    );
+    return <NoteOpening voiceOpen={voiceOpen} />;
   }
 
   const crumbs = breadcrumbOf(meta.path);

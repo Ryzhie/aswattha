@@ -6,9 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { errorText, fmtAgo, fmtDue, fmtNum, GrowthChart, masteryLabel, MasteryRing, useLoader } from "../library/ui";
 import { Icon } from "../lib/icons";
 import { Button, Chip, EmptyState, ErrorState, IconButton, PageHead, Seg } from "../ui";
-import type { FrequencyBand, LexiconGraph, LexiconGraphEdge, LexiconGraphNode, Mastery, Pos, WordCard, WordSummary } from "../lib/types";
+import type { FrequencyBand, LexiconGraph, LexiconOverview, LexiconGraphEdge, LexiconGraphNode, Mastery, Pos, WordCard, WordSummary } from "../lib/types";
 import { BAND_HINT, BAND_LABEL, FREQUENCY_BANDS, bestRank, fmtRank } from "../library/frequency";
 import { useApp } from "../state/store";
+import { peekLexicon } from "../lib/prefetch";
+import { useAfter } from "../lib/loading";
+import { ScreenSkeleton } from "../components/ScreenSkeleton";
 
 const MASTERY_ORDER: Mastery[] = ["owned", "used", "recognised", "looked_up", "seen"];
 const MASTERY_COLOR: Record<Mastery, string> = {
@@ -46,9 +49,23 @@ function nextStep(w: WordSummary): string {
   }
 }
 
+// Under 150 ms nothing; past that the lexicon's shape and one quiet line.
+function LexiconOpening() {
+  const show = useAfter(true, 150);
+  if (!show) return <div className="lexicon" />;
+  return (
+    <div className="lexicon lex-opening" data-testid="lexicon-opening">
+      <ScreenSkeleton kind="lexicon" />
+      <div className="wait-note lex-opening-note" role="status">
+        Gathering the words you think with…
+      </div>
+    </div>
+  );
+}
+
 export function Lexicon({ active }: { active: boolean }) {
   const app = useApp();
-  const overview = useLoader(() => app.backend.lexiconOverview(), [app.vault?.path]);
+  const overview = useLoader(() => app.backend.lexiconOverview(), [app.vault?.path], () => peekLexicon<LexiconOverview>());
   const [tab, setTab] = useState<Tab>("words");
   const graphLoader = useLoader<LexiconGraph | null>(
     () => (tab === "links" ? app.backend.lexiconGraph() : Promise.resolve(null)),
@@ -309,6 +326,8 @@ export function Lexicon({ active }: { active: boolean }) {
     setMasteryFilter("all");
     setShowIgnored(false);
   };
+
+  if (overview.loading && !data) return <LexiconOpening />;
 
   return (
     <div className="lexicon">

@@ -1,0 +1,303 @@
+/* W78 — loading: the launch screen, the surface skeletons, the quiet
+   "still working" line, and the named progress meters. Nothing here spins:
+   a hairline moves, shapes hold the layout, words say what is happening. */
+
+/* ── Launch screen ──────────────────────────────────────────────────────── */
+
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg-0);
+  color: var(--ink);
+  z-index: 60;
+}
+
+.boot-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding-bottom: 6vh;
+  /* A boot that finishes inside 200 ms never reveals the launch screen. */
+  opacity: 0;
+  animation: bootReveal 260ms var(--ease) 200ms both;
+}
+
+@keyframes bootReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.boot-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.boot-brand .brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+
+.boot-word {
+  font: 400 32px/1 var(--font-poster);
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.boot-hair {
+  position: relative;
+  width: 168px;
+  height: 1px;
+  margin-top: 26px;
+  background: var(--edge);
+  overflow: hidden;
+}
+
+.boot-hair i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 1px;
+  width: 38%;
+  background: var(--accent-hi);
+  transition: width 220ms var(--ease);
+}
+
+.boot-hair:not([data-determinate="true"]) i {
+  width: 38%;
+  animation: bootHair 1.9s var(--ease) infinite;
+}
+
+@keyframes bootHair {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.boot-hair[data-determinate="true"] i {
+  animation: none;
+}
+
+.boot-stage {
+  margin-top: 14px;
+  font: 500 var(--fs-mono) / 1.4 var(--font-mono);
+  color: var(--dim);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-reduced="1"] .boot-hair i,
+html[data-reduced="1"] .boot-inner {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-hair i {
+    animation: none;
+  }
+  .boot-inner {
+    animation-delay: 0ms;
+  }
+}
+
+/* ── Surface skeletons ──────────────────────────────────────────────────── */
+
+.ss {
+  position: relative;
+  height: 100%;
+  padding: 40px 48px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.ss-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+}
+
+.ss-float {
+  position: absolute;
+  top: 40px;
+  left: 48px;
+}
+
+.ss-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 28px 24px;
+  margin-top: 40px;
+}
+
+.ss-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ss-home-grid {
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+.ss-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 40px;
+  max-width: 820px;
+}
+
+.ss-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--edge-soft);
+}
+
+.ss-row:first-child {
+  border-top: 0;
+}
+
+.ss-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 44px;
+  max-width: 680px;
+}
+
+.ss-field {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 55% at 50% 46%, var(--accent-bloom), transparent 70%),
+    var(--bg-0);
+  opacity: 0.7;
+}
+
+.ss-cards {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+/* ── Named progress: in-place, honest, quiet ────────────────────────────── */
+
+.wait-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 var(--fs-meta) / 1.4 var(--font-sans);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.wait-line[data-tone="still"] {
+  color: var(--ink-2);
+}
+
+.wait-line .wait-bar {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 60px;
+  max-width: 180px;
+  height: 1px;
+  background: var(--edge);
+  overflow: hidden;
+}
+
+.wait-line .wait-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 36%;
+  background: var(--accent-hi);
+  animation: bootHair 1.9s var(--ease) infinite;
+}
+
+.wait-line .wait-bar[data-determinate="true"] i {
+  animation: none;
+  transition: width 200ms var(--ease);
+}
+
+.wait-note {
+  font: 500 var(--fs-meta) / 1.4 var(--font-sans);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.wait-note[data-tone="still"] {
+  color: var(--ink-2);
+}
+
+/* ── In-surface opening states ──────────────────────────────────────────── */
+
+.note-opening {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-top: 28px;
+}
+
+.note-opening .wait-note {
+  margin-top: 28px;
+}
+
+.book-opening {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.book-page-sk {
+  width: min(560px, 70vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 40px 44px;
+  border-radius: var(--r-lg);
+  background: var(--panel-solid);
+  border: 1px solid var(--edge);
+}
+
+.lib-opening,
+.lex-opening {
+  position: relative;
+}
+
+.lib-opening-note,
+.lex-opening-note {
+  position: absolute;
+  left: 48px;
+  bottom: 28px;
+}
+
+.lex-opening-note {
+  bottom: 24px;
+}
+
+.lex-icon {
+  display: none;
+}

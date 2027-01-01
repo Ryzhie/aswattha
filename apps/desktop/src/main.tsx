@@ -27,6 +27,7 @@ import "./styles/folder-index.css";
 import "./styles/botanical.css";
 import "./styles/update.css";
 import "./styles/window-glass.css";
+import "./styles/loading.css";
 import { AppProvider } from "./state/store";
 
 const syncHidden = () => {

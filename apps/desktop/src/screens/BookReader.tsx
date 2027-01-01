@@ -12,6 +12,8 @@ import { Icon } from "../lib/icons";
 import { errorText as errText } from "../library/ui";
 import type { BookChapter, BookHighlight, BookRead } from "../lib/types";
 import { useApp } from "../state/store";
+import { Skeleton } from "../ui";
+import { useAfter } from "../lib/loading";
 
 const COLOR_HUE: Record<string, string> = {
   yellow: "var(--amber)",
@@ -42,6 +44,29 @@ export interface BookReaderFocus {
   highlightId?: number | null;
   location?: string | null;
   nonce?: number;
+}
+
+// Under 150 ms this shows nothing; past that it holds a page of the book
+// that is coming and names the wait.
+function BookOpening() {
+  const show = useAfter(true, 150);
+  return (
+    <div className="br br-center" data-testid="book-reader">
+      {show && (
+        <div className="book-opening">
+          <div className="book-page-sk">
+            <Skeleton w={120} h={11} />
+            {["86%", "94%", "72%", "88%", "64%", "90%", "70%"].map((w, i) => (
+              <Skeleton key={i} w={w} h={14} />
+            ))}
+          </div>
+          <div className="wait-note" role="status">
+            Opening the book…
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function BookReader({
@@ -382,11 +407,7 @@ export function BookReader({
   ) : undefined;
 
   if (loading) {
-    return (
-      <div className="br br-center" data-testid="book-reader">
-        <div className="br-note">Opening the book…</div>
-      </div>
-    );
+    return <BookOpening />;
   }
 
   if (error || !read) {

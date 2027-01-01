@@ -17,6 +17,9 @@ import { Button, Chip, EmptyState, Seg } from "../ui";
 import { StatLine } from "../components/Undertone";
 import { OpenBookPlate, PlateFigure } from "../ui/botanical";
 import { fmt } from "../lib/format";
+import { useAfter } from "../lib/loading";
+import { peekLibrary } from "../lib/prefetch";
+import { ScreenSkeleton } from "../components/ScreenSkeleton";
 import "../styles/books.css";
 
 function errText(e: unknown): string {
@@ -45,6 +48,20 @@ const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: "recent", label: "Last read" },
   { value: "year", label: "Year" },
 ];
+
+// A library that takes longer than a blink holds its grid shape and says so.
+function LibraryOpening() {
+  const show = useAfter(true, 150);
+  if (!show) return null;
+  return (
+    <div className="lib-opening" data-testid="library-opening">
+      <ScreenSkeleton kind="library" />
+      <div className="wait-note lib-opening-note" role="status">
+        Opening the library…
+      </div>
+    </div>
+  );
+}
 
 export function Library({ active }: { active: boolean }) {
   const app = useApp();
@@ -101,7 +118,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
   const [cancelling, setCancelling] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const [view, setView] = useState<BookLibraryView | null>(null);
+  const [view, setView] = useState<BookLibraryView | null>(() => peekLibrary());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [newCollection, setNewCollection] = useState(false);
@@ -709,7 +726,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
             )}
 
             {loading && !view ? (
-              <div className="lib-loading">Opening the library…</div>
+              <LibraryOpening />
             ) : (stats?.books ?? 0) === 0 ? (
               <EmptyState
                 className="bk-empty"

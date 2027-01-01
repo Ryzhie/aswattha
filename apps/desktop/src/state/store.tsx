@@ -11,7 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import type { BoardSummary } from "../canvas/model";
-import { loadBackend } from "../lib/backend";
+import { isTauri, loadBackend } from "../lib/backend";
+import type { BootProgress } from "../components/BootScreen";
 import { folderOf, noteSlug } from "../lib/format";
 import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraphModel";
 import {
@@ -194,6 +195,8 @@ export interface NoteStatus {
 interface AppStore {
   backend: Backend;
   booting: boolean;
+  /** What the vault is doing while it opens (index rebuild progress). */
+  bootProgress: BootProgress | null;
   vault: VaultInfo | null;
   bootError: string | null;
   recentVaults: string[];
@@ -470,6 +473,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const runtime = runtimeRef.current;
   const publishedRef = useRef<AppStore | null>(null);
   const [booting, setBooting] = useState(true);
+  const [bootProgress, setBootProgress] = useState<BootProgress | null>(null);
   const [vault, setVault] = useState<VaultInfo | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [recentVaults, setRecentVaults] = useState<string[]>([]);
@@ -840,6 +844,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [backend, refreshBoards],
   );
 
+  // The desktop shell reports what opening the vault is doing — a cold index
+  // rebuild names its count on the launch screen instead of freezing.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | null = null;
+    let gone = false;
+    (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        const off = await listen<BootProgress>("vault-progress", (ev) => {
+          const p = ev.payload;
+          if (!p.kind || p.kind === "open") setBootProgress(p);
+        });
+        if (gone) off();
+        else unlisten = off;
+      } catch {
+        /* no event bridge (browser demo) */
+      }
+    })();
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -861,7 +890,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           toast(`Could not start: ${String(e)}`, "error");
         }
       } finally {
-        if (!cancelled) setBooting(false);
+        if (!cancelled) {
+          setBooting(false);
+          setBootProgress(null);
+        }
       }
     })();
     return () => {
@@ -1953,6 +1985,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value: AppStore = {
     backend,
     booting,
+    bootProgress,
     vault,
     bootError,
     recentVaults,

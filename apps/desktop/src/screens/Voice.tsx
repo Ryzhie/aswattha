@@ -10,6 +10,8 @@ import { fmtReadingTime } from "../lib/voice";
 import { Button, EmptyState, PageHead, Skeleton } from "../ui";
 import { errorText, fmtNum, useLoader } from "../library/ui";
 import { useApp } from "../state/store";
+import { peekVoice } from "../lib/prefetch";
+import { useAfter } from "../lib/loading";
 import {
   ConnectivesBlock,
   HedgingBlock,
@@ -67,9 +69,29 @@ function jumpToBlockInNote(noteId: string, blockId: string, open: (id: string) =
   attempt += 1;
 }
 
+// Under 150 ms nothing; past that the page's shape and one quiet line.
+function VoiceOpening() {
+  const show = useAfter(true, 150);
+  if (!show) return <div className="voice-page" />;
+  return (
+    <div className="voice-page">
+      <div className="vp-page-wrap" aria-busy="true" data-testid="voice-opening">
+        <Skeleton w={220} h={28} />
+        <div className="vp-page-skel">
+          <Skeleton h={184} r="lg" />
+          <Skeleton h={160} r="lg" />
+        </div>
+        <div className="wait-note" role="status">
+          Reading how the vault sounds…
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Voice({ active }: { active: boolean }) {
   const app = useApp();
-  const loader = useLoader<VaultVoice>(() => app.backend.voiceVault(), [app.vault?.path]);
+  const loader = useLoader<VaultVoice>(() => app.backend.voiceVault(), [app.vault?.path], () => peekVoice<VaultVoice>());
   const wasActive = useRef(false);
 
   useEffect(() => {
@@ -84,19 +106,7 @@ export function Voice({ active }: { active: boolean }) {
 
   const data = loader.data;
 
-  if (loader.loading && !data) {
-    return (
-      <div className="voice-page">
-        <div className="vp-page-wrap" aria-busy="true">
-          <Skeleton w={220} h={28} />
-          <div className="vp-page-skel">
-            <Skeleton h={184} r="lg" />
-            <Skeleton h={160} r="lg" />
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (loader.loading && !data) return <VoiceOpening />;
   if (loader.error) {
     return (
       <div className="voice-page">

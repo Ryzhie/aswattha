@@ -6,16 +6,65 @@
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <title>Aswattha</title>
+    <script>
+      // Paint the saved theme on the very first frame — no dark-to-paper flash.
+      (function () {
+        try {
+          var mode = localStorage.getItem("aswattha.themeMode");
+          var saved = localStorage.getItem("aswattha.theme");
+          var theme =
+            mode === "auto"
+              ? window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "day"
+                : "night"
+              : mode === "day" || mode === "night"
+                ? mode
+                : saved === "day"
+                  ? "day"
+                  : "night";
+          document.documentElement.dataset.theme = theme;
+        } catch (e) {}
+      })();
+    </script>
     <style>
-      html, body { margin: 0; height: 100%; background: #07070c; color: #c9cddc; }
+      html, body { margin: 0; height: 100%; background: #070707; color: #c9cddc; }
+      html[data-theme="day"] { background: #f9f6ef; color: #2c2822; }
       #root { height: 100%; }
-      .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #07070c; }
-      .boot-splash span { display: inline-flex; align-items: center; gap: 9px; font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; color: #9aa0b4; }
-      .boot-splash i { width: 18px; height: 18px; background: url("/favicon.png") center / contain no-repeat; }
+      .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: inherit; }
+      .boot-inner { display: flex; flex-direction: column; align-items: center; padding-bottom: 6vh; opacity: 0; animation: bootReveal 260ms cubic-bezier(.22,1,.36,1) 200ms both; }
+      @keyframes bootReveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      .boot-brand { display: flex; align-items: center; gap: 14px; }
+      .boot-mark { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #a3a8ff; background: linear-gradient(160deg, rgba(124,131,255,.14), transparent 86%); border: 1px solid rgba(124,131,255,.4); }
+      html[data-theme="day"] .boot-mark { color: #5a5fc4; background: linear-gradient(160deg, rgba(80,86,200,.1), transparent 86%); border-color: rgba(80,86,200,.36); }
+      .boot-word { font: 400 32px/1 "Basteleur", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: .01em; }
+      .boot-hair { position: relative; width: 168px; height: 1px; margin-top: 26px; background: rgba(255,255,255,.14); overflow: hidden; }
+      html[data-theme="day"] .boot-hair { background: rgba(60,50,30,.16); }
+      .boot-hair i { position: absolute; top: 0; left: 0; height: 1px; width: 38%; background: #a3a8ff; animation: bootHair 1.9s cubic-bezier(.22,1,.36,1) infinite; }
+      html[data-theme="day"] .boot-hair i { background: #5a5fc4; }
+      @keyframes bootHair { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
+      .boot-stage { margin-top: 14px; font: 500 12px/1.4 "JetBrains Mono", ui-monospace, monospace; color: #8b8fa3; letter-spacing: .01em; }
+      html[data-theme="day"] .boot-stage { color: #6b6355; }
+      @media (prefers-reduced-motion: reduce) { .boot-inner { animation-delay: 0ms; } .boot-hair i { animation: none; } }
     </style>
   </head>
   <body>
-    <div id="root"><div class="boot-splash"><span><i></i>opening vault…</span></div></div>
+    <div id="root">
+      <div class="boot-splash" role="status" aria-live="polite">
+        <div class="boot-inner">
+          <span class="boot-brand">
+            <span class="boot-mark" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="20" height="20" fill="none" aria-hidden="true">
+                <circle cx="8" cy="2.9" r="1.5" fill="currentColor" />
+                <path d="M8 4.4v9.4M8 7.4 4.7 10.2M8 7.4l3.3 2.8M8 11.2l-2.1 2.3M8 11.2l2.1 2.3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="boot-word">Aswattha</span>
+          </span>
+          <span class="boot-hair" aria-hidden="true"><i></i></span>
+          <span class="boot-stage">Opening your vault</span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

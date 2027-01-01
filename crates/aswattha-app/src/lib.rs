@@ -245,6 +245,17 @@ pub struct AppSnapshot {
     pub folders: Vec<String>,
 }
 
+/// A progress report while a vault opens or its index rebuilds.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VaultProgress {
+    /// "open" while opening a vault, "reindex" for a manual rebuild.
+    pub kind: String,
+    /// "checking" | "indexing" | "reconciling" | "ready"
+    pub stage: String,
+    pub done: usize,
+    pub total: usize,
+}
+
 /// Graph + home only (the debounced post-save refresh).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GraphHome {
@@ -280,12 +291,51 @@ impl AppState {
 
     /// Open an existing vault directory and make it the active session.
     pub fn open(&self, path: &str) -> AppResult<VaultInfo> {
+        self.open_with_progress(path, None)
+    }
+
+    /// Open a vault and report what it is doing — a stale index rebuilds here,
+    /// which on a large vault after an update takes real time.
+    pub fn open_with_progress(
+        &self,
+        path: &str,
+        on_progress: Option<Arc<dyn Fn(VaultProgress) + Send + Sync>>,
+    ) -> AppResult<VaultInfo> {
         let root = expand_home(path)?;
         if !root.join(".aswattha").join("vault.json").exists() {
             return Err(AppError::NotAVault(root.display().to_string()));
         }
-        let mut vault = Vault::open(&root)?;
+        if let Some(report) = &on_progress {
+            report(VaultProgress {
+                kind: "open".into(),
+                stage: "checking".into(),
+                done: 0,
+                total: 0,
+            });
+        }
+        let mut vault = match &on_progress {
+            Some(report) => {
+                let cb = |stage: &str, done: usize, total: usize| {
+                    report(VaultProgress {
+                        kind: "open".into(),
+                        stage: stage.to_string(),
+                        done,
+                        total,
+                    });
+                };
+                Vault::open_with_progress(&root, aswattha_core::VaultOptions::default(), Some(&cb))?
+            }
+            None => Vault::open(&root)?,
+        };
         let info = vault_info(&mut vault)?;
+        if let Some(report) = &on_progress {
+            report(VaultProgress {
+                kind: "open".into(),
+                stage: "ready".into(),
+                done: info.note_count,
+                total: info.note_count,
+            });
+        }
         *self.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(vault);
         Ok(info)
     }
@@ -1124,9 +1174,26 @@ impl AppState {
     /// Rebuild the derived FTS/graph index from the vault documents and
     /// report how long it took.
     pub fn rebuild_index(&self) -> AppResult<ReindexReport> {
+        self.rebuild_index_with_progress(None)
+    }
+
+    pub fn rebuild_index_with_progress(
+        &self,
+        on_progress: Option<Arc<dyn Fn(VaultProgress) + Send + Sync>>,
+    ) -> AppResult<ReindexReport> {
+        let report = |stage: &str, done: usize, total: usize| {
+            if let Some(cb) = &on_progress {
+                cb(VaultProgress {
+                    kind: "reindex".into(),
+                    stage: stage.to_string(),
+                    done,
+                    total,
+                });
+            }
+        };
         self.with_vault(|v| {
             let started = Instant::now();
-            let notes = v.rebuild_index()?;
+            let notes = v.rebuild_index_with_progress(Some(&report))?;
             Ok(ReindexReport {
                 notes,
                 elapsed_ms: started.elapsed().as_millis() as u64,

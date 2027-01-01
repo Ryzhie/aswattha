@@ -25,6 +25,9 @@ use crate::tree::{parents_from_depths, reseed_order_keys};
 use crate::ulid::{format_rfc3339, new_prefixed, now_ms, ulid};
 
 /// Options for opening or initialising a vault.
+/// Progress reporter for an open or a rebuild: (stage, done, total).
+pub type VaultProgressFn<'a> = &'a dyn Fn(&str, usize, usize);
+
 #[derive(Debug, Clone)]
 pub struct VaultOptions {
     /// Override the derived-state directory (defaults to the per-vault state
@@ -137,6 +140,17 @@ impl Vault {
     }
 
     pub fn open_with_options(path: impl AsRef<Path>, options: VaultOptions) -> Result<Self> {
+        Self::open_with_progress(path, options, None)
+    }
+
+    /// Open a vault, reporting index rebuild progress as (done, total) notes.
+    /// A stale or post-update index rebuilds here; the callback lets the shell
+    /// name what is happening instead of freezing on a boot splash.
+    pub fn open_with_progress(
+        path: impl AsRef<Path>,
+        options: VaultOptions,
+        progress: Option<VaultProgressFn<'_>>,
+    ) -> Result<Self> {
         let root = path.as_ref().to_path_buf();
         let cfg_path = config_path(&root);
         if !cfg_path.exists() {
@@ -166,7 +180,7 @@ impl Vault {
             && vault.index.get_meta("schema_version")?.as_deref() == Some(INDEX_SCHEMA);
         let mut rebuilt = None;
         if !index_ok {
-            rebuilt = Some(vault.rebuild_index()?);
+            rebuilt = Some(vault.rebuild_index_with_progress(progress)?);
         } else {
             let docs = vault.all_doc_ids()?;
             let tombstones = vault.load_tombstones()?;
@@ -175,7 +189,7 @@ impl Vault {
                 .filter(|id| !tombstones.contains_key(*id))
                 .count();
             if live != vault.index.note_count()? {
-                rebuilt = Some(vault.rebuild_index()?);
+                rebuilt = Some(vault.rebuild_index_with_progress(progress)?);
             }
         }
         if let Some(notes) = rebuilt {
@@ -3067,6 +3081,12 @@ impl Vault {
     /// Rebuild the derived index from the vault documents. Two passes so
     /// transcluded content resolves regardless of note order.
     pub fn rebuild_index(&mut self) -> Result<usize> {
+        self.rebuild_index_with_progress(None)
+    }
+
+    /// Rebuild the index in batched transactions and report (done, total)
+    /// notes so a long cold rebuild can show honest progress.
+    pub fn rebuild_index_with_progress(&mut self, progress: Option<VaultProgressFn<'_>>) -> Result<usize> {
         self.index.reset()?;
         let tombstones = self.load_tombstones()?;
         let mut docs = Vec::new();
@@ -3080,18 +3100,38 @@ impl Vault {
             };
             docs.push(doc);
         }
-        for doc in &docs {
-            let base = self.indexed_note_base(doc)?;
-            self.index.upsert_note(&base)?;
+        let total = docs.len();
+        if let Some(report) = progress {
+            report("indexing", 0, total);
         }
-        for doc in &docs {
-            let full = self.build_indexed_note(doc)?;
-            self.index.upsert_note(&full)?;
+        // 64 notes per transaction: one fsync per batch instead of one per note.
+        const BATCH: usize = 64;
+        for chunk in docs.chunks(BATCH) {
+            let mut bases = Vec::with_capacity(chunk.len());
+            for doc in chunk {
+                bases.push(self.indexed_note_base(doc)?);
+            }
+            self.index.upsert_notes(&bases)?;
+        }
+        let mut done = 0usize;
+        for chunk in docs.chunks(BATCH) {
+            let mut full = Vec::with_capacity(chunk.len());
+            for doc in chunk {
+                full.push(self.build_indexed_note(doc)?);
+            }
+            self.index.upsert_notes(&full)?;
+            done += chunk.len();
+            if let Some(report) = progress {
+                report("indexing", done, total);
+            }
         }
         self.index.set_meta("vault_id", &self.config.vault_id)?;
         self.index.set_meta("schema_version", INDEX_SCHEMA)?;
+        if let Some(report) = progress {
+            report("linking", 0, 0);
+        }
         self.ensure_bonds()?;
-        Ok(docs.len())
+        Ok(total)
     }
 
     /// Build the full indexed note for `doc`, including live-expanded embed

@@ -21,7 +21,10 @@ import { StatusBar } from "./components/StatusBar";
 import { openSurfaceKey, SURFACES, SurfaceRail } from "./components/SurfaceRail";
 import { TAB_ICON, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
-import { BrandMark, Icon } from "./lib/icons";
+import { BootScreen } from "./components/BootScreen";
+import { ScreenSkeleton } from "./components/ScreenSkeleton";
+import { prefetchBook, prefetchLexicon, prefetchLibrary, prefetchNote, prefetchVoice } from "./lib/prefetch";
+import { Icon } from "./lib/icons";
 import { PublishDialog } from "./publish/PublishDialog";
 import { UpdateHost } from "./components/UpdateDialog";
 import { Home } from "./screens/Home";
@@ -288,10 +291,11 @@ export default function App() {
     };
   }, []);
 
-  // Warm the common next screens during idle so the first switch never
-  // suspends into a blank frame.
+  // Warm the common next screens and their data during idle so the first
+  // switch never suspends into a blank frame.
   useEffect(() => {
     if (!vault) return;
+    const backend = app.backend;
     const timers: number[] = [];
     timers.push(
       window.setTimeout(() => {
@@ -300,7 +304,10 @@ export default function App() {
         void import("./screens/Lexicon");
         void import("./screens/NoteEditor");
         void import("./screens/Board");
-      }, 900),
+        void prefetchLibrary(backend);
+        void prefetchLexicon(backend);
+        void prefetchVoice(backend);
+      }, 500),
     );
     timers.push(
       window.setTimeout(() => {
@@ -312,22 +319,69 @@ export default function App() {
         void import("./screens/Cultivate");
         void import("./screens/Practice");
         void import("./screens/FlowWizard");
-      }, 2200),
+      }, 1800),
     );
     return () => {
       for (const id of timers) window.clearTimeout(id);
     };
-  }, [vault]);
+  }, [vault, app.backend]);
+
+  // Hover or focus is intent: warm the screen a control opens before it is
+  // clicked. Capture-phase listeners cover the rail, sidebar rows and book
+  // cards without every control wiring its own prefetch.
+  useEffect(() => {
+    if (!vault) return;
+    const backend = app.backend;
+    const warm = new Map<string, () => void>([
+      ["explore", () => void import("./screens/Explore")],
+      ["library", () => {
+        void import("./screens/Library");
+        void prefetchLibrary(backend);
+      }],
+      ["lexicon", () => {
+        void import("./screens/Lexicon");
+        void prefetchLexicon(backend);
+      }],
+      ["voice", () => {
+        void import("./screens/Voice");
+        void prefetchVoice(backend);
+      }],
+      ["board", () => void import("./screens/Board")],
+      ["home", () => undefined],
+    ]);
+    const warmed = new Set<string>();
+    const onOver = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const surfaceEl = target.closest<HTMLElement>("[data-testid^='surface-']");
+      const key = surfaceEl?.dataset.testid?.replace("surface-", "");
+      if (key && warm.has(key) && !warmed.has("s:" + key)) {
+        warmed.add("s:" + key);
+        warm.get(key)!();
+      }
+      const noteRow = target.closest<HTMLElement>(".note-row[data-note-id]");
+      const noteId = noteRow?.dataset.noteId;
+      if (noteId && !warmed.has("n:" + noteId)) {
+        warmed.add("n:" + noteId);
+        void prefetchNote(backend, noteId);
+      }
+      const bookCard = target.closest<HTMLElement>("[data-testid^='book-card-']");
+      const bookId = bookCard ? Number(bookCard.dataset.testid?.match(/(\d+)$/)?.[1]) : NaN;
+      if (Number.isFinite(bookId) && !warmed.has("b:" + bookId)) {
+        warmed.add("b:" + bookId);
+        void prefetchBook(backend, bookId);
+      }
+    };
+    window.addEventListener("pointerover", onOver, true);
+    window.addEventListener("focusin", onOver, true);
+    return () => {
+      window.removeEventListener("pointerover", onOver, true);
+      window.removeEventListener("focusin", onOver, true);
+    };
+  }, [vault, app.backend]);
 
   if (booting) {
-    return (
-      <div className="boot-screen">
-        <div className="boot-mark">
-          <BrandMark size={24} />
-          opening vault…
-        </div>
-      </div>
-    );
+    return <BootScreen progress={app.bootProgress} />;
   }
 
   if (!vault) {
@@ -415,7 +469,9 @@ function NoteTab({ noteId, active }: { noteId: string; active: boolean }) {
 }
 
 function renderView(tab: Tab, active: boolean) {
-  return <Suspense fallback={null}>{renderViewInner(tab, active)}</Suspense>;
+  // A surface's chunk may suspend for a frame on first visit — it holds the
+  // shape of the screen that is coming instead of a blank frame.
+  return <Suspense fallback={<ScreenSkeleton kind={tab.kind} />}>{renderViewInner(tab, active)}</Suspense>;
 }
 
 function renderViewInner(tab: Tab, active: boolean) {

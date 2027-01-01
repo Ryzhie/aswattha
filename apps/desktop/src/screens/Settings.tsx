@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dayLabel, fmt, shortAgo, timeAgo } from "../lib/format";
 import { BrandMark, Icon } from "../lib/icons";
+import { isTauri } from "../lib/backend";
+import { acknowledgeStill } from "../lib/loading";
 import { useApp, ZOOM_STEPS } from "../state/store";
 import { roleOf } from "../graph/layout";
 import { siteDisplay } from "../sync/defaults";
@@ -290,6 +292,9 @@ export function Settings() {
   const [pairTicket, setPairTicket] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
   const [reindex, setReindex] = useState<{ notes: number; elapsed_ms: number } | null>(null);
+  const [reindexProgress, setReindexProgress] = useState<{ done: number; total: number } | null>(null);
+  const [stillNote, setStillNote] = useState<string | null>(null);
+  const stillTimer = useRef<number | null>(null);
   const [indexedAt, setIndexedAt] = useState<number>(app.indexedAt);
   const [logLevel, setLogLevel] = useState<"info" | "debug">(() => {
     try {
@@ -516,10 +521,47 @@ export function Settings() {
     [settings.bond_semantic_weight, updateSettings, app],
   );
 
+  // Honest progress for the manual rebuild — the same event the launch screen
+  // reads when a cold vault opens.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let off: (() => void) | null = null;
+    let gone = false;
+    (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        const un = await listen<{ kind?: string; stage: string; done: number; total: number }>("vault-progress", (ev) => {
+          if (ev.payload.kind === "reindex") setReindexProgress({ done: ev.payload.done, total: ev.payload.total });
+        });
+        if (gone) un();
+        else off = un;
+      } catch {
+        /* browser demo — no progress events */
+      }
+    })();
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
+
+  const quietNote = useCallback((text: string) => {
+    acknowledgeStill("reindex");
+    setStillNote(text);
+    if (stillTimer.current) window.clearTimeout(stillTimer.current);
+    stillTimer.current = window.setTimeout(() => setStillNote(null), 2600);
+  }, []);
+
   const rebuild = async () => {
-    if (rebuilding) return;
+    if (rebuilding) {
+      // A second ask while the job runs is acknowledged, never double-run.
+      quietNote("Still indexing — the rebuild is already running.");
+      return;
+    }
     setRebuilding(true);
     setReindex(null);
+    setReindexProgress(null);
+    setStillNote(null);
     try {
       const report = await w12.backend.vaultReindex();
       setReindex({ notes: report.notes, elapsed_ms: report.elapsed_ms });
@@ -530,6 +572,7 @@ export function Settings() {
       app.toast(String(e instanceof Error ? e.message : e), "error");
     } finally {
       setRebuilding(false);
+      setReindexProgress(null);
     }
   };
 
@@ -698,8 +741,31 @@ export function Settings() {
                     <div className="st">Rebuild index</div>
                     <div className="sd">SQLite FTS5 + graph, rebuilt from the Markdown projection. Budget: 3 s per 1,000 notes.</div>
                     <div className="meter" aria-hidden="true">
-                      <i style={{ width: rebuilding ? "65%" : reindex ? "100%" : "0%" }} className={rebuilding ? "busy" : ""} />
+                      <i
+                        style={{
+                          width: rebuilding
+                            ? reindexProgress && reindexProgress.total > 0
+                              ? `${Math.max(2, Math.round((reindexProgress.done / reindexProgress.total) * 100))}%`
+                              : "38%"
+                            : reindex
+                              ? "100%"
+                              : "0%",
+                        }}
+                        className={rebuilding && !reindexProgress ? "busy" : ""}
+                      />
                     </div>
+                    {rebuilding && (
+                      <div className="wait-line" style={{ marginTop: 8 }} role="status" data-testid="reindex-progress">
+                        <span>
+                          {reindexProgress && reindexProgress.total > 0
+                            ? `Indexing ${fmt(reindexProgress.done)} of ${fmt(reindexProgress.total)} streams…`
+                            : "Indexing your streams…"}
+                        </span>
+                        <span className="wait-bar" data-determinate={reindexProgress && reindexProgress.total > 0 ? "true" : undefined}>
+                          <i style={reindexProgress && reindexProgress.total > 0 ? { width: `${Math.round((reindexProgress.done / reindexProgress.total) * 100)}%` } : undefined} />
+                        </span>
+                      </div>
+                    )}
                     {reindex && (
                       <div className="sd" style={{ marginTop: 6 }} data-testid="reindex-result">
                         {fmt(reindex.notes)} streams · {reindex.elapsed_ms} ms · indexed just now
@@ -707,11 +773,21 @@ export function Settings() {
                     )}
                   </div>
                   <div className="sc">
-                    <button className="ui-btn ui-btn-secondary" data-testid="rebuild-btn" disabled={rebuilding} onClick={() => void rebuild()}>
+                    <button
+                      className="ui-btn ui-btn-secondary"
+                      data-testid="rebuild-btn"
+                      aria-busy={rebuilding}
+                      onClick={() => void rebuild()}
+                    >
                       {rebuilding ? "Rebuilding…" : "Rebuild index"}
                     </button>
                   </div>
                 </div>
+                {stillNote && (
+                  <div className="wait-note" data-tone="still" role="status" style={{ marginTop: 8 }} data-testid="still-working">
+                    {stillNote}
+                  </div>
+                )}
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Projection</div>
@@ -1652,7 +1728,7 @@ export function Settings() {
                             onClick={() => void embedSemantic()}
                           >
                             {semBusy === "embed"
-                              ? "Embedding…"
+                              ? `Embedding ${fmt(semStatus.notes - semStatus.pending)} of ${fmt(semStatus.notes)}…`
                               : semStatus.pending === 0
                                 ? "Up to date"
                                 : `Embed ${fmt(semStatus.pending)} remaining`}
@@ -1670,6 +1746,18 @@ export function Settings() {
                         )}
                       </div>
                     </div>
+                    {semStatus.installed && semBusy === "embed" && (
+                      <div className="srow-s">
+                        <div className="sl">
+                          <div className="wait-line" role="status" data-testid="embed-progress">
+                            <span>Embedding your streams · {fmt(semStatus.notes - semStatus.pending)} of {fmt(semStatus.notes)}</span>
+                            <span className="wait-bar" data-determinate="true">
+                              <i style={{ width: `${semStatus.notes > 0 ? Math.max(2, Math.round(((semStatus.notes - semStatus.pending) / semStatus.notes) * 100)) : 0}%` }} />
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     {semStatus.installed && (
                       <div className="srow-s">
                         <div className="sl">

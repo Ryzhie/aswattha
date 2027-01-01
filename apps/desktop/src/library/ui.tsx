@@ -49,13 +49,14 @@ export function errorText(e: unknown): string {
 export function useLoader<T>(
   loader: () => Promise<T>,
   deps: unknown[],
+  initial?: () => T | null,
 ): { data: T | null; loading: boolean; error: string | null; reload: () => void } {
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<T | null>(() => initial?.() ?? null);
+  const [loading, setLoading] = useState(() => (initial?.() ?? null) === null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const seq = useRef(0);
-  const hasData = useRef(false);
+  const hasData = useRef((initial?.() ?? null) !== null);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
   useEffect(() => {

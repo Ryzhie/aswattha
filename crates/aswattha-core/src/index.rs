@@ -381,6 +381,9 @@ impl Index {
             std::fs::create_dir_all(parent)?;
         }
         let conn = Connection::open(path)?;
+        // Two windows or a background tick on the same index wait their turn
+        // instead of failing with "database is locked".
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.execute_batch(
@@ -458,186 +461,22 @@ impl Index {
     }
 
     pub fn upsert_note(&mut self, note: &IndexedNote) -> Result<()> {
-        let fm_tags = crate::tags::normalize_tags(&note.tags);
-        let inline_tags = crate::tags::normalize_tags(&note.inline_tags);
-        let mut merged = fm_tags.clone();
-        for t in &inline_tags {
-            if !merged.contains(t) {
-                merged.push(t.clone());
-            }
-        }
-        let tags_json = serde_json::to_string(&merged)?;
-        let inline_json = serde_json::to_string(&inline_tags)?;
-        let aliases_json = serde_json::to_string(&note.aliases)?;
-        let old_tags: Vec<String> = {
-            let mut stmt = self
-                .conn
-                .prepare("SELECT DISTINCT tag FROM note_tags WHERE note_id = ?1")?;
-            let rows = stmt.query_map(params![note.id], |row| row.get(0))?;
-            let mut out = Vec::new();
-            for row in rows {
-                out.push(row?);
-            }
-            out
-        };
         let tx = self.conn.transaction()?;
-        tx.execute(
-            "INSERT INTO notes (id, path, title, body, tags, inline_tags, aliases, note_type, created, updated, updated_ms, content_hash)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-             ON CONFLICT(id) DO UPDATE SET
-               path = excluded.path,
-               title = excluded.title,
-               body = excluded.body,
-               tags = excluded.tags,
-               inline_tags = excluded.inline_tags,
-               aliases = excluded.aliases,
-               note_type = excluded.note_type,
-               created = excluded.created,
-               updated = excluded.updated,
-               updated_ms = excluded.updated_ms,
-               content_hash = excluded.content_hash",
-            params![
-                note.id,
-                note.path,
-                note.title,
-                note.body,
-                tags_json,
-                inline_json,
-                aliases_json,
-                note.note_type,
-                note.created,
-                note.updated,
-                note.updated_ms,
-                note.content_hash,
-            ],
-        )?;
-        tx.execute("DELETE FROM links WHERE from_id = ?1", params![note.id])?;
-        {
-            let mut stmt = tx.prepare_cached(
-                "INSERT INTO links (from_id, target_key, target_raw, kind, anchor, count)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT(from_id, target_key, kind) DO UPDATE SET count = excluded.count, anchor = excluded.anchor",
-            )?;
-            for link in &note.links {
-                stmt.execute(params![
-                    note.id,
-                    link.target_key,
-                    link.target_raw,
-                    link.kind,
-                    link.anchor,
-                    link.count as i64
-                ])?;
-            }
+        upsert_note_rows(&tx, note)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Write a batch of notes in one transaction — one commit per batch
+    /// instead of one per note (the index rebuild path).
+    pub fn upsert_notes(&mut self, notes: &[IndexedNote]) -> Result<()> {
+        if notes.is_empty() {
+            return Ok(());
         }
-        tx.execute("DELETE FROM blocks WHERE note_id = ?1", params![note.id])?;
-        {
-            let mut stmt = tx.prepare_cached(
-                "INSERT INTO blocks (note_id, block_id, parent_id, order_key, position)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?;
-            for block in &note.blocks {
-                stmt.execute(params![
-                    note.id,
-                    block.id,
-                    block.parent,
-                    block.order_key,
-                    block.position as i64
-                ])?;
-            }
+        let tx = self.conn.transaction()?;
+        for note in notes {
+            upsert_note_rows(&tx, note)?;
         }
-        tx.execute("DELETE FROM tokens WHERE note_id = ?1", params![note.id])?;
-        {
-            let mut stmt = tx.prepare_cached(
-                "INSERT INTO tokens (note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            )?;
-            for token in &note.tokens {
-                stmt.execute(params![
-                    note.id,
-                    token.block_id,
-                    token.take_id,
-                    token.ordinal as i64,
-                    token.kind,
-                    token.text,
-                    token.norm,
-                    token.start as i64,
-                    token.end as i64,
-                    if token.embedded { 1i64 } else { 0i64 }
-                ])?;
-            }
-        }
-        tx.execute("DELETE FROM notes_fts WHERE id = ?1", params![note.id])?;
-        tx.execute(
-            "INSERT INTO notes_fts (id, title, body, tags) VALUES (?1, ?2, ?3, ?4)",
-            params![note.id, note.title, note.body, merged.join(" ")],
-        )?;
-        tx.execute("DELETE FROM block_texts WHERE note_id = ?1", params![note.id])?;
-        {
-            let mut stmt = tx.prepare_cached(
-                "INSERT INTO block_texts (note_id, block_id, take_id, text, kind, created_at, updated_at, text_hash)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            )?;
-            for b in &note.block_texts {
-                stmt.execute(params![
-                    note.id,
-                    b.block_id,
-                    b.take_id,
-                    b.text,
-                    b.kind,
-                    b.created_at,
-                    b.updated_at,
-                    crate::store::sha256_hex(b.text.as_bytes())
-                ])?;
-            }
-        }
-        // Tag index: note_tags holds both explicit (frontmatter) and derived
-        // (inline) rows; `tags` keeps per-tag counts recomputed for every
-        // affected tag.
-        tx.execute("DELETE FROM note_tags WHERE note_id = ?1", params![note.id])?;
-        for tag in &fm_tags {
-            tx.execute(
-                "INSERT OR IGNORE INTO note_tags (note_id, tag, source) VALUES (?1, ?2, 'frontmatter')",
-                params![note.id, tag],
-            )?;
-        }
-        for tag in &inline_tags {
-            tx.execute(
-                "INSERT OR IGNORE INTO note_tags (note_id, tag, source) VALUES (?1, ?2, 'inline')",
-                params![note.id, tag],
-            )?;
-        }
-        let mut affected: Vec<String> = old_tags;
-        for tag in fm_tags.iter().chain(inline_tags.iter()) {
-            if !affected.contains(tag) {
-                affected.push(tag.clone());
-            }
-        }
-        for tag in &affected {
-            let (count, fm, inline): (i64, i64, i64) = tx.query_row(
-                "SELECT COUNT(DISTINCT note_id),
-                        COALESCE(SUM(CASE WHEN source = 'frontmatter' THEN 1 ELSE 0 END), 0),
-                        COALESCE(SUM(CASE WHEN source = 'inline' THEN 1 ELSE 0 END), 0)
-                 FROM note_tags WHERE tag = ?1",
-                params![tag],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )?;
-            if count == 0 {
-                tx.execute("DELETE FROM tags WHERE tag = ?1", params![tag])?;
-            } else {
-                tx.execute(
-                    "INSERT INTO tags (tag, note_count, frontmatter_count, inline_count)
-                     VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT(tag) DO UPDATE SET
-                       note_count = excluded.note_count,
-                       frontmatter_count = excluded.frontmatter_count,
-                       inline_count = excluded.inline_count",
-                    params![tag, count, fm, inline],
-                )?;
-            }
-        }
-        crate::parser::store_note_analysis(&tx, note)?;
-        crate::echo::store_note_echo(&tx, note)?;
-        crate::growth::store_note_events(&tx, note)?;
         tx.commit()?;
         Ok(())
     }
@@ -1188,6 +1027,189 @@ fn fts_query(query: &str) -> Option<String> {
         .map(|t| format!("\"{}\"*", t.replace('"', "\"\"")))
         .collect();
     Some(parts.join(" AND "))
+}
+
+/// The row writes of one note inside an open transaction.
+fn upsert_note_rows(tx: &rusqlite::Transaction<'_>, note: &IndexedNote) -> Result<()> {
+
+    let fm_tags = crate::tags::normalize_tags(&note.tags);
+    let inline_tags = crate::tags::normalize_tags(&note.inline_tags);
+    let mut merged = fm_tags.clone();
+    for t in &inline_tags {
+        if !merged.contains(t) {
+            merged.push(t.clone());
+        }
+    }
+    let tags_json = serde_json::to_string(&merged)?;
+    let inline_json = serde_json::to_string(&inline_tags)?;
+    let aliases_json = serde_json::to_string(&note.aliases)?;
+    let old_tags: Vec<String> = {
+        let mut stmt = tx.prepare("SELECT DISTINCT tag FROM note_tags WHERE note_id = ?1")?;
+        let rows = stmt.query_map(params![note.id], |row| row.get(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        out
+    };
+    tx.execute(
+        "INSERT INTO notes (id, path, title, body, tags, inline_tags, aliases, note_type, created, updated, updated_ms, content_hash)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         ON CONFLICT(id) DO UPDATE SET
+           path = excluded.path,
+           title = excluded.title,
+           body = excluded.body,
+           tags = excluded.tags,
+           inline_tags = excluded.inline_tags,
+           aliases = excluded.aliases,
+           note_type = excluded.note_type,
+           created = excluded.created,
+           updated = excluded.updated,
+           updated_ms = excluded.updated_ms,
+           content_hash = excluded.content_hash",
+        params![
+            note.id,
+            note.path,
+            note.title,
+            note.body,
+            tags_json,
+            inline_json,
+            aliases_json,
+            note.note_type,
+            note.created,
+            note.updated,
+            note.updated_ms,
+            note.content_hash,
+        ],
+    )?;
+    tx.execute("DELETE FROM links WHERE from_id = ?1", params![note.id])?;
+    {
+        let mut stmt = tx.prepare_cached(
+            "INSERT INTO links (from_id, target_key, target_raw, kind, anchor, count)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(from_id, target_key, kind) DO UPDATE SET count = excluded.count, anchor = excluded.anchor",
+        )?;
+        for link in &note.links {
+            stmt.execute(params![
+                note.id,
+                link.target_key,
+                link.target_raw,
+                link.kind,
+                link.anchor,
+                link.count as i64
+            ])?;
+        }
+    }
+    tx.execute("DELETE FROM blocks WHERE note_id = ?1", params![note.id])?;
+    {
+        let mut stmt = tx.prepare_cached(
+            "INSERT INTO blocks (note_id, block_id, parent_id, order_key, position)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for block in &note.blocks {
+            stmt.execute(params![
+                note.id,
+                block.id,
+                block.parent,
+                block.order_key,
+                block.position as i64
+            ])?;
+        }
+    }
+    tx.execute("DELETE FROM tokens WHERE note_id = ?1", params![note.id])?;
+    {
+        let mut stmt = tx.prepare_cached(
+            "INSERT INTO tokens (note_id, block_id, take_id, ordinal, kind, text, norm, start_byte, end_byte, embedded)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        )?;
+        for token in &note.tokens {
+            stmt.execute(params![
+                note.id,
+                token.block_id,
+                token.take_id,
+                token.ordinal as i64,
+                token.kind,
+                token.text,
+                token.norm,
+                token.start as i64,
+                token.end as i64,
+                if token.embedded { 1i64 } else { 0i64 }
+            ])?;
+        }
+    }
+    tx.execute("DELETE FROM notes_fts WHERE id = ?1", params![note.id])?;
+    tx.execute(
+        "INSERT INTO notes_fts (id, title, body, tags) VALUES (?1, ?2, ?3, ?4)",
+        params![note.id, note.title, note.body, merged.join(" ")],
+    )?;
+    tx.execute("DELETE FROM block_texts WHERE note_id = ?1", params![note.id])?;
+    {
+        let mut stmt = tx.prepare_cached(
+            "INSERT INTO block_texts (note_id, block_id, take_id, text, kind, created_at, updated_at, text_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        )?;
+        for b in &note.block_texts {
+            stmt.execute(params![
+                note.id,
+                b.block_id,
+                b.take_id,
+                b.text,
+                b.kind,
+                b.created_at,
+                b.updated_at,
+                crate::store::sha256_hex(b.text.as_bytes())
+            ])?;
+        }
+    }
+    // Tag index: note_tags holds both explicit (frontmatter) and derived
+    // (inline) rows; `tags` keeps per-tag counts recomputed for every
+    // affected tag.
+    tx.execute("DELETE FROM note_tags WHERE note_id = ?1", params![note.id])?;
+    for tag in &fm_tags {
+        tx.execute(
+            "INSERT OR IGNORE INTO note_tags (note_id, tag, source) VALUES (?1, ?2, 'frontmatter')",
+            params![note.id, tag],
+        )?;
+    }
+    for tag in &inline_tags {
+        tx.execute(
+            "INSERT OR IGNORE INTO note_tags (note_id, tag, source) VALUES (?1, ?2, 'inline')",
+            params![note.id, tag],
+        )?;
+    }
+    let mut affected: Vec<String> = old_tags;
+    for tag in fm_tags.iter().chain(inline_tags.iter()) {
+        if !affected.contains(tag) {
+            affected.push(tag.clone());
+        }
+    }
+    for tag in &affected {
+        let (count, fm, inline): (i64, i64, i64) = tx.query_row(
+            "SELECT COUNT(DISTINCT note_id),
+                    COALESCE(SUM(CASE WHEN source = 'frontmatter' THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN source = 'inline' THEN 1 ELSE 0 END), 0)
+             FROM note_tags WHERE tag = ?1",
+            params![tag],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        if count == 0 {
+            tx.execute("DELETE FROM tags WHERE tag = ?1", params![tag])?;
+        } else {
+            tx.execute(
+                "INSERT INTO tags (tag, note_count, frontmatter_count, inline_count)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(tag) DO UPDATE SET
+                   note_count = excluded.note_count,
+                   frontmatter_count = excluded.frontmatter_count,
+                   inline_count = excluded.inline_count",
+                params![tag, count, fm, inline],
+            )?;
+        }
+    }
+    crate::parser::store_note_analysis(tx, note)?;
+    crate::echo::store_note_echo(tx, note)?;
+    crate::growth::store_note_events(tx, note)?;
+    Ok(())
 }
 
 #[cfg(test)]

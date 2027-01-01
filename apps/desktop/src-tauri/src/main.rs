@@ -23,10 +23,10 @@ use aswattha_app::library::{
     TranscriptInput, UpdateAnnotationInput,
 };
 use aswattha_app::{
-    AppError, AppSettings, AppSnapshot, AppState, Attempt, GraphHome, AttemptInput, BoardFile, BoardSummary,
+    AppSettings, AppSnapshot, AppState, Attempt, GraphHome, AttemptInput, BoardFile, BoardSummary,
     CrystallizeOptions, CrystallizePreview, FlowCommitInput, FlowDraft, FlowRelationInput, Highlight,
     HomeSummary, InferredKind, Judgement, JudgementInput, NewNoteInput, NoteRead, NoteWriteResult,
-    PairingView, PracticeStore, PublishNoteView, PublishOverview, PublishResponse, ReindexReport,
+    PairingView, PracticeStore, PublishNoteView, PublishOverview, PublishResponse, ReindexReport, VaultProgress,
     RelationSuggestion, SettingsStore, SyncService, SyncView, Thought, ThoughtPatch,
     UnpublishResponse, VaultInfo,
 };
@@ -128,10 +128,11 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-async fn blocking<T, F>(f: F) -> Result<T, String>
+async fn blocking<T, E, F>(f: F) -> Result<T, String>
 where
     T: Send + 'static,
-    F: FnOnce() -> Result<T, AppError> + Send + 'static,
+    E: std::fmt::Display + Send + 'static,
+    F: FnOnce() -> Result<T, E> + Send + 'static,
 {
     match tauri::async_runtime::spawn_blocking(f).await {
         Ok(Ok(value)) => Ok(value),
@@ -229,9 +230,12 @@ fn apply_window_transparency(window: &tauri::WebviewWindow, amount: u32) {
 }
 
 #[tauri::command]
-async fn vault_reindex(state: State<'_, AppState>) -> Result<ReindexReport, String> {
+async fn vault_reindex(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<ReindexReport, String> {
     let state = state.inner().clone();
-    blocking(move || state.rebuild_index()).await
+    let on_progress: Arc<dyn Fn(VaultProgress) + Send + Sync> = Arc::new(move |p| {
+        let _ = app.emit("vault-progress", &p);
+    });
+    blocking(move || state.rebuild_index_with_progress(Some(on_progress))).await
 }
 
 // ----- publish -------------------------------------------------------------
@@ -491,7 +495,7 @@ fn sync_pairing_status(sync: State<'_, Arc<SyncService>>) -> PairingView {
 }
 
 #[tauri::command]
-async fn bootstrap(state: State<'_, AppState>, settings: State<'_, SettingsState>) -> Result<Bootstrap, String> {
+async fn bootstrap(app: tauri::AppHandle, state: State<'_, AppState>, settings: State<'_, SettingsState>) -> Result<Bootstrap, String> {
     let mut boot_error = None;
     if !state.is_open() {
         let env_vault = std::env::var("ASWATTHA_VAULT")
@@ -502,13 +506,24 @@ async fn bootstrap(state: State<'_, AppState>, settings: State<'_, SettingsState
         let from_env = env_vault.is_some();
         let candidate = env_vault.or(last_vault);
         if let Some(path) = candidate {
-            match state.open(&path) {
-                Ok(info) => {
+            let path_label = path.clone();
+            let state_inner = state.inner().clone();
+            let on_progress: Arc<dyn Fn(VaultProgress) + Send + Sync> = Arc::new(move |p| {
+                let _ = app.emit("vault-progress", &p);
+            });
+            let opened = blocking(move || {
+                state_inner
+                    .open_with_progress(&path, Some(on_progress))
+                    .map(|info| (path, info))
+            })
+            .await;
+            match opened {
+                Ok((_, info)) => {
                     if from_env {
                         settings.remember(&info.path);
                     }
                 }
-                Err(e) => boot_error = Some(format!("Could not open {path}: {e}")),
+                Err(e) => boot_error = Some(format!("Could not open {path_label}: {e}")),
             }
         }
     }
@@ -529,11 +544,16 @@ async fn bootstrap(state: State<'_, AppState>, settings: State<'_, SettingsState
 
 #[tauri::command]
 async fn vault_open(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     settings: State<'_, SettingsState>,
     path: String,
 ) -> Result<VaultInfo, String> {
-    let info = state.open(&path).map_err(err)?;
+    let state_inner = state.inner().clone();
+    let on_progress: Arc<dyn Fn(VaultProgress) + Send + Sync> = Arc::new(move |p| {
+        let _ = app.emit("vault-progress", &p);
+    });
+    let info = blocking(move || state_inner.open_with_progress(&path, Some(on_progress))).await?;
     settings.remember(&info.path);
     Ok(info)
 }
@@ -569,17 +589,26 @@ async fn notes_list(state: State<'_, AppState>) -> Result<Vec<NoteSummary>, Stri
 
 #[tauri::command]
 async fn app_snapshot(state: State<'_, AppState>) -> Result<AppSnapshot, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.snapshot().map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn graph_home(state: State<'_, AppState>) -> Result<GraphHome, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.graph_home().map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn note_read(state: State<'_, AppState>, query: String) -> Result<NoteRead, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.read_note(&query).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -692,7 +721,10 @@ async fn search(
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<SearchHit>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.search(&query, limit.unwrap_or(20)).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -919,22 +951,34 @@ async fn gemini_suggest_tags(
 
 #[tauri::command]
 async fn graph(state: State<'_, AppState>) -> Result<Graph, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.graph().map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn note_backlinks(state: State<'_, AppState>, query: String) -> Result<Vec<Backlink>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.backlinks(&query).map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn note_links(state: State<'_, AppState>, query: String) -> Result<Vec<LinkRef>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.links(&query).map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn note_history(state: State<'_, AppState>, query: String) -> Result<HistoryView, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.history(&query).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1520,7 +1564,10 @@ async fn thought_insert(
 async fn thought_library(
     state: State<'_, AppState>,
 ) -> Result<Vec<aswattha_core::ThoughtEntry>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.thought_library().map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1678,12 +1725,18 @@ async fn book_pick_files(app: tauri::AppHandle) -> Result<Vec<String>, String> {
 
 #[tauri::command]
 async fn books_view(state: State<'_, AppState>, filter: BookFilter) -> Result<BookLibraryView, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.books_view(filter).map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn book_detail(state: State<'_, AppState>, id: i64) -> Result<BookDetail, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.book_detail(id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1721,12 +1774,18 @@ async fn book_set_progress(state: State<'_, AppState>, input: BookProgressInput)
 
 #[tauri::command]
 async fn book_read(state: State<'_, AppState>, id: i64) -> Result<BookRead, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.book_read(id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn book_page_image(state: State<'_, AppState>, id: i64, page: i64, dpi: Option<u32>) -> Result<PageImage, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.book_page_image(id, page, dpi).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1779,7 +1838,10 @@ async fn book_rescan(state: State<'_, AppState>) -> Result<ScanReport, String> {
 
 #[tauri::command]
 async fn library_overview(state: State<'_, AppState>) -> Result<LibraryView, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.library_overview().map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1798,7 +1860,10 @@ async fn source_import_file(
 
 #[tauri::command]
 async fn source_get(state: State<'_, AppState>, id: String) -> Result<SourceDetail, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.source_get(&id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1854,7 +1919,10 @@ async fn source_pdf_layout(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<Vec<aswattha_core::formats::PdfPageLayout>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.source_pdf_layout(&id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1862,9 +1930,12 @@ async fn source_pdf_rects(
     state: State<'_, AppState>,
     input: SourceRectInput,
 ) -> Result<Vec<[f32; 4]>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state
         .source_pdf_rects(&input.source_id, input.page, &input.quote)
         .map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1872,7 +1943,10 @@ async fn source_image(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<Option<PageImage>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.source_image(&id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1913,17 +1987,26 @@ async fn source_quote_to_note(
 
 #[tauri::command]
 async fn source_mirror(state: State<'_, AppState>, id: String) -> Result<MirrorView, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.source_mirror(&id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn source_dna(state: State<'_, AppState>, id: String) -> Result<SourceDNA, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.source_dna(&id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn source_rebuild_dna(state: State<'_, AppState>, id: String) -> Result<SourceDetail, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.source_rebuild_dna(&id).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1945,24 +2028,36 @@ async fn vocabulary_growth(state: State<'_, AppState>) -> Result<Vec<GrowthPoint
 
 #[tauri::command]
 async fn voice_note(state: State<'_, AppState>, query: String) -> Result<VoiceReport, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.voice_note(&query).map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn voice_vault(state: State<'_, AppState>) -> Result<VaultVoice, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.voice_vault().map_err(err)
+    }).await
 }
 
 // ----- W15: Lexicon ---------------------------------------------------------
 
 #[tauri::command]
 async fn lexicon_overview(state: State<'_, AppState>) -> Result<LexiconOverview, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.lexicon_overview().map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn lexicon_word(state: State<'_, AppState>, query: String) -> Result<WordCard, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.lexicon_word(&query).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -1970,7 +2065,10 @@ async fn lexicon_lookup(
     state: State<'_, AppState>,
     input: LexiconLookupInput,
 ) -> Result<WordCard, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.lexicon_lookup(input).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -2004,12 +2102,18 @@ async fn lexicon_set_ignored(
 
 #[tauri::command]
 async fn lexicon_graph(state: State<'_, AppState>) -> Result<LexiconGraph, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.lexicon_graph().map_err(err)
+    }).await
 }
 
 #[tauri::command]
 async fn lexicon_index(state: State<'_, AppState>) -> Result<Vec<LexiconIndexEntry>, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.lexicon_index().map_err(err)
+    }).await
 }
 
 // ----- W15: Field Sheets capture -------------------------------------------
@@ -2024,7 +2128,10 @@ async fn capture_ocr(
     state: State<'_, AppState>,
     input: CaptureOcrInput,
 ) -> Result<CaptureSheet, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.capture_ocr(input).map_err(err)
+    }).await
 }
 
 #[tauri::command]
@@ -2032,7 +2139,10 @@ async fn capture_commit(
     state: State<'_, AppState>,
     input: CaptureCommitInput,
 ) -> Result<CaptureCommitResult, String> {
+    let state = state.inner().clone();
+    blocking(move || {
     state.capture_commit(input).map_err(err)
+    }).await
 }
 
 #[tauri::command]
