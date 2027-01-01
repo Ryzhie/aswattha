@@ -314,6 +314,14 @@ pub struct VaultVoice {
 
 // ----- internals --------------------------------------------------------
 
+/// One repeated word/phrase/phrase-filler as the vault page aggregates it.
+struct RepeatAcc {
+    count: u32,
+    note_id: String,
+    block_id: Option<String>,
+    excerpt: String,
+}
+
 struct TokRec {
     norm: String,
     block: usize,
@@ -1224,9 +1232,8 @@ impl Vault {
         let mut punctuation = PunctuationMix::default();
         let mut kind_counts: HashMap<String, u32> = HashMap::new();
         let mut quoted_total: u32 = 0;
-        // (kind, text) -> (count, note_id, block_id, excerpt)
-        let mut repeat_counts: HashMap<(String, String), (u32, String, Option<String>, String)> =
-            HashMap::new();
+        // (kind, text) -> the vault-wide repeat and where it first appeared
+        let mut repeat_counts: HashMap<(String, String), RepeatAcc> = HashMap::new();
         let mut mtld_num = 0.0f32;
         let mut stdev_num = 0.0f32;
         let mut mean_sentence_num = 0.0f32;
@@ -1262,8 +1269,13 @@ impl Vault {
                 let key = (r.kind.clone(), r.text.clone());
                 repeat_counts
                     .entry(key)
-                    .and_modify(|(c, _, _, _)| *c += r.count)
-                    .or_insert((r.count, n.id.clone(), r.block_id.clone(), r.excerpt.clone()));
+                    .and_modify(|acc| acc.count += r.count)
+                    .or_insert_with(|| RepeatAcc {
+                        count: r.count,
+                        note_id: n.id.clone(),
+                        block_id: r.block_id.clone(),
+                        excerpt: r.excerpt.clone(),
+                    });
             }
             let weight = report.sentences as f32;
             if weight > 0.0 {
@@ -1303,25 +1315,19 @@ impl Vault {
         let profile = profile_from_counts(counts);
         let streams = list.len() as u32;
         let divisor = sentences_for_means.max(1.0);
-        let mut repeat_meta: Vec<(String, String, Option<String>, String)> = Vec::new();
-        let mut repeats: Vec<Repeat> = Vec::new();
-        for ((kind, text), (count, note_id, block_id, excerpt)) in repeat_counts {
-            repeat_meta.push((note_id, text.clone(), block_id.clone(), excerpt.clone()));
-            repeats.push(Repeat {
-                kind,
-                text,
-                count,
-                block_id,
-                excerpt,
-            });
-        }
+        let mut repeats: Vec<Repeat> = repeat_counts
+            .iter()
+            .map(|((kind, text), acc)| Repeat {
+                kind: kind.clone(),
+                text: text.clone(),
+                count: acc.count,
+                block_id: acc.block_id.clone(),
+                excerpt: acc.excerpt.clone(),
+            })
+            .collect();
         repeats.sort_by(|a, b| b.count.cmp(&a.count).then(a.text.cmp(&b.text)));
-        let owner_of = |text: &str| -> (Option<String>, Option<String>, String) {
-            repeat_meta
-                .iter()
-                .find(|(_, t, _, _)| t == text)
-                .map(|(n, _, b, e)| (Some(n.clone()), b.clone(), e.clone()))
-                .unwrap_or((None, None, String::new()))
+        let owner_of = |kind: &str, text: &str| -> Option<&RepeatAcc> {
+            repeat_counts.get(&(kind.to_string(), text.to_string()))
         };
         let mut thoughts_kinds: Vec<KindCount> = kind_counts
             .into_iter()
@@ -1405,23 +1411,23 @@ impl Vault {
         works.truncate(3);
 
         if let Some(r) = repeats.iter().find(|r| r.kind == "filler" && r.count >= 3) {
-            let (nid, bid, ex) = owner_of(&r.text);
+            let owner = owner_of("filler", &r.text);
             drags.push(Readout {
                 title: format!("“{}” is everywhere — {} times", r.text, r.count),
                 detail: "The filler that shows up most across your streams. Cut it and the sentence gets sharper.".into(),
-                note_id: nid,
-                block_id: bid,
-                excerpt: ex,
+                note_id: owner.map(|o| o.note_id.clone()),
+                block_id: owner.and_then(|o| o.block_id.clone()),
+                excerpt: owner.map(|o| o.excerpt.clone()).unwrap_or_default(),
             });
         }
         if let Some(r) = repeats.iter().find(|r| r.kind == "phrase" && r.count >= 3) {
-            let (nid, bid, ex) = owner_of(&r.text);
+            let owner = owner_of("phrase", &r.text);
             drags.push(Readout {
                 title: format!("“{}” keeps coming back — {} times", r.text, r.count),
                 detail: "A phrase that recurs across streams. Vary how you say it.".into(),
-                note_id: nid,
-                block_id: bid,
-                excerpt: ex,
+                note_id: owner.map(|o| o.note_id.clone()),
+                block_id: owner.and_then(|o| o.block_id.clone()),
+                excerpt: owner.map(|o| o.excerpt.clone()).unwrap_or_default(),
             });
         }
         if grammar.passive_share >= 0.2 && sentences_total >= 10 {
