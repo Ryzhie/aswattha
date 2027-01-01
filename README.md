@@ -4,165 +4,250 @@
   <img src="docs/assets/aswattha-poster.png" alt="Aswattha poster — an etched asvattha tree with its branches above and roots in foliage below, lettered ASWATTHA, ROOTS ABOVE · BRANCHES BELOW, A sacred tool for thinking" width="720">
 </p>
 
-A local-first personal thinking system, written in Rust.
+**A local-first thinking system for the long run: write streams of thought as plain Markdown,
+connect them with links, typed relations and concepts, and let the tree grow — reading, quoting
+and analysis included, all on your own machine.**
 
-Named for the ashvattha of the Bhagavad Gita — the tree rooted above, growing
-downward — Aswattha treats thinking as a tree:
+Named for the ashvattha of the Bhagavad Gita — the tree rooted above, growing downward — Aswattha
+treats thinking as something that grows. A sentence is a block you can branch from; a note is a
+stream of those blocks; a concept is a cluster of notes that has earned its own branch; and the whole
+vault is a graph you can walk, search, read and publish from.
 
-```mermaid
-graph TD
-    R["Roots — curated inputs"] --> T["Trunk — processing"]
-    T --> C["Crown — leaves and fruit"]
-```
+## Why
 
-- **Roots** — what you deliberately take in: sources, reading, captures.
-- **Trunk** — the processing: a vault of plain Markdown notes, the knowledge
-  graph that connects them, the edgeless canvas where they live, and the
-  guided flows that direct work.
-- **Leaves and fruit** — what you produce: versioned writing, published
-  pages, everything given back out.
+Any one note is cheap. The problem is the tenth year: thousands of sentences, folders that meant
+something when you made them, links that rot because re-reading is expensive. Aswattha is built for
+that person. The vault is the possession — plain files on your disk that outlive the app. The tree
+keeps growing — every link, relation and reading adds a branch rather than a pile. And everything is
+local: the index, the semantic model, the reading analysis and the sync keys live on your machine,
+with no account and no cloud in the loop.
 
-## First slice
+## The tour, page by page
 
-- Notes as plain Markdown with a JSON sidecar per note
-- Knowledge graph — links, backlinks, visual graph
-- Edgeless infinite canvas
-- Guided flows (ZettelFlow-style)
-- Versioned writing (Variorum-style)
-- Publishing to the study site
-- Encrypted P2P sync layered on top of GitHub sync
+Eight screens, each one a surface you will live in. Night theme, 1440 × 900, the real app.
 
-Deferred but designed for: lexicon, book/video library, moodboards, essay
-refinement, and further AI agent surfaces. The CLI, local HTTP API, and MCP
-server crates exist from day one — agents are a first-class audience.
+### 1. Home — the vault's pulse at a glance
 
-## Status
+![Aswattha Home: Today with a scratchpad, the note you left off at, an idea to tend, and the vault pulse card](docs/assets/screens/home.png)
 
-**W1 foundation built.** `aswattha-core` and `aswattha-cli` implement the
-vault, blocks/takes/moments history, the Loro document + Markdown projector,
-the SQLite FTS5 + graph index (wikilinks + typed frontmatter relations), the
-view-time word diff, whole-note versions, and the `aswattha` command-line
-tool, with 78 tests green. The remaining crates are stubs for
-W2+ (app shell, API/MCP, canvas, sync, publish, packaging). See
-[docs/architecture.md](docs/architecture.md),
-[docs/decisions.md](docs/decisions.md), and [docs/vision.md](docs/vision.md).
+**Today** is the first thing the app opens. The scratchpad at the top takes a thought with no filing
+and no ceremony; **Pick up where you left off** reopens the note you were last in; **One idea to tend**
+offers a stream that wants another five minutes. The **Vault pulse** on the right is the honest
+ledger: notes, links and regions, notes over the last twelve weeks, words written, versions saved,
+days in a row — every figure is live, and **Explore →** takes you to the graph behind it.
+
+### 2. The stream — where a thought is written
+
+![The stream editor on the note spec.ma: title, state, tags, the stream in serif type with live links, and the rail showing links in, links out and connections](docs/assets/screens/stream.png)
+
+Every note is a **stream of thought**. A block is usually a sentence — a paragraph, a heading, a code block or an embed is a block too — and each block has a kind — a claim, a
+question, a definition, an evidence quote, a contrast, a step, a branch — and reads in the form that
+kind deserves. Links like [[Rebuilding the planner]] stay live as you type, the header holds the
+stream's state (quick note → developing → permanent) and tags, and **Tab** branches a block into the
+deeper thought that follows from it. The rail beside the stream is the rest of its story: links in,
+links out, typed connections, and the local graph of neighbours. **Stream · History · Develop · Read**
+switches the same note between writing, its version history with diffs, deeper work, and a clean read.
+
+### 3. Explore — the Canopy, the graph and the branches
+
+![Explore, the Canopy: a WebGL graph of 33 notes and 67 bonds, its branches, its concepts, and an ask-your-graph bar](docs/assets/screens/explore.png)
+
+**Explore** is the Canopy — the tree the vault grows into. Sources sit at the roots, the trunk is what
+was thought through, branches are the subject clusters, and outputs are leaves. The graph is live:
+33 notes, 67 bonds. The left column counts what the vault holds: **Concepts** (clusters of tightly
+connected notes that stand as their own branch — created in one tap when one forms), **Sources**,
+**Outputs**, and the **Branches** by folder. The bar at the top is **Ask your graph** — put a question
+in plain words (*"Streams nothing links to"*, *"What joins my regions?"*) or type `/` to search every
+note. The strip at the bottom is the vault's timeline: drag it back to see the tree as it stood on any
+day.
+
+### 4. Folder index — a branch opened as its own page
+
+![Folder index for 01 SPECS: counts of notes, links in, links out, a tree of notes with index ids and in/out link counts](docs/assets/screens/folder-index.png)
+
+A folder in the sidebar opens as a **branch index** rather than a filter. This one is `01 SPECS`:
+nine notes, fourteen links among them, one link leading out. Each row carries the note's structure
+(depth, kind), its **index id**, and how many links run in and out; **Tree** and **Table** switch the
+same set between the shape of the argument and a sortable list. Folders are welcome here, but they
+are an index of a region, not the organisation of the vault — the graph does the connecting.
+
+### 5. The library and the reader — books as real pages
+
+![The book reader on Meditations: the chapter strip, the page with a highlighted passage, and the highlights rail on the right](docs/assets/screens/reader.png)
+
+**Library** holds books and papers as they come — EPUB and PDF, with covers, metadata, status,
+progress, sets and highlights. Opening a book gives the **reader**: chapters across the top, the text
+reflowed as a real page, and every highlight kept both painted in the page and listed in the rail
+beside it. Selecting a sentence offers highlight colours; the rail stars it, deletes it, or **quotes
+it into a stream**. A quote keeps the borrowed passage and your own synthesis apart — the quote is
+the quote, with its source locator, and the thought you take from it is yours. The same reader
+surface renders PDF pages, comic/image plates and audio transcripts as formats rather than dumps.
+
+### 6. How it reads — writing analysis, local and ungraded
+
+![The Voice surface: your words against the flat average chart, what works and what drags, and each stream's verdict and rhythm](docs/assets/screens/how-it-reads.png)
+
+**How it reads** is the second way to read a stream. The **Voice** surface rolls up every stream in
+the vault: words counted into frequency bands against a flat average curve (the *"AI-average"*
+middle), **Distinctive / Even / Flat**, rhythm, repeats, passive turns, and a **What works and what
+drags** list that names the exact phrase to look at. Each stream gets its own verdict and rhythm
+sparkline, and the same analysis opens for a single stream from its menu (⋮ → *How it reads*), where
+clicking a line scrolls the stream to the block. Nothing leaves the device, nothing is graded, and no
+score is invented: every readout points at a line you can go and read.
+
+### 7. The board — an edgeless canvas
+
+![A board on an infinite dot grid: note cards, a text card, typed connectors between them, and ink strokes](docs/assets/screens/board.png)
+
+**Board** is an edgeless canvas that is a vault document like any stream — it stays, it syncs, and it
+opens in a tab. Note cards are live links to the streams themselves; text cards, images, links and
+clips sit beside them; connectors carry a typed relation (supports, expands, contradicts, question, example, implements);
+ink has real brushes, a highlighter and an eraser. Frames hold a group, the camera pans and zooms to
+fit, and the whole thing is stored as plain JSON over the same CRDT store as the notes.
+
+### 8. Settings — what stays on your machine
+
+![Settings, Semantic engine: the installed local model all-MiniLM-L6-v2, 33 of 33 streams embedded, and the optional cloud tier shown as leaving your machine](docs/assets/screens/settings.png)
+
+**Settings → Semantic** is the local engine in plain sentences: a 23 MB model, `all-MiniLM-L6-v2`
+(int8), reads your streams **on this machine** so search can find by meaning rather than exact words.
+Installed, 33 of 33 streams embedded, 384-dim vectors on this machine. Beside it, one-tap suggested
+tags, and a slider for how much meaning counts in the Gardener's bonds. The optional Gemini tier is
+labelled for what it is — *leaves your machine* — and is off by default. The **At a glance** page
+states the rest in the same plain voice: where the vault is, whether GitHub is connected, whether a
+publish token exists, and *AI is off — every surface works without it*. Night is Onyx true black or
+Ink charcoal; day is warm paper.
+
+## What it does
+
+- **Streams of thought** — sentence blocks with kinds (claim, question, definition, evidence, contrast,
+  fleeting, aside, step, branch, heading), inline marks, branch with Tab, transclusion
+  (`![[note#heading]]`), fold and unfold.
+- **Exact relations** — plain wikilinks plus typed relations with a verb; both directions show in the
+  rail and as labelled edges in the graph. The editor infers a relation or a flow between blocks from
+  the sentence itself (opposes, questions, supports, defines, answers, or simply *led to*); an
+  inference is a one-tap chip you can overrule, never a required form.
+- **Concepts** — deterministic clustering of closely interconnected notes; a concept stands as its own
+  branch in the Canopy and can be created in one tap from a suggestion.
+- **Quote guard** — text typed into a stream that repeats a passage held in your sources (an 8-word
+  n-gram run or longer) is spotted and offered as a quote instead; quote and synthesis are stored
+  separately, and a quote carries its source locator.
+- **Smart paste** — a pasted passage breaks into its component blocks (sentences, lists, headings,
+  quotes) with inferred kinds and flow edges; `Ctrl+Z` restores the paste in one step, and
+  *Paste as one note* keeps the blob whole if that is what you wanted.
+- **Versioned writing** — every block keeps its history; whole-note versions, diffs and restores,
+  history records moments (occasions) rather than keystrokes.
+- **Reading** — EPUB/PDF library with covers, metadata, status and progress; book reader with
+  highlights and quote-into-stream; source reader with real formats (PDF pages, EPUB, image plates,
+  audio transcripts) and anchored annotations.
+- **Field sheets** — print a sheet laid out in the same syntax you type, write on it, photograph it:
+  Aswattha runs OCR and a preview → verdict → commit flow, so nothing reaches a note unaccepted.
+- **Lexicon** — word links collected from your own writing, an offline etymology (867 curated words,
+  609 roots, 126 affixes), frequency bands from a 10k word list, in-text highlighting of the rare
+  words worth learning, and a 2D word map.
+- **How it reads** — writing analysis across the vault and per stream: lexical variety (MTLD),
+  sentence rhythm, repeats and fillers, passive turns, stream mix, and your word distribution against
+  the flat average.
+- **Boards** — the edgeless canvas: note/text/image/link/thought cards, frames, typed connectors, ink
+  with brushes, a highlighter and an eraser. Stored as a vault document; projected to
+  `boards/<id>.json`.
+- **Publishing** — one-way push of selected notes to the garden API with a NEW / CHANGED / UNCHANGED /
+  REMOVED diff and linked notes opt-in; the vault stays the source of truth. Default visibility
+  unlisted.
+- **Sync** — a GitHub bridge (readable Markdown + encrypted CRDT) as the durable base, and encrypted
+  peer-to-peer sync on top (`iroh` transport, age envelopes, device keys in Settings → Keys).
+- **Command line** — the `aswattha` binary over the same core: notes, blocks, history, marks, embeds,
+  search, graph, gardener, archive export/import, `--json` on data commands.
+- **In-app updates** — the app notices a newer GitHub release and updates the AppImage beside the
+  running one, verifying the published SHA-256 before it swaps anything.
+- **A local semantic engine** — in-process `all-MiniLM-L6-v2` (int8 ONNX, 384-dim), with hybrid
+  search blending FTS5 and cosine, plus tag suggestions from clusters. No key; works offline.
+- **Gardener** — local, deterministic analysis of the vault: parsing, bonds and clusters, echo
+  (your own repeated phrases), growth over time, and a timestamped vault-at-date view.
+
+## How it is built
+
+| Layer | What it is |
+| --- | --- |
+| `aswattha-core` | The one crate that touches vault files: Loro CRDT note documents, sentence-block tree, projector to Markdown, SQLite FTS5 + graph index, versions and diffs, semantic vectors, concepts, gardener, library, voice and quotes. |
+| `aswattha-cli` | The `aswattha` binary over the same core operations. |
+| `aswattha-sync` | GitHub bridge and encrypted P2P sync (iroh transport, age envelopes). |
+| `aswattha-publish` | One-way publish client for the garden API with diff and content hashing. |
+| `aswattha-app` | The app service layer: home, boards, books, library, capture, flow, lexicon, practice, publish, settings, sync, thoughts, voice, updates. |
+| `aswattha-api`, `aswattha-mcp` | Reserved crates for a local HTTP API and an MCP server; still stubs (see [Status](#status)). |
+| Desktop shell | Tauri 2 (2.11.5) + React 19 + TypeScript + Vite 7 + CodeMirror 6; a purpose-built WebGL2 renderer for the graph and the board. |
+| Storage | Each note is a Loro document (the source of truth), projected deterministically to plain Markdown + a JSON sidecar. Derived state — the SQLite index, vectors, bonds — is rebuildable and never synced. |
+| Semantic model | `all-MiniLM-L6-v2`, int8 quantised ONNX, run in-process with `ort` + `tokenizers`; 23 MB, downloaded on first consent. |
+| Packaging | A portable x86_64 AppImage built on Ubuntu 22.04 (WebKitGTK 4.1 and GTK 3 bundled), and an Arch Linux source package. |
 
 ## Install
 
-### Arch Linux (from source)
-
-The package builds the desktop app from the release tag and installs
-`aswattha-desktop`, the `.desktop` entry, and the icons. Requires
-`base-devel`; the runtime dependencies (`webkit2gtk-4.1`, `gtk3`, `libsoup3`,
-`glib2`, `cairo`, `pango`, `gdk-pixbuf2`, `hicolor-icon-theme`,
-`desktop-file-utils`) are pulled in by pacman.
-
-```sh
-git clone https://github.com/Ryzhie/aswattha.git
-cd aswattha/packaging/arch
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper \
-GIT_CONFIG_VALUE_0='!/usr/bin/gh auth git-credential' \
-makepkg -si
-```
-
-`makepkg` ignores your git credential configuration. While this repository is
-private, pass the GitHub CLI credential helper in the environment (after
-`gh auth login` once); once the repository is public, plain `makepkg -si`
-works.
-
-With an AUR helper from a checkout of this repository:
-
-```sh
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper \
-GIT_CONFIG_VALUE_0='!/usr/bin/gh auth git-credential' \
-yay -Bi packaging/arch
-```
-
-Launch **Aswattha** from your app launcher, or run `aswattha-desktop`.
-
 ### AppImage (x86_64 Linux)
 
-The AppImage is built by the Release workflow on Ubuntu 22.04 (glibc 2.35
-baseline) from each release tag and attaches to each
-[release](https://github.com/Ryzhie/aswattha/releases). It bundles WebKitGTK
-4.1 (2.50.4) and GTK 3 from Ubuntu 22.04; WebGL 2.0 was verified at 59.4 fps
-with this bundle on Arch Linux (Mesa 26.3.1).
+Download the latest AppImage from [Releases](https://github.com/Ryzhie/aswattha/releases):
 
 ```sh
 mkdir -p ~/Applications
 curl -L -o ~/Applications/Aswattha.AppImage \
-  https://github.com/Ryzhie/aswattha/releases/download/v0.1.0/aswattha-0.1.0-x86_64.AppImage
+  https://github.com/Ryzhie/aswattha/releases/download/v0.3.8/aswattha-0.3.8-x86_64.AppImage
 chmod +x ~/Applications/Aswattha.AppImage
 ~/Applications/Aswattha.AppImage
 ```
 
-Needs FUSE (or run with `--appimage-extract-and-run`). A desktop entry for the
-app launcher:
+The URL above is for the current release, v0.3.8; each release also publishes a `.sha256`. Needs FUSE, or
+run with `--appimage-extract-and-run`.
 
-```ini
-[Desktop Entry]
-Type=Application
-Name=Aswattha
-Comment=A local-first personal thinking system
-Exec=/home/YOU/Applications/Aswattha.AppImage
-Icon=aswattha
-Terminal=false
-Categories=Office;
-```
-
-Save it as `~/.local/share/applications/aswattha.desktop`, put the icon at
-`~/.local/share/icons/hicolor/512x512/apps/aswattha.png`, then run
-`update-desktop-database ~/.local/share/applications`.
-
-### Launching
-
-Aswattha opens on the Welcome screen where you can pick or create a vault, or
-set `ASWATTHA_VAULT=/path/to/vault` before launching. Settings are stored in
-`~/.config/me.ryzhe.aswattha/settings.json`.
-
-## Build
-
-Rust stable, edition 2021:
+### Arch Linux (from source)
 
 ```sh
-cargo check --workspace
-cargo test --workspace
-cargo run -p aswattha-cli -- --help
+git clone https://github.com/Ryzhie/aswattha.git
+cd aswattha/packaging/arch
+makepkg -si
 ```
 
-CI runs check + test on every push to `main` and every pull request.
+Installs `aswattha-desktop`, the desktop entry and the icons. Runtime dependencies (WebKitGTK 4.1, GTK
+3, libsoup3 and friends) come in via pacman.
 
-### Quick start
+### First run
 
-```sh
-aswattha init ~/notes/vault
-cd ~/notes/vault
-aswattha note new "My first note" --body "Hello [[Second Note]]."
-aswattha note list
-aswattha note show "My first note" --json
-aswattha search hello
-aswattha graph --json
-aswattha version save "My first note" --label "draft one"
-aswattha version list "My first note"
-aswattha index rebuild
-```
+Aswattha opens on Welcome, where you pick or create a vault — or set `ASWATTHA_VAULT=/path/to/vault`
+before launching. Settings live in `~/.config/me.ryzhe.aswattha/settings.json`. The semantic model is
+a one-click, 23 MB download under Settings → Semantic; with no model, search stays lexical and every
+other surface works unchanged.
 
-No system libraries are needed: SQLite is bundled by `rusqlite` and Loro is
-pure Rust. CI runs `cargo clippy --workspace --all-targets -- -D warnings` and
-`cargo test --workspace`.
+## Docs
 
-## Layout
-
-| Crate | Role |
+| Document | What it covers |
 | --- | --- |
-| `aswattha-core` | Vault model: Loro note documents, blocks/takes/moments, Markdown projector, FTS5 index, graph export, diff |
-| `aswattha-sync` | GitHub sync base + encrypted P2P replication above it (W6) |
-| `aswattha-publish` | Publish API for the study site (W7) |
-| `aswattha-api` | Local HTTP API on 127.0.0.1 (W2) |
-| `aswattha-mcp` | MCP server for AI agents (W2) |
-| `aswattha-cli` | Command-line interface (`aswattha`) |
-| `aswattha-app` | App shell: editor, edgeless canvas, flows (W2+) |
+| [docs/vision.md](docs/vision.md) | The tree, the principles, what Aswattha is for. |
+| [docs/thought-stream.md](docs/thought-stream.md) | The sentence-block tree, kinds, branches, marks, embeds, transclusion. |
+| [docs/concepts.md](docs/concepts.md) | How a concept is detected, scored and made a branch. |
+| [docs/semantic.md](docs/semantic.md) | The local semantic engine: model, store, hybrid search, tag clusters. |
+| [docs/writing-analysis.md](docs/writing-analysis.md) | *How it reads*: every measure and where it lives. |
+| [docs/gardener.md](docs/gardener.md) | Parser, bonds, echo, growth and the vault archive. |
+| [docs/field-sheets.md](docs/field-sheets.md) | Paper capture: the sheet, OCR, preview → verdict → commit. |
+| [docs/lexicon-etymology.md](docs/lexicon-etymology.md) · [docs/lexicon-frequency.md](docs/lexicon-frequency.md) | The offline lexicon datasets and bands. |
+| [docs/architecture.md](docs/architecture.md) · [docs/decisions.md](docs/decisions.md) | The core's shape, storage and identity, and the numbered decisions behind it. (Parts were written early and lag the code; the README and the app are current.) |
 
-## License
+## Credits
 
-MIT — see [LICENSE](LICENSE).
+- **Type** — Basteleur (display), Source Serif 4 (reading and writing), Archivo (interface), JetBrains
+  Mono (instruments). All under the SIL Open Font License 1.1; licence files ship in
+  [`apps/desktop/src/assets/fonts/`](apps/desktop/src/assets/fonts).
+- **Semantic model** — `all-MiniLM-L6-v2` (Apache 2.0), int8 ONNX converted by
+  [Xenova](https://huggingface.co/Xenova/all-MiniLM-L6-v2), fetched from Hugging Face on consent.
+- **Word frequency** — the `google-10000-english` list derived from the Google Web Trillion Word
+  Corpus n-grams (CC BY 3.0), via Peter Norvig; redistributed here as a derived word-rank list in
+  `data/word_frequency_10k.txt`.
+- **Etymology** — an original compilation of standard reference facts (MIT OR Apache-2.0),
+  `data/etymology.json`.
+- **Code** — MIT. See [LICENSE](LICENSE).
+
+## Status
+
+**v0.3.8** (January 2027) — a working, single-user Linux desktop app (x86_64 AppImage, Arch source
+package), built in the open as it grows. Streams, relations, concepts, the Canopy, boards, library and
+reader, How it reads, publishing, sync, the CLI and in-app updates are shipped and exercised. The
+`aswattha-api` and `aswattha-mcp` crates exist but are stubs; the app is Linux-first; and some
+documents under [docs/](docs) were written per wave and lag the code in places. Expect rough edges —
+the README and the app are the current reference.
