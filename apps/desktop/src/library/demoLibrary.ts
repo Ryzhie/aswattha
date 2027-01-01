@@ -57,6 +57,7 @@ import type {
   SourcePatch,
   SourceReadingInput,
   SourceSection,
+  SpineChapter,
   UpdateAnnotationInput,
   VocabularyFingerprint,
   WordCard,
@@ -1070,12 +1071,24 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
   }
 
   function detailOf(rec: SourceRecord): SourceDetail {
+    // W52 — demo mirror of an EPUB spine: a book with several blocks gets a
+    // chapter strip (even thirds of the text) so the reader shows chapters.
+    const spine: SpineChapter[] | undefined =
+      rec.source.kind === "book" && rec.blocks.length >= 3
+        ? Array.from({ length: Math.min(4, rec.blocks.length) }, (_, i) => ({
+            index: i,
+            href: `ch${String(i + 1).padStart(2, "0")}.xhtml`,
+            title: `Chapter ${i + 1}`,
+            idref: `c${i + 1}`,
+          }))
+        : undefined;
     return {
       source: { ...rec.source },
       blocks: rec.blocks.map((b) => ({ ...b })),
       annotations: (annotations.get(rec.source.id) ?? []).slice(),
       dna: rec.dna,
       shelves: shelves.slice(),
+      ...(spine ? { spine } : {}),
     };
   }
 

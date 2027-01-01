@@ -144,7 +144,17 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<PdfPageLayout[] | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [chapter, setChapter] = useState(0);
   const mainRef = useRef<HTMLElement | null>(null);
+
+  const spine = detail.data?.spine ?? [];
+  const goChapter = (idx: number) => {
+    setChapter(idx);
+    const el = mainRef.current;
+    if (!el || spine.length < 2) return;
+    const frac = idx / (spine.length - 1);
+    el.scrollTo({ top: frac * Math.max(0, el.scrollHeight - el.clientHeight), behavior: "smooth" });
+  };
 
   const source = detail.data?.source ?? null;
   const blocks = detail.data?.blocks ?? [];
@@ -517,6 +527,9 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       title={source.title}
       byline={`${source.author ? source.author : "Unknown author"}${source.year ? ` · ${source.year}` : ""} · added ${fmtAgo(source.added_at)} · ${fmtNum(source.words)} words · ${fmtNum(source.chunks)} sentences${source.shelf_id ? ` · ${detail.data?.shelves.find((s) => s.id === source.shelf_id)?.name ?? "Shelf"}` : ""}`}
       percent={progressPct}
+      chapters={spine.length > 1 ? spine.map((c) => ({ index: c.index, title: c.title })) : undefined}
+      current={chapter}
+      onSelectChapter={goChapter}
       onClose={() => app.openSurface("library")}
       closeLabel="Library"
       actions={
