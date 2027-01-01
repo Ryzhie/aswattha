@@ -6,6 +6,7 @@ import {
   useState,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   memo,
@@ -25,7 +26,7 @@ import {
 } from "../lib/format";
 import { BrandMark, Icon } from "../lib/icons";
 import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useApp, useAppSelector } from "../state/store";
-import type { SearchHit } from "../lib/types";
+import type { NoteSummary, SearchHit } from "../lib/types";
 import { blockBody, blockKind, type BlockKind } from "../editor/sigils";
 import { stripMarks } from "../editor/marks";
 import type { BlockTreeNode, BlockTreeView } from "../editor/types";
@@ -111,6 +112,131 @@ function flattenRows(tree: FolderNode[], collapsed: Set<string>): FlatRow[] {
 
 const ROW_H = 28;
 const ROW_OVERSCAN = 10;
+
+function rowStyle(depth: number, top: number): CSSProperties {
+  return { ["--depth" as string]: depth, position: "absolute", top, left: 0, right: 0, height: ROW_H } as CSSProperties;
+}
+
+const NoteRow = memo(function NoteRow({
+  rowKey,
+  note,
+  active,
+  tabbable,
+  depth,
+  top,
+  inFilter,
+  dragging,
+  onOpen,
+  onContextMenu,
+  onDragStart,
+  onDragEnd,
+}: {
+  rowKey: string;
+  note: NoteSummary;
+  active: boolean;
+  tabbable: boolean;
+  depth: number;
+  top: number;
+  inFilter: boolean;
+  dragging: boolean;
+  onOpen: (id: string) => void;
+  onContextMenu: (e: ReactMouseEvent, id: string) => void;
+  onDragStart: (e: ReactDragEvent, id: string) => void;
+  onDragEnd: () => void;
+}) {
+  const state = noteState(note);
+  return (
+    <button
+      className={`note-row ${active ? "active" : ""} ${dragging ? "dragging" : ""}`}
+      data-row={rowKey}
+      data-note-id={note.id}
+      tabIndex={tabbable ? 0 : -1}
+      draggable={!inFilter}
+      style={rowStyle(depth, top)}
+      onClick={() => onOpen(note.id)}
+      onContextMenu={(e) => onContextMenu(e, note.id)}
+      onDragStart={(e) => onDragStart(e, note.id)}
+      onDragEnd={onDragEnd}
+      title={`${note.path} · ${state}`}
+    >
+      {!inFilter && <span className="tw leaf" aria-hidden="true" />}
+      <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
+      <span className="ntitle">{note.title}</span>
+    </button>
+  );
+});
+
+const FolderRow = memo(function FolderRow({
+  rowKey,
+  folder,
+  open,
+  pathActive,
+  dropTarget,
+  depth,
+  top,
+  tabbable,
+  onToggle,
+  onOpen,
+  onContextMenu,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  rowKey: string;
+  folder: FolderNode;
+  open: boolean;
+  pathActive: boolean;
+  dropTarget: boolean;
+  depth: number;
+  top: number;
+  tabbable: boolean;
+  onToggle: (path: string) => void;
+  onOpen: (path: string) => void;
+  onContextMenu: (e: ReactMouseEvent, path: string) => void;
+  onDragOver: (e: ReactDragEvent, path: string) => void;
+  onDragLeave: (e: ReactDragEvent, path: string) => void;
+  onDrop: (e: ReactDragEvent, path: string) => void;
+}) {
+  return (
+    <div
+      className={`folder-row ${open ? "open" : ""} ${pathActive ? "on-path" : ""} ${dropTarget ? "drop-target" : ""}`}
+      data-folder={folder.path}
+      aria-expanded={open}
+      onContextMenu={(e) => onContextMenu(e, folder.path)}
+      style={rowStyle(depth, top)}
+      onDragEnter={(e) => onDragOver(e, folder.path)}
+      onDragOver={(e) => onDragOver(e, folder.path)}
+      onDragLeave={(e) => onDragLeave(e, folder.path)}
+      onDrop={(e) => onDrop(e, folder.path)}
+    >
+      <button
+        type="button"
+        className="tw fchev"
+        data-row={rowKey}
+        tabIndex={-1}
+        aria-label={`${open ? "Collapse" : "Expand"} ${folder.name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle(folder.path);
+        }}
+      >
+        <Icon name="chevronRight" size={12} className="chev" />
+      </button>
+      <button
+        type="button"
+        className="fname"
+        data-row={rowKey}
+        data-testid="folder-name"
+        tabIndex={tabbable ? 0 : -1}
+        title={`Open the ${folder.name} index`}
+        onClick={() => onOpen(folder.path)}
+      >
+        {folder.name}
+      </button>
+      <span className="fcount">{fmt(folder.count)}</span>
+    </div>
+  );
+});
 
 function SidebarImpl() {
   const app = useApp();
@@ -302,14 +428,14 @@ function SidebarImpl() {
     return rows[0]?.key ?? null;
   }, [focusKey, rows, activeNoteId]);
 
-  const toggleFolder = (path: string) => {
+  const toggleFolder = useCallback((path: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(path)) next.delete(path);
       else next.add(path);
       return next;
     });
-  };
+  }, []);
 
   const focusRow = (key: string) => {
     setFocusKey(key);
@@ -382,7 +508,7 @@ function SidebarImpl() {
   };
 
   // ── context menu ────────────────────────────────────────────────────────
-  const openMenu = (e: ReactMouseEvent, state: Omit<MenuState, "x" | "y">) => {
+  const openMenu = useCallback((e: ReactMouseEvent, state: Omit<MenuState, "x" | "y">) => {
     e.preventDefault();
     e.stopPropagation();
     const width = 224;
@@ -390,10 +516,18 @@ function SidebarImpl() {
     const x = Math.max(8, Math.min(e.clientX, window.innerWidth - width - 8));
     const y = Math.max(8, Math.min(e.clientY, window.innerHeight - height - 8));
     setMenu({ ...state, x, y });
-  };
+  }, []);
 
-  const onFolderContextMenu = (e: ReactMouseEvent, path: string) => openMenu(e, { kind: "folder", folderPath: path });
-  const onNoteContextMenu = (e: ReactMouseEvent, id: string) => openMenu(e, { kind: "note", noteId: id });
+  const onFolderContextMenu = useCallback(
+    (e: ReactMouseEvent, path: string) => openMenu(e, { kind: "folder", folderPath: path }),
+    [openMenu],
+  );
+  const onNoteContextMenu = useCallback(
+    (e: ReactMouseEvent, id: string) => openMenu(e, { kind: "note", noteId: id }),
+    [openMenu],
+  );
+  const onOpenNote = useCallback((id: string) => app.openNote(id), [app]);
+  const onOpenFolder = useCallback((path: string) => app.openFolder(path), [app]);
 
   const openNewMenu = () => {
     const rect = plusRef.current?.getBoundingClientRect();
@@ -905,82 +1039,25 @@ function SidebarImpl() {
         }}
       >
         {sidebarMode === "files" &&
-          (filtered ? (
-            filtered.length === 0 ? (
-              <div className="sb-empty">Nothing matches “{filter}”.</div>
-            ) : (
-              filtered.map((n) => {
-                const state = noteState(n);
-                const nkey = `note:${n.id}`;
-                if (renaming?.kind === "note" && renaming.id === n.id) {
-                  return (
-                    <div
-                      key={n.id}
-                      className={`note-row renaming ${activeNoteId === n.id ? "active" : ""}`}
-                      data-note-id={n.id}
-                      data-testid="rename-row-note"
-                    >
-                      <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
-                      <input
-                        ref={renameInputRef}
-                        className="rename-input"
-                        data-testid="rename-input"
-                        autoFocus
-                        value={renameValue}
-                        aria-label={`Rename stream ${n.title}`}
-                        spellCheck={false}
-                        autoComplete="off"
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        onKeyDown={onRenameKeyDown}
-                        onBlur={onRenameBlur}
-                        onFocus={(e) => e.currentTarget.select()}
-                      />
-                    </div>
-                  );
-                }
-                return (
-                  <button
-                    key={n.id}
-                    className={`note-row ${activeNoteId === n.id ? "active" : ""}`}
-                    data-row={nkey}
-                    data-note-id={n.id}
-                    tabIndex={tabbableKey === nkey ? 0 : -1}
-                    onClick={() => app.openNote(n.id)}
-                    onContextMenu={(e) => onNoteContextMenu(e, n.id)}
-                  >
-                    <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
-                    <span className="ntitle">{n.title}</span>
-                  </button>
-                );
-              })
-            )
-          ) : tree.length === 0 ? (
+          (filtered && rows.length === 0 ? (
+            <div className="sb-empty">Nothing matches “{filter}”.</div>
+          ) : !filtered && tree.length === 0 ? (
             <div className="sb-empty">No streams yet. Press N to write the first one.</div>
           ) : (
             <div className="sb-vlist" style={{ height: windowed.total }} role="presentation">
               {rows.slice(windowed.start, windowed.end).map((row, i) => {
                 const index = windowed.start + i;
-                const style = {
-                  ["--depth" as string]: row.depth,
-                  position: "absolute" as const,
-                  top: index * ROW_H,
-                  left: 0,
-                  right: 0,
-                  height: ROW_H,
-                };
+                const top = index * ROW_H;
                 if (row.kind === "folder" && row.folder) {
                   const f = row.folder;
-                  const fkey = row.key;
-                  const pathActive = activePathFolders.has(f.path);
-                  const folderRenaming = renaming?.kind === "folder" && renaming.path === f.path;
-                  if (folderRenaming) {
+                  if (renaming?.kind === "folder" && renaming.path === f.path) {
                     return (
                       <div
-                        key={fkey}
-                        className={`folder-row open renaming ${pathActive ? "on-path" : ""}`}
+                        key={row.key}
+                        className={`folder-row open renaming ${activePathFolders.has(f.path) ? "on-path" : ""}`}
                         data-folder={f.path}
                         data-testid="rename-row-folder"
-                        style={style}
+                        style={rowStyle(row.depth, top)}
                       >
                         <span className="tw">
                           <Icon name="chevronRight" size={12} className="chev" />
@@ -1003,58 +1080,35 @@ function SidebarImpl() {
                     );
                   }
                   return (
-                    <div
-                      key={fkey}
-                      className={`folder-row ${row.open ? "open" : ""} ${pathActive ? "on-path" : ""} ${dropFolder === f.path ? "drop-target" : ""}`}
-                      data-folder={f.path}
-                      aria-expanded={row.open}
-                      onContextMenu={(e) => onFolderContextMenu(e, f.path)}
-                      style={style}
-                      onDragEnter={(e) => onFolderDragOver(e, f.path)}
-                      onDragOver={(e) => onFolderDragOver(e, f.path)}
-                      onDragLeave={(e) => onFolderDragLeave(e, f.path)}
-                      onDrop={(e) => onFolderDrop(e, f.path)}
-                    >
-                      <button
-                        type="button"
-                        className="tw fchev"
-                        data-row={fkey}
-                        tabIndex={-1}
-                        aria-label={`${row.open ? "Collapse" : "Expand"} ${f.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFolder(f.path);
-                        }}
-                      >
-                        <Icon name="chevronRight" size={12} className="chev" />
-                      </button>
-                      <button
-                        type="button"
-                        className="fname"
-                        data-row={fkey}
-                        data-testid="folder-name"
-                        tabIndex={tabbableKey === fkey ? 0 : -1}
-                        title={`Open the ${f.name} index`}
-                        onClick={() => app.openFolder(f.path)}
-                      >
-                        {f.name}
-                      </button>
-                      <span className="fcount">{fmt(f.count)}</span>
-                    </div>
+                    <FolderRow
+                      key={row.key}
+                      rowKey={row.key}
+                      folder={f}
+                      open={!!row.open}
+                      pathActive={activePathFolders.has(f.path)}
+                      dropTarget={dropFolder === f.path}
+                      depth={row.depth}
+                      top={top}
+                      tabbable={tabbableKey === row.key}
+                      onToggle={toggleFolder}
+                      onOpen={onOpenFolder}
+                      onContextMenu={onFolderContextMenu}
+                      onDragOver={onFolderDragOver}
+                      onDragLeave={onFolderDragLeave}
+                      onDrop={onFolderDrop}
+                    />
                   );
                 }
                 const n = row.note!;
-                const state = noteState(n);
-                const nkey = row.key;
-                const noteRenaming = renaming?.kind === "note" && renaming.id === n.id;
-                if (noteRenaming) {
+                if (renaming?.kind === "note" && renaming.id === n.id) {
+                  const state = noteState(n);
                   return (
                     <div
-                      key={nkey}
+                      key={row.key}
                       className={`note-row renaming ${activeNoteId === n.id ? "active" : ""}`}
                       data-note-id={n.id}
                       data-testid="rename-row-note"
-                      style={style}
+                      style={rowStyle(row.depth, top)}
                     >
                       {!filtered && <span className="tw leaf" aria-hidden="true" />}
                       <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
@@ -1076,24 +1130,21 @@ function SidebarImpl() {
                   );
                 }
                 return (
-                  <button
-                    key={nkey}
-                    className={`note-row ${activeNoteId === n.id ? "active" : ""} ${dragNote === n.id ? "dragging" : ""}`}
-                    data-row={nkey}
-                    data-note-id={n.id}
-                    tabIndex={tabbableKey === nkey ? 0 : -1}
-                    draggable={!filtered}
-                    style={style}
-                    onClick={() => app.openNote(n.id)}
-                    onContextMenu={(e) => onNoteContextMenu(e, n.id)}
-                    onDragStart={(e) => onNoteDragStart(e, n.id)}
+                  <NoteRow
+                    key={row.key}
+                    rowKey={row.key}
+                    note={n}
+                    active={activeNoteId === n.id}
+                    tabbable={tabbableKey === row.key}
+                    depth={row.depth}
+                    top={top}
+                    inFilter={!!filtered}
+                    dragging={dragNote === n.id}
+                    onOpen={onOpenNote}
+                    onContextMenu={onNoteContextMenu}
+                    onDragStart={onNoteDragStart}
                     onDragEnd={onNoteDragEnd}
-                    title={`${n.path} · ${state}`}
-                  >
-                    {!filtered && <span className="tw leaf" aria-hidden="true" />}
-                    <span className="ndot" style={{ ["--c" as string]: STATE_COLOR[state] }} />
-                    <span className="ntitle">{n.title}</span>
-                  </button>
+                  />
                 );
               })}
             </div>

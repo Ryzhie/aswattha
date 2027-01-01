@@ -543,6 +543,9 @@ html[data-theme="day"] .mterm-dot { box-shadow: none; }
 .lex-growth-mini .growth { margin-top: 4px; }
 .lex-growth-mini .growth-legend { margin-top: 0; }
 .lex-list { display: flex; flex-direction: column; gap: 2px; max-height: 430px; overflow-y: auto; padding-right: 2px; }
+.lex-vlist { display: block; }
+.lex-vspace { position: relative; }
+.lex-vlist .lex-row { height: 52px; }
 .lex-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border-radius: var(--r-md); text-align: left; border: 1px solid transparent; transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
 .lex-row:hover { background: var(--raise); }
 .lex-row.on { background: var(--accent-soft); border-color: var(--accent-line); }

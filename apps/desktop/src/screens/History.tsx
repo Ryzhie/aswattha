@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sameAim, type Aim } from "../history/aim";
 import { Compare } from "../history/Compare";
 import { HoldButton } from "../history/HoldButton";
@@ -21,6 +21,8 @@ import type {
 import { useApp } from "../state/store";
 import { Button, EmptyState, ErrorState, PageHead, Skeleton } from "../ui";
 import "../styles/history.css";
+
+const MemoTimeline = memo(NoteTimeline);
 
 function defaultAim(h: HistoryView): Aim {
   const sorted = [...h.note_moments].sort(
@@ -350,6 +352,12 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
     setSelected(aim);
   };
 
+  const timelineSelectRef = useRef(handleTimelineSelect);
+  timelineSelectRef.current = handleTimelineSelect;
+  const onTimelineSelect = useCallback((momentId: string | null) => timelineSelectRef.current(momentId), []);
+  const onOpenFork = useCallback((id: string) => app.openNote(id), [app]);
+  const selectedAim = useMemo<Aim>(() => selected ?? { kind: "now" }, [selected]);
+
   const dropMoment = (momentId: string) => {
     const aim: Aim = { kind: "note-moment", momentId };
     const existing = compareAims.findIndex((a) => sameAim(a, aim));
@@ -517,15 +525,15 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
             />
           ) : (
             <>
-              <NoteTimeline
+              <MemoTimeline
                 history={history}
                 read={read}
                 forks={forks}
-                selected={selected ?? { kind: "now" }}
+                selected={selectedAim}
                 expandedFold={expandedFold}
                 onExpandFold={setExpandedFold}
-                onSelect={handleTimelineSelect}
-                onOpenFork={(id) => app.openNote(id)}
+                onSelect={onTimelineSelect}
+                onOpenFork={onOpenFork}
               />
 
               {viewMode === "single" ? (

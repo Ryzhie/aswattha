@@ -2,8 +2,9 @@
 // in your own writing: auto-discovery, mastery ring, etymology, word links,
 // a 2D link map, review queue and a how-to-use guide grounded in your notes.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, fmtAgo, fmtDue, fmtNum, GrowthChart, masteryLabel, MasteryRing, useLoader } from "../library/ui";
+import { useVirtualWindow } from "../components/virtual";
 import { Icon } from "../lib/icons";
 import { Button, Chip, EmptyState, ErrorState, IconButton, PageHead, Seg } from "../ui";
 import type { FrequencyBand, LexiconGraph, LexiconOverview, LexiconGraphEdge, LexiconGraphNode, Mastery, Pos, WordCard, WordSummary } from "../lib/types";
@@ -33,6 +34,72 @@ const POS_LABEL: Record<Pos, string> = { verb: "verb", noun: "noun", adjective: 
 
 type Grade = "again" | "hard" | "good" | "easy";
 type Tab = "words" | "review" | "families" | "links" | "guide";
+
+const LEX_ROW_H = 54;
+const LEX_VIRTUAL_MIN = 80;
+
+const LexRow = memo(function LexRow({
+  w,
+  active,
+  showIgnored,
+  top,
+  onSelect,
+  onToggleIgnored,
+}: {
+  w: WordSummary;
+  active: boolean;
+  showIgnored: boolean;
+  top?: number;
+  onSelect: (id: string) => void;
+  onToggleIgnored: (w: WordSummary, ignored: boolean) => void;
+}) {
+  return (
+    <div
+      className={`lex-row ${active ? "on" : ""}`}
+      role="button"
+      tabIndex={0}
+      style={top != null ? { position: "absolute", left: 0, right: 0, top } : undefined}
+      onClick={() => onSelect(w.id)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect(w.id);
+        }
+      }}
+    >
+      <span className={`lex-dot m-${w.mastery}`} style={{ background: MASTERY_COLOR[w.mastery] }} />
+      <span className="lex-row-main">
+        <span className="lex-lemma">
+          {w.lemma}
+          {!showIgnored && (
+            <span className={`lex-band band-${w.band ?? "rare"}`} data-band={w.band ?? "rare"} title={BAND_HINT[w.band ?? "rare"]}>
+              {BAND_LABEL[w.band ?? "rare"]}
+            </span>
+          )}
+          {w.auto_discovered && !showIgnored && <em className="lex-auto-tag">auto</em>}
+        </span>
+        <span className="lex-gloss">
+          {w.gloss ??
+            w.origin_hint ??
+            (w.use_count > 0 ? `${w.use_count} ${w.use_count === 1 ? "use" : "uses"} · ${w.source_count} in sources` : `${w.source_count} in sources`)}
+        </span>
+      </span>
+      {w.due && <span className="lex-due" title={`Next review: ${fmtDue(w.due_at)}`} />}
+      <span className="lex-count">{w.use_count > 0 ? `×${w.use_count}` : w.source_count > 0 ? `s${w.source_count}` : "·"}</span>
+      <button
+        className="lex-ignore"
+        title={showIgnored ? "Restore to the lexicon" : "Ignore this word"}
+        aria-label={showIgnored ? `Restore ${w.lemma}` : `Ignore ${w.lemma}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleIgnored(w, !showIgnored);
+        }}
+      >
+        <Icon name={showIgnored ? "refresh" : "close"} size={12} />
+      </button>
+    </div>
+  );
+});
 
 function nextStep(w: WordSummary): string {
   switch (w.mastery) {
@@ -91,6 +158,7 @@ export function Lexicon({ active }: { active: boolean }) {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [guideCards, setGuideCards] = useState<WordCard[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
   const seq = useRef(0);
 
   const wasActive = useRef(false);
@@ -172,7 +240,8 @@ export function Lexicon({ active }: { active: boolean }) {
     };
   }, [tab, data, app.backend]);
 
-  const pool = showIgnored ? ignoredWords : words;
+  const wordsById = useMemo(() => new Map(words.map((w) => [w.id, w])), [words]);
+  const pool = useMemo(() => (showIgnored ? ignoredWords : words), [showIgnored, ignoredWords, words]);
 
   const filteredWords = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -267,6 +336,16 @@ export function Lexicon({ active }: { active: boolean }) {
     const text = hint ? `Use “${w.lemma}” in a sentence of your own — ${hint}` : `Use “${w.lemma}” in a sentence of your own.`;
     app.openSurface("think", text);
   };
+
+  const selectRef = useRef(selectWord);
+  selectRef.current = selectWord;
+  const onSelectWord = useCallback((id: string) => void selectRef.current(id), []);
+  const toggleRef = useRef(toggleIgnored);
+  toggleRef.current = toggleIgnored;
+  const onToggleIgnored = useCallback((w: WordSummary, ignored: boolean) => void toggleRef.current(w, ignored), []);
+
+  const virtualList = filteredWords.length > LEX_VIRTUAL_MIN;
+  const lexWin = useVirtualWindow(filteredWords.length, LEX_ROW_H, listEl, () => 0, 8);
 
   // ----- review queue -------------------------------------------------------
 
@@ -513,7 +592,7 @@ export function Lexicon({ active }: { active: boolean }) {
                 Ignored words stay in your vault and your streams — they only step out of the lexicon, review and links.
               </div>
             )}
-            <div className="lex-list">
+            <div className={`lex-list${virtualList ? " lex-vlist" : ""}`} ref={setListEl}>
               {filteredWords.length === 0 ? (
                 <div className="rail-empty">
                   {showIgnored
@@ -522,58 +601,31 @@ export function Lexicon({ active }: { active: boolean }) {
                       ? "No uncommon words yet — every word found so far is one you already know. Show common words to see them."
                       : "No words match that filter."}
                 </div>
-              ) : (
-                filteredWords.slice(0, showCommon ? 500 : 140).map((w) => (
-                  <div
-                    key={w.id}
-                    className={`lex-row ${card?.word.id === w.id ? "on" : ""}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => void selectWord(w.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        void selectWord(w.id);
-                      }
-                    }}
-                  >
-                    <span className={`lex-dot m-${w.mastery}`} style={{ background: MASTERY_COLOR[w.mastery] }} />
-                    <span className="lex-row-main">
-                      <span className="lex-lemma">
-                        {w.lemma}
-                        {!showIgnored && (
-                          <span className={`lex-band band-${w.band ?? "rare"}`} data-band={w.band ?? "rare"} title={BAND_HINT[w.band ?? "rare"]}>
-                            {BAND_LABEL[w.band ?? "rare"]}
-                          </span>
-                        )}
-                        {w.auto_discovered && !showIgnored && <em className="lex-auto-tag">auto</em>}
-                      </span>
-                      <span className="lex-gloss">
-                        {w.gloss ??
-                          w.origin_hint ??
-                          (w.use_count > 0 ? `${w.use_count} ${w.use_count === 1 ? "use" : "uses"} · ${w.source_count} in sources` : `${w.source_count} in sources`)}
-                      </span>
-                    </span>
-                    {w.due && <span className="lex-due" title={`Next review: ${fmtDue(w.due_at)}`} />}
-                    <span className="lex-count">{w.use_count > 0 ? `×${w.use_count}` : w.source_count > 0 ? `s${w.source_count}` : "·"}</span>
-                    <button
-                      className="lex-ignore"
-                      title={showIgnored ? "Restore to the lexicon" : "Ignore this word"}
-                      aria-label={showIgnored ? `Restore ${w.lemma}` : `Ignore ${w.lemma}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void toggleIgnored(w, !showIgnored);
-                      }}
-                    >
-                      <Icon name={showIgnored ? "refresh" : "close"} size={12} />
-                    </button>
-                  </div>
-                ))
-              )}
-              {filteredWords.length > (showCommon ? 500 : 140) && (
-                <div className="lex-more">
-                  Showing {showCommon ? 500 : 140} of {filteredWords.length} — filter or search to narrow.
+              ) : virtualList ? (
+                <div className="lex-vspace" style={{ height: lexWin.total }}>
+                  {filteredWords.slice(lexWin.start, lexWin.end).map((w, i) => (
+                    <LexRow
+                      key={w.id}
+                      w={w}
+                      active={card?.word.id === w.id}
+                      showIgnored={showIgnored}
+                      top={(lexWin.start + i) * LEX_ROW_H}
+                      onSelect={onSelectWord}
+                      onToggleIgnored={onToggleIgnored}
+                    />
+                  ))}
                 </div>
+              ) : (
+                filteredWords.map((w) => (
+                  <LexRow
+                    key={w.id}
+                    w={w}
+                    active={card?.word.id === w.id}
+                    showIgnored={showIgnored}
+                    onSelect={onSelectWord}
+                    onToggleIgnored={onToggleIgnored}
+                  />
+                ))
               )}
             </div>
           </section>
@@ -738,7 +790,7 @@ export function Lexicon({ active }: { active: boolean }) {
                     <div className="fam-card-members">
                       {f.members.slice(0, 10).map((m, i) => {
                         const id = f.member_ids[i];
-                        const summary = words.find((w) => w.id === id);
+                        const summary = wordsById.get(id);
                         return (
                           <button key={id} className="fam-member" onClick={() => pickFromFamily(id)} title={summary ? `${masteryLabel(summary.mastery)} · ${summary.use_count} uses` : m}>
                             <i style={{ background: summary ? MASTERY_COLOR[summary.mastery] : "var(--faint)" }} />

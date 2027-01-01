@@ -5,7 +5,7 @@
 // Add books import pipeline. The W15 sources & field-sheet view sits beside it
 // under the Sources tab.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookDetailView } from "../library/BookDetail";
 import { BookReader } from "./BookReader";
 import { BookCover, StatusChip, fmtPct, statusMeta } from "../library/booksUi";
@@ -15,6 +15,7 @@ import { useApp } from "../state/store";
 import { SourcesLibrary } from "./SourcesLibrary";
 import { Button, Chip, EmptyState, Seg } from "../ui";
 import { StatLine } from "../components/Undertone";
+import { useVirtualWindow } from "../components/virtual";
 import { OpenBookPlate, PlateFigure } from "../ui/botanical";
 import { fmt } from "../lib/format";
 import { useAfter } from "../lib/loading";
@@ -158,24 +159,6 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
     };
   }, [active, app.backend, filter, query, tick]);
 
-  // Load covers for visible books, cached per id.
-  useEffect(() => {
-    const books = view?.books ?? [];
-    for (const b of books) {
-      if (!b.has_cover || covers[b.id] || requestedCovers.current.has(b.id)) continue;
-      requestedCovers.current.add(b.id);
-      app.backend
-        .bookCover(b.id)
-        .then((c) => {
-          if (!c) return;
-          setCovers((prev) => ({ ...prev, [b.id]: `data:${c.mime};base64,${c.data_base64}` }));
-        })
-        .catch(() => {
-          requestedCovers.current.delete(b.id);
-        });
-    }
-  }, [view, covers, app.backend]);
-
   const openBook = useCallback(
     (id: number) => {
       const seq = ++detailSeq.current;
@@ -231,23 +214,31 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
     });
   };
 
-  const toggleFilter = (key: "author" | "series" | "tag" | "status" | "format", value: string) => {
+  const toggleFilter = useCallback((key: "author" | "series" | "tag" | "status" | "format", value: string) => {
     setFilter((prev) => {
       const next: BookFilter = { ...prev };
       if (prev[key] && prev[key]!.toLowerCase() === value.toLowerCase()) delete next[key];
       else (next as Record<string, unknown>)[key] = value;
       return next;
     });
-  };
+  }, []);
 
-  const setCollection = (id: number | null) => {
+  const setCollection = useCallback((id: number | null) => {
     setFilter((prev) => {
       const next: BookFilter = { ...prev };
       if (id == null) delete next.collection;
       else next.collection = id;
       return next;
     });
-  };
+  }, []);
+
+  const pickRail = useCallback(
+    (kind: "author" | "series" | "tag" | "status" | "collection", value: string | number) => {
+      if (kind === "collection") setCollection(value === "" ? null : Number(value));
+      else toggleFilter(kind, String(value));
+    },
+    [setCollection, toggleFilter],
+  );
 
   const activeFilters = useMemo(() => {
     const list: { key: keyof BookFilter; label: string; clear: () => void }[] = [];
@@ -412,6 +403,52 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
       .filter((s) => s.count > 0);
   }, [view]);
 
+  const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null);
+  const [gridW, setGridW] = useState(0);
+  const [viewEl, setViewEl] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!gridEl) return;
+    const scroller = gridEl.closest<HTMLElement>(".view");
+    if (scroller) setViewEl(scroller);
+    const measure = () => setGridW(gridEl.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(gridEl);
+    return () => ro.disconnect();
+  }, [gridEl]);
+
+  const gridCols = gridW > 0 ? Math.max(1, Math.floor((gridW + 16) / (146 + 16))) : 1;
+  const cardW = gridW > 0 ? (gridW - 16 * (gridCols - 1)) / gridCols : 160;
+  const rowH = Math.ceil(cardW * 1.5 + 100) + 24;
+  const rowCount = Math.ceil(books.length / gridCols);
+  const virtualGrid = books.length > 80;
+  const gridWin = useVirtualWindow(rowCount, rowH, viewEl, () => {
+    if (!gridEl || !viewEl) return 0;
+    return gridEl.getBoundingClientRect().top - viewEl.getBoundingClientRect().top + viewEl.scrollTop;
+  }, 2);
+
+  const firstShown = virtualGrid ? gridWin.start * gridCols : 0;
+  const lastShown = virtualGrid ? Math.min(books.length, gridWin.end * gridCols) : books.length;
+  const shownBooks = useMemo(() => books.slice(firstShown, lastShown), [books, firstShown, lastShown]);
+
+  // Load covers for the books on screen, cached per id.
+  useEffect(() => {
+    for (const b of shownBooks) {
+      if (!b.has_cover || covers[b.id] || requestedCovers.current.has(b.id)) continue;
+      requestedCovers.current.add(b.id);
+      app.backend
+        .bookCover(b.id)
+        .then((c) => {
+          if (!c) return;
+          setCovers((prev) => ({ ...prev, [b.id]: `data:${c.mime};base64,${c.data_base64}` }));
+        })
+        .catch(() => {
+          requestedCovers.current.delete(b.id);
+        });
+    }
+  }, [shownBooks, covers, app.backend]);
+
   return (
     <div className="library bk-lib" data-testid="books-view" ref={rootRef}>
       <header className="lib-head bk-head">
@@ -562,7 +599,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
             <div className="bk-rail-scroll">
               <div className="bk-rail-section">
                 <div className="t-eyebrow">Collections</div>
-                <RailRow icon="layers" label="All books" count={stats?.books ?? 0} active={filter.collection == null} onClick={() => setCollection(null)} />
+                <RailRow icon="layers" label="All books" count={stats?.books ?? 0} active={filter.collection == null} onPick={pickRail} pickKind="collection" pickValue="" />
                 {(view?.collections ?? []).map((c) => (
                   <div key={c.id} className="bk-rail-row-wrap">
                     <RailRow
@@ -570,7 +607,9 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                       label={c.name}
                       count={c.book_count}
                       active={filter.collection === c.id}
-                      onClick={() => setCollection(c.id)}
+                      onPick={pickRail}
+                      pickKind="collection"
+                      pickValue={c.id}
                       title={c.description ?? c.name}
                     />
                     <button className="bk-rail-del" aria-label={`Delete collection ${c.name}`} title="Delete collection (books stay)" onClick={() => void deleteCollection(c.id, c.name)}>
@@ -614,7 +653,9 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                       label={meta.label}
                       count={s.count}
                       active={(filter.status ?? "").toLowerCase() === s.name}
-                      onClick={() => toggleFilter("status", s.name)}
+                      onPick={pickRail}
+                      pickKind="status"
+                      pickValue={s.name}
                     />
                   );
                 })}
@@ -624,7 +665,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 <div className="bk-rail-section">
                   <div className="t-eyebrow">Authors</div>
                   {view!.authors.map((a) => (
-                    <RailRow key={a.name} label={a.name} count={a.count} active={(filter.author ?? "").toLowerCase() === a.name.toLowerCase()} onClick={() => toggleFilter("author", a.name)} />
+                    <RailRow key={a.name} label={a.name} count={a.count} active={(filter.author ?? "").toLowerCase() === a.name.toLowerCase()} onPick={pickRail} pickKind="author" pickValue={a.name} />
                   ))}
                 </div>
               )}
@@ -633,7 +674,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 <div className="bk-rail-section">
                   <div className="t-eyebrow">Series</div>
                   {view!.series.map((s) => (
-                    <RailRow key={s.name} icon="layers" label={s.name} count={s.count} active={(filter.series ?? "").toLowerCase() === s.name.toLowerCase()} onClick={() => toggleFilter("series", s.name)} />
+                    <RailRow key={s.name} icon="layers" label={s.name} count={s.count} active={(filter.series ?? "").toLowerCase() === s.name.toLowerCase()} onPick={pickRail} pickKind="series" pickValue={s.name} />
                   ))}
                 </div>
               )}
@@ -786,10 +827,32 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                     <code>{view?.library_path ?? "Library"}</code>
                   </span>
                 </div>
-                <div className="bk-grid" data-testid="book-grid">
-                  {books.map((b) => (
-                    <BookCardView key={b.id} book={b} covers={covers} onOpen={() => openBook(b.id)} />
-                  ))}
+                <div
+                  className={`bk-grid${virtualGrid ? " bk-vgrid" : ""}`}
+                  data-testid="book-grid"
+                  ref={setGridEl}
+                  style={
+                    virtualGrid
+                      ? { display: "block", position: "relative", height: Math.max(0, rowCount * rowH - 24) }
+                      : undefined
+                  }
+                >
+                  {shownBooks.map((b, k) => {
+                    if (!virtualGrid) {
+                      return <BookCardView key={b.id} book={b} cover={covers[b.id]} onOpen={openBook} />;
+                    }
+                    const i = firstShown + k;
+                    const row = Math.floor(i / gridCols);
+                    const col = i % gridCols;
+                    return (
+                      <div
+                        key={b.id}
+                        style={{ position: "absolute", top: row * rowH, left: col * (cardW + 16), width: cardW }}
+                      >
+                        <BookCardView book={b} cover={covers[b.id]} onOpen={openBook} />
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -800,12 +863,21 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
   );
 }
 
-function BookCardView({ book, covers, onOpen }: { book: BookCard; covers: Record<number, string>; onOpen: () => void }) {
+const BookCardView = memo(function BookCardView({
+  book,
+  cover,
+  onOpen,
+}: {
+  book: BookCard;
+  cover?: string;
+  onOpen: (id: number) => void;
+}) {
   const pct = Math.max(0, Math.min(100, book.progress));
+  const covers = useMemo(() => (cover ? { [book.id]: cover } : {}), [book.id, cover]);
   return (
     <button
       className={`bk-card ${book.present ? "" : "is-missing"}`}
-      onClick={onOpen}
+      onClick={() => onOpen(book.id)}
       data-testid={`book-card-${book.id}`}
       title={`${book.title} — ${book.authors.join(", ") || "Unknown author"}`}
     >
@@ -840,15 +912,18 @@ function BookCardView({ book, covers, onOpen }: { book: BookCard; covers: Record
       </div>
     </button>
   );
-}
+});
 
-function RailRow({
+const RailRow = memo(function RailRow({
   icon,
   dotHue,
   label,
   count,
   active,
   onClick,
+  onPick,
+  pickKind,
+  pickValue,
   title,
 }: {
   icon?: IconName;
@@ -856,14 +931,18 @@ function RailRow({
   label: string;
   count: number;
   active: boolean;
-  onClick: () => void;
+  onClick?: () => void;
+  onPick?: (kind: "author" | "series" | "tag" | "status" | "collection", value: string | number) => void;
+  pickKind?: "author" | "series" | "tag" | "status" | "collection";
+  pickValue?: string | number;
   title?: string;
 }) {
+  const handle = onPick && pickKind != null ? () => onPick(pickKind, pickValue ?? "") : onClick;
   return (
-    <button className={`bk-rail-row ${active ? "on" : ""}`} onClick={onClick} title={title ?? label} aria-pressed={active}>
+    <button className={`bk-rail-row ${active ? "on" : ""}`} onClick={handle} title={title ?? label} aria-pressed={active}>
       {icon ? <Icon name={icon} size={12} /> : dotHue ? <i className={`bk-dot k-${dotHue}`} /> : <i className="bk-dot bk-dot-plain" />}
       <span>{label}</span>
       <em>{count}</em>
     </button>
   );
-}
+});
