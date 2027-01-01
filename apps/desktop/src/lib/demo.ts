@@ -58,6 +58,7 @@ import type {
   RelationInput,
   RelationSuggestion,
   SearchHit,
+  SourceRef,
   TagCount,
   TagDeleteResult,
   TagRenameResult,
@@ -90,6 +91,7 @@ interface DemoBlock {
   order_key?: string;
   kind?: BlockKind;
   step?: number | null;
+  source_refs?: SourceRef[];
 }
 
 interface DemoNote {
@@ -1459,6 +1461,7 @@ export function createDemoBackend(): Backend {
           order_key: b.order_key ?? "",
           kind: b.kind ?? "plain",
           step: b.step ?? null,
+          source_refs: b.source_refs ?? [],
         };
       }),
       edges: [],
@@ -1709,7 +1712,7 @@ export function createDemoBackend(): Backend {
     return candidate;
   }
 
-  function createNote(input: NewNoteInput): NoteSummary {
+  function createNote(input: NewNoteInput & { source_refs?: SourceRef[] }): NoteSummary {
     const t = now();
     const title = (input.title || "").trim() || "Untitled";
     const id = `01DEMO${String(notes.length + 1).padStart(14, "0")}${String(counter++).slice(-6)}`;
@@ -1730,6 +1733,9 @@ export function createDemoBackend(): Backend {
       forks: [],
     };
     note.blocks = blocksFromOutline(parseOutline(input.body ?? ""), nextId, t);
+    if (input.source_refs?.length && note.blocks.length) {
+      note.blocks[0].source_refs = input.source_refs.map((r) => ({ ...r }));
+    }
     for (const block of note.blocks) {
       note.moments.push({ id: nextId("mom"), take_id: block.chosen_take, block_id: block.id, text: block.text, kind: "auto", label: "initial", created_at: t });
     }

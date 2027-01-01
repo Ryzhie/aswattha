@@ -4,6 +4,7 @@
 // enough that the browser demo exercises the same UI states as the desktop app.
 
 import type {
+  SourceRef,
   Annotation,
   AnnotationRef,
   Backend,
@@ -90,7 +91,7 @@ export interface DemoLibraryCtx {
   notes: () => DemoNoteLike[];
   nextId: (prefix: string) => string;
   now: () => number;
-  createNote: (input: { title: string; body?: string; note_type?: string | null; tags?: string[]; folder?: string | null }) => NoteSummary;
+  createNote: (input: { title: string; body?: string; note_type?: string | null; tags?: string[]; folder?: string | null; source_refs?: SourceRef[] }) => NoteSummary;
   findNote: (query: string) => DemoNoteLike;
   writeNote: (id: string, body: string) => { note: NoteSummary };
   removeNote: (id: string) => void;
@@ -2062,7 +2063,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       const attribution = `— [[${rec.source.title}]]`;
       const bodyParts = [quote, attribution];
       if (input.note?.trim()) bodyParts.push(input.note.trim());
-      const note = ctx.createNote({ title, body: bodyParts.join("\n\n"), note_type: "literature", tags: ["literature", "quote"], folder: null });
+      const note = ctx.createNote({ title, body: bodyParts.join("\n\n"), note_type: "literature", tags: ["literature", "quote"], folder: null, source_refs: [{ source_id: rec.source.id }] });
       const list = annotations.get(rec.source.id) ?? [];
       const marker = `Quoted in [[${note.title}]]`;
       const dup = list.some((a) => a.block_id === input.block_id && a.start === input.start && a.end === input.end && a.note === marker);

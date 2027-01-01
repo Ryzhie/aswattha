@@ -3,7 +3,7 @@
 // so the block editor works in the browser demo exactly as it does against the
 // Rust core in the Tauri app.
 
-import type { BlockLinkKind, BlockLinkView, LinkOrigin } from "../lib/types";
+import type { BlockLinkKind, BlockLinkView, LinkOrigin, SourceRef } from "../lib/types";
 import { applyLink, applyMark, stripMarks } from "./marks";
 import { headingText, parseOutline, renderOutline, type OutlineBlock } from "./outline";
 import {
@@ -71,6 +71,7 @@ export interface DemoThoughtBlock {
   order_key?: string;
   kind?: BlockKind;
   step?: number | null;
+  source_refs?: SourceRef[];
 }
 
 export interface DemoThoughtNote {
@@ -327,6 +328,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
       kind: blockKind(block),
       step: blockStep(block),
       links: [],
+      source_refs: block.source_refs ?? [],
     };
   }
 

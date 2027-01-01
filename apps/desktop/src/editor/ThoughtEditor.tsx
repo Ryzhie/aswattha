@@ -296,6 +296,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tree, setTree] = useState<BlockTreeView | null>(null);
+  const [sourceTitles, setSourceTitles] = useState<Record<string, string>>({});
+  const pendingTitles = useRef<Set<string>>(new Set());
   const [embeds, setEmbeds] = useState<EmbedView[]>([]);
   const [resolved, setResolved] = useState<Record<string, ReferenceStatus>>({});
   const [folded, setFolded] = useState<Set<string>>(new Set());
@@ -328,6 +330,32 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const draftStateRef = useRef<DraftState | null>(null);
   const treeRef = useRef<BlockTreeView | null>(null);
   treeRef.current = tree;
+
+  // W52 — an excerpt names its source, so the branch needs the source's title.
+  useEffect(() => {
+    if (!tree) return;
+    const ids = new Set<string>();
+    walkTree(tree.roots, (node) => {
+      for (const r of node.block.source_refs ?? []) ids.add(r.source_id);
+    });
+    const missing = [...ids].filter((id) => !(id in sourceTitles) && !pendingTitles.current.has(id));
+    if (!missing.length) return;
+    for (const id of missing) pendingTitles.current.add(id);
+    void Promise.all(
+      missing.map((id) =>
+        app.backend
+          .sourceGet(id)
+          .then((d) => [id, d.source.title] as const)
+          .catch(() => [id, ""] as const),
+      ),
+    ).then((pairs) => {
+      setSourceTitles((prev) => {
+        const next = { ...prev };
+        for (const [id, title] of pairs) next[id] = title;
+        return next;
+      });
+    });
+  }, [tree, app.backend, sourceTitles]);
   const foldedRef = useRef<Set<string>>(new Set());
   foldedRef.current = folded;
   const noteIdRef = useRef(noteId);
@@ -1980,10 +2008,61 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     }
 
     const srcRefs = block.source_refs ?? [];
-    if (kind === "evidence" || srcRefs.length > 0) {
+    const citeLabel = (r: { page?: number | null; plate?: number | null; start_ms?: number | null; spine_index?: number | null }) =>
+      r.page ? `p. ${r.page}` : r.plate ? `plate ${r.plate}` : r.start_ms != null ? `${Math.floor(r.start_ms / 60000)}:${String(Math.floor((r.start_ms % 60000) / 1000)).padStart(2, "0")}` : r.spine_index ? `ch. ${r.spine_index}` : "";
+
+    // W52 — an excerpt is a BRANCH of its source: the source is the parent at
+    // the head of the thread and the quoted words hang off it.
+    if (srcRefs.length > 0) {
       const ev = parseEvidence(body);
-      const citeLabel = (r: { page?: number | null; plate?: number | null; start_ms?: number | null; spine_index?: number | null }) =>
-        r.page ? `p. ${r.page}` : r.plate ? `plate ${r.plate}` : r.start_ms != null ? `${Math.floor(r.start_ms / 60000)}:${String(Math.floor((r.start_ms % 60000) / 1000)).padStart(2, "0")}` : r.spine_index ? `ch. ${r.spine_index}` : "passage";
+      return (
+        <>
+          {marker}
+          <span className="ts-xq" data-testid="source-excerpt">
+            {srcRefs.map((r, i) => {
+              const title = sourceTitles[r.source_id] ?? "";
+              const loc = citeLabel(r);
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className="ts-xq-src"
+                  data-testid="block-source"
+                  title="Branch of this source — open it at the passage"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    appRef.current.openSource(r.source_id, title || undefined);
+                  }}
+                >
+                  <span className="ts-xq-glyph" aria-hidden>
+                    ⑂
+                  </span>
+                  <span className="ts-xq-title">{title || "Source"}</span>
+                  {loc && <span className="ts-xq-loc">{loc}</span>}
+                  <span className="ts-xq-go" aria-hidden>
+                    ↗
+                  </span>
+                </button>
+              );
+            })}
+            <span className="ts-xq-body">
+              <span className="ts-ev-quote">
+                <InlineText text={ev.quote} ctx={ctx} />
+              </span>
+              {ev.cite && (
+                <span className="ts-ev-cite">
+                  <InlineText text={`— ${ev.cite}`} ctx={ctx} />
+                </span>
+              )}
+            </span>
+          </span>
+        </>
+      );
+    }
+
+    if (kind === "evidence") {
+      const ev = parseEvidence(body);
       return (
         <>
           {marker}
@@ -1996,22 +2075,6 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 <InlineText text={`— ${ev.cite}`} ctx={ctx} />
               </span>
             )}
-            {srcRefs.map((r, i) => (
-              <button
-                key={i}
-                type="button"
-                className="ts-ev-src"
-                data-testid="block-source"
-                title="Open the source at this passage"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  appRef.current.openSource(r.source_id);
-                }}
-              >
-                {citeLabel(r)} ↗
-              </button>
-            ))}
           </span>
         </>
       );
@@ -2140,8 +2203,25 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     );
   };
 
+  // W52 — the branch head already names the source, so the trailing
+  // `— [[Source]]` line an excerpt carries is drawn by the branch, not twice.
+  const excerptAttributions = useMemo(() => {
+    const out = new Set<string>();
+    if (!tree) return out;
+    const flat = visibleBlocks(tree, folded);
+    for (let i = 0; i + 1 < flat.length; i++) {
+      if ((flat[i].source_refs ?? []).length === 0) continue;
+      const next = flat[i + 1];
+      if ((next.source_refs ?? []).length) continue;
+      if (!/^—\s*\[\[[^\]]+\]\]$/.test(next.text.trim())) continue;
+      out.add(next.id);
+    }
+    return out;
+  }, [tree, folded]);
+
   const renderRow = (node: BlockTreeNode, depth: number): ReactNode => {
     const block = node.block;
+    if (excerptAttributions.has(block.id)) return null;
     const isFolded = folded.has(block.id);
     const hasKids = node.children.length > 0;
     const isEditing = edit?.blockId === block.id;
