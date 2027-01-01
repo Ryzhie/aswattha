@@ -475,7 +475,7 @@ export function Home() {
                 <div className="pc-foot">
                   <span>{(home?.written_this_week ?? 0) > 0 ? "Growing steadily" : "A quiet week"}</span>
                   <button type="button" className="go" onClick={() => app.openSurface("explore")}>
-                    Explore
+                    <span>Explore</span>
                     <Icon name="arrowRight" size={12} />
                   </button>
                 </div>

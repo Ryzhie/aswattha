@@ -40,7 +40,7 @@
 /* ── Optical centre ──────────────────────────────────────────────────────── */
 /* 14px Archivo renders its cap band .75–1px above the flex centre of a 28px
    control (measured); the label drops onto the cap band. */
-.ui-btn-label,
+.ui-btn-label { transform: translateY(calc(var(--optical-cap) * .66)); }
 .ui-chip-label,
 .ui-tag-label,
 .ui-state-chip > span:not(.ui-auto) { transform: translateY(var(--optical-cap)); }

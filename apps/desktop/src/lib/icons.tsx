@@ -225,8 +225,8 @@ const GLYPHS: Record<string, ReactNode> = {
   chevronUp: P("M3.6 10 8 5.6 12.4 10"),
   layers: (
     <>
-      <path d="M8 2.6 13.4 5.6 8 8.6 2.6 5.6z" />
-      <path d="M2.6 8.4 8 11.4l5.4-3" />
+      <path d="M8 3.6 13.4 6.6 8 9.6 2.6 6.6z" />
+      <path d="M2.6 9.4 8 12.4l5.4-3" />
     </>
   ),
   filter: P("M2.6 3.6h10.8L9.4 8.2v4.2l-2.8 1.2V8.2z"),

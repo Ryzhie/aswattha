@@ -581,7 +581,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 ) : (
                   <button className="bk-rail-add" onClick={() => setNewCollection(true)} data-testid="new-collection">
                     <Icon name="plus" size={12} />
-                    New collection
+                    <span>New collection</span>
                   </button>
                 )}
               </div>
