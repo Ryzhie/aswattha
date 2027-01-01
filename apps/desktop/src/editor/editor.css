@@ -124,9 +124,9 @@ html[data-theme="day"] {
 .ts-row:hover .ts-elbow, .ts-row.focused .ts-elbow, .ts-row.editing .ts-elbow { color: var(--accent-hi); }
 .ts-fold {
   position: relative; z-index: 1;
-  display: inline-flex; align-items: center; gap: 1px; height: 20px; padding: 0 4px; border-radius: 6px;
-  background: var(--raise-2); border: 1px solid var(--edge); color: var(--dim);
-  font: 600 var(--fs-mono)/1 var(--font-mono); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 var(--s-2); border-radius: var(--r-sm);
+  background: var(--raise); border: 1px solid var(--edge); color: var(--ink-2);
+  font: 500 var(--fs-small)/1 var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
 }
 .ts-fold:hover { color: var(--ink); border-color: var(--accent-line); background: var(--accent-soft); }
@@ -149,8 +149,8 @@ html[data-theme="day"] {
 }
 .ts-row:hover .ts-actions, .ts-row:focus-within .ts-actions, .ts-row.focused .ts-actions { opacity: 1; transform: none; }
 .ts-act {
-  width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 6px; color: var(--dim); background: transparent; cursor: pointer;
+  width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--r-md); color: var(--dim); background: transparent; cursor: pointer;
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .ts-act:hover { background: var(--raise-2); color: var(--ink); }
@@ -471,22 +471,20 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 /* ══ W52: block forms (W34 §3) — the shape carries the kind ══════════════ */
 .ts-marker {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; margin-right: 8px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--edge); background: var(--raise-2); color: var(--dim);
-  font: 600 var(--fs-mono)/1 var(--font-mono); font-size: 11px;
-  vertical-align: 1px;
-  transition: transform var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+  width: 28px; height: 28px; margin-right: 8px; border-radius: var(--r-md); cursor: pointer;
+  border: 1px solid var(--edge); background: var(--raise); color: var(--dim);
+  font: 400 var(--fs-small)/1 var(--font-sans);
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
-.ts-marker:hover { transform: translateY(-1px); box-shadow: 0 0 0 3px var(--accent-bloom); }
-.ts-marker:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-line); }
-.ts-marker-claim { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-soft); }
-.ts-marker-question { color: var(--violet); border-color: var(--violet-line); background: var(--violet-soft); border-radius: 50%; }
-.ts-marker-definition, .ts-marker-branch, .ts-marker-branch_span, .ts-marker-heading { color: var(--sky); border-color: var(--sky-line); background: var(--sky-soft); }
-.ts-marker-evidence { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
-.ts-marker-contrast { color: var(--rose); border-color: var(--rose-line); background: var(--rose-soft); }
-.ts-marker-fleeting { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); border-radius: 50%; }
-.ts-marker-aside { color: var(--dim); background: transparent; border-color: transparent; }
-.ts-marker-step { color: var(--teal); border-color: var(--teal-line); background: var(--teal-soft); border-radius: 50%; font-variant-numeric: tabular-nums; }
+.ts-marker:hover { background: var(--raise-2); border-color: var(--edge-strong); }
+.ts-marker-claim { color: var(--accent-hi); }
+.ts-marker-question { color: var(--violet); }
+.ts-marker-definition, .ts-marker-branch, .ts-marker-branch_span, .ts-marker-heading { color: var(--sky); }
+.ts-marker-evidence { color: var(--green); }
+.ts-marker-contrast { color: var(--rose); }
+.ts-marker-fleeting { color: var(--amber); }
+.ts-marker-aside { color: var(--dim); }
+.ts-marker-step { color: var(--teal); font-variant-numeric: tabular-nums; }
 
 .ts-form { display: inline; }
 .ts-form .ts-text { display: inline; }
@@ -564,7 +562,7 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 }
 .ts-thread { display: inline-flex; align-items: center; max-width: 100%; }
 .ts-thread-body {
-  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px;
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 var(--s-2) 0 6px;
   max-width: 100%; border-radius: var(--r-pill); cursor: pointer;
   border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
   background: color-mix(in srgb, var(--c) 10%, var(--panel-solid));
@@ -572,14 +570,18 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
   transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
 }
 .ts-thread-body:hover { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--panel-solid)); }
-.ts-thread.inferred .ts-thread-body { border-style: dashed; background: transparent; }
+.ts-thread.inferred .ts-thread-body,
+.ts-thread.inferred .ts-thread-confirm { border-style: dashed; background: transparent; }
 .ts-thread-glyph { flex: none; font-size: 10px; line-height: 1; }
 .ts-thread-verb { flex: none; }
 .ts-thread-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-weight: 500; }
 .ts-thread-confirm {
-  flex: none; width: 18px; height: 18px; margin-left: 2px; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 50%; border: 1px solid var(--c); background: transparent; color: var(--c); cursor: pointer;
-  font: 600 var(--fs-label)/1 var(--font-sans); transition: background var(--t-1) var(--ease);
+  flex: none; min-width: 28px; height: 28px; margin-left: 2px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 var(--s-2) 0 6px;
+  border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, var(--panel-solid)); color: var(--c); cursor: pointer;
+  font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .01em;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
 }
 .ts-thread-confirm:hover { background: color-mix(in srgb, var(--c) 20%, transparent); }
 

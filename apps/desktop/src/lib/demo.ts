@@ -230,13 +230,9 @@ fn holds(spec: &Spec, build: &Build) -> Verdict {
 }
 \`\`\`
 
-<<<<<<< HEAD
 The rail beside each note is its whole history — manual saves in accent, quiet saves folded. Restore always saves now first.
 
 History is append-only: restore saves now first.`,
-=======
-The promise only holds if the diff is visible: a specification that cannot show where it changed is already a wish.`,
->>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
   },
   {
     title: "Rebuilding the planner",
@@ -568,47 +564,7 @@ This is the same test as [[spec.ma]]. See also [[The ashvattha inversion]] and [
 
 ![[Rebuilding the planner]]
 
-<<<<<<< HEAD
 Back to [[spec.ma]] and [[Why streams die in folders]]. Streams stay easy to mark when prose is separate from links.`,
-=======
-Back to [[spec.ma]] and [[Why notes die in folders]]. A note that keeps its links separate from its sentences is easier to reread: the argument stays in the prose, and the connections stay visible beside it.`,
-  },
-  {
-    title: "Field guide",
-    folder: "00 SYSTEM",
-    type: "permanent",
-    tags: ["system", "guide"],
-    updatedHoursAgo: 12,
-    createdDaysAgo: 10,
-    body: `! A field guide to the marks this vault understands. Everything here is plain Markdown plus a few sigils at the start of a block.
-
-? What does each sigil make? Start a block with one and the form follows: ! claim, ? question, + evidence, / contrast, = definition, ~ quick note, \\ aside, 1. step, > branch.
-
-= A mark is formatting that stays in the text: **bold**, *italic*, ==highlight==, {amber:amber}, \`code\`, and [[links]] to another note.
-
-+ Evidence reads as a quotation when it sits in the stream:
-> "A specification is a promise with a diff attached."
-— Variorum, "how my ideas changed over time"
-
-![[spec.ma#What the spec has to name]]
-
-![[Rebuilding the planner]]
-
-# Headings
-## A section
-### A smaller section
-
-- A list item
-- Another list item
-
-\`\`\`rust
-fn holds(spec: &Spec, build: &Build) -> Verdict {
-    spec.checks().all(|c| c.holds(build))
-}
-\`\`\`
-
-A link points at another note by name: [[spec.ma]], [[Why notes die in folders]], [[A thought stream]]. An embed shows the note live: ![[spec.ma]].`,
->>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
   },
   {
     title: "Garden publish: first stream",

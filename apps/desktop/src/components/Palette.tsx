@@ -201,6 +201,15 @@ function PaletteImpl() {
         },
       },
       { id: "a:sidebar", label: "Toggle sidebar", icon: "sidebar", keys: ["Ctrl", "B"], run: app.toggleSidebar },
+      {
+        id: "a:panel",
+        label: "Toggle side panel",
+        icon: "rail",
+        keys: ["Ctrl", "."],
+        run: () => {
+          if (app.focusedTab.kind === "note") app.toggleRail(app.rail.tab);
+        },
+      },
       { id: "a:zin", label: "Zoom in", icon: "plus", keys: ["Ctrl", "="], run: app.zoomIn },
       { id: "a:zout", label: "Zoom out", icon: "minimize", keys: ["Ctrl", "−"], run: app.zoomOut },
       { id: "a:zreset", label: "Reset zoom", icon: "frame", keys: ["Ctrl", "0"], run: app.resetZoom },

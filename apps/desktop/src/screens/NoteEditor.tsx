@@ -88,17 +88,25 @@ function NoteRail({
   return (
     <aside className="rail" aria-label="This stream">
       <div className="rail-tabs">
-        <button className={`rail-tab ${tab === "note" ? "active" : ""}`} onClick={() => app.setRail({ open: true, tab: "note" })}>
-          This stream
-        </button>
-        <button className={`rail-tab ${tab === "history" ? "active" : ""}`} onClick={() => app.setRail({ open: true, tab: "history" })}>
-          History
-        </button>
-        <button className={`rail-tab ${tab === "graph" ? "active" : ""}`} data-testid="rail-tab-graph" onClick={() => app.setRail({ open: true, tab: "graph" })}>
-          Graph
-        </button>
-        <button className="icon-btn sm rail-close" onClick={onClose} aria-label="Close rail">
-          <Icon name="close" size={11} />
+        <div className="rail-seg ui-seg" role="tablist" aria-label="Note panel">
+          <button className={`rail-tab ui-seg-item ${tab === "note" ? "active on" : ""}`} role="tab" aria-selected={tab === "note"} onClick={() => app.setRail({ open: true, tab: "note" })}>
+            This stream
+          </button>
+          <button className={`rail-tab ui-seg-item ${tab === "history" ? "active on" : ""}`} role="tab" aria-selected={tab === "history"} onClick={() => app.setRail({ open: true, tab: "history" })}>
+            History
+          </button>
+          <button
+            className={`rail-tab ui-seg-item ${tab === "graph" ? "active on" : ""}`}
+            role="tab"
+            aria-selected={tab === "graph"}
+            data-testid="rail-tab-graph"
+            onClick={() => app.setRail({ open: true, tab: "graph" })}
+          >
+            Graph
+          </button>
+        </div>
+        <button className="ui-icon-btn ui-icon-btn-sm rail-close" onClick={onClose} aria-label="Close rail" title="Close side panel (Ctrl+.)">
+          <Icon name="close" size={12} />
         </button>
       </div>
       <div className={`rail-body ${tab === "graph" ? "rail-body-graph" : ""}`}>
@@ -852,6 +860,17 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               >
                 <Icon name="publish" size={13} />
                 Publish
+              </button>
+              <button
+                type="button"
+                className={`pill-ghost note-rail-toggle ${app.rail.open ? "on" : ""}`}
+                aria-pressed={app.rail.open}
+                aria-label="Side panel"
+                title="Toggle side panel (Ctrl+.)"
+                data-testid="note-rail-toggle"
+                onClick={() => app.toggleRail(app.rail.tab)}
+              >
+                <Icon name="rail" size={13} />
               </button>
             </span>
           </div>

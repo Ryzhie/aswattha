@@ -314,6 +314,17 @@ function StatusBarImpl() {
         </span>
         {syncItem}
         {branchItem}
+        <button
+          type="button"
+          className="sitem sitem-rail"
+          aria-pressed={app.rail.open}
+          onClick={() => app.toggleRail(app.rail.tab)}
+          title="Toggle side panel (Ctrl+.)"
+          data-testid="statusbar-rail-toggle"
+        >
+          <Icon name="rail" size={11} />
+          Panel
+        </button>
       </>
     );
   }

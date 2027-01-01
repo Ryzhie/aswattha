@@ -26,7 +26,7 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
 
   /* night — Onyx (palette B): neutral black, warm-neutral inks, dusty accents */
   --bg-0: #070707; --bg-1: #0b0b0c; --bg-2: #141416;
-  --panel: rgba(20, 20, 22, .9); --panel-solid: #141416; --panel-soft: rgba(20, 20, 22, .6);
+  --panel: rgba(20, 20, 22, .9); --panel-solid: #141416; --panel-soft: rgba(20, 20, 22, .6); --panel-2: #1c1c1f;
   --raise: rgba(255, 250, 240, .055); --raise-2: rgba(255, 250, 240, .09);
   --edge: rgba(255, 250, 240, .09); --edge-strong: rgba(255, 250, 240, .18); --edge-soft: rgba(255, 250, 240, .055);
   --edge-hi: rgba(255, 250, 240, .075);
@@ -83,7 +83,7 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
 /* night — Ink: soft charcoal finish; still neutral, never violet */
 html[data-theme="night"][data-night="ink"] {
   --bg-0: #0f0f0e; --bg-1: #151514; --bg-2: #1c1c1a;
-  --panel: rgba(28, 28, 26, .76); --panel-solid: #1c1c1a; --panel-soft: rgba(28, 28, 26, .54);
+  --panel: rgba(28, 28, 26, .76); --panel-solid: #1c1c1a; --panel-soft: rgba(28, 28, 26, .54); --panel-2: #232320;
   --raise: rgba(255, 250, 240, .06); --raise-2: rgba(255, 250, 240, .1);
   --edge: rgba(255, 250, 240, .1); --edge-strong: rgba(255, 250, 240, .18); --edge-soft: rgba(255, 250, 240, .06);
   --edge-hi: rgba(255, 250, 240, .08);
@@ -99,7 +99,7 @@ html[data-theme="night"][data-night="ink"] {
 /* day — paper: warm off-white stock, brown-grey inks, warm shadows */
 html[data-theme="day"] {
   --bg-0: #f9f6ef; --bg-1: #f2eee5; --bg-2: #fffdf8;
-  --panel: rgba(255, 253, 248, .94); --panel-solid: #fffdf8; --panel-soft: rgba(255, 253, 248, .66);
+  --panel: rgba(255, 253, 248, .94); --panel-solid: #fffdf8; --panel-soft: rgba(255, 253, 248, .66); --panel-2: #f7f2e8;
   --raise: rgba(60, 48, 30, .055); --raise-2: rgba(60, 48, 30, .09);
   --edge: rgba(60, 48, 30, .16); --edge-strong: rgba(60, 48, 30, .3); --edge-soft: rgba(60, 48, 30, .09); --edge-hi: rgba(255, 253, 247, .95);
   --ink: #1c1914; --ink-2: #38332a; --dim: #575043; --faint: #665e50; --ghost: #a79e8b; --on-ink: #fffdf8;

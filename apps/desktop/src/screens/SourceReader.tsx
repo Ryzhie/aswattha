@@ -659,20 +659,22 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       }
       rail={
         <aside className="reader-rail" aria-label="Source intelligence">
-                    <div className="rail-tabs" role="tablist">
-            <button className={tab === "mirror" ? "on" : ""} onClick={() => setTab("mirror")}>
-              <Icon name="spark" size={12} />
-              Mirror
-            </button>
-            <button className={tab === "dna" ? "on" : ""} onClick={() => setTab("dna")}>
-              <Icon name="layers" size={12} />
-              DNA
-            </button>
-            <button className={tab === "notes" ? "on" : ""} onClick={() => setTab("notes")}>
-              <Icon name="marker" size={12} />
-              Annotations
-              {annotations.length > 0 && <span className="rtab-count">{annotations.length}</span>}
-            </button>
+          <div className="rail-tabs">
+            <div className="rail-seg ui-seg" role="tablist" aria-label="Source panel">
+              <button className={`rail-tab ui-seg-item ${tab === "mirror" ? "on active" : ""}`} role="tab" aria-selected={tab === "mirror"} onClick={() => setTab("mirror")}>
+                <Icon name="spark" size={14} />
+                Mirror
+              </button>
+              <button className={`rail-tab ui-seg-item ${tab === "dna" ? "on active" : ""}`} role="tab" aria-selected={tab === "dna"} onClick={() => setTab("dna")}>
+                <Icon name="layers" size={14} />
+                DNA
+              </button>
+              <button className={`rail-tab ui-seg-item ${tab === "notes" ? "on active" : ""}`} role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>
+                <Icon name="marker" size={14} />
+                Annotations
+                {annotations.length > 0 && <span className="rtab-count ui-seg-count">{annotations.length}</span>}
+              </button>
+            </div>
           </div>
 
           <div className="rail-body">

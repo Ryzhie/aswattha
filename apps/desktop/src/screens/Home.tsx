@@ -252,7 +252,7 @@ export function Home() {
                   )}
                 </span>
                 <div className="thinkbar-actions">
-                  <Button variant="primary" onClick={() => void keep()}>
+                  <Button variant="primary" size="sm" onClick={() => void keep()}>
                     Keep it
                   </Button>
                   <span className="keys">

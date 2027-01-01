@@ -367,19 +367,11 @@ export function NoteTags({
           type="button"
           className={`ui-tag ui-tag-auto tag-derived ${menu?.tag === tag && menu.derived ? "open" : ""}`}
           data-testid={`tag-chip-inline-${tag}`}
-<<<<<<< HEAD
           title={`#${tag} comes from the stream text — type #${tag} in the body, edit the text to remove it`}
-=======
-          title={`#${tag} comes from the note text — click to edit or remove`}
-          aria-haspopup="menu"
-          aria-expanded={menu?.tag === tag && menu.derived}
-          onClick={(e) => openChipMenu(e, tag, true)}
->>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
         >
           #{tag}
         </button>
       ))}
-<<<<<<< HEAD
       {derived.length > 0 && (
         <span
           className="tag-derived-hint"
@@ -389,8 +381,6 @@ export function NoteTags({
           from the text
         </span>
       )}
-=======
->>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
       {adding ? (
         <span className="tag-picker">
           <input

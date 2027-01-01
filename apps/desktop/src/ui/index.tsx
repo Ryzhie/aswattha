@@ -165,6 +165,7 @@ export interface SegOption<T extends string = string> {
   value: T;
   label: string;
   icon?: IconName;
+  count?: number;
 }
 
 export function Seg<T extends string = string>({
@@ -193,6 +194,7 @@ export function Seg<T extends string = string>({
         >
           {o.icon && <Icon name={o.icon} size={16} />}
           <span>{o.label}</span>
+          {o.count !== undefined && o.count > 0 && <span className="ui-seg-count">{o.count}</span>}
         </button>
       ))}
     </div>

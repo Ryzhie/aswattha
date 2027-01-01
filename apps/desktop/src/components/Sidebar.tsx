@@ -26,6 +26,9 @@ import {
 import { Icon } from "../lib/icons";
 import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useApp } from "../state/store";
 import type { SearchHit } from "../lib/types";
+import { blockBody, blockKind, type BlockKind } from "../editor/sigils";
+import { stripMarks } from "../editor/marks";
+import type { BlockTreeNode, BlockTreeView } from "../editor/types";
 import { VaultPulse } from "./VaultPulse";
 import { TagsPanel } from "./TagsPanel";
 import { BoardsShelf } from "../screens/BoardsShelf";
@@ -41,6 +44,30 @@ function highlight(text: string, query: string): string {
   if (!tokens.length) return safe;
   const re = new RegExp(`(${tokens.join("|")})`, "gi");
   return safe.replace(re, "<mark>$1</mark>");
+}
+
+interface OutlineRow {
+  id: string;
+  depth: number;
+  kind: BlockKind;
+  text: string;
+  hasKids: boolean;
+  folded: boolean;
+}
+
+function visibleOutline(tree: BlockTreeView): OutlineRow[] {
+  const out: OutlineRow[] = [];
+  const walk = (nodes: BlockTreeNode[], depth: number) => {
+    for (const n of nodes) {
+      const b = n.block;
+      const kind = blockKind(b);
+      const text = stripMarks(blockBody(b)).replace(/\s+/g, " ").trim();
+      out.push({ id: b.id, depth, kind, text: text || "(empty)", hasKids: n.children.length > 0, folded: !!n.folded });
+      if (!n.folded) walk(n.children, depth + 1);
+    }
+  };
+  walk(tree.roots, 0);
+  return out;
 }
 
 type RenameTarget = { kind: "folder"; path: string } | { kind: "note"; id: string };
@@ -107,6 +134,8 @@ function SidebarImpl() {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [dragNote, setDragNote] = useState<string | null>(null);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
+  const [outline, setOutline] = useState<{ noteId: string; title: string; rows: OutlineRow[] } | null>(null);
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -155,6 +184,38 @@ function SidebarImpl() {
     });
   }, [activePathFolders]);
 
+  // Outline panel mirrors the active note's visible block tree.
+  useEffect(() => {
+    setActiveBlockId(null);
+    if (!activeNoteId) {
+      setOutline(null);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const t = await app.backend.thought.tree(activeNoteId);
+        if (!cancelled) setOutline({ noteId: activeNoteId, title: t.title, rows: visibleOutline(t) });
+      } catch {
+        if (!cancelled) setOutline(null);
+      }
+    };
+    void load();
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === activeNoteId) void load();
+    };
+    const onActive = (e: Event) => {
+      const d = (e as CustomEvent<{ noteId: string; blockId: string | null }>).detail;
+      if (d && d.noteId === activeNoteId) setActiveBlockId(d.blockId);
+    };
+    window.addEventListener("aswattha:note-changed", onChanged);
+    window.addEventListener("aswattha:active-block", onActive);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("aswattha:note-changed", onChanged);
+      window.removeEventListener("aswattha:active-block", onActive);
+    };
+  }, [activeNoteId, activeNote?.updated_ms, app.backend.thought]);
 
   useEffect(() => {
     if (sidebarMode === "search") {
@@ -697,49 +758,29 @@ function SidebarImpl() {
     [app],
   );
 
+  const jumpToBlock = (noteId: string, blockId: string) => {
+    setActiveBlockId(blockId);
+    window.dispatchEvent(new CustomEvent("aswattha:jump-block", { detail: { noteId, blockId } }));
+  };
+
+  const outlineOpen = sidebarMode === "files" && outline && outline.noteId === activeNoteId;
 
   return (
     <aside className="sidebar" aria-label="Vault">
-      <div className="sb-tabs" role="tablist">
-        <button className={`sb-tab ${sidebarMode === "files" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
-<<<<<<< HEAD
-          <Icon name="folder" size={12} />
+      <div className="sb-tabs ui-seg" role="tablist" aria-label="Sidebar">
+        <button className={`sb-tab ui-seg-item ${sidebarMode === "files" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
           Streams
-=======
-          Files
->>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
         </button>
-        <button
-          className={`sb-tab ${sidebarMode === "boards" ? "active" : ""}`}
-          role="tab"
-          aria-selected={sidebarMode === "boards"}
-          data-testid="sb-tab-boards"
-          onClick={() => app.setSidebarMode("boards")}
-        >
-          <Icon name="frame" size={12} />
+        <button className={`sb-tab ui-seg-item ${sidebarMode === "boards" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "boards"} data-testid="sb-tab-boards" title={app.boards.length > 0 ? `${app.boards.length} board${app.boards.length === 1 ? "" : "s"}` : "Boards"} onClick={() => app.setSidebarMode("boards")}>
           Boards
-          {app.boards.length > 0 && <span className="sb-count">{app.boards.length}</span>}
         </button>
-        <button className={`sb-tab ${sidebarMode === "search" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "search"} onClick={() => app.setSidebarMode("search")}>
+        <button className={`sb-tab ui-seg-item ${sidebarMode === "search" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "search"} onClick={() => app.setSidebarMode("search")}>
           Search
         </button>
-<<<<<<< HEAD
-        <button
-          className={`sb-tab ${sidebarMode === "thoughts" ? "active" : ""}`}
-          role="tab"
-          aria-selected={sidebarMode === "thoughts"}
-          data-testid="sb-tab-notes"
-          onClick={() => app.setSidebarMode("thoughts")}
-        >
-          <Icon name="note" size={12} />
+        <button className={`sb-tab ui-seg-item ${sidebarMode === "thoughts" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "thoughts"} data-testid="sb-tab-notes" title={thoughts.length > 0 ? `${thoughts.length} note${thoughts.length === 1 ? "" : "s"}` : "Notes"} onClick={() => app.setSidebarMode("thoughts")}>
           Notes
-=======
-        <button className={`sb-tab ${sidebarMode === "thoughts" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "thoughts"} onClick={() => app.setSidebarMode("thoughts")}>
-          Thoughts
-          {thoughts.length > 0 && <span className="sb-count">{thoughts.length}</span>}
->>>>>>> b68d07b (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
         </button>
-        <button className={`sb-tab ${sidebarMode === "tags" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "tags"} data-testid="sb-tab-tags" onClick={() => app.setSidebarMode("tags")}>
+        <button className={`sb-tab ui-seg-item ${sidebarMode === "tags" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "tags"} data-testid="sb-tab-tags" onClick={() => app.setSidebarMode("tags")}>
           Tags
         </button>
       </div>
@@ -834,7 +875,7 @@ function SidebarImpl() {
         onScroll={onScroll}
         onContextMenu={(e) => {
           const t = e.target as HTMLElement;
-          if (t.closest(".folder-row, .note-row, .sb-menu, input")) return;
+          if (t.closest(".folder-row, .note-row, .sb-menu, input, .sb-outline")) return;
           openMenu(e, { kind: "root" });
         }}
       >
@@ -1105,7 +1146,6 @@ function SidebarImpl() {
           document.body,
         )}
 
-<<<<<<< HEAD
       {outlineOpen && outline && (
         <div className="sb-outline show" data-testid="sb-outline" aria-label="Stream outline">
           <div className="ol-head">
@@ -1136,8 +1176,6 @@ function SidebarImpl() {
         </div>
       )}
 
-=======
->>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
       <VaultPulse />
       <div
         className={`sb-resize ${dragging ? "dragging" : ""}`}

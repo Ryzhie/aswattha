@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
 import { IconButton } from "../ui";
-import { useApp, type TabKind } from "../state/store";
+import { useApp, type Tab, type TabKind } from "../state/store";
+import { stripRuns } from "../state/tabs";
 import { SyncPill } from "../sync/SyncPill";
 import { useW12Optional } from "../sync/SyncProvider";
 
@@ -44,12 +45,151 @@ export function TitleBar({ bare = false }: { bare?: boolean }) {
 >>>>>>> b68d07b (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
   const app = useApp();
   const w12 = useW12Optional();
-  const { tabs, activeKey, splitKey, focusedPane, theme, backend } = app;
+  const { tabs, tabGroups, activeKey, splitKey, focusedPane, theme, backend } = app;
   const tabsRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [overflowCount, setOverflowCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [dropLine, setDropLine] = useState<number | null>(null);
+  const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
+  const lastSelectedRef = useRef<string | null>(null);
+  const dropIndexRef = useRef<number | null>(null);
+  const suppressClickRef = useRef(false);
+  const touchDragRef = useRef<{ key: string; x: number; y: number; id: number; active: boolean } | null>(null);
+
+  // Where a dragged tab would land: an insertion index and the x of the line.
+  const insertionAt = (clientX: number) => {
+    const el = tabsRef.current;
+    if (!el) return { index: tabs.length, x: 0 };
+    const els = Array.from(el.querySelectorAll<HTMLElement>(".tab"));
+    const box = el.getBoundingClientRect();
+    let index = els.length;
+    for (let i = 0; i < els.length; i++) {
+      const r = els[i].getBoundingClientRect();
+      if (clientX < r.left + r.width / 2) {
+        index = i;
+        break;
+      }
+    }
+    const x =
+      index < els.length
+        ? els[index].getBoundingClientRect().left - box.left + el.scrollLeft - 2
+        : els.length > 0
+          ? els[els.length - 1].getBoundingClientRect().right - box.left + el.scrollLeft + 2
+          : 0;
+    return { index, x };
+  };
+
+  const setDrop = (index: number | null, x: number | null) => {
+    dropIndexRef.current = index;
+    setDropLine(index === null ? null : x);
+  };
+
+  const beginDragOver = (clientX: number) => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    if (clientX < box.left + 28) el.scrollLeft -= 16;
+    else if (clientX > box.right - 28) el.scrollLeft += 16;
+    const { index, x } = insertionAt(clientX);
+    setDrop(index, x);
+    if (menuOpen) setMenuOpen(false);
+    if (ctxMenu) setCtxMenu(null);
+  };
+
+  const finishDrag = (key: string, clientX: number) => {
+    const { index } = insertionAt(clientX);
+    setDrop(null, null);
+    dragKeyRef.current = null;
+    if (key) app.moveTabTo(key, index);
+  };
+
+  const dragKeyRef = useRef<string | null>(null);
+  const refocusKeyRef = useRef<string | null>(null);
+
+  const onStripDragOver = (e: React.DragEvent<HTMLElement>) => {
+    if (!dragKeyRef.current) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    beginDragOver(e.clientX);
+  };
+
+  const onStripDrop = (e: React.DragEvent<HTMLElement>) => {
+    const key = dragKeyRef.current || e.dataTransfer.getData(TAB_DRAG_TYPE);
+    if (!key) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finishDrag(key, e.clientX);
+  };
+
+  const onStripDragLeave = (e: React.DragEvent<HTMLElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null, null);
+  };
+
+  const onStripKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.altKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      e.stopPropagation();
+      refocusKeyRef.current = focusedTabKey;
+      app.nudgeTab(focusedTabKey, e.key === "ArrowLeft" ? -1 : 1);
+    }
+  };
+
+  // Touch reorder: a finger drag inside the strip moves the tab; taps still click.
+  const onTabPointerDown = (e: React.PointerEvent<HTMLButtonElement>, key: string) => {
+    if (e.pointerType !== "touch") return;
+    touchDragRef.current = { key, x: e.clientX, y: e.clientY, id: e.pointerId, active: false };
+  };
+  const onTabPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = touchDragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (!d.active) {
+      const dx = Math.abs(e.clientX - d.x);
+      const dy = Math.abs(e.clientY - d.y);
+      if (dx < 10 || dx < dy) return;
+      d.active = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    beginDragOver(e.clientX);
+  };
+  const onTabPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = touchDragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    touchDragRef.current = null;
+    if (d.active) {
+      suppressClickRef.current = true;
+      finishDrag(d.key, e.clientX);
+    }
+    setDrop(null, null);
+  };
+
+  const selectForGroup = (e: React.MouseEvent, tab: Tab) => {
+    if (e.metaKey || e.ctrlKey) {
+      e.preventDefault();
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(tab.key)) next.delete(tab.key);
+        else next.add(tab.key);
+        return next;
+      });
+      lastSelectedRef.current = tab.key;
+      return true;
+    }
+    if (e.shiftKey && lastSelectedRef.current) {
+      const a = tabs.findIndex((t) => t.key === lastSelectedRef.current);
+      const b = tabs.findIndex((t) => t.key === tab.key);
+      if (a !== -1 && b !== -1) {
+        e.preventDefault();
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        setSelected(new Set(tabs.slice(lo, hi + 1).map((t) => t.key)));
+        lastSelectedRef.current = tab.key;
+        return true;
+      }
+    }
+    return false;
+  };
 
   const selectTab = (key: string) => {
     const tab = tabs.find((t) => t.key === key);
@@ -89,6 +229,15 @@ export function TitleBar({ bare = false }: { bare?: boolean }) {
   useLayoutEffect(() => {
     measure();
   }, [tabs, activeKey, splitKey, focusedPane]);
+
+  // A reordered tab keeps keyboard focus even though React moves the node.
+  useEffect(() => {
+    const key = refocusKeyRef.current;
+    if (!key) return;
+    refocusKeyRef.current = null;
+    const el = tabsRef.current?.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(key)}"]`);
+    el?.focus();
+  }, [tabs]);
 
   useEffect(() => {
     const el = tabsRef.current;
@@ -131,6 +280,17 @@ export function TitleBar({ bare = false }: { bare?: boolean }) {
   }, [menuOpen]);
 
   useEffect(() => {
+    if (selected.size === 0) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.(".tabs") || t?.closest?.(".tab-ctx")) return;
+      setSelected(new Set());
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [selected, ctxMenu, menuOpen]);
+
+  useEffect(() => {
     if (!ctxMenu) return;
     const onDown = (e: MouseEvent) => {
       if (!(e.target as HTMLElement | null)?.closest?.(".tab-ctx")) setCtxMenu(null);
@@ -147,6 +307,101 @@ export function TitleBar({ bare = false }: { bare?: boolean }) {
   }, [ctxMenu]);
 
   const focusedTabKey = focusedPane === "right" && splitKey !== null ? splitKey : activeKey;
+
+  const renderTab = (tab: Tab) => {
+    const isActive = tab.key === activeKey;
+    const inRight = splitKey !== null && tab.key === splitKey;
+    const shown = isActive || inRight;
+    const isFocused = shown && tab.key === focusedTabKey;
+    return (
+      <button
+        key={tab.key}
+        className={`tab ${isActive ? "active" : ""} ${inRight ? "in-right" : ""} ${shown ? "shown" : ""} ${isFocused ? "tab-focus" : ""} ${selected.has(tab.key) ? "selected" : ""}`}
+        onClick={(e) => {
+          if (suppressClickRef.current) {
+            suppressClickRef.current = false;
+            return;
+          }
+          if (selectForGroup(e, tab)) return;
+          setSelected(new Set());
+          selectTab(tab.key);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenuOpen(false);
+          setCtxMenu({ key: tab.key, x: e.clientX, y: e.clientY });
+        }}
+        onPointerDown={(e) => onTabPointerDown(e, tab.key)}
+        onPointerMove={onTabPointerMove}
+        onPointerUp={onTabPointerUp}
+        onPointerCancel={() => {
+          touchDragRef.current = null;
+          setDrop(null, null);
+        }}
+        draggable
+        onDragStart={(e) => {
+          dragKeyRef.current = tab.key;
+          e.dataTransfer.setData(TAB_DRAG_TYPE, tab.key);
+          e.dataTransfer.setData("text/plain", tab.key);
+          e.dataTransfer.effectAllowed = "move";
+          setMenuOpen(false);
+          setCtxMenu(null);
+        }}
+        onDragEnd={() => {
+          dragKeyRef.current = null;
+          setDrop(null, null);
+        }}
+        title={inRight ? `${tab.title} · right pane` : `${tab.title} · drag to reorder, Alt+Shift+←/→ to move`}
+        role="tab"
+        aria-selected={isActive}
+        data-tab-key={tab.key}
+        data-in-right={inRight ? "true" : undefined}
+      >
+        <Icon name={TAB_ICON[tab.kind]} size={16} />
+        {inRight && (
+          <span className="tab-rchip" aria-hidden="true">
+            R
+          </span>
+        )}
+        <span className="tab-label">{tab.title}</span>
+        {isActive && !inRight && (
+          <span
+            className="tab-split"
+            role="button"
+            data-testid="tab-split"
+            aria-label="Open to the right"
+            title="Open to the right"
+            onClick={(e) => {
+              e.stopPropagation();
+              app.setSplit(tab.key);
+            }}
+          >
+            <Icon name="split" size={12} />
+          </span>
+        )}
+        {tab.closable && (
+          <span
+            className="tx"
+            role="button"
+            aria-label={`Close ${tab.title}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              app.closeTab(tab.key);
+              setSelected((prev) => {
+                if (!prev.has(tab.key)) return prev;
+                const next = new Set(prev);
+                next.delete(tab.key);
+                return next;
+              });
+            }}
+          >
+            <Icon name="close" size={12} />
+          </span>
+        )}
+      </button>
+    );
+  };
+
   const ctxTab = ctxMenu ? tabs.find((t) => t.key === ctxMenu.key) : null;
 
   return (
@@ -201,75 +456,100 @@ export function TitleBar({ bare = false }: { bare?: boolean }) {
           aria-label="Open tabs"
           ref={tabsRef}
           onScroll={measure}
+          onDragOver={onStripDragOver}
+          onDrop={onStripDrop}
+          onDragLeave={onStripDragLeave}
+          onKeyDown={onStripKeyDown}
           onWheel={(e) => {
             if (tabsRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tabsRef.current.scrollLeft += e.deltaY;
           }}
         >
-          {tabs.map((tab) => {
-            const isActive = tab.key === activeKey;
-            const inRight = splitKey !== null && tab.key === splitKey;
-            const shown = isActive || inRight;
-            const isFocused = shown && tab.key === focusedTabKey;
+          {dropLine !== null && <span className="tab-drop-line" style={{ left: dropLine }} aria-hidden="true" />}
+          {stripRuns(tabs, tabGroups).map((run) => {
+            if (!run.group) return run.tabs.map(renderTab);
+            const g = run.group;
+            const style = { ["--g-col" as string]: `var(--${g.color})` };
+            if (g.collapsed) {
+              return (
+                <button
+                  key={`grp-${g.id}`}
+                  type="button"
+                  className="tab-group-pill"
+                  style={style}
+                  data-group-id={g.id}
+                  data-testid={`tab-group-${g.id}`}
+                  title={`${g.name} · ${run.tabs.length} tabs — click to open`}
+                  onClick={() => app.toggleTabGroupCollapsed(g.id)}
+                >
+                  <i className="tab-group-dot" aria-hidden="true" />
+                  <span className="tab-group-name">{g.name}</span>
+                  <span className="tab-group-count">{run.tabs.length}</span>
+                </button>
+              );
+            }
             return (
-              <button
-                key={tab.key}
-                className={`tab ${isActive ? "active" : ""} ${inRight ? "in-right" : ""} ${shown ? "shown" : ""} ${isFocused ? "tab-focus" : ""}`}
-                onClick={() => selectTab(tab.key)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setMenuOpen(false);
-                  setCtxMenu({ key: tab.key, x: e.clientX, y: e.clientY });
-                }}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(TAB_DRAG_TYPE, tab.key);
-                  e.dataTransfer.setData("text/plain", tab.key);
-                  e.dataTransfer.effectAllowed = "move";
-                  setMenuOpen(false);
-                  setCtxMenu(null);
-                }}
-                title={inRight ? `${tab.title} · right pane` : tab.title}
-                role="tab"
-                aria-selected={isActive}
-                data-tab-key={tab.key}
-                data-in-right={inRight ? "true" : undefined}
-              >
-                <Icon name={TAB_ICON[tab.kind]} size={16} />
-                {inRight && (
-                  <span className="tab-rchip" aria-hidden="true">
-                    R
-                  </span>
-                )}
-                <span className="tab-label">{tab.title}</span>
-                {isActive && !inRight && (
-                  <span
-                    className="tab-split"
-                    role="button"
-                    data-testid="tab-split"
-                    aria-label="Open to the right"
-                    title="Open to the right"
+              <div key={`grp-${g.id}`} className="tab-group" style={style} data-group-id={g.id} data-testid={`tab-group-${g.id}`}>
+                <span className="tab-group-head">
+                  <button
+                    type="button"
+                    className="tab-group-dot-btn"
+                    title="Change group colour"
+                    aria-label={`Change colour of ${g.name}`}
+                    data-testid="tab-group-color"
                     onClick={(e) => {
                       e.stopPropagation();
-                      app.setSplit(tab.key);
+                      app.cycleTabGroupColor(g.id);
                     }}
                   >
-                    <Icon name="split" size={12} />
-                  </span>
-                )}
-                {tab.closable && (
-                  <span
-                    className="tx"
-                    role="button"
-                    aria-label={`Close ${tab.title}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      app.closeTab(tab.key);
-                    }}
-                  >
-                    <Icon name="close" size={12} />
-                  </span>
-                )}
-              </button>
+                    <i className="tab-group-dot" aria-hidden="true" />
+                  </button>
+                  {renamingGroup === g.id ? (
+                    <input
+                      className="tab-group-input"
+                      autoFocus
+                      defaultValue={g.name}
+                      aria-label="Group name"
+                      onFocus={(e) => e.currentTarget.select()}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={(e) => {
+                        app.renameTabGroup(g.id, e.target.value);
+                        setRenamingGroup(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        if (e.key === "Escape") setRenamingGroup(null);
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="tab-group-name-btn"
+                      title="Rename group"
+                      data-testid="tab-group-name"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRenamingGroup(g.id);
+                      }}
+                    >
+                      {g.name}
+                    </button>
+                  )}
+                </span>
+                {run.tabs.map(renderTab)}
+                <button
+                  type="button"
+                  className="tab-group-fold"
+                  title={`Collapse ${g.name}`}
+                  aria-label={`Collapse ${g.name}`}
+                  data-testid="tab-group-collapse"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    app.toggleTabGroupCollapsed(g.id);
+                  }}
+                >
+                  <Icon name="chevronUp" size={12} />
+                </button>
+              </div>
             );
           })}
         </nav>
@@ -332,6 +612,35 @@ export function TitleBar({ bare = false }: { bare?: boolean }) {
             }}
           >
             <div className="tab-ctx-eyebrow">{ctxTab.title}</div>
+            {selected.size >= 2 && (
+              <button
+                role="menuitem"
+                className="tab-ctx-item"
+                data-testid="ctx-group-tabs"
+                onClick={() => {
+                  app.groupTabs(Array.from(selected));
+                  setSelected(new Set());
+                  setCtxMenu(null);
+                }}
+              >
+                <Icon name="layers" size={12} />
+                <span>Group {selected.size} tabs</span>
+              </button>
+            )}
+            {tabGroups.some((g) => g.keys.includes(ctxTab.key)) && (
+              <button
+                role="menuitem"
+                className="tab-ctx-item"
+                data-testid="ctx-ungroup-tab"
+                onClick={() => {
+                  app.ungroupTab(ctxTab.key);
+                  setCtxMenu(null);
+                }}
+              >
+                <Icon name="close" size={12} />
+                <span>Remove from group</span>
+              </button>
+            )}
             {splitKey !== ctxTab.key && (
               <button
                 role="menuitem"

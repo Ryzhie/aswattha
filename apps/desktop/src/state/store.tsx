@@ -14,6 +14,25 @@ import type { BoardSummary } from "../canvas/model";
 import { loadBackend } from "../lib/backend";
 import { folderOf, noteSlug } from "../lib/format";
 import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraph";
+import {
+  applyOrder,
+  createGroup as createTabGroup,
+  cycleGroupColor as cycleTabGroupColorOf,
+  loadStripLayout,
+  moveTab,
+  moveTabBy as moveTabByOffset,
+  packGroup,
+  reconcileGroups,
+  renameGroup as renameTabGroupOf,
+  saveStripLayout,
+  setGroupColor as setTabGroupColorOf,
+  toggleGroupCollapsed as toggleTabGroupCollapsedOf,
+  ungroupGroup as ungroupGroupOf,
+  ungroupTab as ungroupTabKey,
+  type GroupColor,
+  type StripLayout,
+  type TabGroup,
+} from "./tabs";
 import type {
   Backend,
   Concept,
@@ -83,6 +102,31 @@ export type OpenKind = SurfaceKind | NoteTool;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
 export type SidebarMode = "files" | "search" | "thoughts" | "tags" | "boards";
+
+// The side panel's open state and the tab it was showing live for the session,
+// so closing the rail never forgets which panel you were in.
+const RAIL_SESSION_KEY = "aswattha.rail.v1";
+
+function readRailSession(): RailState | null {
+  try {
+    const raw = sessionStorage.getItem(RAIL_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { open?: unknown; tab?: unknown };
+    if (typeof parsed.open !== "boolean") return null;
+    if (parsed.tab !== "note" && parsed.tab !== "graph" && parsed.tab !== "history") return null;
+    return { open: parsed.open, tab: parsed.tab };
+  } catch {
+    return null;
+  }
+}
+
+function writeRailSession(rail: RailState): void {
+  try {
+    sessionStorage.setItem(RAIL_SESSION_KEY, JSON.stringify(rail));
+  } catch {
+    /* session storage is optional */
+  }
+}
 
 export interface Tab {
   key: string;
@@ -157,6 +201,7 @@ interface AppStore {
   home: HomeSummary | null;
   thoughts: Thought[];
   tabs: Tab[];
+  tabGroups: TabGroup[];
   activeKey: string;
   activeTab: Tab;
   splitKey: string | null;
@@ -239,6 +284,15 @@ interface AppStore {
   setSplitRatio(ratio: number): void;
   closeTab(key: string): void;
   cycleTab(dir: 1 | -1): void;
+  moveTabTo(key: string, index: number): void;
+  nudgeTab(key: string, dir: 1 | -1): void;
+  groupTabs(keys: string[]): void;
+  renameTabGroup(id: string, name: string): void;
+  setTabGroupColor(id: string, color: GroupColor): void;
+  cycleTabGroupColor(id: string): void;
+  toggleTabGroupCollapsed(id: string): void;
+  ungroupTab(key: string): void;
+  ungroupGroup(id: string): void;
   newNote(input?: Partial<NewNoteInput>): Promise<NoteSummary | null>;
   renameNote(id: string, title: string): Promise<boolean>;
   moveNote(id: string, folder: string): Promise<boolean>;
@@ -441,6 +495,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [splitRatio, setSplitRatioState] = useState<number>(() => loadSplitRatio());
   const [initialLayout] = useState<SplitLayout | null>(() => loadSplitLayout());
   const initialLayoutRef = useRef<SplitLayout | null>(initialLayout);
+  const [initialStrip] = useState<StripLayout | null>(() => loadStripLayout());
+  const initialStripRef = useRef<StripLayout | null>(initialStrip);
+  const [tabGroups, setTabGroupsState] = useState<TabGroup[]>(() =>
+    initialStrip ? reconcileGroups(BASE_TABS, initialStrip.groups) : [],
+  );
+  const tabGroupsRef = useRef<TabGroup[]>(tabGroups);
+  tabGroupsRef.current = tabGroups;
+  const updateTabGroups = useCallback((fn: (cur: TabGroup[]) => TabGroup[]) => {
+    const next = fn(tabGroupsRef.current);
+    if (next === tabGroupsRef.current) return;
+    tabGroupsRef.current = next;
+    setTabGroupsState(next);
+  }, []);
+  useEffect(() => {
+    saveStripLayout(nav.tabs, tabGroups);
+  }, [nav.tabs, tabGroups]);
   const bootedRef = useRef(false);
   const [themeMode, setThemeModeState] = useState<ThemeMode>(loadThemeMode);
   const [systemDark, setSystemDark] = useState<boolean>(() => systemTheme() === "night");
@@ -449,9 +519,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("files");
-  const [rail, setRailRaw] = useState<RailState>(() => ({ open: readGraphPanelPref(), tab: "note" }));
+  const [rail, setRailRaw] = useState<RailState>(() => readRailSession() ?? { open: readGraphPanelPref(), tab: "note" });
   const setRail = useCallback((next: RailState) => {
     if (next.tab === "graph") writeGraphPanelPref(next.open);
+    writeRailSession(next);
     setRailRaw(next);
   }, []);
   const [thinkPrefill, setThinkPrefill] = useState<string | null>(null);
@@ -636,9 +707,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setVault(info);
       const layout = initialLayoutRef.current;
       initialLayoutRef.current = null;
+      const strip = initialStripRef.current;
+      initialStripRef.current = null;
+      const baseTabs = strip ? applyOrder(BASE_TABS, strip.order) : BASE_TABS;
       const nextNav: NavState = layout
-        ? restoreSplitNav(BASE_TABS, layout)
-        : { tabs: BASE_TABS, activeKey: "home", splitKey: null, focusedPane: "left" };
+        ? restoreSplitNav(baseTabs, layout)
+        : { tabs: baseTabs, activeKey: "home", splitKey: null, focusedPane: "left" };
+      if (strip) {
+        const groups = reconcileGroups(nextNav.tabs, strip.groups);
+        tabGroupsRef.current = groups;
+        setTabGroupsState(groups);
+      }
       navRef.current = nextNav;
       setNav(nextNav);
       bootedRef.current = true;
@@ -663,7 +742,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       historyRef.current = freshHistory;
       setHistoryState(freshHistory);
       restoreSeqRef.current += 1;
-      setRailRaw({ open: readGraphPanelPref(), tab: "note" });
+      setRailRaw(readRailSession() ?? { open: readGraphPanelPref(), tab: "note" });
       setNotes([]);
       setFolders([]);
       setGraph(null);
@@ -1179,6 +1258,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setNoteModes(rest);
       }
       updateNav(() => next);
+      updateTabGroups((groups) => reconcileGroups(next.tabs, groups));
       if (!closedFocused) return;
       const fallback = next.tabs.find((t) => t.key === next.activeKey);
       if (!fallback) return;
@@ -1604,6 +1684,63 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [recordLocation, tabLocation, updateNav],
   );
 
+  const moveTabTo = useCallback(
+    (key: string, index: number) => {
+      updateNav((cur) => {
+        const tabs = moveTab(cur.tabs, key, index);
+        if (tabs === cur.tabs) return cur;
+        updateTabGroups((groups) => reconcileGroups(tabs, groups));
+        return { ...cur, tabs };
+      });
+    },
+    [updateNav, updateTabGroups],
+  );
+
+  const nudgeTab = useCallback(
+    (key: string, dir: 1 | -1) => {
+      updateNav((cur) => {
+        const tabs = moveTabByOffset(cur.tabs, key, dir);
+        if (tabs === cur.tabs) return cur;
+        updateTabGroups((groups) => reconcileGroups(tabs, groups));
+        return { ...cur, tabs };
+      });
+    },
+    [updateNav, updateTabGroups],
+  );
+
+  const groupTabs = useCallback(
+    (keys: string[]) => {
+      const cur = navRef.current.tabs;
+      const prev = tabGroupsRef.current;
+      const groups = createTabGroup(cur, prev, keys);
+      const created = groups.find((g) => !prev.some((o) => o.id === g.id));
+      if (!created) return;
+      updateTabGroups(() => groups);
+      const packed = packGroup(cur, created.keys);
+      if (packed !== cur) updateNav((nav) => ({ ...nav, tabs: packed }));
+    },
+    [updateNav, updateTabGroups],
+  );
+
+  const renameTabGroup = useCallback(
+    (id: string, name: string) => updateTabGroups((groups) => renameTabGroupOf(groups, id, name)),
+    [updateTabGroups],
+  );
+  const setTabGroupColor = useCallback(
+    (id: string, color: GroupColor) => updateTabGroups((groups) => setTabGroupColorOf(groups, id, color)),
+    [updateTabGroups],
+  );
+  const cycleTabGroupColor = useCallback(
+    (id: string) => updateTabGroups((groups) => cycleTabGroupColorOf(groups, id)),
+    [updateTabGroups],
+  );
+  const toggleTabGroupCollapsed = useCallback(
+    (id: string) => updateTabGroups((groups) => toggleTabGroupCollapsedOf(groups, id)),
+    [updateTabGroups],
+  );
+  const ungroupTab = useCallback((key: string) => updateTabGroups((groups) => ungroupTabKey(groups, key)), [updateTabGroups]);
+  const ungroupGroup = useCallback((id: string) => updateTabGroups((groups) => ungroupGroupOf(groups, id)), [updateTabGroups]);
+
   const setSplitRatio = useCallback((ratio: number) => {
     setSplitRatioState(clampStoredRatio(ratio));
   }, []);
@@ -1615,6 +1752,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRailRaw((prev) => {
       const next: RailState = prev.open && prev.tab === tab ? { open: false, tab } : { open: true, tab };
       if (tab === "graph") writeGraphPanelPref(next.open);
+      writeRailSession(next);
       return next;
     });
   }, []);
@@ -1725,6 +1863,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     home,
     thoughts,
     tabs,
+    tabGroups,
     activeKey,
     activeTab,
     splitKey,
@@ -1797,6 +1936,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSplitRatio,
     closeTab,
     cycleTab,
+    moveTabTo,
+    nudgeTab,
+    groupTabs,
+    renameTabGroup,
+    setTabGroupColor,
+    cycleTabGroupColor,
+    toggleTabGroupCollapsed,
+    ungroupTab,
+    ungroupGroup,
     newNote,
     renameNote,
     moveNote,

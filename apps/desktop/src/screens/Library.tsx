@@ -13,6 +13,7 @@ import { Icon, type IconName } from "../lib/icons";
 import type { BookCard, BookDetail, BookFilter, BookLibraryView, BookReadStatus, ImportReport, ImportResult } from "../lib/types";
 import { useApp } from "../state/store";
 import { SourcesLibrary } from "./SourcesLibrary";
+import { Seg } from "../ui";
 import "../styles/books.css";
 
 function errText(e: unknown): string {
@@ -62,28 +63,24 @@ export function Library({ active }: { active: boolean }) {
   }
   return (
     <div className="booklib">
-      <div className="bk-modebar">
-        <div className="seg" role="tablist" aria-label="Library view">
-          <button className={mode === "books" ? "on" : ""} onClick={() => setMode("books")} data-testid="lib-tab-books" role="tab" aria-selected={mode === "books"}>
-            <Icon name="book" size={11} />
-            Books
-          </button>
-          <button className={mode === "sources" ? "on" : ""} onClick={() => setMode("sources")} data-testid="lib-tab-sources" role="tab" aria-selected={mode === "sources"}>
-            <Icon name="library" size={11} />
-            Sources &amp; field sheets
-          </button>
-        </div>
-        <span className="bk-modehint">
-          {mode === "books" ? (
-            <>
-              <code>Library/Author/Title (id)/</code> · <code>metadata.db</code> · <code>metadata.opf</code>
-            </>
-          ) : (
-            "Streams-as-sources with DNA, linguistic mirror and field-sheet captures"
-          )}
-        </span>
-      </div>
-      {mode === "books" ? <BooksView active={active} onRead={setReadingId} /> : <SourcesLibrary active={active && mode === "sources"} />}
+      {mode === "books" ? (
+        <>
+          <div className="bk-modebar">
+            <Seg
+              ariaLabel="Library view"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "sources", label: "Sources" },
+                { value: "books", label: "Books" },
+              ]}
+            />
+          </div>
+          <BooksView active={active} onRead={setReadingId} />
+        </>
+      ) : (
+        <SourcesLibrary active={active} mode={mode} onMode={setMode} />
+      )}
     </div>
   );
 }

@@ -104,6 +104,11 @@ export default function App() {
         app.openSurface("settings");
         return;
       }
+      if (mod && !e.shiftKey && e.key === ".") {
+        e.preventDefault();
+        if (app.focusedTab.kind === "note") app.toggleRail(app.rail.tab);
+        return;
+      }
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         app.setPaletteOpen(!paletteOpen);
@@ -120,6 +125,11 @@ export default function App() {
         return;
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        app.ungroupTab(app.focusedTab.key);
+        return;
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === "m") {
         e.preventDefault();
         if (app.focusedTab.kind === "note") app.toggleRail("graph");
         return;
