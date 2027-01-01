@@ -58,6 +58,7 @@ import {
   type FrameItem,
   type ImageItem,
   type ItemMap,
+  type BoardCardItem,
   type LinkItem,
   type NoteItem,
   type Point,
@@ -82,7 +83,7 @@ import { RELATION_CONFIDENCE_FLOOR, cardInferText, inferRelation } from "../canv
 import { useApp } from "../state/store";
 import "../styles/board.css";
 
-type Tool = "select" | "note" | "text" | "image" | "link" | "frame" | "connect" | "pen";
+type Tool = "select" | "note" | "text" | "image" | "link" | "board" | "frame" | "connect" | "pen";
 type Corner = "nw" | "ne" | "se" | "sw";
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -92,6 +93,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: BoardIconName }[] = [
   { id: "text", label: "Text card", key: "T", icon: "text" },
   { id: "image", label: "Image card", key: "I", icon: "image" },
   { id: "link", label: "Link card", key: "L", icon: "link" },
+  { id: "board", label: "Board card", key: "B", icon: "frame" },
   { id: "frame", label: "Frame", key: "R", icon: "frame" },
   { id: "connect", label: "Connector", key: "C", icon: "connect" },
   { id: "pen", label: "Pen", key: "P", icon: "pen" },
@@ -103,6 +105,7 @@ const TOOL_HINTS: Record<Tool, string> = {
   text: "Text tool · click the board to place a card",
   image: "Image tool · click the board to place an image",
   link: "Link tool · click the board to place a link",
+  board: "Board card tool · click the board to link another board",
   frame: "Frame tool · drag to draw a frame",
   connect: "Connector tool · click the source card, then the target",
   pen: "Pen tool · drag to draw a stroke",
@@ -125,7 +128,7 @@ interface NoteCardData {
 }
 
 interface PopoverState {
-  kind: "image" | "link" | "note";
+  kind: "image" | "link" | "note" | "board";
   sx: number;
   sy: number;
   world: Point;
@@ -181,6 +184,7 @@ function isResizableItem(item: BoardItem): boolean {
     item.kind === "text" ||
     item.kind === "image" ||
     item.kind === "link" ||
+    item.kind === "board" ||
     item.kind === "frame" ||
     item.kind === "stack" ||
     item.kind === "swatch"
@@ -188,7 +192,7 @@ function isResizableItem(item: BoardItem): boolean {
 }
 
 function isConnectableItem(item: BoardItem): boolean {
-  return item.kind === "note" || item.kind === "text" || item.kind === "image" || item.kind === "link" || item.kind === "swatch";
+  return item.kind === "note" || item.kind === "text" || item.kind === "image" || item.kind === "link" || item.kind === "board" || item.kind === "swatch";
 }
 
 function cornersOf(r: Rect): { corner: Corner; x: number; y: number }[] {
@@ -1068,6 +1072,38 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     [backend, placeNoteCard, toast, upsertNote],
   );
 
+  /** A card that links another board: one click on it opens that board. */
+  const placeBoardCard = useCallback(
+    (world: Point, targetId: string) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      pushUndo();
+      const id = makeId("bdc");
+      const card: BoardCardItem = {
+        id,
+        kind: "board",
+        x: Math.round(world.x - 130),
+        y: Math.round(world.y - 48),
+        w: 260,
+        h: 96,
+        z: nextZ(cur.items),
+        payload: { boardId: targetId },
+      };
+      applyItems({ ...cur.items, [id]: card });
+      setSelected(new Set([id]));
+      setToolState("select");
+    },
+    [applyItems, pushUndo],
+  );
+
+  const openBoardCard = useCallback(
+    (targetId: string) => {
+      const target = boards.find((b) => b.id === targetId);
+      void openBoard(targetId, target?.title);
+    },
+    [boards, openBoard],
+  );
+
   const placeText = useCallback(
     (world: Point) => {
       const cur = docRef.current;
@@ -1093,13 +1129,17 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     [applyItems, pushUndo],
   );
 
-  const openPopover = useCallback((kind: "image" | "link" | "note", sx: number, sy: number, world: Point) => {
-    setPopover({ kind, sx, sy, world });
-    setFormImage({ src: "", caption: "" });
-    setFormLink({ url: "", title: "" });
-    setNoteQuery("");
-    setToolState("select");
-  }, []);
+  const openPopover = useCallback(
+    (kind: "image" | "link" | "note" | "board", sx: number, sy: number, world: Point) => {
+      setPopover({ kind, sx, sy, world });
+      setFormImage({ src: "", caption: "" });
+      setFormLink({ url: "", title: "" });
+      setNoteQuery("");
+      if (kind === "board") void refreshBoards();
+      setToolState("select");
+    },
+    [refreshBoards],
+  );
 
   const submitImage = useCallback(() => {
     const cur = docRef.current;
@@ -1479,6 +1519,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
     if (curTool === "image" || curTool === "link") {
       openPopover(curTool, sx, sy, world);
+      return;
+    }
+    if (curTool === "board") {
+      openPopover("board", sx, sy, world);
       return;
     }
 
@@ -1962,6 +2006,8 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         } catch {
           /* ignore */
         }
+      } else if (it.kind === "board") {
+        openBoardCard(it.payload.boardId);
       }
       return;
     }
@@ -2100,6 +2146,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       case "L":
         chooseTool("link");
         break;
+      case "b":
+      case "B":
+        chooseTool("board");
+        break;
       case "r":
       case "R":
         chooseTool("frame");
@@ -2134,6 +2184,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         if (sel.length === 1) {
           const it = docRef.current?.items[sel[0]];
           if (it?.kind === "note") openCardNote(it.payload.noteId);
+          else if (it?.kind === "board") openBoardCard(it.payload.boardId);
           else if (it?.kind === "text" || it?.kind === "frame" || it?.kind === "stack") enterEdit(it.id);
         }
         break;
@@ -2398,6 +2449,33 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
             <div className="bc-img-empty">Image</div>
           )}
           {item.payload.caption ? <div className="bc-caption">{item.payload.caption}</div> : null}
+        </div>
+      );
+    }
+    if (item.kind === "board") {
+      const target = item.payload.boardId === boardId ? { id: boardId, title: doc?.title ?? "Board", item_count: 0 } : boards.find((b) => b.id === item.payload.boardId);
+      return (
+        <div key={item.id} {...common}>
+          <div className="bc-top">
+            <BoardIcon name="frame" size={11} />
+            <span>Board</span>
+            <button
+              className="bc-open"
+              data-no-drag
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (item.payload.boardId === boardId) return;
+                openBoardCard(item.payload.boardId);
+              }}
+              title="Open board (Enter)"
+              aria-label="Open board"
+            >
+              <BoardIcon name="open" size={11} />
+            </button>
+          </div>
+          <div className="bc-title">{target ? target.title : "Missing board"}</div>
+          <div className="bc-meta">{target ? (target.id === boardId ? "this board" : `${target.item_count} blocks`) : "This board is not in the vault"}</div>
         </div>
       );
     }
@@ -2746,7 +2824,40 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {popover.kind === "note" ? (
+          {popover.kind === "board" ? (
+            <form onSubmit={(e) => e.preventDefault()}>
+              <div className="bp-title">Board card</div>
+              <div className="bp-notes" role="listbox" aria-label="Boards">
+                {boards.filter((b) => b.id !== boardId).length === 0 && (
+                  <div className="bp-empty">No other boards yet — make one in the Boards shelf.</div>
+                )}
+                {boards
+                  .filter((b) => b.id !== boardId)
+                  .map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      role="option"
+                      className="bp-note"
+                      data-testid="board-picker-option"
+                      data-board-id={b.id}
+                      onClick={() => {
+                        placeBoardCard(popover.world, b.id);
+                        setPopover(null);
+                      }}
+                    >
+                      <span className="bp-note-title">{b.title}</span>
+                      <span className="bp-note-folder">{b.item_count} blocks</span>
+                    </button>
+                  ))}
+              </div>
+              <div className="bp-actions">
+                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : popover.kind === "note" ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();

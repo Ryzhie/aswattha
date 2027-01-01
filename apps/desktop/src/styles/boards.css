@@ -1,0 +1,58 @@
+/* W53 — the Boards shelf: the Board surface's own screen + the sidebar tab.
+   Every board is a vault document; this is where they are listed, renamed,
+   deleted and opened (content tab, W48 shell). */
+
+.bsh { max-width: 1040px; margin: 0 auto; padding: 26px 40px 64px; }
+.bsh-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.bsh-head h1 { margin: 10px 0 0; font: 600 var(--fs-title)/1.06 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
+.bsh-sub { margin: 10px 0 0; max-width: 620px; font: 400 var(--fs-small)/1.6 var(--font-sans); color: var(--dim); }
+.bsh-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.bsh-search {
+  display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px;
+  border-radius: 10px; background: var(--raise); border: 1px solid var(--edge); color: var(--dim);
+}
+.bsh-search:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-bloom); }
+.bsh-search input { width: 170px; border: 0; outline: 0; background: transparent; color: var(--ink); font: 400 var(--fs-meta)/1 var(--font-sans); }
+.bsh-search input::placeholder { color: var(--faint); }
+
+.bsh-list { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--edge); }
+.bsh-row { display: flex; align-items: center; gap: 6px; padding: 0 4px; border-bottom: 1px solid var(--edge); }
+.bsh-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 12px 8px; text-align: left; background: transparent; border: 0; cursor: pointer; color: inherit;
+}
+.bsh-title { font: 600 var(--fs-small)/1.25 var(--font-display); letter-spacing: -.005em; color: var(--ink); }
+.bsh-meta { font: 400 var(--fs-label)/1.2 var(--font-sans); color: var(--faint); }
+.bsh-open:hover .bsh-title { color: var(--accent); }
+.bsh-act {
+  flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  color: var(--faint); background: transparent;
+  transition: color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.bsh-act:hover { color: var(--ink); background: var(--raise); }
+.bsh-act.danger:hover { color: var(--rose); }
+.bsh-rename {
+  flex: 1; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--accent-line);
+  background: var(--raise); color: var(--ink); font: 500 var(--fs-meta)/1 var(--font-sans); outline: none; user-select: text;
+}
+.bsh-empty-page { margin-top: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.bsh-empty-page p { margin: 0; font: 400 var(--fs-small)/1.6 var(--font-sans); color: var(--dim); }
+.bsh-empty { margin: 12px 14px; font: 400 var(--fs-label)/1.5 var(--font-sans); color: var(--faint); }
+
+/* sidebar tab variant */
+.bsh-shelf { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
+.bsh-shelf .bsh-list { margin: 0; border-top: 0; padding: 0 8px 12px; gap: 1px; }
+.bsh-shelf .bsh-row { border-bottom: 0; border-radius: 8px; gap: 2px; padding: 0 2px 0 0; }
+.bsh-shelf .bsh-row:hover { background: var(--raise); }
+.bsh-shelf .bsh-open { padding: 7px 6px; gap: 2px; }
+.bsh-shelf .bsh-title { font: 500 var(--fs-meta)/1.2 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.bsh-shelf .bsh-meta { font: 400 var(--fs-label)/1.2 var(--font-sans); }
+.bsh-shelf .bsh-act { width: 24px; height: 24px; opacity: 0; }
+.bsh-shelf .bsh-row:hover .bsh-act,
+.bsh-shelf .bsh-row:focus-within .bsh-act { opacity: 1; }
+.bsh-shelf .bsh-rename { height: 28px; }
+
+@media (max-width: 900px) {
+  .bsh { padding: 22px 22px 56px; }
+  .bsh-head { flex-direction: column; gap: 14px; }
+}

@@ -35,6 +35,7 @@ function screen<K extends string>(loader: () => Promise<Record<K, ComponentType<
 }
 
 const Board = screen(() => import("./screens/Board"), "Board");
+const BoardsShelf = screen(() => import("./screens/BoardsShelf"), "BoardsShelf");
 const Cultivate = screen(() => import("./screens/Cultivate"), "Cultivate");
 const Explore = screen(() => import("./screens/Explore"), "Explore");
 const FlowWizard = screen(() => import("./screens/FlowWizard"), "FlowWizard");
@@ -308,7 +309,7 @@ function renderViewInner(tab: Tab, active: boolean) {
     case "settings":
       return <Settings />;
     case "board":
-      return tab.boardId ? <Board boardId={tab.boardId} active={active} /> : null;
+      return tab.boardId ? <Board boardId={tab.boardId} active={active} /> : <BoardsShelf active={active} />;
     case "cultivate":
       return <Cultivate />;
     case "practice":
@@ -341,7 +342,6 @@ function Workspace() {
   }, [activeTab.kind, splitTab?.kind]);
   const mainRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ pointerId: number } | null>(null);
-  const baseBoardResolving = useRef(false);
   const appRef = useRef(app);
   appRef.current = app;
   const [mainWidth, setMainWidth] = useState(0);
@@ -402,32 +402,6 @@ function Workspace() {
       window.clearInterval(id);
     };
   }, [vaultPath]);
-
-  // The pinned Board launcher has no boardId until a board is resolved; do it
-  // for whichever pane is showing the launcher.
-  const baseBoardPending =
-    (activeTab.kind === "board" && !activeTab.boardId) ||
-    (splitTab !== null && splitTab.kind === "board" && !splitTab.boardId);
-  useEffect(() => {
-    if (!baseBoardPending || baseBoardResolving.current) return;
-    baseBoardResolving.current = true;
-    void (async () => {
-      try {
-        for (let guard = 0; guard < 3; guard++) {
-          const cur = appRef.current;
-          const leftPending = cur.activeTab.kind === "board" && !cur.activeTab.boardId;
-          const rightPending = cur.splitTab !== null && cur.splitTab.kind === "board" && !cur.splitTab.boardId;
-          if (!leftPending && !rightPending) break;
-          const pane: Pane = rightPending ? "right" : "left";
-          if (cur.focusedPane !== pane) cur.focusPane(pane);
-          await cur.openBoard();
-        }
-      } finally {
-        baseBoardResolving.current = false;
-      }
-    })();
-  }, [baseBoardPending, activeTab, splitTab, focusedPane, app.openBoard]);
-
   useEffect(() => {
     const clear = () => setDropPane(null);
     window.addEventListener("dragend", clear, true);

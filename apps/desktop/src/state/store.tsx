@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { BoardSummary } from "../canvas/model";
 import { loadBackend } from "../lib/backend";
 import { folderOf, noteSlug } from "../lib/format";
 import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraph";
@@ -72,7 +73,7 @@ export type { TabKind } from "./navigation";
 export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history" | "source">;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
-export type SidebarMode = "files" | "search" | "thoughts" | "tags";
+export type SidebarMode = "files" | "search" | "thoughts" | "tags" | "boards";
 
 export interface Tab {
   key: string;
@@ -119,6 +120,7 @@ interface AppStore {
   bootError: string | null;
   recentVaults: string[];
   notes: NoteSummary[];
+  boards: BoardSummary[];
   folders: string[];
   graph: Graph | null;
   home: HomeSummary | null;
@@ -171,6 +173,9 @@ interface AppStore {
   openLexiconWord(wordId: string): void;
   clearLexiconFocus(): void;
   openBoard(boardId?: string, title?: string): Promise<void>;
+  refreshBoards(): Promise<void>;
+  renameBoard(id: string, title: string): Promise<boolean>;
+  deleteBoard(id: string): Promise<boolean>;
   setTabTitle(key: string, title: string): void;
   openNote(id: string, titleHint?: string): void;
   openHistory(id: string): void;
@@ -362,6 +367,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bootError, setBootError] = useState<string | null>(null);
   const [recentVaults, setRecentVaults] = useState<string[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [home, setHome] = useState<HomeSummary | null>(null);
@@ -512,6 +518,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [backend, vault]);
 
+  const refreshBoards = useCallback(async () => {
+    try {
+      setBoards(await backend.listBoards());
+    } catch {
+      /* keep the previous list */
+    }
+  }, [backend]);
+
   const refreshGraph = useCallback(async () => {
     if (!vault) return;
     try {
@@ -573,6 +587,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setGraph(null);
       setHome(null);
       setThoughts([]);
+      void refreshBoards();
       if (backend.snapshot) {
         try {
           const snap = await backend.snapshot();
@@ -601,7 +616,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (f.status === "fulfilled") setFolders(f.value);
       setIndexedAt(Date.now());
     },
-    [backend],
+    [backend, refreshBoards],
   );
 
   useEffect(() => {
@@ -813,34 +828,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const openBoard = useCallback(
     async (boardId?: string, title?: string): Promise<void> => {
+      // W53: the Board surface is the Boards shelf — never an auto-created
+      // "Argument map". Only an explicit board id opens a board tab.
+      if (!boardId) {
+        const shelf: NavLocation = { tabKey: "board", kind: "board", title: defaultTabTitle("board") };
+        recordLocation(shelf);
+        applyLocation(shelf);
+        setSidebarMode("boards");
+        return;
+      }
       try {
-        let id = boardId;
-        let label = title;
-        if (!id) {
-          const boards = await backend.listBoards();
-          let last: string | null = null;
-          try {
-            last = localStorage.getItem("aswattha.board.last");
-          } catch {
-            /* ignore */
-          }
-          const pick = boards.find((b) => b.id === last) ?? boards[0];
-          if (pick) {
-            id = pick.id;
-            label = label ?? pick.title;
-          } else {
-            const created = await backend.createBoard("Argument map");
-            id = created.id;
-            label = label ?? created.title;
-          }
-        }
-        const key = `board:${id}`;
-        const tabTitle = label ?? "Board";
-        const loc: NavLocation = { tabKey: key, kind: "board", boardId: id, title: tabTitle };
+        const key = `board:${boardId}`;
+        const tabTitle = title ?? "Board";
+        const loc: NavLocation = { tabKey: key, kind: "board", boardId, title: tabTitle };
         recordLocation(loc);
         applyLocation(loc, { titleUpdate: tabTitle });
         try {
-          localStorage.setItem("aswattha.board.last", id);
+          localStorage.setItem("aswattha.board.last", boardId);
         } catch {
           /* ignore */
         }
@@ -848,7 +852,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toast(`Could not open a board: ${String(e)}`, "error");
       }
     },
-    [applyLocation, backend, recordLocation, toast],
+    [applyLocation, recordLocation, toast],
   );
 
   const openNote = useCallback(
@@ -917,6 +921,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
       recordLocation(loc);
     },
     [recordLocation, tabLocation, updateNav],
+  );
+
+  const renameBoard = useCallback(
+    async (id: string, title: string): Promise<boolean> => {
+      const next = title.trim() || "Untitled board";
+      try {
+        const file = await backend.readBoard(id);
+        await backend.saveBoard({ ...file, title: next });
+        setBoards((prev) => prev.map((b) => (b.id === id ? { ...b, title: next } : b)));
+        setTabTitle(`board:${id}`, next);
+        return true;
+      } catch (e) {
+        toast(`Could not rename the board: ${String(e)}`, "error");
+        return false;
+      }
+    },
+    [backend, setTabTitle, toast],
+  );
+
+  const deleteBoard = useCallback(
+    async (id: string): Promise<boolean> => {
+      try {
+        await backend.deleteBoard(id);
+        setBoards((prev) => prev.filter((b) => b.id !== id));
+        closeTab(`board:${id}`);
+        return true;
+      } catch (e) {
+        toast(`Could not delete the board: ${String(e)}`, "error");
+        return false;
+      }
+    },
+    [backend, closeTab, toast],
   );
 
   const cycleTab = useCallback(
@@ -1422,6 +1458,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     bootError,
     recentVaults,
     notes,
+    boards,
     folders,
     graph,
     home,
@@ -1472,6 +1509,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openLexiconWord,
     clearLexiconFocus,
     openBoard,
+    refreshBoards,
+    renameBoard,
+    deleteBoard,
     setTabTitle,
     openNote,
     openHistory,

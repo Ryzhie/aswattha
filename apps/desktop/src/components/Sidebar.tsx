@@ -33,6 +33,7 @@ import { stripMarks } from "../editor/marks";
 import type { BlockTreeNode, BlockTreeView } from "../editor/types";
 import { VaultPulse } from "./VaultPulse";
 import { TagsPanel } from "./TagsPanel";
+import { BoardsShelf } from "../screens/BoardsShelf";
 
 function highlight(text: string, query: string): string {
   const safe = escapeHtml(text);
@@ -772,6 +773,17 @@ function SidebarImpl() {
           <Icon name="folder" size={12} />
           Files
         </button>
+        <button
+          className={`sb-tab ${sidebarMode === "boards" ? "active" : ""}`}
+          role="tab"
+          aria-selected={sidebarMode === "boards"}
+          data-testid="sb-tab-boards"
+          onClick={() => app.setSidebarMode("boards")}
+        >
+          <Icon name="frame" size={12} />
+          Boards
+          {app.boards.length > 0 && <span className="sb-count">{app.boards.length}</span>}
+        </button>
         <button className={`sb-tab ${sidebarMode === "search" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "search"} onClick={() => app.setSidebarMode("search")}>
           <Icon name="search" size={12} />
           Search
@@ -1103,6 +1115,8 @@ function SidebarImpl() {
           ))}
 
         {sidebarMode === "tags" && <TagsPanel filter={tagFilter} />}
+
+        {sidebarMode === "boards" && <BoardsShelf variant="sidebar" active />}
       </div>
 
       {menu &&

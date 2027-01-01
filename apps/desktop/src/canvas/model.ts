@@ -21,6 +21,7 @@ export type ItemKind =
   | "text"
   | "image"
   | "link"
+  | "board"
   | "frame"
   | "edge"
   | "stroke"
@@ -144,6 +145,10 @@ export interface LinkItem extends ItemBase {
   kind: "link";
   payload: { url: string; title: string };
 }
+export interface BoardCardItem extends ItemBase {
+  kind: "board";
+  payload: { boardId: string };
+}
 export interface FrameItem extends ItemBase {
   kind: "frame";
   payload: { label: string };
@@ -183,6 +188,7 @@ export type BoardItem =
   | TextItem
   | ImageItem
   | LinkItem
+  | BoardCardItem
   | FrameItem
   | StrokeItem
   | EdgeItem
@@ -223,7 +229,7 @@ export interface BoardSummary {
 
 export const META_ITEM_ID = "__meta__";
 
-export const CARD_KINDS: ItemKind[] = ["note", "text", "image", "link", "swatch"];
+export const CARD_KINDS: ItemKind[] = ["note", "text", "image", "link", "board", "swatch"];
 export const CONTAINER_KINDS: ItemKind[] = ["frame", "stack"];
 
 export function isContainer(item: BoardItem): item is FrameItem | StackItem {
@@ -296,6 +302,7 @@ const ID_PREFIX: Record<string, string> = {
   text: "txt",
   image: "img",
   link: "lnk",
+  board: "bdc",
   frame: "frm",
   edge: "edg",
   stroke: "str",
@@ -322,6 +329,7 @@ export const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   text: { w: 232, h: 104 },
   image: { w: 240, h: 190 },
   link: { w: 260, h: 96 },
+  board: { w: 260, h: 96 },
   frame: { w: 420, h: 280 },
   stroke: { w: 1, h: 1 },
   stack: { w: 240, h: 300 },
@@ -440,6 +448,9 @@ function normalizeItem(raw: unknown, id: string): BoardItem | null {
           title: typeof payload.title === "string" ? payload.title : "",
         },
       };
+    case "board":
+      if (typeof payload.boardId !== "string" || !payload.boardId) return null;
+      return { ...base, kind: "board", payload: { boardId: payload.boardId } };
     case "frame":
       return {
         ...base,
