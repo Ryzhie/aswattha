@@ -98,6 +98,7 @@ import type {
   Transcript,
   TranscriptInput,
   Thought,
+  ThoughtEntry,
   ThoughtPatch,
   UpdateAnnotationInput,
   VaultInfo,
@@ -152,6 +153,7 @@ function createTauriBackend(): Backend {
     geminiSuggestTags: (noteId: string) => call<GeminiTags>("gemini_suggest_tags", { noteId }),
     setBondWeight: (weight: number) => call<number>("bond_weight_set", { weight }),
     graph: () => call<Graph>("graph"),
+    thoughtLibrary: () => call<ThoughtEntry[]>("thought_library"),
     history: (id: string) => call<HistoryView>("note_history", { query: id }),
     versionSave: (id: string, label?: string) => call<NoteMoment>("version_save", { query: id, label: label ?? null }),
     restoreMoment: (id: string, blockId: string, momentId: string) =>
@@ -360,6 +362,25 @@ function createTauriThought(call: <T>(cmd: string, args?: Record<string, unknown
     resolveReference: (fromNoteId, target) => call("thought_resolve", { query: fromNoteId, target }),
     suggestLinks: (prefix, limit = 12) => call("thought_suggest", { prefix, limit }),
     insertBlock: (noteId, index, text) => call("thought_insert", { query: noteId, index, text }),
+    sectionCreate: (noteId, name, summary, blockIds) =>
+      call("section_create", { query: noteId, name: name ?? null, summary: summary ?? null, blocks: blockIds }),
+    sectionRename: (noteId, sectionId, name, summary) =>
+      call("section_rename", {
+        query: noteId,
+        section: sectionId,
+        name: name ?? null,
+        summary: summary ?? null,
+      }),
+    sectionDelete: (noteId, sectionId) => call("section_delete", { query: noteId, section: sectionId }),
+    sectionAssign: (noteId, blockId, sectionId) =>
+      call("section_assign", { query: noteId, block: blockId, section: sectionId ?? null }),
+    promoteThought: (noteId, blockId, title) =>
+      call("thought_promote", { query: noteId, block: blockId, title: title ?? null }),
+    synthesizeThoughts: (noteId, blockIds, title) =>
+      call("thought_synthesize", { query: noteId, blocks: blockIds, title: title ?? null }),
+    promoteInto: (noteId, blockIds, intoNoteId) =>
+      call("thought_promote_into", { query: noteId, blocks: blockIds, into: intoNoteId }),
+    thoughtRefs: (noteId) => call("thought_refs", { query: noteId }),
   };
 }
 

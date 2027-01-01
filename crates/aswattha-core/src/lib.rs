@@ -44,6 +44,7 @@ pub mod sources;
 pub mod state;
 pub mod store;
 pub mod tags;
+pub mod thoughts;
 pub mod tokenize;
 pub mod tree;
 pub mod ulid;
@@ -108,7 +109,8 @@ pub use sources::{
     TranscriptSegment, VocabularyFingerprint,
 };
 pub use tokenize::{Token, TokenKind};
-pub use tree::{BlockMarks, BlockTokens, BlockTreeNode, BlockTreeView, WordUsage};
+pub use tree::{BlockMarks, BlockTokens, BlockTreeNode, BlockTreeView, SectionView, WordUsage};
+pub use thoughts::{ThoughtEntry, ThoughtLinkView, ThoughtRef};
 pub use semantic::{install_model, model_dir, model_present, SemanticEngine, SemanticIndexReport, SemanticStatus, TagSuggestion};
 pub use vault::{Vault, VaultOptions};
 pub use voice::{

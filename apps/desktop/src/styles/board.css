@@ -668,3 +668,18 @@ html[data-theme="night"] .board-edge-picker { background: rgba(16, 16, 16, .97);
 .board-edge-picker .bep-row.rel-link .bep-verb { color: var(--ink-2); }
 .board-edge-picker .bep-hint { font: 400 var(--fs-label)/1.2 var(--font-sans); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-edge-picker .bep-cur { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
+
+/* W63 — thought cards: a quoted thought with its stream as the source line */
+.board-card.kind-thought .bc-thought {
+  font: 400 12.5px/1.45 var(--font-serif);
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.board-card.kind-thought .bc-top i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}

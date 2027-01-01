@@ -4049,5 +4049,6 @@ fn build_block_view(
         branch_of: meta.branch_of.clone(),
         links: crate::links::links_for_block(all_links, block_id),
         source_refs: meta.source_refs.clone(),
+        section: meta.section.clone(),
     })
 }

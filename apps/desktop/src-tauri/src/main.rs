@@ -1248,6 +1248,102 @@ async fn thought_insert(
 }
 
 #[tauri::command]
+async fn thought_library(
+    state: State<'_, AppState>,
+) -> Result<Vec<aswattha_core::ThoughtEntry>, String> {
+    state.thought_library().map_err(err)
+}
+
+#[tauri::command]
+async fn thought_refs(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<Vec<aswattha_core::ThoughtRef>, String> {
+    state.thought_refs(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn section_create(
+    state: State<'_, AppState>,
+    query: String,
+    name: Option<String>,
+    summary: Option<String>,
+    blocks: Vec<String>,
+) -> Result<BlockTreeView, String> {
+    state
+        .section_create(&query, name.as_deref(), summary.as_deref(), blocks)
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn section_rename(
+    state: State<'_, AppState>,
+    query: String,
+    section: String,
+    name: Option<String>,
+    summary: Option<String>,
+) -> Result<BlockTreeView, String> {
+    state
+        .section_rename(&query, &section, name.as_deref(), summary.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn section_delete(
+    state: State<'_, AppState>,
+    query: String,
+    section: String,
+) -> Result<BlockTreeView, String> {
+    state.section_delete(&query, &section).map_err(err)
+}
+
+#[tauri::command]
+async fn section_assign(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    section: Option<String>,
+) -> Result<BlockTreeView, String> {
+    state
+        .section_assign(&query, &block, section.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_promote(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    title: Option<String>,
+) -> Result<NoteSummary, String> {
+    state
+        .thought_promote(&query, &block, title.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_synthesize(
+    state: State<'_, AppState>,
+    query: String,
+    blocks: Vec<String>,
+    title: Option<String>,
+) -> Result<NoteSummary, String> {
+    state
+        .thought_synthesize(&query, blocks, title.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn thought_promote_into(
+    state: State<'_, AppState>,
+    query: String,
+    blocks: Vec<String>,
+    into: String,
+) -> Result<NoteSummary, String> {
+    state.thought_promote_into(&query, blocks, &into).map_err(err)
+}
+
+#[tauri::command]
 async fn home_summary(state: State<'_, AppState>) -> Result<HomeSummary, String> {
     state.home_summary().map_err(err)
 }
@@ -1918,6 +2014,15 @@ fn main() {
             thought_resolve,
             thought_suggest,
             thought_insert,
+            thought_library,
+            thought_refs,
+            section_create,
+            section_rename,
+            section_delete,
+            section_assign,
+            thought_promote,
+            thought_synthesize,
+            thought_promote_into,
             home_summary,
             boards_list,
             board_read,

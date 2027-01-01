@@ -22,6 +22,7 @@ export type ItemKind =
   | "image"
   | "link"
   | "board"
+  | "thought"
   | "frame"
   | "edge"
   | "stroke"
@@ -149,6 +150,12 @@ export interface BoardCardItem extends ItemBase {
   kind: "board";
   payload: { boardId: string };
 }
+/** W63 — a thought card references one block (stream + block id) and opens
+ *  that stream at the thought. */
+export interface ThoughtItem extends ItemBase {
+  kind: "thought";
+  payload: { noteId: string; blockId: string; text: string; streamTitle: string };
+}
 export interface FrameItem extends ItemBase {
   kind: "frame";
   payload: { label: string };
@@ -189,6 +196,7 @@ export type BoardItem =
   | ImageItem
   | LinkItem
   | BoardCardItem
+  | ThoughtItem
   | FrameItem
   | StrokeItem
   | EdgeItem
@@ -229,7 +237,7 @@ export interface BoardSummary {
 
 export const META_ITEM_ID = "__meta__";
 
-export const CARD_KINDS: ItemKind[] = ["note", "text", "image", "link", "board", "swatch"];
+export const CARD_KINDS: ItemKind[] = ["note", "text", "image", "link", "board", "thought", "swatch"];
 export const CONTAINER_KINDS: ItemKind[] = ["frame", "stack"];
 
 export function isContainer(item: BoardItem): item is FrameItem | StackItem {
@@ -303,6 +311,7 @@ const ID_PREFIX: Record<string, string> = {
   image: "img",
   link: "lnk",
   board: "bdc",
+  thought: "thc",
   frame: "frm",
   edge: "edg",
   stroke: "str",
@@ -330,6 +339,7 @@ export const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
   image: { w: 240, h: 190 },
   link: { w: 260, h: 96 },
   board: { w: 260, h: 96 },
+  thought: { w: 280, h: 128 },
   frame: { w: 420, h: 280 },
   stroke: { w: 1, h: 1 },
   stack: { w: 240, h: 300 },
@@ -451,6 +461,20 @@ function normalizeItem(raw: unknown, id: string): BoardItem | null {
     case "board":
       if (typeof payload.boardId !== "string" || !payload.boardId) return null;
       return { ...base, kind: "board", payload: { boardId: payload.boardId } };
+    case "thought":
+      if (typeof payload.noteId !== "string" || !payload.noteId || typeof payload.blockId !== "string" || !payload.blockId) {
+        return null;
+      }
+      return {
+        ...base,
+        kind: "thought",
+        payload: {
+          noteId: payload.noteId,
+          blockId: payload.blockId,
+          text: typeof payload.text === "string" ? payload.text : "",
+          streamTitle: typeof payload.streamTitle === "string" ? payload.streamTitle : "",
+        },
+      };
     case "frame":
       return {
         ...base,

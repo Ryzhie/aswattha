@@ -33,6 +33,7 @@ import { EmbedCard, shortBlockId } from "./EmbedCard";
 import { FlowLayer } from "./FlowLayer";
 import { FLOW_CONFIDENCE_FLOOR, flowKindDef, inferFlowKind, visibleBlockLinks } from "./flowLinks";
 import { consumeBlockFocus, requestBlockFocus } from "./focusBus";
+import type { ThoughtRef } from "../lib/types";
 import {
   BranchGlyph,
   ChevronGlyph,
@@ -76,6 +77,7 @@ import { splitSentences } from "./sentences";
 import type {
   BlockTreeNode,
   BlockTreeView,
+  SectionView,
   EmbedView,
   LinkSuggestion,
   MarkKind,
@@ -314,6 +316,15 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const [linkPicker, setLinkPicker] = useState<string | null>(null);
   const [dragFlow, setDragFlow] = useState<{ fromId: string; x: number; y: number } | null>(null);
   const [measureTick, setMeasureTick] = useState(0);
+  // W63 — sections, selection and the links that grew from these thoughts.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
+  const [sectionEdit, setSectionEdit] = useState<{ id: string; name: string } | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const draggingRef = useRef<string | null>(null);
+  const [dropSection, setDropSection] = useState<string | null>(null);
+  const [refs, setRefs] = useState<ThoughtRef[]>([]);
+  const [promoteMenu, setPromoteMenu] = useState<{ blockId: string; x: number; y: number; step: "root" | "into" } | null>(null);
 
   const streamRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -448,6 +459,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       const nextFolded = new Set(t.folded);
       foldedRef.current = nextFolded;
       setFolded(nextFolded);
+      void thought
+        .thoughtRefs(noteId)
+        .then((r) => setRefs(r))
+        .catch(() => setRefs([]));
       window.dispatchEvent(new CustomEvent("aswattha:note-changed", { detail: noteId }));
       onChangedRef.current();
       return t;
@@ -487,6 +502,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         const nextFolded = new Set(t.folded);
         foldedRef.current = nextFolded;
         setFolded(nextFolded);
+        if (!cancelled) {
+          void thought
+            .thoughtRefs(noteId)
+            .then((r) => {
+              if (!cancelled) setRefs(r);
+            })
+            .catch(() => undefined);
+        }
         setLoaded(true);
       } catch (err) {
         if (!cancelled) setError(errText(err));
@@ -2219,6 +2242,104 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     return out;
   }, [tree, folded]);
 
+  // ----- W63: sections, selection, promote ------------------------------
+
+  const applyTree = useCallback(
+    (t: BlockTreeView) => {
+      treeRef.current = t;
+      setTree(t);
+      window.dispatchEvent(new CustomEvent("aswattha:note-changed", { detail: noteId }));
+      onChangedRef.current();
+    },
+    [noteId],
+  );
+
+  const runSection = useCallback(
+    async (fn: () => Promise<BlockTreeView>) => {
+      try {
+        applyTree(await fn());
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [applyTree],
+  );
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const clearSelection = useCallback(() => setSelected(new Set()), []);
+
+  const makeSectionFromSelection = useCallback(
+    async (ids: string[]) => {
+      if (!ids.length) return;
+      await runSection(() => thought.sectionCreate(noteId, null, null, ids));
+      setSelected(new Set());
+    },
+    [noteId, runSection, thought],
+  );
+
+  const synthesizeSelection = useCallback(
+    async (ids: string[]) => {
+      if (!ids.length) return;
+      try {
+        const created = await thought.synthesizeThoughts(noteId, ids, null);
+        setSelected(new Set());
+        appRef.current.toast(`Synthesised ${ids.length} thought${ids.length === 1 ? "" : "s"} into “${created.title}”`, "ok");
+        appRef.current.openNote(created.id, created.title);
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [noteId, thought],
+  );
+
+  const assignSection = useCallback(
+    async (blockId: string, sectionId: string | null) => {
+      draggingRef.current = null;
+      setDragging(null);
+      setDropSection(null);
+      await runSection(() => thought.sectionAssign(noteId, blockId, sectionId));
+    },
+    [noteId, runSection, thought],
+  );
+
+  const promoteOwn = useCallback(
+    async (blockId: string) => {
+      setPromoteMenu(null);
+      try {
+        const created = await thought.promoteThought(noteId, blockId, null);
+        appRef.current.toast(`Grew into its own stream: “${created.title}”`, "ok");
+        void refresh();
+        appRef.current.openNote(created.id, created.title);
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [noteId, thought, refresh],
+  );
+
+  const promoteTo = useCallback(
+    async (blockId: string, intoId: string) => {
+      setPromoteMenu(null);
+      try {
+        const target = appRef.current.notes.find((n) => n.id === intoId);
+        await thought.promoteInto(noteId, [blockId], intoId);
+        appRef.current.toast(`Folded into “${target?.title ?? "stream"}”`, "ok");
+        void refresh();
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [noteId, thought, refresh],
+  );
+
   const renderRow = (node: BlockTreeNode, depth: number): ReactNode => {
     const block = node.block;
     if (excerptAttributions.has(block.id)) return null;
@@ -2246,6 +2367,35 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           data-block-id={block.id}
           data-depth={depth}
           data-kind={kind}
+          data-section-id={block.section ?? ""}
+          data-selected={selected.has(block.id) ? "1" : undefined}
+          draggable={!isEditing}
+          onDragStart={(e) => {
+            e.stopPropagation();
+            e.dataTransfer.setData("text/plain", block.id);
+            e.dataTransfer.effectAllowed = "move";
+            draggingRef.current = block.id;
+            setDragging(block.id);
+          }}
+          onDragEnd={() => {
+            draggingRef.current = null;
+            setDragging(null);
+            setDropSection(null);
+          }}
+          onDragOver={(e) => {
+            const from = draggingRef.current ?? dragging;
+            if (!from || from === block.id) return;
+            e.preventDefault();
+            setDropSection(block.section ?? "");
+          }}
+          onDrop={(e) => {
+            const from = e.dataTransfer?.getData("text/plain") || draggingRef.current || dragging;
+            if (!from) return;
+            e.preventDefault();
+            e.stopPropagation();
+            draggingRef.current = null;
+            void assignSection(from, block.section ?? null);
+          }}
           style={{ "--depth": depth } as CSSProperties}
           tabIndex={0}
           ref={(el) => {
@@ -2265,6 +2415,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             if (isEditing) return;
             const target = e.target as HTMLElement;
             if (target.closest("a,button,.ts-embed,.ts-edit,.ts-draft")) return;
+            if (e.shiftKey) {
+              e.preventDefault();
+              toggleSelect(block.id);
+              return;
+            }
             void startEdit(block);
           }}
         >
@@ -2431,6 +2586,32 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 })}
               </div>
             )}
+            {(() => {
+              const mine = refs.filter((r) => r.block_id === block.id);
+              if (!mine.length) return null;
+              return (
+                <div className="ts-refs" data-testid="block-refs">
+                  <span className="ts-refs-label">grew into</span>
+                  {mine.map((r, i) => (
+                    <button
+                      key={`${r.from_note_id}-${r.from_block_id}-${i}`}
+                      type="button"
+                      className="ts-ref-chip"
+                      data-testid="block-ref"
+                      title={`${r.from_note_title} — opens there`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        requestBlockFocus(r.from_note_id, r.from_block_id);
+                        appRef.current.openNote(r.from_note_id);
+                      }}
+                    >
+                      {r.from_note_title}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
             <div className="ts-actions">
               <button
                 type="button"
@@ -2513,6 +2694,26 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               )}
               <button
                 type="button"
+                className="ts-act ts-act-promote"
+                data-action="promote"
+                data-testid="block-promote"
+                title="This thought deserves its own stream"
+                aria-label="Promote this thought"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  setPromoteMenu((cur) =>
+                    cur && cur.blockId === block.id
+                      ? null
+                      : { blockId: block.id, x: r.left, y: r.bottom + 6, step: "root" },
+                  );
+                }}
+              >
+                <span className="ts-act-glyph">⇪</span>
+              </button>
+              <button
+                type="button"
                 className="ts-act ts-act-danger"
                 data-action="delete"
                 title="Delete note"
@@ -2579,6 +2780,31 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         </div>
       )}
 
+      {selected.size > 0 && (
+        <div className="ts-selbar" data-testid="stream-selbar">
+          <span className="ts-selbar-count">{selected.size} selected</span>
+          <button
+            type="button"
+            className="ts-selbar-btn"
+            data-testid="sel-make-section"
+            onClick={() => void makeSectionFromSelection(Array.from(selected))}
+          >
+            Make a section
+          </button>
+          <button
+            type="button"
+            className="ts-selbar-btn"
+            data-testid="sel-synthesize"
+            onClick={() => void synthesizeSelection(Array.from(selected))}
+          >
+            Synthesize into a stream
+          </button>
+          <button type="button" className="ts-selbar-btn ghost" onClick={clearSelection}>
+            Clear
+          </button>
+        </div>
+      )}
+
       <div className="ts-stream" ref={streamRef}>
         <FlowLayer
           links={links}
@@ -2608,7 +2834,118 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           )
         ) : (
           <>
-            {tree.roots.map((r) => renderRow(r, 0))}
+            {(() => {
+              const secs = tree.sections ?? [];
+              const groups: { section: SectionView | null; roots: BlockTreeNode[] }[] = [];
+              for (const r of tree.roots) {
+                const sid = r.block.section && secs.some((x) => x.id === r.block.section) ? r.block.section : null;
+                const last = groups[groups.length - 1];
+                const section = sid ? secs.find((x) => x.id === sid) ?? null : null;
+                if (last && (last.section?.id ?? null) === sid) last.roots.push(r);
+                else groups.push({ section, roots: [r] });
+              }
+              return groups.map((g, gi) => {
+                const sec = g.section;
+                const collapsed = sec ? collapsedSections.has(sec.id) : false;
+                return (
+                  <Fragment key={sec ? sec.id : `open-${gi}`}>
+                    {sec ? (
+                      <div
+                        className={`ts-section ${collapsed ? "collapsed" : ""} ${dropSection === sec.id ? "drop" : ""}`}
+                        data-testid="stream-section"
+                        data-section-id={sec.id}
+                        data-section-name={sec.name}
+                        onDragOver={(e) => {
+                          if (!draggingRef.current && !dragging) return;
+                          e.preventDefault();
+                          setDropSection(sec.id);
+                        }}
+                        onDragLeave={() => setDropSection((cur) => (cur === sec.id ? null : cur))}
+                        onDrop={(e) => {
+                          const from = e.dataTransfer?.getData("text/plain") || draggingRef.current || dragging;
+                          if (!from) return;
+                          e.preventDefault();
+                          draggingRef.current = null;
+                          void assignSection(from, sec.id);
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="ts-sec-fold"
+                          data-action="fold-section"
+                          aria-expanded={!collapsed}
+                          title={collapsed ? "Open this section" : "Fold this section"}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCollapsedSections((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(sec.id)) next.delete(sec.id);
+                              else next.add(sec.id);
+                              return next;
+                            });
+                          }}
+                        >
+                          <ChevronGlyph dir={collapsed ? "right" : "down"} size={10} />
+                        </button>
+                        {sectionEdit && sectionEdit.id === sec.id ? (
+                          <input
+                            className="ts-sec-input"
+                            autoFocus
+                            value={sectionEdit.name}
+                            data-testid="section-name-input"
+                            onChange={(e) => setSectionEdit({ id: sec.id, name: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                const name = sectionEdit.name.trim();
+                                setSectionEdit(null);
+                                if (name && name !== sec.name) void runSection(() => thought.sectionRename(noteId, sec.id, name, null));
+                              } else if (e.key === "Escape") {
+                                setSectionEdit(null);
+                              }
+                            }}
+                            onBlur={() => {
+                              const name = sectionEdit.name.trim();
+                              setSectionEdit(null);
+                              if (name && name !== sec.name) void runSection(() => thought.sectionRename(noteId, sec.id, name, null));
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className="ts-sec-name"
+                            data-testid="section-name"
+                            title="Double-click to rename · drag a thought here to add it"
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              setSectionEdit({ id: sec.id, name: sec.name });
+                            }}
+                          >
+                            {sec.name}
+                          </button>
+                        )}
+                        <span className="ts-sec-count">{g.roots.length}</span>
+                        <button
+                          type="button"
+                          className="ts-sec-del"
+                          data-testid="section-delete"
+                          title="Remove this section (its thoughts stay)"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void runSection(() => thought.sectionDelete(noteId, sec.id));
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ) : null}
+                    {!collapsed && g.roots.map((r) => renderRow(r, 0))}
+                  </Fragment>
+                );
+              });
+            })()}
             {draft && draft.mode === "root" && renderDraftRow(0)}
             {draft && draft.mode === "sibling" && draft.anchorId === null && renderDraftRow(0)}
             {!draft && lastRoot && (
@@ -2658,6 +2995,72 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         />
       )}
 
+      {promoteMenu && (
+        <div
+          className="ts-promote-menu"
+          data-testid="promote-menu"
+          style={{ left: promoteMenu.x, top: promoteMenu.y }}
+          role="menu"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {promoteMenu.step === "root" ? (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-pm-item"
+                data-testid="promote-own"
+                onClick={() => void promoteOwn(promoteMenu.blockId)}
+              >
+                Its own stream
+                <span>this thought deserves a stream of its own</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-pm-item"
+                data-testid="promote-into"
+                onClick={() => setPromoteMenu({ ...promoteMenu, step: "into" })}
+              >
+                Fold into another stream…
+                <span>keep the link to this thought</span>
+              </button>
+              <button type="button" role="menuitem" className="ts-pm-item ghost" onClick={() => setPromoteMenu(null)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="ts-pm-head">Into which stream?</div>
+              <div className="ts-pm-list">
+                {app.notes
+                  .filter((n) => n.id !== noteId)
+                  .slice(0, 12)
+                  .map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      role="menuitem"
+                      className="ts-pm-item"
+                      data-testid="promote-target"
+                      onClick={() => void promoteTo(promoteMenu.blockId, n.id)}
+                    >
+                      {n.title}
+                    </button>
+                  ))}
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-pm-item ghost"
+                onClick={() => setPromoteMenu({ ...promoteMenu, step: "root" })}
+              >
+                Back
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {sigilMenu && (
         <SigilMenu
           x={sigilMenu.x}

@@ -272,6 +272,24 @@ pub struct BlockMeta {
     /// so annotations can find the note block they bear on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub source_refs: Vec<SourceRef>,
+    /// The stream section this thought is grouped under (W63). Sections are
+    /// ordered parts of the stream; a block without a section sits in the
+    /// open body before the first section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+}
+
+/// A named part of a stream: a grouping of consecutive thoughts with a name
+/// and an optional summary. Stored on the note document; projected to a
+/// Markdown heading so the file stays readable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SectionMeta {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
 }
 
 impl BlockMeta {
@@ -289,6 +307,7 @@ impl BlockMeta {
             step: None,
             branch_of: None,
             source_refs: Vec::new(),
+            section: None,
         }
     }
 
@@ -573,6 +592,9 @@ pub struct BlockView {
     pub links: Vec<BlockLinkView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub source_refs: Vec<SourceRef>,
+    /// Section this block is grouped under, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
 }
 
 /// A note read out in full. `embeds` holds every embed reference in the note

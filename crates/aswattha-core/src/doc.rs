@@ -38,6 +38,7 @@ const TOKENS: &str = "tokens";
 const MARKS: &str = "marks";
 const LENSES: &str = "lenses";
 const FORKS: &str = "forks";
+const SECTIONS: &str = "sections";
 
 /// A note's CRDT document.
 #[derive(Clone)]
@@ -519,6 +520,48 @@ impl NoteDoc {
             .insert(fork.id.as_str(), json.as_str())
             .map_err(AswatthaError::loro)?;
         Ok(())
+    }
+
+    // ----- sections ----------------------------------------------------
+
+    pub fn sections(&self) -> Vec<crate::model::SectionMeta> {
+        let mut out = Vec::new();
+        self.map(SECTIONS).for_each(|_, v| {
+            if let Some(s) = value_as_str(&v) {
+                if let Ok(sec) = serde_json::from_str::<crate::model::SectionMeta>(&s) {
+                    out.push(sec);
+                }
+            }
+        });
+        out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
+        out
+    }
+
+    pub fn put_section(&self, section: &crate::model::SectionMeta) -> Result<()> {
+        let json = serde_json::to_string(section)?;
+        self.map(SECTIONS)
+            .insert(section.id.as_str(), json.as_str())
+            .map_err(AswatthaError::loro)?;
+        self.commit();
+        Ok(())
+    }
+
+    pub fn remove_section(&self, section_id: &str) -> Result<()> {
+        self.map(SECTIONS)
+            .delete(section_id)
+            .map_err(AswatthaError::loro)?;
+        self.commit();
+        Ok(())
+    }
+
+    /// Set (or clear) the section on an existing block.
+    pub fn set_block_section(&self, block_id: &str, section: Option<&str>) -> Result<()> {
+        let Some(meta) = self.block(block_id) else {
+            return Err(AswatthaError::BlockNotFound(block_id.to_string()));
+        };
+        let mut meta = meta;
+        meta.section = section.map(|s| s.to_string());
+        self.put_block_meta(&meta)
     }
 
     // ----- compound helpers --------------------------------------------

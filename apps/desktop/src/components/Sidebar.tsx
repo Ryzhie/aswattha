@@ -13,8 +13,6 @@ import {
 import { createPortal } from "react-dom";
 import {
   buildTree,
-  clockTime,
-  dayLabel,
   escapeHtml,
   fmt,
   folderName,
@@ -34,6 +32,7 @@ import type { BlockTreeNode, BlockTreeView } from "../editor/types";
 import { VaultPulse } from "./VaultPulse";
 import { TagsPanel } from "./TagsPanel";
 import { BoardsShelf } from "../screens/BoardsShelf";
+import { ThoughtsPanel } from "./ThoughtsPanel";
 
 function highlight(text: string, query: string): string {
   const safe = escapeHtml(text);
@@ -883,7 +882,7 @@ function SidebarImpl() {
       )}
 
       <div
-        className="sb-scroll"
+        className={`sb-scroll ${sidebarMode === "thoughts" ? "sb-scroll-flat" : ""}`}
         ref={scrollRef}
         onKeyDown={onTreeKey}
         onScroll={onScroll}
@@ -1097,22 +1096,7 @@ function SidebarImpl() {
             </div>
           ))}
 
-        {sidebarMode === "thoughts" &&
-          (thoughts.length === 0 ? (
-            <div className="sb-empty">Nothing in Think yet. The bar on Home is the fastest way in.</div>
-          ) : (
-            <div className="th-list">
-              {thoughts.map((t) => (
-                <button key={t.id} className="th-item" onClick={() => app.openSurface("think")}>
-                  <div className="th-text">{t.text}</div>
-                  <div className="th-meta">
-                    <i />
-                    {dayLabel(t.at)} · {clockTime(t.at)}
-                  </div>
-                </button>
-              ))}
-            </div>
-          ))}
+        {sidebarMode === "thoughts" && <ThoughtsPanel />}
 
         {sidebarMode === "tags" && <TagsPanel filter={tagFilter} />}
 

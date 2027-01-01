@@ -64,6 +64,8 @@ import type {
   TagDeleteResult,
   TagRenameResult,
   Thought,
+  ThoughtEntry,
+  ThoughtLinkView,
   ThoughtPatch,
   VaultInfo,
   VaultTree,
@@ -93,6 +95,7 @@ interface DemoBlock {
   kind?: BlockKind;
   step?: number | null;
   source_refs?: SourceRef[];
+  section?: string | null;
 }
 
 interface DemoNote {
@@ -110,6 +113,7 @@ interface DemoNote {
   extra: Record<string, unknown>;
   lenses: Lens[];
   forks: Fork[];
+  sections?: { id: string; name: string; summary?: string | null; created_at: number; updated_at: number }[];
 }
 
 const HOUR = 3_600_000;
@@ -2720,6 +2724,10 @@ export function createDemoBackend(): Backend {
     nextId,
     now,
     folded,
+    createStream: (input) => {
+      const created = createNote({ title: input.title, body: input.body, tags: input.tags ?? [] });
+      return { id: created.id, title: created.title };
+    },
   });
 
   const vault: VaultInfo = {
@@ -2868,6 +2876,70 @@ export function createDemoBackend(): Backend {
     },
     async graph() {
       return graph();
+    },
+    async thoughtLibrary() {
+      const entries: ThoughtEntry[] = [];
+      const byTitle = new Map(notes.map((n) => [n.title.toLowerCase(), n]));
+      for (const n of notes) {
+        const blockLinks = await thought.blockLinks(n.id);
+        const textById = new Map(n.blocks.map((b) => [b.id, b.text]));
+        const sections = new Map((n.sections ?? []).map((sec) => [sec.id, sec] as const));
+        for (const b of n.blocks) {
+          const links: ThoughtLinkView[] = [];
+          const backlinks: ThoughtLinkView[] = [];
+          for (const l of blockLinks) {
+            if (l.from === b.id) {
+              links.push({
+                kind: "link",
+                direction: "out",
+                label: l.type,
+                target: (textById.get(l.to) ?? "").slice(0, 90),
+                target_note_id: n.id,
+                target_block_id: l.to,
+              });
+            } else if (l.to === b.id) {
+              backlinks.push({
+                kind: "link",
+                direction: "in",
+                label: l.type,
+                target: (textById.get(l.from) ?? "").slice(0, 90),
+                target_note_id: n.id,
+                target_block_id: l.from,
+              });
+            }
+          }
+          for (const w of extractWikilinks(b.text)) {
+            const hit = w.target ? byTitle.get(w.target.toLowerCase()) : n;
+            links.push({
+              kind: "mention",
+              direction: "out",
+              label: w.label ? `${w.target}|${w.label}` : w.target,
+              target: hit?.title ?? w.target,
+              target_note_id: hit?.id ?? null,
+              target_block_id: w.heading && w.heading.startsWith("^") ? w.heading.slice(1) : null,
+            });
+          }
+          const sec = b.section ? sections.get(b.section) : undefined;
+          entries.push({
+            id: b.id,
+            note_id: n.id,
+            stream_title: n.title,
+            stream_path: n.path,
+            text: b.text,
+            kind: b.kind ?? "plain",
+            section_id: b.section ?? null,
+            section: sec?.name ?? null,
+            tags: n.tags,
+            created_ms: n.created_ms,
+            updated_ms: b.updated_at ?? n.updated_ms,
+            words: b.text.split(/\s+/).filter(Boolean).length,
+            links,
+            backlinks,
+          });
+        }
+      }
+      entries.sort((a, b) => b.updated_ms - a.updated_ms || a.id.localeCompare(b.id));
+      return entries;
     },
     async history(id: string) {
       return history(id);

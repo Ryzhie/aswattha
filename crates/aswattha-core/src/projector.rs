@@ -65,22 +65,53 @@ pub(crate) fn block_depth(blocks: &std::collections::BTreeMap<String, BlockMeta>
 
 /// Render the canonical Markdown body: placed blocks in flat (pre-order)
 /// order, with framework §11 sigils and 2-space indentation per depth.
+///
+/// W63 — thoughts grouped into a section render under a `## name` heading so
+/// the Markdown stays readable; the section ids themselves live in the note
+/// document (and their names/summaries in frontmatter `sections`).
 pub fn render_body(doc: &NoteDoc) -> String {
     let blocks = doc.blocks();
-    let items: Vec<OutlineBlock> = placed_blocks(doc)
+    let sections: std::collections::BTreeMap<String, crate::model::SectionMeta> = doc
+        .sections()
         .into_iter()
-        .map(|(id, _, t)| {
-            let meta = blocks.get(&id);
-            OutlineBlock {
-                depth: block_depth(&blocks, &id),
-                kind: meta.map(|m| m.kind).unwrap_or_default(),
-                step: meta.and_then(|m| m.step),
-                text: t,
-                branch_marker: None,
-            }
-        })
+        .map(|s| (s.id.clone(), s))
         .collect();
-    render_outline_blocks(&items)
+    let mut groups: Vec<(Option<String>, Vec<OutlineBlock>)> = Vec::new();
+    let mut current: Option<String> = None;
+    for (id, _, t) in placed_blocks(doc) {
+        let meta = blocks.get(&id);
+        let depth = block_depth(&blocks, &id);
+        if depth == 0 {
+            let sec = meta
+                .and_then(|m| m.section.clone())
+                .filter(|s| sections.contains_key(s));
+            if sec != current || groups.is_empty() {
+                current = sec;
+                groups.push((current.clone(), Vec::new()));
+            }
+        }
+        if groups.is_empty() {
+            groups.push((None, Vec::new()));
+        }
+        groups.last_mut().expect("group").1.push(OutlineBlock {
+            depth,
+            kind: meta.map(|m| m.kind).unwrap_or_default(),
+            step: meta.and_then(|m| m.step),
+            text: t,
+            branch_marker: None,
+        });
+    }
+    let mut out = String::new();
+    for (section, items) in groups {
+        if items.is_empty() {
+            continue;
+        }
+        if let Some(sec) = section.as_ref().and_then(|s| sections.get(s)) {
+            out.push_str(&format!("## {}\n\n", sec.name));
+        }
+        out.push_str(&render_outline_blocks(&items));
+    }
+    out
 }
 
 /// Convert note metadata to canonical frontmatter.
@@ -133,8 +164,37 @@ pub fn render_note(doc: &NoteDoc) -> Result<String> {
             fm.extra.remove("block_links");
         }
     }
+    match sections_json(doc) {
+        Some(sections) => {
+            fm.extra.insert("sections".into(), sections);
+        }
+        None => {
+            fm.extra.remove("sections");
+        }
+    }
     let body = render_body(doc);
     Ok(render_file(&fm, &body))
+}
+
+/// Sections as frontmatter JSON: `[{id, name, summary}]` (summary optional).
+pub fn sections_json(doc: &NoteDoc) -> Option<serde_json::Value> {
+    let sections = doc.sections();
+    if sections.is_empty() {
+        return None;
+    }
+    let items: Vec<serde_json::Value> = sections
+        .iter()
+        .map(|s| {
+            let mut obj = serde_json::json!({ "id": s.id, "name": s.name });
+            if let Some(summary) = &s.summary {
+                if !summary.trim().is_empty() {
+                    obj["summary"] = serde_json::Value::String(summary.clone());
+                }
+            }
+            obj
+        })
+        .collect();
+    Some(serde_json::Value::Array(items))
 }
 
 /// Sidecar JSON (`<note>.md.json`) content.

@@ -1,7 +1,7 @@
 // Wire types for the thought-stream model — mirror the serde structs of
 // aswattha-core (tree.rs, marks.rs, reference.rs, tokenize.rs).
 
-import type { BlockView } from "../lib/types";
+import type { BlockView, NoteSummary, ThoughtRef } from "../lib/types";
 import type { BlockKind } from "./sigils";
 
 export type MarkKind =
@@ -101,11 +101,20 @@ export interface BlockTreeNode {
   children: BlockTreeNode[];
 }
 
+export interface SectionView {
+  id: string;
+  name: string;
+  summary?: string | null;
+  count: number;
+}
+
 export interface BlockTreeView {
   note_id: string;
   title: string;
   roots: BlockTreeNode[];
   folded: string[];
+  /** W63 — named sections of the stream, in the order they appear. */
+  sections?: SectionView[];
 }
 
 /** Thought-stream operations exposed by every backend (Tauri IPC or demo). */
@@ -137,4 +146,16 @@ export interface ThoughtBackend {
   resolveReference(fromNoteId: string, target: string): Promise<ResolvedReference>;
   suggestLinks(prefix: string, limit?: number): Promise<LinkSuggestion[]>;
   insertBlock(noteId: string, index: number, text: string): Promise<ThoughtBlockView>;
+  /** W63 — stream sections: a named, ordered part of the stream. */
+  sectionCreate(noteId: string, name: string | null, summary: string | null, blockIds: string[]): Promise<BlockTreeView>;
+  sectionRename(noteId: string, sectionId: string, name?: string | null, summary?: string | null): Promise<BlockTreeView>;
+  sectionDelete(noteId: string, sectionId: string): Promise<BlockTreeView>;
+  sectionAssign(noteId: string, blockId: string, sectionId: string | null): Promise<BlockTreeView>;
+  /** W63 — a thought deserves its own stream (or joins another, or several
+   *  thoughts are synthesised into a new stream); the link to the origin thought stays. */
+  promoteThought(noteId: string, blockId: string, title?: string | null): Promise<NoteSummary>;
+  synthesizeThoughts(noteId: string, blockIds: string[], title?: string | null): Promise<NoteSummary>;
+  promoteInto(noteId: string, blockIds: string[], intoNoteId: string): Promise<NoteSummary>;
+  /** W63 — streams and thoughts that reference a thought ("appears in"). */
+  thoughtRefs(noteId: string): Promise<ThoughtRef[]>;
 }

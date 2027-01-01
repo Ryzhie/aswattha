@@ -686,6 +686,76 @@ impl AppState {
         self.with_vault(|v| Ok(v.insert_block(query, index, text)?))
     }
 
+    // ----- W63: thoughts first-class --------------------------------------
+
+    pub fn thought_library(&self) -> AppResult<Vec<aswattha_core::ThoughtEntry>> {
+        self.with_vault(|v| Ok(v.thought_library()?))
+    }
+
+    pub fn thought_refs(&self, query: &str) -> AppResult<Vec<aswattha_core::ThoughtRef>> {
+        self.with_vault(|v| Ok(v.thought_refs(query)?))
+    }
+
+    pub fn section_create(
+        &self,
+        query: &str,
+        name: Option<&str>,
+        summary: Option<&str>,
+        block_ids: Vec<String>,
+    ) -> AppResult<BlockTreeView> {
+        self.with_vault(|v| Ok(v.section_create(query, name, summary, &block_ids)?))
+    }
+
+    pub fn section_rename(
+        &self,
+        query: &str,
+        section: &str,
+        name: Option<&str>,
+        summary: Option<&str>,
+    ) -> AppResult<BlockTreeView> {
+        self.with_vault(|v| Ok(v.section_rename(query, section, name, summary)?))
+    }
+
+    pub fn section_delete(&self, query: &str, section: &str) -> AppResult<BlockTreeView> {
+        self.with_vault(|v| Ok(v.section_delete(query, section)?))
+    }
+
+    pub fn section_assign(
+        &self,
+        query: &str,
+        block: &str,
+        section: Option<&str>,
+    ) -> AppResult<BlockTreeView> {
+        self.with_vault(|v| Ok(v.section_assign(query, block, section)?))
+    }
+
+    pub fn thought_promote(
+        &self,
+        query: &str,
+        block: &str,
+        title: Option<&str>,
+    ) -> AppResult<NoteSummary> {
+        self.with_vault(|v| Ok(v.promote_thought(query, block, title)?))
+    }
+
+    pub fn thought_synthesize(
+        &self,
+        query: &str,
+        blocks: Vec<String>,
+        title: Option<&str>,
+    ) -> AppResult<NoteSummary> {
+        self.with_vault(|v| Ok(v.synthesize_thoughts(query, &blocks, title)?))
+    }
+
+    pub fn thought_promote_into(
+        &self,
+        query: &str,
+        blocks: Vec<String>,
+        into: &str,
+    ) -> AppResult<NoteSummary> {
+        self.with_vault(|v| Ok(v.promote_into(query, &blocks, into)?))
+    }
+
     // ----- thought layer -------------------------------------------------
 
     pub fn list_thoughts(&self) -> AppResult<Vec<Thought>> {

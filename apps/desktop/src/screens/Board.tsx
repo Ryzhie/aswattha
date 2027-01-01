@@ -60,6 +60,7 @@ import {
   type ItemMap,
   type BoardCardItem,
   type LinkItem,
+  type ThoughtItem,
   type NoteItem,
   type Point,
   type Rect,
@@ -78,12 +79,13 @@ import { drawBoard, readBoardColors, type BoardColors, type LiveEdgeState } from
 import { STATE_COLOR, STATE_LABEL, folderOf, noteState, wordsIn } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
-import type { NoteState } from "../lib/types";
+import type { NoteState, ThoughtEntry } from "../lib/types";
+import { requestBlockFocus } from "../editor/focusBus";
 import { RELATION_CONFIDENCE_FLOOR, cardInferText, inferRelation } from "../canvas/relationInfer";
 import { useApp } from "../state/store";
 import "../styles/board.css";
 
-type Tool = "select" | "note" | "text" | "image" | "link" | "board" | "frame" | "connect" | "pen";
+type Tool = "select" | "note" | "text" | "image" | "link" | "board" | "thought" | "frame" | "connect" | "pen";
 type Corner = "nw" | "ne" | "se" | "sw";
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -94,6 +96,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: BoardIconName }[] = [
   { id: "image", label: "Image card", key: "I", icon: "image" },
   { id: "link", label: "Link card", key: "L", icon: "link" },
   { id: "board", label: "Board card", key: "B", icon: "frame" },
+  { id: "thought", label: "Thought card", key: "H", icon: "note" },
   { id: "frame", label: "Frame", key: "R", icon: "frame" },
   { id: "connect", label: "Connector", key: "C", icon: "connect" },
   { id: "pen", label: "Pen", key: "P", icon: "pen" },
@@ -106,6 +109,7 @@ const TOOL_HINTS: Record<Tool, string> = {
   image: "Image tool · click the board to place an image",
   link: "Link tool · click the board to place a link",
   board: "Board card tool · click the board to link another board",
+  thought: "Thought card tool · click the board to place a thought",
   frame: "Frame tool · drag to draw a frame",
   connect: "Connector tool · click the source card, then the target",
   pen: "Pen tool · drag to draw a stroke",
@@ -128,7 +132,7 @@ interface NoteCardData {
 }
 
 interface PopoverState {
-  kind: "image" | "link" | "note" | "board";
+  kind: "image" | "link" | "note" | "board" | "thought";
   sx: number;
   sy: number;
   world: Point;
@@ -185,6 +189,7 @@ function isResizableItem(item: BoardItem): boolean {
     item.kind === "image" ||
     item.kind === "link" ||
     item.kind === "board" ||
+    item.kind === "thought" ||
     item.kind === "frame" ||
     item.kind === "stack" ||
     item.kind === "swatch"
@@ -192,7 +197,7 @@ function isResizableItem(item: BoardItem): boolean {
 }
 
 function isConnectableItem(item: BoardItem): boolean {
-  return item.kind === "note" || item.kind === "text" || item.kind === "image" || item.kind === "link" || item.kind === "board" || item.kind === "swatch";
+  return item.kind === "note" || item.kind === "text" || item.kind === "image" || item.kind === "link" || item.kind === "board" || item.kind === "thought" || item.kind === "swatch";
 }
 
 function cornersOf(r: Rect): { corner: Corner; x: number; y: number }[] {
@@ -316,6 +321,8 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   const [formImage, setFormImage] = useState({ src: "", caption: "" });
   const [formLink, setFormLink] = useState({ url: "", title: "" });
   const [noteQuery, setNoteQuery] = useState("");
+  const [thoughtQuery, setThoughtQuery] = useState("");
+  const [thoughtChoices, setThoughtChoices] = useState<ThoughtEntry[]>([]);
   const [noteData, setNoteData] = useState<Record<string, NoteCardData>>({});
   const noteDataRef = useRef(noteData);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -1096,6 +1103,43 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     [applyItems, pushUndo],
   );
 
+  /** W63 — a thought card: one block on the board; it opens its stream at the thought. */
+  const placeThoughtCard = useCallback(
+    (entry: ThoughtEntry, world: Point) => {
+      const cur = docRef.current;
+      if (!cur) return;
+      pushUndo();
+      const id = makeId("crd");
+      const card: ThoughtItem = {
+        id,
+        kind: "thought",
+        x: Math.round(world.x - 140),
+        y: Math.round(world.y - 64),
+        w: 280,
+        h: 128,
+        z: nextZ(cur.items),
+        payload: {
+          noteId: entry.note_id,
+          blockId: entry.id,
+          text: entry.text,
+          streamTitle: entry.stream_title,
+        },
+      };
+      applyItems({ ...cur.items, [id]: card });
+      setSelected(new Set([id]));
+      setToolState("select");
+    },
+    [applyItems, pushUndo],
+  );
+
+  const openThoughtCard = useCallback(
+    (noteId: string, blockId: string) => {
+      requestBlockFocus(noteId, blockId);
+      openNote(noteId);
+    },
+    [openNote],
+  );
+
   const openBoardCard = useCallback(
     (targetId: string) => {
       const target = boards.find((b) => b.id === targetId);
@@ -1130,15 +1174,22 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   );
 
   const openPopover = useCallback(
-    (kind: "image" | "link" | "note" | "board", sx: number, sy: number, world: Point) => {
+    (kind: "image" | "link" | "note" | "board" | "thought", sx: number, sy: number, world: Point) => {
       setPopover({ kind, sx, sy, world });
       setFormImage({ src: "", caption: "" });
       setFormLink({ url: "", title: "" });
       setNoteQuery("");
+      setThoughtQuery("");
       if (kind === "board") void refreshBoards();
+      if (kind === "thought") {
+        void backend
+          .thoughtLibrary?.()
+          .then((list) => setThoughtChoices(list))
+          .catch(() => setThoughtChoices([]));
+      }
       setToolState("select");
     },
-    [refreshBoards],
+    [backend, refreshBoards],
   );
 
   const submitImage = useCallback(() => {
@@ -1523,6 +1574,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
     if (curTool === "board") {
       openPopover("board", sx, sy, world);
+      return;
+    }
+    if (curTool === "thought") {
+      openPopover("thought", sx, sy, world);
       return;
     }
 
@@ -2008,6 +2063,8 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         }
       } else if (it.kind === "board") {
         openBoardCard(it.payload.boardId);
+      } else if (it.kind === "thought") {
+        openThoughtCard(it.payload.noteId, it.payload.blockId);
       }
       return;
     }
@@ -2185,6 +2242,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           const it = docRef.current?.items[sel[0]];
           if (it?.kind === "note") openCardNote(it.payload.noteId);
           else if (it?.kind === "board") openBoardCard(it.payload.boardId);
+          else if (it?.kind === "thought") openThoughtCard(it.payload.noteId, it.payload.blockId);
           else if (it?.kind === "text" || it?.kind === "frame" || it?.kind === "stack") enterEdit(it.id);
         }
         break;
@@ -2343,6 +2401,16 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   })();
   const isEmpty = !!doc && allItems.length === 0;
   const noteChoices = popover?.kind === "note" ? rankNoteChoices(notes, noteQuery) : [];
+  const thoughtChoicesShown =
+    popover?.kind === "thought"
+      ? thoughtChoices
+          .filter((e) => {
+            const q = thoughtQuery.trim().toLowerCase();
+            if (!q) return true;
+            return e.text.toLowerCase().includes(q) || e.stream_title.toLowerCase().includes(q);
+          })
+          .slice(0, 40)
+      : [];
   const dotSize = Math.max(12, 20 * cam.zoom);
 
   const updateBoardTitle = (title: string) => {
@@ -2395,6 +2463,34 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
             ) : (
               <span>loading…</span>
             )}
+          </div>
+        </div>
+      );
+    }
+    if (item.kind === "thought") {
+      return (
+        <div key={item.id} {...common}>
+          <div className="bc-top">
+            <i style={{ background: "var(--accent)" }} />
+            <span>Thought</span>
+            <button
+              className="bc-open"
+              data-no-drag
+              data-testid="thought-card-open"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                openThoughtCard(item.payload.noteId, item.payload.blockId);
+              }}
+              title="Open the stream at this thought (Enter)"
+              aria-label="Open thought"
+            >
+              <BoardIcon name="open" size={11} />
+            </button>
+          </div>
+          <div className="bc-text bc-thought">{stripMarkdown(item.payload.text) || "…"}</div>
+          <div className="bc-meta">
+            <span>{item.payload.streamTitle || "stream"}</span>
           </div>
         </div>
       );
@@ -2824,7 +2920,60 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {popover.kind === "board" ? (
+          {popover.kind === "thought" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const top = thoughtChoicesShown[0];
+                if (top) {
+                  placeThoughtCard(top, popover.world);
+                  setPopover(null);
+                }
+              }}
+            >
+              <div className="bp-title">Thought card</div>
+              <input
+                value={thoughtQuery}
+                placeholder="Search thoughts…"
+                autoFocus
+                data-testid="thought-picker-input"
+                aria-label="Search thoughts"
+                onChange={(e) => setThoughtQuery(e.target.value)}
+              />
+              <div className="bp-notes" role="listbox" aria-label="Thoughts">
+                {thoughtChoicesShown.length === 0 && (
+                  <div className="bp-empty">
+                    {thoughtChoices.length === 0 ? "No thoughts yet — write some in a stream." : `No thought matches “${thoughtQuery}”.`}
+                  </div>
+                )}
+                {thoughtChoicesShown.map((e) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    role="option"
+                    className="bp-note"
+                    data-testid="thought-picker-option"
+                    data-thought-id={e.id}
+                    onClick={() => {
+                      placeThoughtCard(e, popover.world);
+                      setPopover(null);
+                    }}
+                  >
+                    <span className="bp-note-title">{e.text.slice(0, 96)}</span>
+                    <span className="bp-note-folder">
+                      {e.stream_title}
+                      {e.section ? ` · ${e.section}` : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="bp-actions">
+                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : popover.kind === "board" ? (
             <form onSubmit={(e) => e.preventDefault()}>
               <div className="bp-title">Board card</div>
               <div className="bp-notes" role="listbox" aria-label="Boards">

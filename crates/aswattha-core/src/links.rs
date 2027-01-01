@@ -350,6 +350,7 @@ pub fn doc_block_views(doc: &NoteDoc) -> Vec<BlockView> {
             branch_of: meta.branch_of.clone(),
             links: Vec::new(),
             source_refs: meta.source_refs.clone(),
+            section: meta.section.clone(),
         });
     }
     out

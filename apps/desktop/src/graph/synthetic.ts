@@ -355,12 +355,39 @@ export function createSyntheticBackend(count: number): Backend {
     async insertBlock() {
       return readOnly("insert");
     },
+    async sectionCreate() {
+      return readOnly("section");
+    },
+    async sectionRename() {
+      return readOnly("section");
+    },
+    async sectionDelete() {
+      return readOnly("section");
+    },
+    async sectionAssign() {
+      return readOnly("section");
+    },
+    async promoteThought() {
+      return readOnly("promote");
+    },
+    async synthesizeThoughts() {
+      return readOnly("synthesize");
+    },
+    async promoteInto() {
+      return readOnly("promote");
+    },
+    async thoughtRefs() {
+      return [];
+    },
   };
   return {
     ...emptyLibraryBackend(),
     ...emptyBooksBackend(),
     kind: "demo",
     thought,
+    async thoughtLibrary() {
+      return [];
+    },
     async bootstrap(): Promise<Bootstrap> {
       return { vault, last_vault: null, recent_vaults: [], boot_error: null, config_path: "" };
     },

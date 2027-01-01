@@ -27,6 +27,7 @@ import { rankLinkSuggestions, resolveNoteLoose } from "./suggest";
 import type {
   BlockTreeNode,
   BlockTreeView,
+  SectionView,
   EmbedView,
   LinkSuggestion,
   MarkKind,
@@ -72,6 +73,17 @@ export interface DemoThoughtBlock {
   kind?: BlockKind;
   step?: number | null;
   source_refs?: SourceRef[];
+  /** W63 — the stream section this thought is grouped under. */
+  section?: string | null;
+}
+
+/** W63 — a named, ordered part of a stream. */
+export interface DemoSection {
+  id: string;
+  name: string;
+  summary?: string | null;
+  created_at: number;
+  updated_at: number;
 }
 
 export interface DemoThoughtNote {
@@ -83,6 +95,9 @@ export interface DemoThoughtNote {
   updated_ms: number;
   blocks: DemoThoughtBlock[];
   moments: DemoThoughtMoment[];
+  tags?: string[];
+  /** W63 — named sections of the stream. */
+  sections?: DemoSection[];
   noteMoments: {
     id: string;
     kind: "manual" | "auto";
@@ -97,6 +112,8 @@ export interface DemoThoughtHost {
   nextId(prefix: string): string;
   now(): number;
   folded: Map<string, Set<string>>;
+  /** W63 — create a stream from a thought (promote / synthesise). */
+  createStream?(input: { title: string; body: string; tags?: string[] }): { id: string; title: string };
 }
 
 export function demoTakeOf(blockId: string): string {
@@ -329,6 +346,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
       step: blockStep(block),
       links: [],
       source_refs: block.source_refs ?? [],
+      section: block.section ?? null,
     };
   }
 
@@ -737,6 +755,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
       title: note.title,
       roots: build(null),
       folded: Array.from(folded).sort(),
+      sections: sectionsView(note),
     };
   }
 
@@ -1024,6 +1043,230 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     });
   }
 
+  // ----- W63: sections, promote, refs -----------------------------------
+
+  const sectionsOf = (note: DemoThoughtNote): DemoSection[] => {
+    if (!note.sections) note.sections = [];
+    return note.sections;
+  };
+
+  function titleFromText(text: string): string {
+    const clean = text
+      .replace(/\*\*|__|`/g, "")
+      .replace(/\[\[|\]\]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^[^A-Za-z0-9]+/, "");
+    const words = clean
+      .split(" ")
+      .slice(0, 6)
+      .join(" ")
+      .replace(/[,;:.]$/, "");
+    if (!words) return "Untitled stream";
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  function rootOf(note: DemoThoughtNote, blockId: string): string {
+    let cur = blockId;
+    let depth = 0;
+    while (depth < 64) {
+      const p = effectiveParent(note, cur);
+      if (!p) break;
+      cur = p;
+      depth++;
+    }
+    return cur;
+  }
+
+  function sectionsView(note: DemoThoughtNote): SectionView[] {
+    const list = sectionsOf(note);
+    const roots = note.blocks.filter((b) => effectiveParent(note, b.id) === null);
+    const posOf = new Map(note.blocks.map((b, i) => [b.id, i]));
+    const out: SectionView[] = [];
+    for (const sec of list) {
+      const mine = roots.filter((b) => b.section === sec.id);
+      if (!mine.length) continue;
+      out.push({
+        id: sec.id,
+        name: sec.name,
+        summary: sec.summary ?? null,
+        count: mine.length,
+      });
+    }
+    out.sort((a, b) => {
+      const firstA = Math.min(...roots.filter((r) => r.section === a.id).map((r) => posOf.get(r.id) ?? 0));
+      const firstB = Math.min(...roots.filter((r) => r.section === b.id).map((r) => posOf.get(r.id) ?? 0));
+      return firstA - firstB;
+    });
+    return out;
+  }
+
+  function sectionCreate(noteId: string, name: string | null, summary: string | null, blockIds: string[]): BlockTreeView {
+    const note = findNote(noteId);
+    const blocks = blockIds
+      .map((q) => resolveBlock(note, q))
+      .filter((b): b is DemoThoughtBlock => Boolean(b));
+    if (!blocks.length) throw new Error("a section needs at least one thought");
+    const at = host.now();
+    const sec: DemoSection = {
+      id: host.nextId("sec"),
+      name: (name ?? "").trim() || titleFromText(blockText(blocks[0])),
+      summary: (summary ?? "").trim() || null,
+      created_at: at,
+      updated_at: at,
+    };
+    sectionsOf(note).push(sec);
+    const moving = new Set<string>();
+    for (const b of blocks) {
+      b.section = sec.id;
+      b.parent = null;
+      b.updated_at = at;
+      for (const id of subtreeIds(note, b.id)) moving.add(id);
+    }
+    const firstIndex = note.blocks.findIndex((b) => moving.has(b.id));
+    const run = note.blocks.filter((b) => moving.has(b.id));
+    const rest = note.blocks.filter((b) => !moving.has(b.id));
+    const before = note.blocks.slice(0, Math.max(0, firstIndex)).filter((b) => !moving.has(b.id)).length;
+    note.blocks = [...rest.slice(0, before), ...run, ...rest.slice(before)];
+    reseedOrderKeys(note);
+    touch(note);
+    return tree(note.id);
+  }
+
+  function sectionRename(noteId: string, sectionId: string, name?: string | null, summary?: string | null): BlockTreeView {
+    const note = findNote(noteId);
+    const sec = sectionsOf(note).find((s) => s.id === sectionId);
+    if (!sec) throw new Error(`section not found: ${sectionId}`);
+    if (name && name.trim()) sec.name = name.trim();
+    if (summary !== undefined && summary !== null) sec.summary = summary.trim() || null;
+    sec.updated_at = host.now();
+    touch(note);
+    return tree(note.id);
+  }
+
+  function sectionDelete(noteId: string, sectionId: string): BlockTreeView {
+    const note = findNote(noteId);
+    note.sections = sectionsOf(note).filter((s) => s.id !== sectionId);
+    for (const b of note.blocks) {
+      if (b.section === sectionId) b.section = null;
+    }
+    touch(note);
+    return tree(note.id);
+  }
+
+  function sectionAssign(noteId: string, blockId: string, sectionId: string | null): BlockTreeView {
+    const note = findNote(noteId);
+    const block = resolveBlock(note, blockId);
+    if (!block) throw new Error(`block not found: ${blockId}`);
+    if (sectionId && !sectionsOf(note).some((s) => s.id === sectionId)) {
+      throw new Error(`section not found: ${sectionId}`);
+    }
+    block.section = sectionId ?? null;
+    block.parent = null;
+    block.updated_at = host.now();
+    const moving = new Set(subtreeIds(note, block.id));
+    const run = note.blocks.filter((b) => moving.has(b.id));
+    note.blocks = note.blocks.filter((b) => !moving.has(b.id));
+    let insertAt = note.blocks.length;
+    if (sectionId) {
+      let last = -1;
+      note.blocks.forEach((b, i) => {
+        const root = rootOf(note, b.id);
+        const rootBlock = note.blocks.find((x) => x.id === root);
+        if (rootBlock?.section === sectionId) last = i;
+      });
+      insertAt = last >= 0 ? last + 1 : note.blocks.length;
+    }
+    note.blocks = [...note.blocks.slice(0, insertAt), ...run, ...note.blocks.slice(insertAt)];
+    reseedOrderKeys(note);
+    touch(note);
+    return tree(note.id);
+  }
+
+  function promoteThought(noteId: string, blockId: string, title?: string | null) {
+    const note = findNote(noteId);
+    const block = resolveBlock(note, blockId);
+    if (!block) throw new Error(`block not found: ${blockId}`);
+    const text = blockText(block);
+    const body = `${text}\n\nGrew from [[${note.title}#^${block.id}]]\n`;
+    if (!host.createStream) throw new Error("this vault cannot create streams");
+    return host.createStream({ title: (title ?? "").trim() || titleFromText(text), body, tags: note.tags });
+  }
+
+  function synthesizeThoughts(noteId: string, blockIds: string[], title?: string | null) {
+    const note = findNote(noteId);
+    const blocks = blockIds
+      .map((q) => resolveBlock(note, q))
+      .filter((b): b is DemoThoughtBlock => Boolean(b));
+    if (!blocks.length) throw new Error("no thoughts to synthesise");
+    const parts = blocks.map((b) => `${blockText(b)}\n\nGrew from [[${note.title}#^${b.id}]]`);
+    const first = blockText(blocks[0]);
+    const body = `${parts.join("\n\n")}\n`;
+    if (!host.createStream) throw new Error("this vault cannot create streams");
+    return host.createStream({
+      title: (title ?? "").trim() || `Synthesis · ${titleFromText(first)}`,
+      body,
+      tags: note.tags,
+    });
+  }
+
+  function promoteInto(noteId: string, blockIds: string[], intoNoteId: string) {
+    const note = findNote(noteId);
+    const target = findNote(intoNoteId);
+    if (target.id === note.id) throw new Error("a thought cannot be promoted into its own stream");
+    const at = host.now();
+    let added = 0;
+    for (const q of blockIds) {
+      const block = resolveBlock(note, q);
+      if (!block) continue;
+      for (const text of [blockText(block), `Grew from [[${note.title}#^${block.id}]]`]) {
+        const fresh = newBlock(host.nextId("blk"), text, at, { parent: null, kind: "plain", step: null });
+        target.blocks.push(fresh);
+        added++;
+      }
+    }
+    if (!added) throw new Error("no thoughts to promote");
+    rebuildFlatOrder(target);
+    reseedOrderKeys(target);
+    touch(target);
+    return { id: target.id, title: target.title, path: target.path };
+  }
+
+  function thoughtRefs(noteId: string) {
+    const note = findNote(noteId);
+    const ids = new Set(note.blocks.map((b) => b.id));
+    const out: {
+      block_id: string;
+      from_note_id: string;
+      from_note_title: string;
+      from_block_id: string;
+      from_text: string;
+      raw: string;
+    }[] = [];
+    for (const other of host.notes()) {
+      for (const b of other.blocks) {
+        const text = blockText(b);
+        for (const ref of extractReferences(text)) {
+          const anchor = ref.anchor && ref.anchor.kind === "block" ? ref.anchor.value : null;
+          if (!anchor) continue;
+          const clean = anchor.replace(/^\^/, "");
+          const hit = ids.has(clean) ? clean : note.blocks.find((x) => x.id.endsWith(clean) && clean.length >= 4)?.id;
+          if (!hit) continue;
+          if (other.id === note.id && b.id === hit) continue;
+          out.push({
+            block_id: hit,
+            from_note_id: other.id,
+            from_note_title: other.title,
+            from_block_id: b.id,
+            from_text: text,
+            raw: ref.raw,
+          });
+        }
+      }
+    }
+    return out;
+  }
+
   return {
     async tree(noteId) {
       return tree(noteId);
@@ -1090,6 +1333,66 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     },
     async confirmBlockLink(noteId, edgeId) {
       return confirmBlockLink(noteId, edgeId);
+    },
+    async sectionCreate(noteId, name, summary, blockIds) {
+      return sectionCreate(noteId, name, summary, blockIds);
+    },
+    async sectionRename(noteId, sectionId, name, summary) {
+      return sectionRename(noteId, sectionId, name, summary);
+    },
+    async sectionDelete(noteId, sectionId) {
+      return sectionDelete(noteId, sectionId);
+    },
+    async sectionAssign(noteId, blockId, sectionId) {
+      return sectionAssign(noteId, blockId, sectionId);
+    },
+    async promoteThought(noteId, blockId, title) {
+      const out = promoteThought(noteId, blockId, title);
+      return {
+        id: out.id,
+        path: "notes/" + out.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".md",
+        title: out.title,
+        note_type: null,
+        tags: [],
+        aliases: [],
+        created: "",
+        updated: "",
+        updated_ms: host.now(),
+        block_count: 0,
+      };
+    },
+    async synthesizeThoughts(noteId, blockIds, title) {
+      const out = synthesizeThoughts(noteId, blockIds, title);
+      return {
+        id: out.id,
+        path: "notes/" + out.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".md",
+        title: out.title,
+        note_type: null,
+        tags: [],
+        aliases: [],
+        created: "",
+        updated: "",
+        updated_ms: host.now(),
+        block_count: 0,
+      };
+    },
+    async promoteInto(noteId, blockIds, intoNoteId) {
+      const out = promoteInto(noteId, blockIds, intoNoteId);
+      return {
+        id: out.id,
+        path: out.path,
+        title: out.title,
+        note_type: null,
+        tags: [],
+        aliases: [],
+        created: "",
+        updated: "",
+        updated_ms: host.now(),
+        block_count: 0,
+      };
+    },
+    async thoughtRefs(noteId) {
+      return thoughtRefs(noteId);
     },
   };
 }

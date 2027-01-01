@@ -37,6 +37,21 @@ pub struct BlockTreeView {
     /// Folded block ids (view state, not content).
     #[serde(default)]
     pub folded: Vec<String>,
+    /// Named sections of the stream, in the order they first appear.
+    #[serde(default)]
+    pub sections: Vec<SectionView>,
+}
+
+/// A stream section as the viewer sees it: name, optional summary, and how
+/// many top-level thoughts it groups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SectionView {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -374,6 +389,7 @@ impl Vault {
                         branch_of: meta.branch_of.clone(),
                         links: crate::links::links_for_block(&all_links, block_id),
                         source_refs: meta.source_refs.clone(),
+                        section: meta.section.clone(),
                     },
                 );
             }
@@ -432,11 +448,51 @@ impl Vault {
             .unwrap_or_default();
         let mut folded: Vec<String> = folded_set.into_iter().collect();
         folded.sort();
+        let meta_sections = doc.sections();
+        let mut sections: Vec<SectionView> = Vec::new();
+        let root_section: HashMap<String, String> = order
+            .iter()
+            .filter_map(|bid| {
+                let m = blocks.get(bid)?;
+                let sec = m.section.clone()?;
+                if effective_parent(&blocks, &placed, bid).is_none() {
+                    Some((bid.clone(), sec))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for sec in &meta_sections {
+            let count = root_section.values().filter(|s| *s == &sec.id).count();
+            sections.push(SectionView {
+                id: sec.id.clone(),
+                name: sec.name.clone(),
+                summary: sec.summary.clone(),
+                count,
+            });
+        }
+        // Keep only sections that actually hold at least one root thought,
+        // in the order their first thought appears.
+        let order_pos: HashMap<&str, usize> = order
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), i))
+            .collect();
+        sections.retain(|s| s.count > 0);
+        sections.sort_by_key(|s| {
+            root_section
+                .iter()
+                .filter(|(_, sec)| *sec == &s.id)
+                .filter_map(|(bid, _)| order_pos.get(bid.as_str()).copied())
+                .min()
+                .unwrap_or(usize::MAX)
+        });
         Ok(BlockTreeView {
             note_id: id,
             title: meta.title,
             roots,
             folded,
+            sections,
         })
     }
 

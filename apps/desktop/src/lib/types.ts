@@ -106,6 +106,8 @@ export interface BlockView {
   step?: number | null;
   links?: BlockLinkView[];
   source_refs?: SourceRef[];
+  /** W63 — the stream section this thought is grouped under. */
+  section?: string | null;
 }
 
 export interface Edge {
@@ -394,6 +396,44 @@ export interface Thought {
   updated_at?: number | null;
 }
 
+/** W63 — one link a thought carries (a block thread or a wiki-link). */
+export interface ThoughtLinkView {
+  kind: string;
+  direction: "out" | "in";
+  label: string;
+  target: string;
+  target_note_id?: string | null;
+  target_block_id?: string | null;
+}
+
+/** W63 — one thought in the library: a block seen across the whole vault. */
+export interface ThoughtEntry {
+  id: string;
+  note_id: string;
+  stream_title: string;
+  stream_path: string;
+  text: string;
+  kind: BlockKindName;
+  section_id?: string | null;
+  section?: string | null;
+  tags: string[];
+  created_ms: number;
+  updated_ms: number;
+  words: number;
+  links: ThoughtLinkView[];
+  backlinks: ThoughtLinkView[];
+}
+
+/** W63 — a stream/thought that references a thought (its "appears in" list). */
+export interface ThoughtRef {
+  block_id: string;
+  from_note_id: string;
+  from_note_title: string;
+  from_block_id: string;
+  from_text: string;
+  raw: string;
+}
+
 export interface ThoughtPatch {
   text?: string | null;
   status?: string | null;
@@ -607,6 +647,8 @@ export interface Backend {
   /** W55 — weight of the semantic cosine in the Gardener bond blend (0..1). */
   setBondWeight?(weight: number): Promise<number>;
   graph(): Promise<Graph>;
+  /** W63 — every thought (block) across every stream, with its links. */
+  thoughtLibrary?(): Promise<ThoughtEntry[]>;
   history(id: string): Promise<HistoryView>;
   versionSave(id: string, label?: string): Promise<NoteMoment>;
   restoreMoment(id: string, blockId: string, momentId: string): Promise<NoteRead>;
