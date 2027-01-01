@@ -390,21 +390,27 @@ html[data-theme] .sidebar .pulse > .pulse-stage { position: absolute; inset: 0; 
 .view {
   position: absolute; inset: 0; max-width: 100%;
   opacity: 0; pointer-events: none; visibility: hidden;
-  transition: opacity 160ms var(--ease), visibility 0s linear 160ms;
+  transition: opacity 160ms var(--ease), visibility 0s linear 160ms, content-visibility 0s linear 160ms allow-discrete;
   overflow: auto;
+  content-visibility: hidden;
+  contain-intrinsic-size: auto 800px;
 }
 .view.active {
   opacity: 1; pointer-events: auto; visibility: visible;
-  transition: opacity 260ms var(--ease), visibility 0s;
-  animation: viewEnter 260ms var(--ease);
+  transition: opacity 160ms var(--ease), visibility 0s, content-visibility 0s;
+  content-visibility: visible;
 }
-@keyframes viewEnter {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
+@starting-style {
+  .view.active { opacity: 0; }
 }
 .view-explore { overflow: hidden; }
+.view-fallback {
+  display: flex; flex-direction: column; gap: var(--s-3);
+  max-width: 760px; padding: var(--s-8) var(--s-10);
+}
+.view-fallback-lines { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-4); }
 @media (prefers-reduced-motion: reduce) {
-  .view, .view.active { animation: none; transition: none; }
+  .view, .view.active { transition: none; }
 }
 
 /* ── Status bar ────────────────────────────────────────────────────────── */

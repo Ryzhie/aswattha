@@ -580,13 +580,6 @@ function Workspace() {
     return () => ro.disconnect();
   }, []);
 
-  useEffect(() => {
-    document.documentElement.dataset.view = focusedTab.kind;
-    return () => {
-      delete document.documentElement.dataset.view;
-    };
-  }, [focusedTab.kind]);
-
   // Every page scroller fades its own top and bottom edges while more content
   // lies beyond them (the stylesheet turns data-fade-* into a mask).
   useEffect(() => {
@@ -607,17 +600,34 @@ function Workspace() {
     if (!vaultPath) return;
     let cancelled = false;
     let busy = false;
+    // W100 — treat the index like a background job that can end: poll every
+    // 6 s only while notes are queued, then back off to two minutes, and never
+    // wake the machine for a hidden window.
+    let delay = 6000;
+    let id: number | undefined;
+    const schedule = () => {
+      if (!cancelled) id = window.setTimeout(() => void tick(), delay);
+    };
     const tick = async () => {
       if (cancelled || busy) return;
       const backend = backendRef.current;
       if (!backend.semanticStatus) return;
+      if (document.hidden) {
+        delay = 30000;
+        schedule();
+        return;
+      }
       busy = true;
+      let pending = 0;
       try {
         const st = await backend.semanticStatus();
-        if (st.installed && st.pending > 0) {
+        pending = st.installed ? st.pending : 0;
+        if (pending > 0) {
           for (let i = 0; i < 3 && !cancelled; i++) {
             const rep = await backend.semanticVectorise?.(8);
-            if (!rep || rep.remaining === 0) break;
+            if (!rep) break;
+            pending = rep.remaining;
+            if (rep.remaining === 0) break;
           }
         }
       } catch {
@@ -625,12 +635,13 @@ function Workspace() {
       } finally {
         busy = false;
       }
+      delay = pending > 0 ? 6000 : Math.min(delay * 2, 120000);
+      schedule();
     };
     void tick();
-    const id = window.setInterval(() => void tick(), 6000);
     return () => {
       cancelled = true;
-      window.clearInterval(id);
+      if (id !== undefined) window.clearTimeout(id);
     };
   }, [vaultPath]);
   useEffect(() => {
