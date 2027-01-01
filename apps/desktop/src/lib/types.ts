@@ -322,10 +322,95 @@ export interface UnresolvedLink {
   count: number;
 }
 
+export interface ConceptBranch {
+  id: string;
+  name: string;
+  color: string;
+  summary: string;
+  members: string[];
+  integration: number;
+  distinctness: number;
+}
+
 export interface Graph {
   nodes: GraphNode[];
   edges: GraphEdge[];
   unresolved: UnresolvedLink[];
+  concepts?: ConceptBranch[];
+}
+
+/** W68 — a concept: a cluster of closely interconnected notes. */
+export interface ConceptScore {
+  integration: number;
+  density: number;
+  coherence: number;
+  distinctness: number;
+  internal_relations: number;
+  internal_echoes: number;
+  cut_to_outside: number;
+  assessed_ms: number;
+}
+
+export interface Concept {
+  id: string;
+  name: string;
+  summary: string;
+  members: string[];
+  color: string;
+  created_ms: number;
+  updated_ms: number;
+  name_edited?: boolean;
+  color_edited?: boolean;
+  origin: string;
+  manual?: boolean;
+  score: ConceptScore;
+}
+
+export interface ConceptSuggestion {
+  members: string[];
+  name: string;
+  summary: string;
+  color: string;
+  score: ConceptScore;
+}
+
+export interface ConceptMember {
+  id: string;
+  title: string;
+  path: string;
+  tags: string[];
+}
+
+export interface ConceptHolding {
+  from_id: string;
+  from_title: string;
+  to_id: string;
+  to_title: string;
+  kind: string;
+  basis: "relation" | "link" | "echo" | "inferred" | string;
+  weight: number;
+  similarity?: number | null;
+}
+
+export interface ConceptDetail {
+  concept: Concept;
+  members: ConceptMember[];
+  holding: ConceptHolding[];
+  integration_label: string;
+  integration_words: string;
+  distinctness_label: string;
+  distinctness_words: string;
+  outside_ties: number;
+}
+
+export interface ConceptRecomputeReport {
+  created: number;
+  updated: number;
+  dissolved: number;
+  kept: number;
+  suggestions: number;
+  concepts: Concept[];
+  ms: number;
 }
 
 export interface Moment {
@@ -692,6 +777,21 @@ export interface Backend {
   geminiSuggestTags?(noteId: string): Promise<GeminiTags>;
   /** W55 — weight of the semantic cosine in the Gardener bond blend (0..1). */
   setBondWeight?(weight: number): Promise<number>;
+  /** W68 — concepts as branches of the tree. */
+  concepts(): Promise<Concept[]>;
+  conceptSuggestions(): Promise<ConceptSuggestion[]>;
+  conceptDetail(id: string): Promise<ConceptDetail>;
+  conceptsRecompute(): Promise<ConceptRecomputeReport>;
+  conceptsTick(): Promise<ConceptRecomputeReport | null>;
+  conceptPromote(name: string | null, members: string[]): Promise<Concept>;
+  conceptAddNote(concept: string, note: string): Promise<Concept>;
+  conceptRemoveNote(concept: string, note: string): Promise<Concept>;
+  conceptRename(concept: string, name: string): Promise<Concept>;
+  conceptSetColor(concept: string, color: string): Promise<Concept>;
+  conceptMerge(concept: string, other: string): Promise<Concept>;
+  conceptDissolve(concept: string): Promise<void>;
+  conceptDismiss(members: string[]): Promise<void>;
+  conceptAccept(members: string[], name: string | null): Promise<Concept>;
   graph(): Promise<Graph>;
   /** W63 — every thought (block) across every stream, with its links. */
   thoughtLibrary?(): Promise<ThoughtEntry[]>;

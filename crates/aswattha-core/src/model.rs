@@ -784,6 +784,21 @@ pub struct Graph {
     pub bonds: Vec<crate::bonds::Bond>,
     #[serde(default)]
     pub clusters: Vec<crate::bonds::Cluster>,
+    /// W68 — concepts as branches of the tree (persisted, not recomputed here).
+    #[serde(default)]
+    pub concepts: Vec<ConceptBranch>,
+}
+
+/// A concept branch as the Canopy sees it: a named, coloured cluster of notes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConceptBranch {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub summary: String,
+    pub members: Vec<String>,
+    pub integration: f64,
+    pub distinctness: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

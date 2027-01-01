@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { STATE_COLOR } from "../lib/format";
 import type { NoteState } from "../lib/types";
 import { useApp } from "../state/store";
+import { ConceptLine } from "../components/ConceptLine";
 import { ALL_RELATIONS, relationInfo } from "../zettel/relationModel";
 import { relationsFromExtra } from "../zettel/states";
 import type { Backlink, LinkRef, NoteView } from "../lib/types";
@@ -863,6 +864,9 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
               Collapse
             </button>
           )}
+        </div>
+        <div className="lg-concept">
+          <ConceptLine noteId={noteId} />
         </div>
       </div>
 

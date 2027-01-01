@@ -13,6 +13,7 @@
 
 pub mod bonds;
 pub mod bundle;
+pub mod concepts;
 pub mod diff;
 pub mod doc;
 pub mod echo;
@@ -56,6 +57,10 @@ pub mod voice;
 pub use bonds::{
     Bond, BondConfig, BondEvidence, BondKind, BondReport, Cluster, EmbeddingProvider,
     LocalEmbeddingProvider, NoteSimilarity, SharedTerm, TfIdfProvider,
+};
+pub use concepts::{
+    Concept, ConceptCandidate, ConceptDetail, ConceptHolding, ConceptMember, ConceptNote,
+    ConceptRecomputeReport, ConceptScore, ConceptStore, ConceptSuggestion,
 };
 pub use bundle::{
     BundleCounts, BundleFormatVersion, BundleManifest, BundleVault, ExportOptions, ExportReport,

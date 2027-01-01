@@ -16,6 +16,8 @@ import { folderOf, noteSlug } from "../lib/format";
 import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraph";
 import type {
   Backend,
+  Concept,
+  ConceptSuggestion,
   CrystallizeOptions,
   Graph,
   HomeSummary,
@@ -90,6 +92,7 @@ export interface Tab {
   noteMode?: NoteMode;
   boardId?: string;
   sourceId?: string;
+  conceptId?: string;
   title: string;
   closable: boolean;
 }
@@ -149,6 +152,8 @@ interface AppStore {
   boards: BoardSummary[];
   folders: string[];
   graph: Graph | null;
+  concepts: Concept[];
+  conceptSuggestions: ConceptSuggestion[];
   home: HomeSummary | null;
   thoughts: Thought[];
   tabs: Tab[];
@@ -218,6 +223,12 @@ interface AppStore {
     sourceTitle?: string;
     annotation?: { block_id: string; start: number; end: number } | null;
   }): Promise<{ noteId: string; title: string; created: boolean } | null>;
+  openConcept(id: string, title?: string): void;
+  refreshConcepts(): Promise<void>;
+  conceptPromote(name: string | null, members: string[]): Promise<Concept | null>;
+  conceptAcceptSuggestion(s: ConceptSuggestion): Promise<Concept | null>;
+  conceptDismissSuggestion(members: string[]): Promise<void>;
+  conceptRecompute(): Promise<void>;
   activateTab(key: string): void;
   setSplit(key: string): void;
   clearSplit(): void;
@@ -405,6 +416,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
+  const [concepts, setConcepts] = useState<Concept[]>([]);
+  const [conceptSuggestions, setConceptSuggestions] = useState<ConceptSuggestion[]>([]);
+  const conceptsRef = useRef<Concept[]>([]);
+  conceptsRef.current = concepts;
   const [home, setHome] = useState<HomeSummary | null>(null);
   const [thoughts, setThoughts] = useState<Thought[]>([]);
   const [nav, setNav] = useState<NavState>(() => ({
@@ -575,6 +590,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [backend, vault]);
 
+  const refreshConcepts = useCallback(async () => {
+    if (!vault) return;
+    try {
+      const [list, sugg] = await Promise.all([backend.concepts(), backend.conceptSuggestions()]);
+      setConcepts(list);
+      setConceptSuggestions(sugg);
+    } catch {
+      /* keep the previous concepts */
+    }
+  }, [backend, vault]);
+
   const refreshAll = useCallback(async () => {
     if (!vault) return;
     if (backend.snapshot) {
@@ -644,6 +670,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setHome(null);
       setThoughts([]);
       void refreshBoards();
+      setConcepts([]);
+      setConceptSuggestions([]);
+      void (async () => {
+        try {
+          const [cl, cs] = await Promise.all([backend.concepts(), backend.conceptSuggestions()]);
+          setConcepts(cl);
+          setConceptSuggestions(cs);
+          const tick = await backend.conceptsTick();
+          if (tick) {
+            const [cl2, cs2] = await Promise.all([backend.concepts(), backend.conceptSuggestions()]);
+            setConcepts(cl2);
+            setConceptSuggestions(cs2);
+            void refreshGraph();
+          }
+        } catch {
+          /* concepts stay absent */
+        }
+      })();
       if (backend.snapshot) {
         try {
           const snap = await backend.snapshot();
@@ -750,6 +794,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...(loc.noteId !== undefined ? { noteId: loc.noteId } : {}),
             ...(loc.boardId !== undefined ? { boardId: loc.boardId } : {}),
             ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
+            ...(loc.conceptId !== undefined ? { conceptId: loc.conceptId } : {}),
           };
           next = withTabNav(prev, tab, true);
         } else if (opts?.titleUpdate && existing.title !== opts.titleUpdate) {
@@ -1033,6 +1078,74 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [backend, openNote, refreshGraph, refreshHome, toast, upsertNote],
   );
+
+
+  const openConcept = useCallback(
+    (id: string, title?: string) => {
+      const key = "concept:" + id;
+      const existing = navRef.current.tabs.find((t) => t.key === key);
+      const name = title ?? conceptsRef.current.find((c) => c.id === id)?.name ?? existing?.title ?? "Concept";
+      const loc: NavLocation = { tabKey: key, kind: "concept", conceptId: id, title: name };
+      recordLocation(loc);
+      applyLocation(loc, { titleUpdate: name });
+    },
+    [applyLocation, recordLocation],
+  );
+
+  const conceptPromote = useCallback(
+    async (name: string | null, members: string[]): Promise<Concept | null> => {
+      try {
+        const c = await backend.conceptPromote(name, members);
+        await refreshConcepts();
+        void refreshGraph();
+        toast("New branch: " + c.name, "ok");
+        return c;
+      } catch (e) {
+        toast("Could not make the branch: " + String(e instanceof Error ? e.message : e), "error");
+        return null;
+      }
+    },
+    [backend, refreshConcepts, refreshGraph, toast],
+  );
+
+  const conceptAcceptSuggestion = useCallback(
+    async (s: ConceptSuggestion): Promise<Concept | null> => {
+      try {
+        const c = await backend.conceptAccept(s.members, s.name);
+        await refreshConcepts();
+        void refreshGraph();
+        toast("Accepted " + c.name, "ok");
+        return c;
+      } catch (e) {
+        toast("Could not accept the suggestion: " + String(e instanceof Error ? e.message : e), "error");
+        return null;
+      }
+    },
+    [backend, refreshConcepts, refreshGraph, toast],
+  );
+
+  const conceptDismissSuggestion = useCallback(
+    async (members: string[]) => {
+      try {
+        await backend.conceptDismiss(members);
+        await refreshConcepts();
+      } catch (e) {
+        toast(String(e instanceof Error ? e.message : e), "error");
+      }
+    },
+    [backend, refreshConcepts, toast],
+  );
+
+  const conceptRecompute = useCallback(async () => {
+    try {
+      const report = await backend.conceptsRecompute();
+      await refreshConcepts();
+      void refreshGraph();
+      toast("Concepts recomputed — " + report.created + " new, " + report.updated + " refreshed", "ok");
+    } catch (e) {
+      toast("Could not recompute: " + String(e instanceof Error ? e.message : e), "error");
+    }
+  }, [backend, refreshConcepts, refreshGraph, toast]);
 
   const closeTab = useCallback(
     (key: string) => {
@@ -1607,6 +1720,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     boards,
     folders,
     graph,
+    concepts,
+    conceptSuggestions,
     home,
     thoughts,
     tabs,
@@ -1666,6 +1781,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     quoteIntoStream,
     sourceFocus,
     bookFocus,
+    openConcept,
+    refreshConcepts,
+    conceptPromote,
+    conceptAcceptSuggestion,
+    conceptDismissSuggestion,
+    conceptRecompute,
     activateTab,
     setSplit,
     clearSplit,

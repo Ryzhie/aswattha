@@ -83,9 +83,15 @@ export function computePaint(
   const faint = theme.faint;
   const dark = theme.dark;
   for (let v = 0; v < scene.n; v++) {
-    const colour: RGBA =
-      colorBy === "region" ? paletteColour(theme, scene.community[v]) : colorBy === "state" ? stateColour(theme, scene.state[v]) : roleColour(theme, scene.role[v]);
-    const base = 2.1 + Math.sqrt(scene.degree[v]) * 1.25;
+    const hubSlot = scene.concept[v];
+    const colour: RGBA = hubSlot
+      ? [scene.conceptColor[v * 4], scene.conceptColor[v * 4 + 1], scene.conceptColor[v * 4 + 2], 1]
+      : colorBy === "region"
+        ? paletteColour(theme, scene.community[v])
+        : colorBy === "state"
+          ? stateColour(theme, scene.state[v])
+          : roleColour(theme, scene.role[v]);
+    const base = hubSlot ? 3.6 + Math.sqrt(scene.degree[v]) * 1.15 : 2.1 + Math.sqrt(scene.degree[v]) * 1.25;
     const role = scene.role[v];
     const y = role === ROLE_SOURCE ? base * 1.32 + 0.8 : role === ROLE_OUTPUT ? base * 1.16 : base;
     const glowBase = role === ROLE_SOURCE || role === ROLE_OUTPUT ? 1 : st.hubs.has(v) ? 1 : 0.55;
@@ -144,6 +150,18 @@ export function computePaint(
       continue;
     }
     let flags = 0;
+    const stemSlot = scene.conceptEdge[v];
+    if (stemSlot > 0) {
+      // Concept stem: the branch's own stem, drawn in the branch colour.
+      out.edgeColor[o] = scene.conceptEdgeColor[v * 4];
+      out.edgeColor[o + 1] = scene.conceptEdgeColor[v * 4 + 1];
+      out.edgeColor[o + 2] = scene.conceptEdgeColor[v * 4 + 2];
+      out.edgeColor[o + 3] = dark ? 0.72 : 0.55;
+      out.edgeWidth[v] = 1.75;
+      out.edgeFlags[v] = 0;
+      continue;
+    }
+    const insideTie = scene.insideEdge[v] === 1;
     const tf = st.tree ? scene.treeEdge[v] : 0;
     if (!u) {
       let alpha = dark ? 0.22 : 0.3;
@@ -168,6 +186,10 @@ export function computePaint(
       } else if (bridge) {
         flags |= EDGE_DASHED;
       }
+      if (insideTie) {
+        alpha *= 0.55;
+        width *= 0.72;
+      }
       out.edgeColor[o] = colour[0];
       out.edgeColor[o + 1] = colour[1];
       out.edgeColor[o + 2] = colour[2];
@@ -189,8 +211,9 @@ export function computePaint(
     out.edgeColor[o] = colour[0];
     out.edgeColor[o + 1] = colour[1];
     out.edgeColor[o + 2] = colour[2];
-    out.edgeColor[o + 3] = strong ? 0.25 + 0.55 * d : 0.1 * (1 - d) + 0.025;
-    out.edgeWidth[v] = strong ? 1.4 + 0.9 * d : 0.7;
+    const insideK = insideTie ? 0.5 : 1;
+    out.edgeColor[o + 3] = (strong ? 0.25 + 0.55 * d : 0.1 * (1 - d) + 0.025) * insideK;
+    out.edgeWidth[v] = (strong ? 1.4 + 0.9 * d : 0.7) * (insideTie ? 0.72 : 1);
     out.edgeFlags[v] = flags;
   }
 

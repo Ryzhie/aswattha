@@ -452,6 +452,48 @@ export function createSyntheticBackend(count: number): Backend {
     async graph() {
       return graph;
     },
+    async concepts() {
+      return [];
+    },
+    async conceptSuggestions() {
+      return [];
+    },
+    async conceptDetail(id: string): Promise<import("../lib/types").ConceptDetail> {
+      return readOnly("concept " + id);
+    },
+    async conceptsRecompute(): Promise<import("../lib/types").ConceptRecomputeReport> {
+      return { created: 0, updated: 0, dissolved: 0, kept: 0, suggestions: 0, concepts: [], ms: 0 };
+    },
+    async conceptsTick(): Promise<import("../lib/types").ConceptRecomputeReport | null> {
+      return null;
+    },
+    async conceptPromote(): Promise<import("../lib/types").Concept> {
+      return readOnly("concept promote");
+    },
+    async conceptAddNote(): Promise<import("../lib/types").Concept> {
+      return readOnly("concept note");
+    },
+    async conceptRemoveNote(): Promise<import("../lib/types").Concept> {
+      return readOnly("concept note");
+    },
+    async conceptRename(): Promise<import("../lib/types").Concept> {
+      return readOnly("concept rename");
+    },
+    async conceptSetColor(): Promise<import("../lib/types").Concept> {
+      return readOnly("concept colour");
+    },
+    async conceptMerge(): Promise<import("../lib/types").Concept> {
+      return readOnly("concept merge");
+    },
+    async conceptDissolve(): Promise<void> {
+      return readOnly("concept dissolve");
+    },
+    async conceptDismiss(): Promise<void> {
+      return readOnly("concept dismiss");
+    },
+    async conceptAccept(): Promise<import("../lib/types").Concept> {
+      return readOnly("concept accept");
+    },
     async history(id: string) {
       return emptyHistory(id);
     },

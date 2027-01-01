@@ -37,6 +37,7 @@ function screen<K extends string>(loader: () => Promise<Record<K, ComponentType<
 
 const Board = screen(() => import("./screens/Board"), "Board");
 const BoardsShelf = screen(() => import("./screens/BoardsShelf"), "BoardsShelf");
+const ConceptView = screen(() => import("./screens/ConceptView"), "ConceptView");
 const Cultivate = screen(() => import("./screens/Cultivate"), "Cultivate");
 const Explore = screen(() => import("./screens/Explore"), "Explore");
 const FlowWizard = screen(() => import("./screens/FlowWizard"), "FlowWizard");
@@ -393,6 +394,8 @@ function renderViewInner(tab: Tab, active: boolean) {
       return <FlowWizard />;
     case "source":
       return <SourceReader sourceId={tab.sourceId!} active={active} />;
+    case "concept":
+      return <ConceptView conceptId={tab.conceptId!} active={active} />;
     case "note":
       return <NoteTab noteId={tab.noteId!} active={active} />;
     default:

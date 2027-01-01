@@ -463,6 +463,72 @@ impl AppState {
         self.with_vault(|v| Ok(v.graph()?))
     }
 
+    // ----- concepts (W68) ------------------------------------------------
+
+    pub fn concepts(&self) -> AppResult<Vec<aswattha_core::Concept>> {
+        self.with_vault(|v| Ok(v.concepts()?))
+    }
+
+    pub fn concept_suggestions(&self) -> AppResult<Vec<aswattha_core::ConceptSuggestion>> {
+        self.with_vault(|v| Ok(v.concept_suggestions()?))
+    }
+
+    pub fn concept_detail(&self, query: &str) -> AppResult<aswattha_core::ConceptDetail> {
+        self.with_vault(|v| Ok(v.concept_detail(query)?))
+    }
+
+    pub fn concepts_recompute(&self) -> AppResult<aswattha_core::ConceptRecomputeReport> {
+        self.with_vault(|v| Ok(v.concepts_recompute()?))
+    }
+
+    pub fn concepts_tick(&self) -> AppResult<Option<aswattha_core::ConceptRecomputeReport>> {
+        self.with_vault(|v| Ok(v.concepts_tick()?))
+    }
+
+    pub fn concept_for_note(&self, note: &str) -> AppResult<Option<aswattha_core::Concept>> {
+        self.with_vault(|v| Ok(v.concept_for_note(note)?))
+    }
+
+    pub fn concept_promote(
+        &self,
+        name: Option<&str>,
+        members: &[String],
+    ) -> AppResult<aswattha_core::Concept> {
+        self.with_vault(|v| Ok(v.concept_promote(name, members)?))
+    }
+
+    pub fn concept_add_note(&self, concept: &str, note: &str) -> AppResult<aswattha_core::Concept> {
+        self.with_vault(|v| Ok(v.concept_add_note(concept, note)?))
+    }
+
+    pub fn concept_remove_note(&self, concept: &str, note: &str) -> AppResult<aswattha_core::Concept> {
+        self.with_vault(|v| Ok(v.concept_remove_note(concept, note)?))
+    }
+
+    pub fn concept_rename(&self, concept: &str, name: &str) -> AppResult<aswattha_core::Concept> {
+        self.with_vault(|v| Ok(v.concept_rename(concept, name)?))
+    }
+
+    pub fn concept_set_color(&self, concept: &str, color: &str) -> AppResult<aswattha_core::Concept> {
+        self.with_vault(|v| Ok(v.concept_set_color(concept, color)?))
+    }
+
+    pub fn concept_merge(&self, concept: &str, other: &str) -> AppResult<aswattha_core::Concept> {
+        self.with_vault(|v| Ok(v.concept_merge(concept, other)?))
+    }
+
+    pub fn concept_dissolve(&self, concept: &str) -> AppResult<()> {
+        self.with_vault(|v| Ok(v.concept_dissolve(concept)?))
+    }
+
+    pub fn concept_dismiss(&self, members: &[String]) -> AppResult<()> {
+        self.with_vault(|v| Ok(v.concept_dismiss(members)?))
+    }
+
+    pub fn concept_accept(&self, members: &[String], name: Option<&str>) -> AppResult<aswattha_core::Concept> {
+        self.with_vault(|v| Ok(v.concept_accept(members, name)?))
+    }
+
     pub fn backlinks(&self, query: &str) -> AppResult<Vec<Backlink>> {
         self.with_vault(|v| Ok(v.backlinks(query)?))
     }

@@ -185,6 +185,7 @@ pub fn build_graph_with_blocks(
         unresolved,
         bonds: Vec::new(),
         clusters: Vec::new(),
+        concepts: Vec::new(),
     }
 }
 

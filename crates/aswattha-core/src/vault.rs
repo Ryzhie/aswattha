@@ -2972,7 +2972,10 @@ impl Vault {
         let links = self.index.all_links()?;
         let owners = self.block_owners()?;
         let graph = graph::build_graph_with_blocks(&notes, &links, &owners);
-        self.attach_mind_to_graph(graph)
+        let mut graph = self.attach_mind_to_graph(graph)?;
+        let store = self.load_concept_store()?;
+        crate::concepts::attach_concepts(&mut graph, &store);
+        Ok(graph)
     }
 
     pub fn note_moments_since(&self, since_ms: i64) -> Result<usize> {

@@ -13,6 +13,25 @@ import { createDemoBooks } from "../library/booksDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
 import { analyzeVoiceBlocks, rollupVaultVoice } from "./voice";
 import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
+import {
+  adjacency,
+  autoAdopts,
+  buildConceptGraph,
+  contentTerms,
+  detectClusters,
+  holdingsFor,
+  membersScore,
+  suggestConceptName,
+  type ConceptGraph,
+  type DetectScore,
+} from "./conceptDetect";
+import {
+  CONCEPT_PALETTE,
+  distinctnessLabel,
+  distinctnessWords,
+  integrationLabel,
+  integrationWords,
+} from "./concepts";
 import type { BlockKind } from "../editor/sigils";
 import type {
   AnnotationView,
@@ -26,6 +45,10 @@ import type {
   BlockView,
   Bootstrap,
   CommitResult,
+  Concept,
+  ConceptDetail,
+  ConceptRecomputeReport,
+  ConceptSuggestion,
   CrystallizeOptions,
   CrystallizePreview,
   DiffResult,
@@ -1486,7 +1509,7 @@ export function createDemoBackend(): Backend {
     return { note: view, markdown: bodyOf(note), backlinks, links };
   }
 
-  function graph(): Graph {
+  function rawGraph(): Graph {
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
     const unresolved: Graph["unresolved"] = [];
@@ -1527,6 +1550,199 @@ export function createDemoBackend(): Backend {
       });
     }
     return { nodes, edges, unresolved };
+  }
+
+  // ── concepts (W68) ──────────────────────────────────────────────────────
+  let concepts: Concept[] = [];
+  let conceptDismissed: string[][] = [];
+  let conceptBooted = false;
+
+  function conceptGraph(): ConceptGraph {
+    const g = rawGraph();
+    const terms = new Map<string, string[]>();
+    for (const n of notes) terms.set(n.id, contentTerms(n.title + " " + bodyOf(n)));
+    return buildConceptGraph(
+      g.nodes.map((n) => ({ id: n.id, title: n.title, path: n.path, tags: n.tags, terms: terms.get(n.id) ?? [] })),
+      g.edges,
+    );
+  }
+
+  const conceptSummary = (n: number, score: DetectScore) =>
+    score.internal_relations + score.internal_echoes > 0
+      ? `${n} notes held together by ${score.internal_relations} relation${score.internal_relations === 1 ? "" : "s"} and ${score.internal_echoes} close echo${score.internal_echoes === 1 ? "" : "es"}.`
+      : `${n} notes that sit close together.`;
+
+  function nextConceptColour(): string {
+    const used = new Set(concepts.map((c) => c.color));
+    return CONCEPT_PALETTE.find((p) => !used.has(p.id))?.id ?? CONCEPT_PALETTE[concepts.length % CONCEPT_PALETTE.length].id;
+  }
+
+  function jaccardOf(a: string[], b: string[]): number {
+    if (a.length === 0 && b.length === 0) return 0;
+    const sa = new Set(a);
+    const sb = new Set(b);
+    let inter = 0;
+    for (const x of sa) if (sb.has(x)) inter += 1;
+    const union = new Set([...sa, ...sb]).size;
+    return union === 0 ? 0 : inter / union;
+  }
+
+  function overlapOf(a: string[], b: string[]): number {
+    const big = Math.max(a.length, b.length);
+    if (big === 0) return 0;
+    const sb = new Set(b);
+    let inter = 0;
+    for (const x of a) if (sb.has(x)) inter += 1;
+    return inter / big;
+  }
+
+  function buildConcept(
+    cg: ConceptGraph,
+    memberIds: string[],
+    opts: { name?: string | null; origin?: string; score?: DetectScore; color?: string } = {},
+  ): Concept {
+    const members = [...new Set(memberIds)].sort();
+    const idx = members.map((id) => cg.index.get(id)).filter((i): i is number => i !== undefined);
+    const taken = new Set(concepts.map((c) => c.name.toLowerCase()));
+    const score = opts.score ?? membersScore(cg, members);
+    const typed = opts.name?.trim() ?? "";
+    return {
+      id: nextId("cn"),
+      name: typed || suggestConceptName(cg, idx, taken),
+      summary: conceptSummary(members.length, score),
+      members,
+      color: opts.color ?? nextConceptColour(),
+      created_ms: now(),
+      updated_ms: now(),
+      name_edited: Boolean(typed),
+      color_edited: false,
+      origin: opts.origin ?? "detected",
+      manual: (opts.origin ?? "detected") !== "detected",
+      score,
+    };
+  }
+
+  function ensureDemoConcepts() {
+    if (conceptBooted) return;
+    conceptBooted = true;
+    const cg = conceptGraph();
+    const clusters = detectClusters(cg);
+    let adopted = 0;
+    for (const c of clusters) {
+      if (adopted >= 2) break;
+      // The demo vault shows the branch form even when a cluster is only
+      // moderately integrated; the real vault keeps the strict auto bar.
+      if (!autoAdopts(c) && adopted >= 0 && clusters.length > 2 && c !== clusters[0]) continue;
+      const members = [...c.members].sort();
+      if (concepts.some((x) => overlapOf(x.members, members) >= 0.5)) continue;
+      concepts.push(buildConcept(cg, members, { origin: "detected", score: c.score }));
+      adopted += 1;
+    }
+    if (concepts.length === 0) {
+      // Demo vault: when no dense cluster qualifies, group by a shared tag so
+      // the branch form is still exercised in the browser preview.
+      const byTag = new Map<string, string[]>();
+      for (const n of notes) {
+        for (const t of new Set(effectiveTagsOf(n).map((x) => x.toLowerCase()))) {
+          byTag.set(t, [...(byTag.get(t) ?? []), n.id]);
+        }
+      }
+      const groups = [...byTag.entries()]
+        .filter(([, ids]) => ids.length >= 3)
+        .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+        .slice(0, 2);
+      for (const [, ids] of groups) {
+        concepts.push(buildConcept(cg, ids, { origin: "detected" }));
+      }
+    }
+    if (concepts.length === 0 && notes.length >= 3) {
+      const g = rawGraph();
+      const top = [...g.nodes]
+        .sort(
+          (a, b) =>
+            b.link_count + b.backlink_count - (a.link_count + a.backlink_count) || a.title.localeCompare(b.title),
+        )
+        .slice(0, 3)
+        .map((n) => n.id);
+      if (top.length >= 2) concepts.push(buildConcept(cg, top, { origin: "promoted", name: "Core ideas" }));
+    }
+  }
+
+  function conceptBranches() {
+    ensureDemoConcepts();
+    return concepts
+      .filter((c) => c.members.length >= 2)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        summary: c.summary,
+        members: c.members,
+        integration: c.score.integration,
+        distinctness: c.score.distinctness,
+      }));
+  }
+
+  function suggestionsFromGraph(): ConceptSuggestion[] {
+    ensureDemoConcepts();
+    const cg = conceptGraph();
+    const clusters = detectClusters(cg);
+    const taken = new Set(concepts.map((c) => c.name.toLowerCase()));
+    const out: ConceptSuggestion[] = [];
+    for (const c of clusters) {
+      const members = [...c.members].sort();
+      if (concepts.some((x) => overlapOf(x.members, members) >= 0.5)) continue;
+      if (conceptDismissed.some((d) => jaccardOf(d, members) >= 0.6)) continue;
+      const idx = members.map((id) => cg.index.get(id)).filter((i): i is number => i !== undefined);
+      const name = suggestConceptName(cg, idx, taken);
+      taken.add(name.toLowerCase());
+      out.push({ members, name, summary: conceptSummary(members.length, c.score), color: nextConceptColour(), score: c.score });
+      if (out.length >= 12) break;
+    }
+    if (out.length === 0) {
+      // Demo vault fallback: the next unclaimed tag group reads as a suggestion.
+      const cg = conceptGraph();
+      const byTag = new Map<string, string[]>();
+      for (const n of notes) {
+        for (const t of new Set(effectiveTagsOf(n).map((x) => x.toLowerCase()))) {
+          byTag.set(t, [...(byTag.get(t) ?? []), n.id]);
+        }
+      }
+      const groups = [...byTag.entries()]
+        .filter(([, ids]) => ids.length >= 3)
+        .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+      for (const [, ids] of groups) {
+        const members = [...ids].sort();
+        if (concepts.some((x) => overlapOf(x.members, members) >= 0.5)) continue;
+        if (conceptDismissed.some((d) => jaccardOf(d, members) >= 0.6)) continue;
+        const idx = members.map((id) => cg.index.get(id)).filter((i): i is number => i !== undefined);
+        const score = membersScore(cg, members);
+        out.push({
+          members,
+          name: suggestConceptName(cg, idx, taken),
+          summary: conceptSummary(members.length, score),
+          color: nextConceptColour(),
+          score,
+        });
+        if (out.length >= 3) break;
+      }
+    }
+    return out;
+  }
+
+  function findConcept(query: string): Concept | undefined {
+    ensureDemoConcepts();
+    const q = query.trim().toLowerCase();
+    return (
+      concepts.find((c) => c.id.toLowerCase() === q || c.id.toLowerCase().startsWith(q)) ??
+      concepts.find((c) => c.name.toLowerCase() === q) ??
+      concepts.find((c) => c.name.toLowerCase().includes(q))
+    );
+  }
+
+  function graph(): Graph {
+    const g = rawGraph();
+    return { ...g, concepts: conceptBranches() };
   }
 
   // ── folders (real directories in the vault; demo keeps an explicit set) ──
@@ -2942,6 +3158,199 @@ export function createDemoBackend(): Backend {
       }
       entries.sort((a, b) => b.updated_ms - a.updated_ms || a.id.localeCompare(b.id));
       return entries;
+    },
+    async concepts() {
+      ensureDemoConcepts();
+      return concepts
+        .map((c) => ({ ...c, members: [...c.members] }))
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    },
+    async conceptSuggestions() {
+      return suggestionsFromGraph();
+    },
+    async conceptDetail(id: string): Promise<ConceptDetail> {
+      const c = findConcept(id);
+      if (!c) throw new Error("concept not found: " + id);
+      const cg = conceptGraph();
+      const score = membersScore(cg, c.members);
+      const concept: Concept = { ...c, score, summary: conceptSummary(c.members.length, score) };
+      const members = c.members
+        .map((mid) => {
+          const n = notes.find((x) => x.id === mid);
+          return n ? { id: n.id, title: n.title, path: n.path, tags: effectiveTagsOf(n) } : null;
+        })
+        .filter((m): m is { id: string; title: string; path: string; tags: string[] } => m !== null);
+      const holding = holdingsFor(cg, c.members);
+      const idx = c.members.map((mid) => cg.index.get(mid)).filter((i): i is number => i !== undefined);
+      const set = new Set(idx);
+      const adj = adjacency(cg);
+      const outside = new Set<number>();
+      for (const i of idx) for (const [j, w] of adj[i] ?? []) if (!set.has(j) && w >= 0.25) outside.add(j);
+      return {
+        concept,
+        members,
+        holding,
+        integration_label: integrationLabel(score),
+        integration_words: integrationWords(score),
+        distinctness_label: distinctnessLabel(score),
+        distinctness_words: distinctnessWords(score),
+        outside_ties: outside.size,
+      };
+    },
+    async conceptsRecompute(): Promise<ConceptRecomputeReport> {
+      ensureDemoConcepts();
+      const cg = conceptGraph();
+      const clusters = detectClusters(cg);
+      const matched = new Set<number>();
+      let created = 0;
+      let updated = 0;
+      let dissolved = 0;
+      let kept = 0;
+      for (const c of clusters) {
+        const members = [...c.members].sort();
+        let best = -1;
+        let bestOv = 0;
+        concepts.forEach((x, i) => {
+          if (matched.has(i)) return;
+          const ov = overlapOf(x.members, members);
+          if (ov >= 0.5 && ov > bestOv) {
+            best = i;
+            bestOv = ov;
+          }
+        });
+        if (best >= 0) {
+          const prev = concepts[best];
+          const before = [...prev.members];
+          const taken = new Set(concepts.filter((_, i) => i !== best).map((x) => x.name.toLowerCase()));
+          const idx = members.map((id) => cg.index.get(id)).filter((i): i is number => i !== undefined);
+          const rename = !prev.name_edited && jaccardOf(before, members) < 0.8 ? suggestConceptName(cg, idx, taken) : prev.name;
+          concepts[best] = {
+            ...prev,
+            name: rename,
+            members,
+            score: c.score,
+            updated_ms: now(),
+            summary: conceptSummary(members.length, c.score),
+          };
+          matched.add(best);
+          updated += 1;
+        } else if (autoAdopts(c) && concepts.length < 24) {
+          concepts.push(buildConcept(cg, members, { origin: "detected", score: c.score }));
+          matched.add(concepts.length - 1);
+          created += 1;
+        }
+      }
+      const next: Concept[] = [];
+      concepts.forEach((c, i) => {
+        if (matched.has(i)) {
+          next.push(c);
+          return;
+        }
+        const auto = c.origin === "detected" && !c.name_edited && !c.color_edited && !c.manual;
+        if (auto) dissolved += 1;
+        else {
+          kept += 1;
+          next.push(c);
+        }
+      });
+      concepts = next;
+      return {
+        created,
+        updated,
+        dissolved,
+        kept,
+        suggestions: suggestionsFromGraph().length,
+        concepts: concepts
+          .map((c) => ({ ...c }))
+          .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())),
+        ms: 0,
+      };
+    },
+    async conceptsTick() {
+      ensureDemoConcepts();
+      return null;
+    },
+    async conceptPromote(name: string | null, members: string[]): Promise<Concept> {
+      const cg = conceptGraph();
+      const c = buildConcept(cg, members, { name, origin: "promoted" });
+      concepts.push(c);
+      conceptDismissed = conceptDismissed.filter((d) => jaccardOf(d, c.members) < 0.6);
+      return c;
+    },
+    async conceptAddNote(concept: string, note: string): Promise<Concept> {
+      const c = findConcept(concept);
+      if (!c) throw new Error("concept not found: " + concept);
+      if (!c.members.includes(note)) {
+        c.members = [...c.members, note].sort();
+        c.manual = true;
+        c.updated_ms = now();
+        const cg = conceptGraph();
+        c.score = membersScore(cg, c.members);
+        c.summary = conceptSummary(c.members.length, c.score);
+      }
+      return { ...c, members: [...c.members] };
+    },
+    async conceptRemoveNote(concept: string, note: string): Promise<Concept> {
+      const c = findConcept(concept);
+      if (!c) throw new Error("concept not found: " + concept);
+      c.members = c.members.filter((m) => m !== note);
+      c.manual = true;
+      c.updated_ms = now();
+      const cg = conceptGraph();
+      c.score = membersScore(cg, c.members);
+      c.summary = conceptSummary(c.members.length, c.score);
+      if (c.members.length === 0) concepts = concepts.filter((x) => x.id !== c.id);
+      return { ...c, members: [...c.members] };
+    },
+    async conceptRename(concept: string, name: string): Promise<Concept> {
+      const c = findConcept(concept);
+      if (!c) throw new Error("concept not found: " + concept);
+      c.name = name.trim();
+      c.name_edited = true;
+      c.updated_ms = now();
+      return { ...c, members: [...c.members] };
+    },
+    async conceptSetColor(concept: string, color: string): Promise<Concept> {
+      const c = findConcept(concept);
+      if (!c) throw new Error("concept not found: " + concept);
+      c.color = color;
+      c.color_edited = true;
+      c.updated_ms = now();
+      return { ...c, members: [...c.members] };
+    },
+    async conceptMerge(concept: string, other: string): Promise<Concept> {
+      const a = findConcept(concept);
+      const b = findConcept(other);
+      if (!a || !b) throw new Error("concept not found");
+      if (a.id === b.id) throw new Error("a concept cannot merge with itself");
+      a.members = [...new Set([...a.members, ...b.members])].sort();
+      a.manual = true;
+      a.origin = "merged";
+      a.updated_ms = now();
+      concepts = concepts.filter((x) => x.id !== b.id);
+      const cg = conceptGraph();
+      a.score = membersScore(cg, a.members);
+      a.summary = conceptSummary(a.members.length, a.score);
+      return { ...a, members: [...a.members] };
+    },
+    async conceptDissolve(concept: string): Promise<void> {
+      const c = findConcept(concept);
+      if (!c) throw new Error("concept not found: " + concept);
+      concepts = concepts.filter((x) => x.id !== c.id);
+      if (c.members.length >= 3) conceptDismissed.push([...c.members].sort());
+    },
+    async conceptDismiss(members: string[]): Promise<void> {
+      const set = [...new Set(members)].sort();
+      if (set.length === 0) return;
+      if (conceptDismissed.some((d) => jaccardOf(d, set) >= 0.6)) return;
+      conceptDismissed.push(set);
+    },
+    async conceptAccept(members: string[], name: string | null): Promise<Concept> {
+      const cg = conceptGraph();
+      const c = buildConcept(cg, members, { name, origin: "promoted" });
+      concepts.push(c);
+      conceptDismissed = conceptDismissed.filter((d) => jaccardOf(d, c.members) < 0.6);
+      return c;
     },
     async history(id: string) {
       return history(id);

@@ -31,6 +31,8 @@ pub enum AswatthaError {
     NoteMomentNotFound(String),
     #[error("invalid block text: {0}")]
     InvalidBlockText(String),
+    #[error("concept not found: {0}")]
+    ConceptNotFound(String),
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
     #[error("other: {0}")]

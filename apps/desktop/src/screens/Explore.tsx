@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./../graph/explore.css";
+import "../styles/concepts.css";
 import { buildTheme, paletteHex, roleHex, ROLE_CONCEPT, ROLE_IDS, ROLE_NAMES, ROLE_OUTPUT, ROLE_SOURCE } from "../graph/color";
 import type { LayoutNode } from "../graph/layout";
 import { useGraphLayout } from "../graph/useLayout";
@@ -10,6 +11,7 @@ import { normalizeTag } from "../lib/tags";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
 import { isRelationKind, relationInfo } from "../zettel/relationModel";
+import { conceptCss } from "../lib/concepts";
 
 interface Answer {
   eyebrow: string;
@@ -42,6 +44,36 @@ export function Explore({ active }: { active: boolean }) {
   const [menuPos, setMenuPos] = useState<{ right: number; top: number }>({ right: 24, top: 74 });
 
   const [mode, setMode] = useState<Mode>("all");
+  const [promoting, setPromoting] = useState(false);
+  const [promoteName, setPromoteName] = useState("");
+  const [promoteSel, setPromoteSel] = useState<Set<string>>(() => new Set());
+  const concepts = app.concepts;
+  const suggestions = app.conceptSuggestions;
+  const noteById = useMemo(() => new Map(app.notes.map((n) => [n.id, n])), [app.notes]);
+  const openNode = useCallback(
+    (id: string) => {
+      if (id.startsWith("concept:")) app.openConcept(id.slice("concept:".length));
+      else app.openNote(id);
+    },
+    [app],
+  );
+  const togglePromote = useCallback((id: string) => {
+    setPromoteSel((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const createBranch = useCallback(async () => {
+    if (promoteSel.size < 2) return;
+    const created = await app.conceptPromote(promoteName.trim() || null, [...promoteSel]);
+    if (created) {
+      setPromoting(false);
+      setPromoteName("");
+      setPromoteSel(new Set());
+    }
+  }, [app, promoteName, promoteSel]);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const tagFilterRef = useRef<string | null>(null);
   const [region, setRegion] = useState(-1);
@@ -716,7 +748,7 @@ export function Explore({ active }: { active: boolean }) {
       if (!n) return;
       focusNode(i, true);
       hideHover();
-      app.openNote(n.id);
+      openNode(n.id);
     },
     onHoverMove: (_i: number, pos: { x: number; y: number }) => {
       hoverPosRef.current = pos;
@@ -825,7 +857,7 @@ export function Explore({ active }: { active: boolean }) {
         if (n) {
           e.preventDefault();
           hideHover();
-          app.openNote(n.id);
+          openNode(n.id);
         }
       } else if (e.key === "Escape") {
         if (menuOpen) {
@@ -846,7 +878,7 @@ export function Explore({ active }: { active: boolean }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, app, clearIsolation, hideHover, menuOpen, rendererRef, setGraphMode]);
+  }, [active, app, clearIsolation, hideHover, menuOpen, openNode, rendererRef, setGraphMode]);
 
   const setScrubFromClientX = (clientX: number) => {
     const track = trackRef.current;
@@ -1002,7 +1034,7 @@ export function Explore({ active }: { active: boolean }) {
                       const n = layoutRef.current?.nodes[filterHits.current[0]];
                       if (n) {
                         hideHover();
-                        app.openNote(n.id);
+                        openNode(n.id);
                         return;
                       }
                     }
@@ -1143,7 +1175,7 @@ export function Explore({ active }: { active: boolean }) {
 
           <div className="regions">
             <div className="regions-eyebrow">
-              CANOPY <i /> <b>{fmt(nodes.length)}</b> NOTES
+              CANOPY <i /> <b>{fmt(nodes.filter((n) => !n.id.startsWith("concept:")).length)}</b> NOTES
             </div>
             <div className="role-legend">
               {ROLE_IDS.map((r, k) => (
@@ -1169,6 +1201,87 @@ export function Explore({ active }: { active: boolean }) {
                   <em>{fmt(reg.count)}</em>
                 </button>
               ))}
+            </div>
+            <div className="ex-branches" data-testid="canopy-concepts">
+              <div className="regions-eyebrow regions-sub">CONCEPTS</div>
+              {concepts.map((c) => (
+                <button
+                  key={c.id}
+                  className="ex-branch"
+                  data-testid="canopy-concept"
+                  data-concept-id={c.id}
+                  title={c.summary}
+                  onClick={() => app.openConcept(c.id, c.name)}
+                >
+                  <i style={{ ["--c" as string]: conceptCss(c.color) }} />
+                  <span>{c.name}</span>
+                  <em>{fmt(c.members.length)}</em>
+                </button>
+              ))}
+              {concepts.length === 0 && suggestions.length === 0 && (
+                <p className="ex-suggest-members">No branch yet — link notes closely and one forms.</p>
+              )}
+              {suggestions.map((sg) => {
+                const titles = sg.members.map((id) => noteById.get(id)?.title ?? "note");
+                return (
+                  <div key={sg.members.join("|")} className="ex-suggest" data-testid="concept-suggestion">
+                    <div className="ex-suggest-title">
+                      <i style={{ ["--c" as string]: conceptCss(sg.color) }} />
+                      {sg.name}
+                    </div>
+                    <div className="ex-suggest-members">
+                      {titles.slice(0, 4).join(" · ")}
+                      {titles.length > 4 ? ` +${titles.length - 4}` : ""}
+                    </div>
+                    <div className="ex-suggest-btns">
+                      <button className="pick" data-testid="concept-accept" onClick={() => void app.conceptAcceptSuggestion(sg)}>
+                        Accept
+                      </button>
+                      <button data-testid="concept-dismiss" onClick={() => void app.conceptDismissSuggestion(sg.members)}>
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="ex-branch-tools">
+                <button data-testid="concept-new" onClick={() => setPromoting((v) => !v)}>
+                  {promoting ? "Close" : "New branch from notes"}
+                </button>
+              </div>
+              {promoting && (
+                <div className="ex-promoter" data-testid="concept-promoter">
+                  <div className="ex-pr-title">PICK NOTES</div>
+                  <input
+                    className="ex-pr-name"
+                    placeholder="Name (optional)"
+                    value={promoteName}
+                    onChange={(e) => setPromoteName(e.target.value)}
+                    data-testid="concept-new-name"
+                  />
+                  <div className="ex-pr-list">
+                    {app.notes
+                      .slice()
+                      .sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()))
+                      .map((n) => (
+                        <label key={n.id} data-testid="concept-pick-note">
+                          <input type="checkbox" checked={promoteSel.has(n.id)} onChange={() => togglePromote(n.id)} />
+                          <span>{n.title}</span>
+                        </label>
+                      ))}
+                  </div>
+                  <div className="ex-pr-actions">
+                    <button
+                      className="pick"
+                      data-testid="concept-new-create"
+                      disabled={promoteSel.size < 2}
+                      onClick={() => void createBranch()}
+                    >
+                      Make branch ({promoteSel.size})
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1209,7 +1322,7 @@ export function Explore({ active }: { active: boolean }) {
                       className="ac-item"
                       onClick={() => {
                         focusNode(i);
-                        app.openNote(n.id);
+                        openNode(n.id);
                       }}
                     >
                       <i style={{ ["--c" as string]: paletteHex(zfTheme, n.region) }} />
@@ -1268,9 +1381,15 @@ export function Explore({ active }: { active: boolean }) {
                 </span>
               </div>
               <div className="hc-title">{hoverNode.title}</div>
-              <div className="hc-meta">
-                {hoverNode.backlinks} backlinks · {hoverNode.links} links · edited {timeAgo(hoverNode.updatedMs)}
-              </div>
+              {hoverNode.id.startsWith("concept:") ? (
+                <div className="hc-meta">
+                  {hoverNode.links} {hoverNode.links === 1 ? "note" : "notes"} held as one branch of the tree
+                </div>
+              ) : (
+                <div className="hc-meta">
+                  {hoverNode.backlinks} backlinks · {hoverNode.links} links · edited {timeAgo(hoverNode.updatedMs)}
+                </div>
+              )}
               {hoverNode.tags.length > 0 && (
                 <div className="hc-tags">
                   {hoverNode.tags.slice(0, 4).map((t) => (
@@ -1311,10 +1430,10 @@ export function Explore({ active }: { active: boolean }) {
                   onClick={() => {
                     const n = hoverNode;
                     hideHover();
-                    app.openNote(n.id);
+                    openNode(n.id);
                   }}
                 >
-                  Open ↵
+                  {hoverNode.id.startsWith("concept:") ? "Open branch ↵" : "Open ↵"}
                 </button>
                 <button
                   className="pill-ghost"

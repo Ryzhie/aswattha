@@ -13,6 +13,7 @@ import { ROLE_CONCEPT, ROLE_OUTPUT, ROLE_SOURCE, buildTheme, paletteHex, relatio
 import { layoutRadius } from "./camera";
 import { folderOf, noteState } from "../lib/format";
 import type { Graph, GraphEdge, GraphNode, NoteState, NoteSummary } from "../lib/types";
+import { branchHex } from "../lib/concepts";
 import { isRelationKind, relationInfo } from "../zettel/relationModel";
 import type { LayoutMode } from "./view";
 
@@ -31,6 +32,7 @@ export const SIM_MIN_DIST2 = 1;
 /** Tree edge flags (`scene.treeEdge`): a branch/root edge, and the trunk spine. */
 export const TREE_EDGE = 1;
 export const TREE_SPINE = 2;
+export const TREE_STEM = 4;
 
 const NIGHT = buildTheme(false);
 
@@ -80,6 +82,11 @@ export interface LayoutEdge {
   type: string;
   /** Canonical relation id when the edge is a typed relation, else null. */
   relation: string | null;
+  /** Concept slot when this edge is a concept stem (hub → member), else -1. */
+  concept: number;
+  stem: boolean;
+  /** Both ends sit inside the same concept branch — drawn lighter. */
+  inside: boolean;
 }
 
 export interface LayoutRegion {
@@ -122,6 +129,16 @@ export interface ZfScene {
   treeEdge: Uint8Array;
   /** True when the layout is the deterministic ashvattha tree. */
   tree: boolean;
+  /** 0 = note, k + 1 = concept hub k. */
+  concept: Uint8Array;
+  /** RGB (a = 1) of each concept hub, else zero. */
+  conceptColor: Float32Array;
+  /** 0 = ordinary tie, k + 1 = stem of concept k. */
+  conceptEdge: Uint8Array;
+  /** 1 when both ends sit inside the same concept branch. */
+  insideEdge: Uint8Array;
+  /** RGB (a = 1) per stem edge, in the branch's colour. */
+  conceptEdgeColor: Float32Array;
 }
 
 export interface GraphLayout {
@@ -666,6 +683,8 @@ export interface TreeLayoutInput {
   from: Uint32Array;
   to: Uint32Array;
   communityCount: number;
+  /** 1 for concept hub nodes — excluded from the trunk and branches. */
+  isHub?: Uint8Array;
 }
 
 export interface TreeLayoutResult {
@@ -696,6 +715,7 @@ export function treeLayout(input: TreeLayoutInput): TreeLayoutResult {
   const isSource = (i: number) => role[i] === ROLE_SOURCE;
   const isOutput = (i: number) => role[i] === ROLE_OUTPUT;
   const isConcept = (i: number) => role[i] === ROLE_CONCEPT;
+  const isHub = (i: number) => input.isHub?.[i] === 1;
 
   const adjOut: number[][] = Array.from({ length: n }, () => []);
   const adjAll: number[][] = Array.from({ length: n }, () => []);
@@ -715,12 +735,12 @@ export function treeLayout(input: TreeLayoutInput): TreeLayoutResult {
   //    that follows real links where it can.
   const trunkMax = Math.max(1, Math.min(6, Math.round(Math.sqrt(n))));
   const candidates: number[] = [];
-  for (let i = 0; i < n; i++) if (isConcept(i) && degree[i] >= 3) candidates.push(i);
+  for (let i = 0; i < n; i++) if (isConcept(i) && !isHub(i) && degree[i] >= 3) candidates.push(i);
   candidates.sort(byRank);
   let trunk = candidates.slice(0, trunkMax);
   if (trunk.length === 0) {
     const all: number[] = [];
-    for (let i = 0; i < n; i++) if (isConcept(i)) all.push(i);
+    for (let i = 0; i < n; i++) if (isConcept(i) && !isHub(i)) all.push(i);
     all.sort(byRank);
     trunk = all.slice(0, Math.min(trunkMax, all.length));
   }
@@ -803,7 +823,7 @@ export function treeLayout(input: TreeLayoutInput): TreeLayoutResult {
 
   const geom: number[][] = Array.from({ length: communityCount }, () => []);
   for (let i = 0; i < n; i++) {
-    if (community[i] >= 0 && trunkIndex[i] < 0 && !isSource(i) && !isOutput(i)) geom[community[i]].push(i);
+    if (community[i] >= 0 && trunkIndex[i] < 0 && !isSource(i) && !isOutput(i) && !isHub(i)) geom[community[i]].push(i);
   }
 
   const strongestNeighbour = (i: number): number => {
@@ -1039,7 +1059,7 @@ export function treeLayout(input: TreeLayoutInput): TreeLayoutResult {
   });
 
   // 4. Tree edge flags.
-  const isBranchRoot = (i: number) => depth[i] === 0 && trunkIndex[i] < 0 && community[i] >= 0 && !isSource(i);
+  const isBranchRoot = (i: number) => depth[i] === 0 && trunkIndex[i] < 0 && community[i] >= 0 && !isSource(i) && !isHub(i);
   for (let k = 0; k < m; k++) {
     const a = edges[k * 2];
     const b = edges[k * 2 + 1];
@@ -1065,7 +1085,13 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
   const communityByName = new Map<string, number>();
   grouped.names.forEach((name, i) => communityByName.set(name, i));
 
-  const n = graph.nodes.length;
+  const noteIdSet = new Set(graph.nodes.map((n) => n.id));
+  const branches = (graph.concepts ?? [])
+    .map((c) => ({ c, members: c.members.filter((m) => noteIdSet.has(m)) }))
+    .filter((b) => b.members.length >= 2);
+  const baseN = graph.nodes.length;
+  const branchCount = branches.length;
+  const n = baseN + branchCount;
   const ids: string[] = new Array(n);
   const names: string[] = new Array(n);
   const community = new Int32Array(n);
@@ -1076,7 +1102,7 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
   const nodes: LayoutNode[] = new Array(n);
   const regionMembers: number[][] = grouped.names.map(() => []);
 
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < baseN; i++) {
     const gn = graph.nodes[i];
     const summary = noteById.get(gn.id);
     const folder = folderOf(gn.path);
@@ -1128,6 +1154,66 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
     };
   }
 
+  // Concept hubs: one node per concept branch, coloured by its palette hue.
+  for (let k = 0; k < branchCount; k++) {
+    const br = branches[k];
+    const idx = baseN + k;
+    const memberIdx = br.members.map((m) => byId.get(m)).filter((v): v is number => v !== undefined);
+    const counts = new Map<number, number>();
+    for (const mi of memberIdx) {
+      if (community[mi] >= 0) counts.set(community[mi], (counts.get(community[mi]) ?? 0) + 1);
+    }
+    let comm = -1;
+    let bestCount = -1;
+    for (const [c, cnt] of [...counts.entries()].sort((a, b) => a[0] - b[0])) {
+      if (cnt > bestCount) {
+        bestCount = cnt;
+        comm = c;
+      }
+    }
+    const hubCreated = memberIdx.length ? Math.max(...memberIdx.map((mi) => created[mi])) : now;
+    ids[idx] = `concept:${br.c.id}`;
+    names[idx] = br.c.name;
+    community[idx] = comm;
+    state[idx] = "permanent";
+    role[idx] = ROLE_ID.concept;
+    created[idx] = hubCreated;
+    byId.set(ids[idx], idx);
+    if (comm >= 0) regionMembers[comm].push(idx);
+    nodes[idx] = {
+      i: idx,
+      id: ids[idx],
+      title: br.c.name,
+      path: "",
+      tags: [],
+      x: 0,
+      y: 0,
+      z: 0,
+      wx: 0,
+      wy: 0,
+      wz: 0,
+      r: 3.4,
+      glow: 1,
+      color: branchHex(br.c.color),
+      alpha: 1,
+      region: comm,
+      kind: "hub",
+      role: "concept",
+      state: "permanent",
+      links: memberIdx.length,
+      backlinks: memberIdx.length,
+      degree: 0,
+      createdMs: hubCreated,
+      updatedMs: hubCreated,
+      fresh: false,
+      freshSeed: hash01(`${ids[idx]}~`),
+      t: 1,
+      adj: [],
+      px: 0,
+      py: 0,
+    };
+  }
+
   // Bonds → edges (unordered dedupe; a typed relation wins over a plain link).
   // The link direction (from → to) is kept for the tree: it decides parents.
   const edgeList: { a: number; b: number; from: number; to: number; type: string }[] = [];
@@ -1146,8 +1232,21 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
       edgeList[existing].type = kind;
     }
   }
+  // Concept stems: the hub carries each member note as a branch.
+  const conceptMemberOf = new Map<number, number>();
+  for (let k = 0; k < branchCount; k++) {
+    const hub = baseN + k;
+    for (const mid of branches[k].members) {
+      const mi = byId.get(mid);
+      if (mi === undefined || mi === hub) continue;
+      edgeList.push({ a: hub, b: mi, from: hub, to: mi, type: "concept" });
+      conceptMemberOf.set(mi, k);
+    }
+  }
   const m = edgeList.length;
   const edgesU32 = new Uint32Array(m * 2);
+  const conceptEdge = new Uint8Array(m);
+  const insideEdge = new Uint8Array(m);
   const edgeFrom = new Uint32Array(m);
   const edgeTo = new Uint32Array(m);
   const edgeType: string[] = new Array(m);
@@ -1161,13 +1260,34 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
     edgeFrom[k] = e.from;
     edgeTo[k] = e.to;
     edgeType[k] = e.type;
-    const br = community[e.a] >= 0 && community[e.b] >= 0 && community[e.a] !== community[e.b];
+    const stemSlot = e.from >= baseN ? e.from - baseN : e.to >= baseN ? e.to - baseN : -1;
+    const stem = stemSlot >= 0;
+    const memberSlotA = conceptMemberOf.get(e.a);
+    const memberSlotB = conceptMemberOf.get(e.b);
+    const inside = !stem && memberSlotA !== undefined && memberSlotA === memberSlotB;
+    conceptEdge[k] = stem ? stemSlot + 1 : 0;
+    insideEdge[k] = inside ? 1 : 0;
+    const br = !stem && community[e.a] >= 0 && community[e.b] >= 0 && community[e.a] !== community[e.b];
     bridge[k] = br ? 1 : 0;
     degree[e.a]++;
     degree[e.b]++;
     const rel = isRelationKind(e.type) ? relationInfo(e.type) : null;
-    const col = rel ? rel.hex : toHex(relationColour(NIGHT, e.type));
-    edges[k] = { a: e.a, b: e.b, from: e.from, to: e.to, color: col, alpha: 0.22, w: 0.9, bridge: br, type: e.type, relation: rel ? rel.id : null };
+    const col = stem ? branchHex(branches[stemSlot].c.color) : rel ? rel.hex : toHex(relationColour(NIGHT, e.type));
+    edges[k] = {
+      a: e.a,
+      b: e.b,
+      from: e.from,
+      to: e.to,
+      color: col,
+      alpha: stem ? 0.6 : inside ? 0.12 : 0.22,
+      w: stem ? 1.6 : inside ? 0.7 : 0.9,
+      bridge: br,
+      type: e.type,
+      relation: rel ? rel.id : null,
+      concept: stemSlot,
+      stem,
+      inside,
+    };
     nodes[e.a].adj.push(e.b);
     nodes[e.b].adj.push(e.a);
   }
@@ -1206,6 +1326,8 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
   }));
 
   const trunk = new Uint8Array(n);
+  const isHubNode = new Uint8Array(n);
+  for (let k = 0; k < branchCount; k++) isHubNode[baseN + k] = 1;
   let treeEdge: Uint8Array = new Uint8Array(m);
   let positions: Float32Array;
   let needsSim = false;
@@ -1222,6 +1344,7 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
       from: edgeFrom,
       to: edgeTo,
       communityCount: communities.length,
+      isHub: isHubNode,
     });
     positions = tl.positions;
     treeEdge = tl.treeEdge;
@@ -1245,6 +1368,35 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
     }
   }
 
+  // Concept hubs sit at the crown of their branch: above the centroid of
+  // their notes, so every stem reads as this branch hanging off the hub.
+  const layoutS = layoutRadius(n);
+  for (let k = 0; k < branchCount; k++) {
+    const hub = baseN + k;
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    let cnt = 0;
+    for (const mid of branches[k].members) {
+      const mi = byId.get(mid);
+      if (mi === undefined) continue;
+      cx += positions[mi * 3];
+      cy += positions[mi * 3 + 1];
+      cz += positions[mi * 3 + 2];
+      cnt++;
+    }
+    if (cnt > 0) {
+      positions[hub * 3] = cx / cnt;
+      positions[hub * 3 + 1] = cy / cnt + (tree ? 0.075 : 0.06) * layoutS;
+      positions[hub * 3 + 2] = cz / cnt;
+    }
+  }
+  if (tree) {
+    for (let k = 0; k < m; k++) {
+      if (edges[k].stem) treeEdge[k] = TREE_EDGE | TREE_STEM;
+    }
+  }
+
   const scene: ZfScene = {
     ids,
     names,
@@ -1263,6 +1415,39 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
     trunk,
     treeEdge,
     tree,
+    concept: (() => {
+      const out = new Uint8Array(n);
+      for (let k = 0; k < branchCount; k++) out[baseN + k] = k + 1;
+      return out;
+    })(),
+    conceptColor: (() => {
+      const out = new Float32Array(n * 4);
+      for (let k = 0; k < branchCount; k++) {
+        const hex = branchHex(branches[k].c.color).replace("#", "");
+        const num = parseInt(hex, 16);
+        const o = (baseN + k) * 4;
+        out[o] = ((num >> 16) & 255) / 255;
+        out[o + 1] = ((num >> 8) & 255) / 255;
+        out[o + 2] = (num & 255) / 255;
+        out[o + 3] = 1;
+      }
+      return out;
+    })(),
+    conceptEdge,
+    insideEdge,
+    conceptEdgeColor: (() => {
+      const out = new Float32Array(m * 4);
+      for (let k = 0; k < m; k++) {
+        if (!edges[k].stem) continue;
+        const hex = branchHex(branches[edges[k].concept].c.color).replace("#", "");
+        const num = parseInt(hex, 16);
+        out[k * 4] = ((num >> 16) & 255) / 255;
+        out[k * 4 + 1] = ((num >> 8) & 255) / 255;
+        out[k * 4 + 2] = (num & 255) / 255;
+        out[k * 4 + 3] = 1;
+      }
+      return out;
+    })(),
   };
 
   const bounds = computeBounds(scene, positions);

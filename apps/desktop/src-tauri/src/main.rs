@@ -675,6 +675,154 @@ async fn bond_weight_set(state: State<'_, AppState>, weight: f64) -> Result<f64,
     state.set_bond_semantic_weight(weight).map_err(err)
 }
 
+// ----- concepts (W68) ------------------------------------------------------
+
+#[tauri::command]
+async fn concepts(state: State<'_, AppState>) -> Result<Vec<aswattha_core::Concept>, String> {
+    state.concepts().map_err(err)
+}
+
+#[tauri::command]
+async fn concept_suggestions(
+    state: State<'_, AppState>,
+) -> Result<Vec<aswattha_core::ConceptSuggestion>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concept_suggestions())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concept_detail(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_core::ConceptDetail, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concept_detail(&id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concepts_recompute(
+    state: State<'_, AppState>,
+) -> Result<aswattha_core::ConceptRecomputeReport, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concepts_recompute())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concepts_tick(
+    state: State<'_, AppState>,
+) -> Result<Option<aswattha_core::ConceptRecomputeReport>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concepts_tick())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concept_promote(
+    state: State<'_, AppState>,
+    name: Option<String>,
+    members: Vec<String>,
+) -> Result<aswattha_core::Concept, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concept_promote(name.as_deref(), &members))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concept_add_note(
+    state: State<'_, AppState>,
+    concept: String,
+    note: String,
+) -> Result<aswattha_core::Concept, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concept_add_note(&concept, &note))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concept_remove_note(
+    state: State<'_, AppState>,
+    concept: String,
+    note: String,
+) -> Result<aswattha_core::Concept, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concept_remove_note(&concept, &note))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concept_rename(
+    state: State<'_, AppState>,
+    concept: String,
+    name: String,
+) -> Result<aswattha_core::Concept, String> {
+    state.concept_rename(&concept, &name).map_err(err)
+}
+
+#[tauri::command]
+async fn concept_set_color(
+    state: State<'_, AppState>,
+    concept: String,
+    color: String,
+) -> Result<aswattha_core::Concept, String> {
+    state.concept_set_color(&concept, &color).map_err(err)
+}
+
+#[tauri::command]
+async fn concept_merge(
+    state: State<'_, AppState>,
+    concept: String,
+    other: String,
+) -> Result<aswattha_core::Concept, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concept_merge(&concept, &other))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn concept_dissolve(state: State<'_, AppState>, concept: String) -> Result<(), String> {
+    state.concept_dissolve(&concept).map_err(err)
+}
+
+#[tauri::command]
+async fn concept_dismiss(
+    state: State<'_, AppState>,
+    members: Vec<String>,
+) -> Result<(), String> {
+    state.concept_dismiss(&members).map_err(err)
+}
+
+#[tauri::command]
+async fn concept_accept(
+    state: State<'_, AppState>,
+    members: Vec<String>,
+    name: Option<String>,
+) -> Result<aswattha_core::Concept, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.concept_accept(&members, name.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
 #[tauri::command]
 async fn gemini_status(
     state: State<'_, AppState>,
@@ -1988,6 +2136,20 @@ fn main() {
             semantic_search,
             semantic_tag_suggestions,
             bond_weight_set,
+            concepts,
+            concept_suggestions,
+            concept_detail,
+            concepts_recompute,
+            concepts_tick,
+            concept_promote,
+            concept_add_note,
+            concept_remove_note,
+            concept_rename,
+            concept_set_color,
+            concept_merge,
+            concept_dissolve,
+            concept_dismiss,
+            concept_accept,
             gemini_status,
             gemini_suggest_tags,
             graph,

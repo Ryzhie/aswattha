@@ -14,7 +14,8 @@ export type TabKind =
   | "library"
   | "lexicon"
   | "voice"
-  | "source";
+  | "source"
+  | "concept";
 
 // A note tab keeps its sub-features inside itself: Stream is the note, the
 // rest are modes of the same note tab — never tabs of their own.
@@ -38,6 +39,7 @@ export interface NavLocation {
   noteMode?: NoteMode;
   boardId?: string;
   sourceId?: string;
+  conceptId?: string;
   prefill?: string | null;
   title?: string;
   scroll?: number;
@@ -50,6 +52,7 @@ export interface NavTab {
   noteId?: string;
   boardId?: string;
   sourceId?: string;
+  conceptId?: string;
   title: string;
   closable: boolean;
 }
@@ -80,6 +83,7 @@ const DEFAULT_TITLES: Record<TabKind, string> = {
   lexicon: "Lexicon",
   voice: "Voice",
   source: "Source",
+  concept: "Concept",
 };
 
 export function defaultTabTitle(kind: TabKind): string {
@@ -115,6 +119,7 @@ export function sameLocation(a: NavLocation, b: NavLocation): boolean {
     noteModeKey(a) === noteModeKey(b) &&
     (a.boardId ?? null) === (b.boardId ?? null) &&
     (a.sourceId ?? null) === (b.sourceId ?? null) &&
+    (a.conceptId ?? null) === (b.conceptId ?? null) &&
     (a.prefill ?? null) === (b.prefill ?? null)
   );
 }
@@ -194,6 +199,7 @@ export function locationFromTab(tab: NavTab, prefill?: string | null, noteMode?:
   if (tab.kind === "note" && noteMode !== undefined) loc.noteMode = noteMode;
   if (tab.boardId !== undefined) loc.boardId = tab.boardId;
   if (tab.sourceId !== undefined) loc.sourceId = tab.sourceId;
+  if (tab.conceptId !== undefined) loc.conceptId = tab.conceptId;
   if (PREFILL_KINDS.has(tab.kind)) loc.prefill = prefill ?? null;
   return loc;
 }
@@ -208,6 +214,7 @@ export function ensureTab<T extends NavTab>(tabs: T[], loc: NavLocation): { tabs
     ...(loc.noteId !== undefined ? { noteId: loc.noteId } : {}),
     ...(loc.boardId !== undefined ? { boardId: loc.boardId } : {}),
     ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
+    ...(loc.conceptId !== undefined ? { conceptId: loc.conceptId } : {}),
   } as T;
   return { tabs: [...tabs, tab], added: true };
 }

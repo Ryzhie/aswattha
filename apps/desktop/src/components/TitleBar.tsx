@@ -17,6 +17,7 @@ export const TAB_ICON: Record<TabKind, IconName> = {
   lexicon: "lexicon",
   voice: "voice",
   source: "book",
+  concept: "branch",
 };
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";

@@ -21,6 +21,7 @@ import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
 import { LocalGraph } from "../note/LocalGraph";
 import { VoicePanel } from "../voice/VoicePanel";
+import { ConceptLine } from "../components/ConceptLine";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type {
@@ -105,6 +106,9 @@ function NoteRail({
           <LocalGraph noteId={noteId} meta={meta} links={links} backlinks={backlinks} body={body} />
         ) : tab === "note" ? (
           <>
+            <div className="rail-section">
+              <ConceptLine noteId={noteId} />
+            </div>
             <div className="rail-section">
               <span className="state-chip" data-s={STATE_HUE[state]}>
                 <i />
