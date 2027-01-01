@@ -30,6 +30,7 @@ import { Chip, type ChipHue } from "../ui";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
 import { formOf, linkDef, parseDefinition, parseEvidence } from "./blockForms";
 import { BlockEditor } from "./BlockEditor";
+import { tabBranchAction } from "./branching";
 import { EmbedCard, shortBlockId } from "./EmbedCard";
 import { FlowDragLine, FlowPicker, type FlowAnchorRect } from "./FlowPicker";
 import { FLOW_CONFIDENCE_FLOOR, flowKindDef, inferFlowKind, outgoingBlockLinks, visibleBlockLinks } from "./flowLinks";
@@ -62,8 +63,6 @@ import {
   inferKind,
   liveKindOf,
   parseSigil,
-  sigilDef,
-  sigilOf,
   type BlockKind,
 } from "./sigils";
 import { splitSentences } from "./sentences";
@@ -1796,24 +1795,37 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     })();
   };
 
-  // W52 — Tab is ONLY branch: no kind menu, no suggestion accept. A child
-  // draft opens at once under the block being written. (`Shift`+Tab outdents.)
+  // W52/W75 — Tab is ONLY branch: no kind menu, no suggestion accept. From
+  // any block, at any depth: a block being edited branches under itself, a
+  // draft with words commits then branches under itself, and an empty new row
+  // becomes a child of the block it follows. (`Shift`+Tab outdents.)
   const onCmTab = () => {
     if (suggestRef.current) setSuggest(null);
     const ed = editStateRef.current;
-    if (ed) {
-      openDraft("child", ed.blockId);
+    const d = draftStateRef.current;
+    const view = cmViewRef.current;
+    const action = tabBranchAction({
+      editBlockId: ed?.blockId ?? null,
+      draft: d ? { key: d.key, mode: d.mode, anchorId: d.anchorId, text: d.text } : null,
+      draftText: d ? (view ? view.state.doc.toString() : d.text) : "",
+    });
+    if (action.kind === "child-of-edit") {
+      openDraft("child", action.anchorId);
       return;
     }
-    const d = draftStateRef.current;
-    if (!d) return;
-    const view = cmViewRef.current;
-    const dtext = view ? view.state.doc.toString() : d.text;
-    if (!dtext.trim()) return;
-    void (async () => {
-      const created = await commitDraft();
-      if (created) openDraft("child", created);
-    })();
+    if (action.kind === "commit-and-child") {
+      void (async () => {
+        const created = await commitDraft();
+        if (created) openDraft("child", created);
+      })();
+      return;
+    }
+    if (action.kind === "indent-empty-draft" && d) {
+      const next = { ...d, mode: "child" as const };
+      draftStateRef.current = next;
+      setDraft(next);
+      setFocusedId(action.anchorId);
+    }
   };
 
   const onCmShiftTab = () => {
@@ -2195,42 +2207,56 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           <span className="ts-text">
             <InlineText text={body} ctx={ctx} />
           </span>
-          {ghost && (
-            <button
-              type="button"
-              className={`ts-ghost ${ghost.inferred ? "inferred" : ""}`}
-              data-testid="contrast-ghost"
-              title="The note this opposes — click to go to it"
-              onClick={(e) => {
-                e.stopPropagation();
-                focusBlock(ghost.id);
-              }}
-            >
-              <span className="ts-ghost-pole">{plainPreview(ghost.text, 110)}</span>
-              <span className="ts-ghost-meta">
-                <span className="ts-ghost-verb">{ghost.inferred ? "opposes · inferred" : "opposes"}</span>
-                <span className="ts-ghost-jump">↑ go to it</span>
-              </span>
-            </button>
-          )}
+          {ghost && renderGhost(ghost)}
         </span>
       </>
     );
   };
 
+  // W75 — entering edit never restyles the block: the same kind marker, the
+  // same form container (question card, claim rule, quote body…), the same
+  // indent and line-height. Only the caret and a quiet focus line appear.
+  const formWrapClass = (kind: BlockKind): string => {
+    if (kind === "plain" || kind === "heading") return "";
+    if (kind === "evidence") return "ts-ev";
+    if (kind === "quote") return "ts-quoteform-body";
+    return `ts-form ts-form-${kind}`;
+  };
+
+  const renderGhost = (ghost: { id: string; text: string; inferred: boolean }) => (
+    <button
+      type="button"
+      className={`ts-ghost ${ghost.inferred ? "inferred" : ""}`}
+      data-testid="contrast-ghost"
+      title="The note this opposes — click to go to it"
+      onClick={(e) => {
+        e.stopPropagation();
+        focusBlock(ghost.id);
+      }}
+    >
+      <span className="ts-ghost-pole">{plainPreview(ghost.text, 110)}</span>
+      <span className="ts-ghost-meta">
+        <span className="ts-ghost-verb">{ghost.inferred ? "opposes · inferred" : "opposes"}</span>
+        <span className="ts-ghost-jump">↑ go to it</span>
+      </span>
+    </button>
+  );
+
   const renderEditArea = (block: ThoughtBlockView) => {
     if (!edit) return null;
-    const liveKind = liveKindOf(edit.text, blockKind(block));
+    const storedKind = blockKind(block);
+    const liveKind = edit.text === edit.initial ? storedKind : liveKindOf(edit.text, storedKind);
+    const ghost = liveKind === "contrast" ? opposeGhostOf(block) : null;
     return (
-      <div className="ts-edit-wrap">
+      <div className={`ts-edit-wrap ${formWrapClass(liveKind)}`} data-edit-kind={liveKind}>
         {liveKind !== "plain" && (
           <Chip
             as="span"
-            className="ts-live-kind"
+            className="ts-marker ts-marker-live"
             hue={formOf(liveKind).hue}
-            glyph={sigilOf(liveKind, liveKind === "step" ? parseSigil(edit.text).step ?? 1 : null)}
+            glyph={liveKind === "step" ? parseSigil(edit.text).step ?? 1 : formOf(liveKind).glyph}
             data-live-kind={liveKind}
-            title={`${sigilDef(liveKind)?.label ?? liveKind} — inferred as you type`}
+            title={`${formOf(liveKind).label} — ${formOf(liveKind).hint}`}
             aria-hidden
           />
         )}
@@ -2249,6 +2275,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             cmViewRef.current = v;
           }}
         />
+        {ghost && renderGhost(ghost)}
       </div>
     );
   };
@@ -2275,13 +2302,13 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           ))}
           <div className="ts-lead">{depth > 0 ? <ElbowGlyph /> : <span className="ts-node" aria-hidden />}</div>
           <div className="ts-content">
-            <div className="ts-edit-wrap">
+            <div className={`ts-edit-wrap ${formWrapClass(liveKind)}`} data-edit-kind={liveKind}>
               {liveKind !== "plain" && (
                 <Chip
                   as="span"
-                  className="ts-live-kind"
+                  className="ts-marker ts-marker-live"
                   hue={formOf(liveKind).hue}
-                  glyph={sigilOf(liveKind, liveKind === "step" ? parseSigil(d.text).step ?? 1 : null)}
+                  glyph={liveKind === "step" ? parseSigil(d.text).step ?? 1 : formOf(liveKind).glyph}
                   data-live-kind={liveKind}
                   title="Inferred as you type"
                   aria-hidden

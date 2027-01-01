@@ -1356,7 +1356,7 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 /* W75 — hovering a relation chip lights its line and the line it points to. */
 .view-note .ts-row.flow-hl { background: var(--raise); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .view-note .ts-row.flow-hl .ts-thread { opacity: 1; }
-.view-note .ts-row.editing { background: var(--raise); box-shadow: none; }
+.view-note .ts-row.editing { background: transparent; box-shadow: none; }
 .view-note .ts-row:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 2px; box-shadow: none; }
 .view-note .ts-row.ts-draft { background: var(--raise); }
 .view-note .ts-gutter { width: 16px; padding: 8px 0 0; align-items: center; gap: 4px; }
@@ -1393,12 +1393,19 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .view-note .ts-row[data-kind="contrast"] .ts-threads,
 .view-note .ts-row[data-kind="evidence"] .ts-threads { margin-top: 8px; }
 .view-note .ts-edit-wrap { display: block; }
-.view-note .ts-live-kind { position: absolute; left: 0; top: 4px; margin: 0; }
+
 .view-note .ts-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .view-note .ts-edit,
 .view-note .ts-cm .cm-content { font: 400 var(--fs-body)/1.5 var(--font-serif); color: var(--ink); }
 .view-note .ts-edit:focus-visible,
-.view-note .ts-cm .cm-content:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 4px; }
+.view-note .ts-cm .cm-content:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 3px; border-radius: 4px; }
+/* W75 — the edit state wears the same form as the display: the card, the rule,
+   the font — so clicking into a line changes only the caret. */
+.view-note .ts-edit-wrap.ts-form-question .ts-cm .cm-content { font-style: italic; }
+.view-note .ts-edit-wrap.ts-form-claim .ts-cm .cm-content { font: 600 var(--fs-body)/1.5 var(--font-sans); letter-spacing: -.005em; color: var(--ink); }
+.view-note .ts-edit-wrap.ts-quoteform-body .ts-cm .cm-content { font-family: var(--font-poster); }
+.view-note .ts-edit-wrap.ts-ev .ts-cm .cm-content { font-family: var(--font-poster); }
+.view-note .ts-edit-wrap.ts-form-contrast .ts-ghost { margin-top: 8px; }
 
 .view-note .ts-row[data-kind="question"] .ts-text { font-style: italic; color: var(--ink); }
 .view-note .ts-row[data-kind="evidence"] .ts-text {

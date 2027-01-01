@@ -174,7 +174,6 @@ html[data-theme="day"] {
 .ts-edit::placeholder { color: var(--dim); }
 .ts-edit-wrap { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .ts-edit-wrap .ts-cm { flex: 1; min-width: 0; }
-.ts-live-kind { flex: none; margin-top: 4px; margin-right: 0; }
 
 /* CodeMirror 6 live-preview surface inside a stream block */
 .ts-cm { display: block; width: 100%; min-width: 0; }
