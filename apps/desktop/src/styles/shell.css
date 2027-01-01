@@ -31,13 +31,7 @@
 .titlebar .icon-btn:disabled { opacity: .32; cursor: default; }
 .titlebar .icon-btn:disabled:hover { background: transparent; color: var(--dim); }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 4px; flex: none; }
-.brand-mark {
-  display: grid; place-items: center; color: var(--accent-hi); flex: none;
-  background: linear-gradient(160deg, var(--accent-soft), transparent 86%);
-  border: 1px solid var(--accent-line);
-  box-shadow: inset 0 1px 0 var(--edge-hi);
-}
-html[data-theme="day"] .brand-mark { box-shadow: inset 0 1px 0 rgba(255, 253, 247, .8); }
+.brand-mark { display: block; flex: none; -webkit-user-drag: none; user-select: none; }
 .brand-name { font: 600 var(--fs-small)/1 var(--font-display); letter-spacing: 0; color: var(--ink); }
 .tabs-wrap { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px; margin-left: 2px; }
 .tabs {

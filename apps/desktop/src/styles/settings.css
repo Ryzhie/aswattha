@@ -257,8 +257,6 @@ html[data-theme="day"] .swatch { border-color: rgba(60, 48, 30, .22); }
 
 /* ── About ─────────────────────────────────────────────────────────────── */
 .about-hero { display: flex; align-items: center; gap: 16px; padding: 16px 0 16px; }
-.about-hero .brand-mark { width: 46px; height: 46px; border-radius: 14px; }
-.about-hero .brand-mark svg { width: 24px; height: 24px; }
 .about-name { font: 600 var(--fs-display)/1 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .about-tag { margin-top: 8px; font: 500 var(--fs-mono)/1.4 var(--font-mono); color: var(--dim); }
 

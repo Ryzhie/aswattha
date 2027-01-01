@@ -1735,9 +1735,7 @@ export function Settings() {
               </div>
               <div className="s-card">
                 <div className="about-hero">
-                  <span className="brand-mark" style={{ width: 46, height: 46, borderRadius: 14 }}>
-                    <BrandMark size={24} />
-                  </span>
+                  <BrandMark size={46} />
                   <div>
                     <div className="about-name">Aswattha</div>
                     <div className="about-tag">v{__APP_VERSION__} · UI rev 3 · {buildDateLabel(__BUILD_DATE__)}</div>

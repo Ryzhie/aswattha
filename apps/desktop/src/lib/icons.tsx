@@ -1,6 +1,7 @@
 // Icon set — 1.5px stroke, 16×16 viewBox, currentColor. No emoji, no icon fonts.
 
 import type { CSSProperties, ReactNode } from "react";
+import markUrl from "../assets/aswattha-mark.png";
 
 const P = (d: string) => <path d={d} />;
 
@@ -397,14 +398,15 @@ export function Icon({ name, size = 16, style, className }: { name: IconName; si
 }
 
 export function BrandMark({ size = 22 }: { size?: number }) {
-  const inner = size >= 28 ? 20 : 16;
-  const radius = size >= 28 ? 18 : size >= 26 ? 12 : 8;
   return (
-    <span className="brand-mark" style={{ width: size, height: size, borderRadius: radius }}>
-      <svg viewBox="0 0 16 16" width={inner} height={inner} fill="none" aria-hidden="true">
-        <circle cx="8" cy="2.9" r="1.5" fill="currentColor" />
-        <path d="M8 4.4v9.4M8 7.4 4.7 10.2M8 7.4l3.3 2.8M8 11.2l-2.1 2.3M8 11.2l2.1 2.3" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-      </svg>
-    </span>
+    <img
+      className="brand-mark"
+      src={markUrl}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
 }

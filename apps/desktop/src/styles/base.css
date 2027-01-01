@@ -31,7 +31,7 @@ svg { display: block; flex: none; }
 @supports (corner-shape: squircle) {
   *, *::before, *::after { corner-shape: squircle; }
   .dot, .sdot, .sc-dot, .cdot, .ldot, .ndot, .role-dot, .q-badge, .ui-dot,
-  .ui-state-chip i, .state-chip i, .toast i, i, .brand-mark svg { corner-shape: round; }
+  .ui-state-chip i, .state-chip i, .toast i, i { corner-shape: round; }
 }
 
 /* ── Native-app chrome: no text selection, no drag ghosts ───────────────── */
