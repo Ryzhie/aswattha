@@ -270,13 +270,8 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [dirty, setDirty] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [savedAt, setSavedAt] = useState(Date.now());
-  const [mode, setMode] = useState<"stream" | "source">(() => {
-    try {
-      return localStorage.getItem("aswattha.editorMode") === "source" ? "source" : "stream";
-    } catch {
-      return "stream";
-    }
-  });
+  // W52 — one editing surface: the thought stream. The raw Markdown view is gone.
+  const [mode] = useState<"stream" | "source">("stream");
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [selRect, setSelRect] = useState<{ left: number; top: number; bottom: number } | null>(null);
   const [markActive, setMarkActive] = useState<MarkActive>({
@@ -439,15 +434,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
       /* ignore */
     }
   }, [mode]);
-
-  const switchMode = useCallback(
-    async (next: "stream" | "source") => {
-      if (next === mode) return;
-      if (next === "stream") await saveNow();
-      setMode(next);
-    },
-    [mode, saveNow],
-  );
 
   const onChange = useCallback(
     (text: string) => {
@@ -994,20 +980,11 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
             <span className="prop-right">
               <span className="editor-mode" role="group" aria-label="Editor mode">
                 <button
-                  className={mode === "stream" ? "on" : ""}
+                  className="on"
                   data-mode="stream"
-                  onClick={() => void switchMode("stream")}
                   title="Thought stream — sentence blocks as a tree"
                 >
                   Stream
-                </button>
-                <button
-                  className={mode === "source" ? "on" : ""}
-                  data-mode="source"
-                  onClick={() => void switchMode("source")}
-                  title="Edit as Markdown"
-                >
-                  Markdown
                 </button>
               </span>
               <button

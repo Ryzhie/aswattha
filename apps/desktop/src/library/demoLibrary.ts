@@ -38,6 +38,8 @@ import type {
   NewAnnotation,
   NewSource,
   NoteSummary,
+  PdfPageLayout,
+  PdfWordBox,
   QuoteToNoteInput,
   ReadingState,
   ReviewState,
@@ -1952,8 +1954,45 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       return next.length !== list.length;
     },
 
-    async sourcePdfLayout() {
-      return [];
+    async sourcePdfLayout(id: string): Promise<PdfPageLayout[]> {
+      const rec = findRecord(id);
+      // W52 — demo mirror of the Rust pdf word-box extractor: a typeset page
+      // geometry (612×792 pt letter, 72 pt margins) laid out from the extracted
+      // blocks, so the reader can show real page geometry without a PDF file.
+      const PW = 612;
+      const PH = 792;
+      const MX = 72;
+      const MY = 78;
+      const LINE = 19;
+      const pages: PdfPageLayout[] = [];
+      let words: PdfWordBox[] = [];
+      let x = MX;
+      let y = MY;
+      let page = 1;
+      const flush = () => {
+        pages.push({ page, width: PW, height: PH, words });
+        words = [];
+        x = MX;
+        y = MY;
+        page += 1;
+      };
+      for (const b of rec.blocks) {
+        for (const raw of b.text.split(/\s+/).filter(Boolean)) {
+          const wpx = Math.max(8, raw.length * 5.35 + 4);
+          if (x + wpx > PW - MX) {
+            x = MX;
+            y += LINE;
+          }
+          if (y + 12 > PH - MY) flush();
+          words.push({ text: raw, rect: [x, y, wpx, 12] });
+          x += wpx + 3.2;
+        }
+        y += LINE;
+        x = MX;
+        if (y + 12 > PH - MY) flush();
+      }
+      if (words.length) pages.push({ page, width: PW, height: PH, words });
+      return pages;
     },
 
     async sourcePdfRects() {

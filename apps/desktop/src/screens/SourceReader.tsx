@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GrowthChart, MasteryRing, errorText, fmtAgo, fmtNum, kindMeta, pct, READING_HUE, READING_LABEL, useLoader } from "../library/ui";
 import { Icon } from "../lib/icons";
-import type { Annotation, MirrorTerm, ReadingState, SourceDNA } from "../lib/types";
+import type { Annotation, MirrorTerm, PdfPageLayout, ReadingState, SourceDNA } from "../lib/types";
 import { useApp } from "../state/store";
 import { decoratePlain, useLexiconHighlight } from "../editor/lexiconDeco";
 
@@ -87,6 +87,36 @@ interface SelectionState {
   color: string;
 }
 
+
+/** Map annotation quotes onto the PDF word boxes: consecutive normalised
+ *  tokens in the page's word stream. Returns page → wordIndex → annotation. */
+function pdfWordHits(layout: PdfPageLayout[], annotations: Annotation[]): Map<number, Map<number, Annotation>> {
+  const out = new Map<number, Map<number, Annotation>>();
+  const norm = (t: string) => (t.toLowerCase().match(/[a-z0-9]+/g) ?? []).join("");
+  for (const ann of annotations) {
+    const tokens = ann.quote.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    if (!tokens.length) continue;
+    for (const pg of layout) {
+      const words = pg.words.map((w) => norm(w.text));
+      for (let i = 0; i + tokens.length <= words.length; i++) {
+        let ok = true;
+        for (let k = 0; k < tokens.length; k++) {
+          if (words[i + k] !== tokens[k]) {
+            ok = false;
+            break;
+          }
+        }
+        if (!ok) continue;
+        const m = out.get(pg.page) ?? new Map<number, Annotation>();
+        for (let k = 0; k < tokens.length; k++) m.set(i + k, ann);
+        out.set(pg.page, m);
+        i += tokens.length - 1;
+      }
+    }
+  }
+  return out;
+}
+
 export function SourceReader({ sourceId, active }: { sourceId: string; active: boolean }) {
   const app = useApp();
   const lx = useLexiconHighlight(active);
@@ -102,6 +132,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const [sel, setSel] = useState<SelectionState | null>(null);
   const [progressPct, setProgressPct] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [layout, setLayout] = useState<PdfPageLayout[] | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
   const source = detail.data?.source ?? null;
@@ -131,6 +162,26 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   useEffect(() => {
     if (source) setProgressPct(Math.round(source.progress * 100));
   }, [source?.progress, source?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // W52 — page geometry: when the source has a PDF word-box layout, the reader
+  // shows real pages (words placed by rect) instead of a text reflow.
+  useEffect(() => {
+    let alive = true;
+    setLayout(null);
+    void app.backend
+      .sourcePdfLayout(sourceId)
+      .then((pages) => {
+        if (alive) setLayout(pages && pages.length ? pages : null);
+      })
+      .catch(() => {
+        if (alive) setLayout(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sourceId, app.backend]);
+
+  const pdfHits = useMemo(() => (layout ? pdfWordHits(layout, annotations) : null), [layout, annotations]);
 
   useEffect(() => {
     if (active) {
@@ -465,7 +516,53 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
 
       <div className="reader-body">
         <main className="reader-main" ref={mainRef} onMouseUp={onMainMouseUp} onMouseDown={onMainMouseDown}>
-          {pages.map((pg, pi) => (
+          {layout &&
+            layout.map((pg) => {
+              const hits = pdfHits?.get(pg.page);
+              return (
+                <article
+                  className="src-page src-pdf-page"
+                  data-testid="source-page"
+                  data-page={pg.page}
+                  data-mode="pdf"
+                  key={`pdf-${pg.page}`}
+                  style={{ ["--ar" as string]: `${pg.width} / ${pg.height}` }}
+                >
+                  <span className="src-pdf-words">
+                    {pg.words.map((w, i) => {
+                      const ann = hits?.get(i);
+                      const style = {
+                        left: `${(w.rect[0] / pg.width) * 100}%`,
+                        top: `${(w.rect[1] / pg.height) * 100}%`,
+                        height: `${(w.rect[3] / pg.height) * 100}%`,
+                      };
+                      return ann ? (
+                        <mark
+                          key={i}
+                          className={`pdf-w hl hl-${ann.color ?? "accent"} ${ann.kind === "note" ? "hl-note" : ""} ${selectedAnn === ann.id ? "hl-sel" : ""}`}
+                          title={ann.note ?? "Highlight"}
+                          style={style}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedAnn(ann.id);
+                            setTab("notes");
+                          }}
+                        >
+                          {w.text}
+                        </mark>
+                      ) : (
+                        <span key={i} className="pdf-w" style={style}>
+                          {w.text}
+                        </span>
+                      );
+                    })}
+                  </span>
+                  <footer className="src-page-num">{pg.page}</footer>
+                </article>
+              );
+            })}
+          {!layout &&
+            pages.map((pg, pi) => (
             <article className="src-page" data-testid="source-page" data-page={pi + 1} key={pi}>
               <header className="src-page-head">
                 <span className="src-page-title">{source.title}</span>

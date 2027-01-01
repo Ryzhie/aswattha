@@ -821,3 +821,13 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 .src-page .reader-para span { white-space: pre-wrap; }
 .src-page .hl { color: #1a1712; }
 .src-page-num { margin-top: 24px; text-align: center; font: 500 11px/1 var(--font-mono); color: rgba(26, 23, 18, .48); }
+
+/* W52 — PDF page geometry: words placed by their own rects on a page sheet */
+.src-pdf-page { position: relative; width: min(100%, 620px); aspect-ratio: var(--ar, 612 / 792); container-type: inline-size; padding: 0; overflow: hidden; }
+.src-pdf-words { position: absolute; inset: 0; display: block; }
+.pdf-w {
+  position: absolute; display: inline-flex; align-items: center; white-space: pre;
+  font: 400 1.74cqw/1 var(--font-serif); color: #1a1712; letter-spacing: 0;
+}
+.pdf-w.hl { border-radius: 2px; }
+.src-pdf-page .src-page-num { position: absolute; left: 0; right: 0; bottom: 2.6cqw; margin: 0; }
