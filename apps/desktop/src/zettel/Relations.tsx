@@ -537,11 +537,6 @@ export function Relations({
             <Icon name="plus" size={12} />
             <span>Relate this stream</span>
           </button>
-          {!hasAny && (
-            <span className="rel-quiet-hint">
-              or write “<em>contradicts [[Note]]</em>”
-            </span>
-          )}
         </>
       )}
 

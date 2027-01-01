@@ -126,7 +126,7 @@ export function TagsPanel({ filter }: { filter: string }) {
       {!error && counts !== null && list.length === 0 && (
         <div className="sb-empty">
           {counts.length === 0
-            ? "No tags yet. Add one with + Tag on a stream, or type #tag in its text."
+            ? "No tags yet."
             : `No tags match “${filter.trim()}”.`}
         </div>
       )}

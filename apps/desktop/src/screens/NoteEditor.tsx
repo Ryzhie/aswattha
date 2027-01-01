@@ -169,7 +169,7 @@ function NoteRail({
             <div className="rail-section">
               <h4>Links out</h4>
               {links.length === 0 ? (
-                <div className="rail-empty">No links yet. Type [[ to connect a note.</div>
+                <div className="rail-empty">No links yet.</div>
               ) : (
                 links.map((l, i) => {
                   const target = (l.to_id ? app.notes.find((n) => n.id === l.to_id) : null) ?? resolveInNotes(l.target, app.notes);
