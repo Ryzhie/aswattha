@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   publish_site: DEFAULT_PUBLISH_SITE,
   publish_token: "",
   gemini_api_key: "",
+  bond_semantic_weight: 0.3,
   default_visibility: "unlisted",
   auto_publish: false,
   recovery_saved_at_ms: null,
@@ -65,6 +66,7 @@ export function normalizeSettings(input: Partial<AppSettings> | null | undefined
   merged.publish_site = normalizeSite(merged.publish_site ?? "");
   merged.publish_token = (merged.publish_token ?? "").trim();
   merged.gemini_api_key = (merged.gemini_api_key ?? "").trim();
+  merged.bond_semantic_weight = Math.min(1, Math.max(0, Number(merged.bond_semantic_weight ?? 0.3)));
   merged.github_repo = (merged.github_repo ?? "").trim();
   merged.github_branch = (merged.github_branch ?? "").trim() || "main";
   return merged;

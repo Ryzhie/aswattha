@@ -976,6 +976,13 @@ function demoInferKind(text: string): InferredKind {
 }
 
 export function createDemoBackend(): Backend {
+  // W55 — demo-vault stand-in for the local semantic engine (the real one
+  // runs in Rust): the states of the Settings pane are simulated so the pane
+  // can be exercised in a browser preview.
+  let demoInstalled = false;
+  let demoEmbedded = 0;
+  let demoGeminiCalls = 0;
+  let demoGeminiCache = 0;
   let notes = makeVault();
   let counter = 9000;
   const nextId = (prefix: string) => `${prefix}_d${String(counter++).padStart(5, "0")}`;
@@ -2786,6 +2793,71 @@ export function createDemoBackend(): Backend {
     },
     async search(query: string, limit?: number) {
       return search(query, limit);
+    },
+    async semanticStatus() {
+      const total = notes.length;
+      return {
+        model: "all-MiniLM-L6-v2-int8",
+        model_dir: "~/.local/share/aswattha/models/all-MiniLM-L6-v2-int8",
+        installed: demoInstalled,
+        dim: 384,
+        notes: total,
+        embedded: demoEmbedded,
+        pending: Math.max(0, total - demoEmbedded),
+      };
+    },
+    async semanticInstall() {
+      demoInstalled = true;
+      demoEmbedded = 0;
+      return {
+        model: "all-MiniLM-L6-v2-int8",
+        model_dir: "~/.local/share/aswattha/models/all-MiniLM-L6-v2-int8",
+        installed: true,
+        dim: 384,
+        notes: notes.length,
+        embedded: 0,
+        pending: notes.length,
+      };
+    },
+    async semanticVectorise(limit = 0) {
+      const step = limit > 0 ? limit : 64;
+      const before = demoEmbedded;
+      demoEmbedded = Math.min(notes.length, demoEmbedded + step);
+      return { embedded: demoEmbedded - before, remaining: notes.length - demoEmbedded, notes: notes.length, ms: 14 };
+    },
+    async semanticSearch(query: string, limit = 20) {
+      return search(query, limit);
+    },
+    async semanticTagSuggestions() {
+      const byTag = new Map<string, string[]>();
+      for (const n of notes) {
+        for (const t of n.tags) {
+          if (!byTag.has(t)) byTag.set(t, []);
+          byTag.get(t)!.push(n.id);
+        }
+      }
+      return [...byTag.entries()]
+        .filter(([, ids]) => ids.length >= 2)
+        .slice(0, 6)
+        .map(([tag, ids]) => ({ tag, note_ids: ids, terms: [tag], score: 0.82 }));
+    },
+    async geminiStatus() {
+      return { configured: true, model: "gemini-2.5-flash", calls_today: demoGeminiCalls, cached: demoGeminiCache };
+    },
+    async geminiSuggestTags(noteId: string) {
+      const n = notes.find((x) => x.id === noteId);
+      const words = (n?.title ?? "note")
+        .toLowerCase()
+        .replace(/[^a-z0-9 ]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length > 3)
+        .slice(0, 2);
+      demoGeminiCalls += 1;
+      demoGeminiCache += 1;
+      return { note_id: noteId, tags: words.length ? words : ["idea"], source: "cache", sent_chars: 0 };
+    },
+    async setBondWeight(weight: number) {
+      return Math.min(1, Math.max(0, weight));
     },
     async graph() {
       return graph();

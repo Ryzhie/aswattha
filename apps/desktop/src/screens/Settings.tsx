@@ -248,6 +248,7 @@ export function Settings() {
   const [pubSite, setPubSite] = useState(siteDisplay(settings.publish_site));
   const [pubToken, setPubToken] = useState(settings.publish_token);
   const [gemKey, setGemKey] = useState(settings.gemini_api_key);
+  const [bondWeight, setBondWeight] = useState<number>(settings.bond_semantic_weight ?? 0.3);
   const [gemStatus, setGemStatus] = useState<GeminiStatus | null>(null);
   const [semStatus, setSemStatus] = useState<SemanticStatus | null>(null);
   const [semBusy, setSemBusy] = useState<"" | "install" | "embed" | "cluster">("");
@@ -435,6 +436,22 @@ export function Settings() {
       void app.refreshAll();
     },
     [notes, app],
+  );
+
+  useEffect(() => {
+    setBondWeight(settings.bond_semantic_weight ?? 0.3);
+  }, [settings.bond_semantic_weight]);
+
+  const commitBondWeight = useCallback(
+    (next: number) => {
+      const w = Math.min(1, Math.max(0, Math.round(next * 100) / 100));
+      if (Math.abs(w - settings.bond_semantic_weight) < 0.001) return;
+      void updateSettings({ bond_semantic_weight: w }).then(() => {
+        void app.backend.setBondWeight?.(w).catch(() => undefined);
+        app.toast(`Meaning in bonds · ${Math.round(w * 100)}%`, "ok");
+      });
+    },
+    [settings.bond_semantic_weight, updateSettings, app],
   );
 
   const rebuild = async () => {
@@ -1576,6 +1593,37 @@ export function Settings() {
                     )}
                   </>
                 )}
+              </div>
+
+              <div className="s-card" data-testid="bond-weight-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">How much meaning counts in the Gardener</div>
+                    <div className="sd">
+                      How strongly the local model’s sense of similarity weighs on “similar” bonds behind the graph. 0% is
+                      wording only; 30% is the default.
+                    </div>
+                  </div>
+                  <div className="sc">
+                    <input
+                      type="range"
+                      className="s-range"
+                      data-testid="bond-weight"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={bondWeight}
+                      aria-label="Semantic weight in bonds"
+                      onChange={(e) => setBondWeight(Number(e.target.value))}
+                      onPointerUp={(e) => commitBondWeight(Number((e.target as HTMLInputElement).value))}
+                      onKeyUp={(e) => commitBondWeight(Number((e.target as HTMLInputElement).value))}
+                      onBlur={(e) => commitBondWeight(Number((e.target as HTMLInputElement).value))}
+                    />
+                    <span className="s-range-val" data-testid="bond-weight-val">
+                      {Math.round(bondWeight * 100)}%
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <div className="s-card" data-testid="gemini-card">

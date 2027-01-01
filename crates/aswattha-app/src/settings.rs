@@ -56,6 +56,8 @@ pub struct AppSettings {
     pub auto_publish: bool,
     // Optional cloud tier (W55) — Gemini, used only on an explicit action
     pub gemini_api_key: String,
+    // W55 — weight of the semantic cosine in the Gardener bond blend (0..1)
+    pub bond_semantic_weight: f32,
     // Bookkeeping (display only; never used for merge order)
     pub recovery_saved_at_ms: Option<i64>,
     pub last_sync_ms: Option<i64>,
@@ -89,6 +91,7 @@ impl Default for AppSettings {
             publish_site: DEFAULT_PUBLISH_SITE.into(),
             publish_token: String::new(),
             gemini_api_key: String::new(),
+            bond_semantic_weight: 0.30,
             default_visibility: "unlisted".into(),
             auto_publish: false,
             recovery_saved_at_ms: None,
@@ -136,6 +139,7 @@ impl AppSettings {
         self.publish_site = normalize_site(&self.publish_site);
         self.publish_token = self.publish_token.trim().to_string();
         self.gemini_api_key = self.gemini_api_key.trim().to_string();
+        self.bond_semantic_weight = self.bond_semantic_weight.clamp(0.0, 1.0);
         self.github_repo = self.github_repo.trim().to_string();
         let branch = self.github_branch.trim().to_string();
         self.github_branch = if branch.is_empty() {

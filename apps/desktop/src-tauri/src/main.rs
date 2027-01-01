@@ -671,6 +671,11 @@ async fn semantic_tag_suggestions(
 }
 
 #[tauri::command]
+async fn bond_weight_set(state: State<'_, AppState>, weight: f64) -> Result<f64, String> {
+    state.set_bond_semantic_weight(weight).map_err(err)
+}
+
+#[tauri::command]
 async fn gemini_status(
     state: State<'_, AppState>,
     prefs: State<'_, PrefsState>,
@@ -1839,6 +1844,7 @@ fn main() {
             semantic_vectorise,
             semantic_search,
             semantic_tag_suggestions,
+            bond_weight_set,
             gemini_status,
             gemini_suggest_tags,
             graph,

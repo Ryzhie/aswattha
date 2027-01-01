@@ -155,6 +155,9 @@ pub struct BondConfig {
     /// Require at least this many shared content tokens (unless a shared
     /// phrase or a rare term carries the pair).
     pub min_shared_tokens: usize,
+    /// W55 — weight of the semantic (MiniLM) cosine in the similarity blend,
+    /// 0.0..=1.0. Modest by default; 0 keeps the lexical Gardener only.
+    pub semantic_weight: f64,
 }
 
 impl Default for BondConfig {
@@ -165,6 +168,7 @@ impl Default for BondConfig {
             min_confidence: 0.26,
             max_bonds_per_block: 8,
             min_shared_tokens: 2,
+            semantic_weight: 0.30,
         }
     }
 }
@@ -716,13 +720,31 @@ pub fn detect_bonds(
     local: Option<&LocalEmbeddingProvider>,
     config: &BondConfig,
 ) -> Vec<Bond> {
+    detect_bonds_with_semantic(docs, local, None, config)
+}
+
+/// W55 — the Gardener with the local semantic engine in the blend. `semantic`
+/// holds one dense vector per doc (from `SemanticEngine::embed`), aligned with
+/// `docs`. The semantic cosine replaces TF-IDF in the blend by
+/// `config.semantic_weight` (modest by default); everything else — shared
+/// tokens, phrases, thresholds — is unchanged.
+pub fn detect_bonds_with_semantic(
+    docs: &[BondDoc],
+    local: Option<&LocalEmbeddingProvider>,
+    semantic: Option<&[Vec<f32>]>,
+    config: &BondConfig,
+) -> Vec<Bond> {
     if docs.len() < 2 {
         return Vec::new();
     }
     let tfidf = TfIdfProvider::new();
     let tfidf_vecs = tfidf.embed_corpus(docs);
     let local_vecs = local.filter(|l| l.available()).map(|l| l.embed_corpus(docs));
-    let provider_name = if local_vecs.is_some() {
+    let semantic = semantic.filter(|v| v.len() == docs.len());
+    let weight = config.semantic_weight.clamp(0.0, 1.0);
+    let provider_name = if semantic.is_some() {
+        "tfidf+semantic"
+    } else if local_vecs.is_some() {
         "tfidf+local-embeddings"
     } else {
         "tfidf"
@@ -799,9 +821,16 @@ pub fn detect_bonds(
             .as_ref()
             .map(|v| v[i].cosine(&v[j]))
             .filter(|s| *s > 0.0);
-        let cosine = match emb_sim {
-            Some(e) => 0.5 * tfidf_cosine + 0.5 * e,
-            None => tfidf_cosine,
+        let semantic_sim = semantic
+            .and_then(|v| match (v.get(i), v.get(j)) {
+                (Some(a), Some(b)) => Some(crate::semantic::cosine(a, b) as f64),
+                _ => None,
+            })
+            .filter(|s| *s > 0.0);
+        let cosine = match (semantic_sim, emb_sim) {
+            (Some(s), _) => (1.0 - weight) * tfidf_cosine + weight * s,
+            (None, Some(e)) => 0.5 * tfidf_cosine + 0.5 * e,
+            (None, None) => tfidf_cosine,
         };
         // Shared tokens with IDF; rare-term boost.
         let mut shared_terms: Vec<SharedTerm> = set_a
@@ -887,7 +916,7 @@ pub fn detect_bonds(
             tfidf_cosine,
             jaccard,
             phrase_overlap,
-            emb_sim,
+            semantic_sim.or(emb_sim),
         );
         let id = bond_id(&from_doc.block_id, &to_doc.block_id);
         candidates.push(Bond {
@@ -905,7 +934,7 @@ pub fn detect_bonds(
                 tfidf_cosine: round4(tfidf_cosine),
                 jaccard: round4(jaccard),
                 phrase_overlap: round4(phrase_overlap),
-                embedding_similarity: emb_sim.map(round4),
+                embedding_similarity: semantic_sim.or(emb_sim).map(round4),
                 provider: provider_name.to_string(),
                 explanation,
             },
@@ -1467,6 +1496,38 @@ impl Vault {
         } else {
             "tfidf"
         };
+        self.finish_bonds(&docs, bonds, provider, pairs_evaluated)
+    }
+
+    /// W55 — bonds with the local semantic engine in the blend: each block's
+    /// MiniLM vector joins the TF-IDF cosine at `config.semantic_weight`.
+    /// Falls back to the lexical Gardener when the model is not installed.
+    pub fn recompute_bonds_semantic(&mut self, config: &BondConfig) -> Result<BondReport> {
+        let docs = load_bond_docs(&self.index.conn)?;
+        let pairs_evaluated = candidate_pairs(&docs);
+        let local = LocalEmbeddingProvider::discover(Some(self.root()));
+        let semantic = self.semantic_block_vectors(&docs);
+        let bonds = detect_bonds_with_semantic(&docs, local.as_ref(), semantic.as_deref(), config);
+        let provider = if semantic.is_some() {
+            "tfidf+semantic"
+        } else if local.as_ref().map(|l| l.available()).unwrap_or(false) {
+            "tfidf+local-embeddings"
+        } else {
+            "tfidf"
+        };
+        let report = self.finish_bonds(&docs, bonds, provider, pairs_evaluated)?;
+        self.index
+            .set_meta("bonds_weight", &format!("{:.3}", config.semantic_weight.clamp(0.0, 1.0)))?;
+        Ok(report)
+    }
+
+    fn finish_bonds(
+        &mut self,
+        docs: &[BondDoc],
+        bonds: Vec<Bond>,
+        provider: &str,
+        pairs_evaluated: usize,
+    ) -> Result<BondReport> {
         let fp = fingerprint(&self.index.conn)?;
         store_bonds(&mut self.index.conn, &bonds, provider, &fp)?;
         let created = self.block_created_map()?;
@@ -1489,15 +1550,68 @@ impl Vault {
         })
     }
 
-    /// Ensure the stored bonds match the current block texts.
+    /// One MiniLM vector per block doc, aligned with `docs`; `None` when the
+    /// model is not installed (the lexical path then runs unchanged).
+    fn semantic_block_vectors(&mut self, docs: &[BondDoc]) -> Option<Vec<Vec<f32>>> {
+        if docs.is_empty() {
+            return None;
+        }
+        let engine = self.semantic_engine()?;
+        let mut out: Vec<Vec<f32>> = Vec::with_capacity(docs.len());
+        for chunk in docs.chunks(16) {
+            let texts: Vec<String> = chunk.iter().map(|d| d.text.clone()).collect();
+            match engine.embed(&texts) {
+                Ok(v) => out.extend(v),
+                Err(_) => return None,
+            }
+        }
+        Some(out)
+    }
+
+    /// Weight of the semantic cosine in the bond blend (0.0–1.0, default 0.30).
+    pub fn bond_semantic_weight(&self) -> f64 {
+        self.index
+            .get_meta("bonds_semantic_weight")
+            .ok()
+            .flatten()
+            .and_then(|s| s.parse::<f64>().ok())
+            .map(|w| w.clamp(0.0, 1.0))
+            .unwrap_or_else(|| BondConfig::default().semantic_weight)
+    }
+
+    /// Set the blend weight (the Settings slider calls this). The next
+    /// `ensure_bonds` recomputes because the stored weight differs.
+    pub fn set_bond_semantic_weight(&mut self, weight: f64) -> Result<()> {
+        let w = weight.clamp(0.0, 1.0);
+        self.index
+            .set_meta("bonds_semantic_weight", &format!("{w:.3}"))?;
+        Ok(())
+    }
+
+    /// Ensure the stored bonds match the current block texts and weight.
     pub(crate) fn ensure_bonds(&mut self) -> Result<()> {
         let fp = fingerprint(&self.index.conn)?;
         let stored_fp = self.index.get_meta("bonds_fingerprint")?;
         let built = self.index.get_meta("bonds_built")?;
-        if built.as_deref() == Some("1") && stored_fp.as_deref() == Some(fp.as_str()) {
+        let weight = self.bond_semantic_weight();
+        let weight_txt = format!("{weight:.3}");
+        let stored_weight = self.index.get_meta("bonds_weight")?;
+        if built.as_deref() == Some("1")
+            && stored_fp.as_deref() == Some(fp.as_str())
+            && stored_weight.as_deref() == Some(weight_txt.as_str())
+        {
             return Ok(());
         }
-        self.recompute_bonds()?;
+        let config = BondConfig {
+            semantic_weight: weight,
+            ..BondConfig::default()
+        };
+        if weight > 0.0 {
+            self.recompute_bonds_semantic(&config)?;
+        } else {
+            self.recompute_bonds_with(&config, None)?;
+        }
+        self.index.set_meta("bonds_weight", &weight_txt)?;
         Ok(())
     }
 

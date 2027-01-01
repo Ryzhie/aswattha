@@ -33,6 +33,7 @@ export interface AppSettings {
   publish_site: string;
   publish_token: string;
   gemini_api_key: string;
+  bond_semantic_weight: number;
   default_visibility: Visibility;
   auto_publish: boolean;
   recovery_saved_at_ms: number | null;

@@ -108,6 +108,18 @@ fn eng(e: impl std::fmt::Display) -> AswatthaError {
     AswatthaError::Other(format!("semantic engine: {e}"))
 }
 
+/// ONNX Runtime allows one environment per process; keep ours for good.
+fn ort_env() -> Result<&'static environment::Environment> {
+    static ENV: std::sync::OnceLock<environment::Environment> = std::sync::OnceLock::new();
+    if let Some(env) = ENV.get() {
+        return Ok(env);
+    }
+    let built = environment::init().build().map_err(eng)?;
+    let _ = ENV.set(built);
+    ENV.get()
+        .ok_or_else(|| AswatthaError::Other("semantic engine: environment unavailable".into()))
+}
+
 impl SemanticEngine {
     pub fn load(dir: &Path) -> Result<Self> {
         let tok_path = tokenizer_file(dir);
@@ -122,8 +134,8 @@ impl SemanticEngine {
             strategy: PaddingStrategy::BatchLongest,
             ..Default::default()
         }));
-        let env = environment::init().build().map_err(eng)?;
-        let session = Session::builder(&env)
+        let env = ort_env()?;
+        let session = Session::builder(env)
             .map_err(eng)?
             .commit_from_file(model_file(dir))
             .map_err(eng)?;

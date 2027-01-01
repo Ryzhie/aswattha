@@ -148,6 +148,7 @@ function createTauriBackend(): Backend {
     semanticTagSuggestions: () => call<TagSuggestion[]>("semantic_tag_suggestions"),
     geminiStatus: () => call<GeminiStatus>("gemini_status"),
     geminiSuggestTags: (noteId: string) => call<GeminiTags>("gemini_suggest_tags", { noteId }),
+    setBondWeight: (weight: number) => call<number>("bond_weight_set", { weight }),
     graph: () => call<Graph>("graph"),
     history: (id: string) => call<HistoryView>("note_history", { query: id }),
     versionSave: (id: string, label?: string) => call<NoteMoment>("version_save", { query: id, label: label ?? null }),

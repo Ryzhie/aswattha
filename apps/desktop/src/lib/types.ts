@@ -604,6 +604,8 @@ export interface Backend {
   /** W55 — optional cloud tier (Gemini), desktop only, explicit actions only. */
   geminiStatus?(): Promise<GeminiStatus>;
   geminiSuggestTags?(noteId: string): Promise<GeminiTags>;
+  /** W55 — weight of the semantic cosine in the Gardener bond blend (0..1). */
+  setBondWeight?(weight: number): Promise<number>;
   graph(): Promise<Graph>;
   history(id: string): Promise<HistoryView>;
   versionSave(id: string, label?: string): Promise<NoteMoment>;

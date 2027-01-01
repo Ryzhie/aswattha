@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use aswattha_core::semantic::cosine;
-use aswattha_core::{NewNote, Vault, VaultOptions};
+use aswattha_core::{BondConfig, NewNote, Vault, VaultOptions};
 
 struct TestVault {
     _dir: TempDir,
@@ -175,4 +175,42 @@ fn hybrid_search_stays_lexical_without_a_model() {
     assert!(hit.iter().any(|h| h.title == "Nodes and antinodes"));
     assert!(vault.semantic_search("anything", 5).unwrap().is_empty());
     assert!(vault.semantic_vectorise(0).is_err());
+}
+
+#[test]
+fn gardener_blend_lifts_semantically_related_blocks() {
+    if !aswattha_core::model_present() {
+        eprintln!("semantic model not installed — skipping gardener blend test");
+        return;
+    }
+    let tv = TestVault::new();
+    let mut vault = tv.open();
+    note(
+        &mut vault,
+        "By parts",
+        "Integration by parts reverses the product rule: integrate one part and differentiate the other.",
+        &[],
+    );
+    note(
+        &mut vault,
+        "Product rule",
+        "The product rule tells you how to differentiate a product of two functions.",
+        &[],
+    );
+    let cfg = BondConfig::default();
+    let report = vault.recompute_bonds_semantic(&cfg).unwrap();
+    assert_eq!(report.provider, "tfidf+semantic");
+    let bonds = vault.bonds().unwrap();
+    assert!(!bonds.is_empty(), "the blend should still find the shared-term bond");
+    assert!(bonds.iter().any(|b| b.evidence.embedding_similarity.is_some()));
+
+    // Weight 0 turns the semantic component off: the Gardener is lexical again.
+    vault.set_bond_semantic_weight(0.0).unwrap();
+    let bonds = vault.bonds().unwrap();
+    assert!(bonds.iter().all(|b| b.evidence.embedding_similarity.is_none()));
+
+    // Back to the modest default.
+    vault.set_bond_semantic_weight(0.30).unwrap();
+    let bonds = vault.bonds().unwrap();
+    assert!(bonds.iter().any(|b| b.evidence.embedding_similarity.is_some()));
 }

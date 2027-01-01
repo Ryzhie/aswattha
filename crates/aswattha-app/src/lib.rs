@@ -398,6 +398,14 @@ impl AppState {
         self.with_vault(|v| Ok(v.semantic_tag_suggestions()?))
     }
 
+    /// W55 — weight of the semantic cosine in the Gardener bond blend.
+    pub fn set_bond_semantic_weight(&self, weight: f64) -> AppResult<f64> {
+        self.with_vault(|v| {
+            v.set_bond_semantic_weight(weight)?;
+            Ok(v.bond_semantic_weight())
+        })
+    }
+
     /// Optional cloud tier — status only; nothing is sent by asking.
     pub fn gemini_status(&self, store: &SettingsStore) -> AppResult<gemini::GeminiStatus> {
         let settings = store.snapshot();
