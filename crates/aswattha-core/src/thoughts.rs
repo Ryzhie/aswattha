@@ -115,7 +115,7 @@ fn title_from(text: &str) -> String {
         }
         out.push_str(w);
     }
-    let out = out.trim_end_matches(|c: char| c == ',' || c == ';' || c == ':' || c == '.');
+    let out = out.trim_end_matches([',', ';', ':', '.']);
     if out.is_empty() {
         "Untitled stream".to_string()
     } else {

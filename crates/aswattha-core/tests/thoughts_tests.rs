@@ -81,7 +81,7 @@ fn section_from_selection_groups_thoughts_and_projects_a_heading() {
     assert_eq!(ids.len(), 4);
 
     let tree = v
-        .section_create(&id, Some("Middle ideas"), None, &ids[1..3].to_vec())
+        .section_create(&id, Some("Middle ideas"), None, &ids[1..3])
         .unwrap();
     assert_eq!(tree.sections.len(), 1);
     assert_eq!(tree.sections[0].name, "Middle ideas");
@@ -117,11 +117,11 @@ fn assigning_a_thought_moves_it_between_sections() {
     );
     let ids = tree_block_ids(&mut v, &id);
     let tree = v
-        .section_create(&id, Some("Part one"), None, &ids[0..1].to_vec())
+        .section_create(&id, Some("Part one"), None, &ids[0..1])
         .unwrap();
     let one = tree.sections[0].id.clone();
     let tree = v
-        .section_create(&id, Some("Part two"), None, &ids[2..3].to_vec())
+        .section_create(&id, Some("Part two"), None, &ids[2..3])
         .unwrap();
     assert_eq!(tree.sections.len(), 2);
     let two = tree
@@ -183,7 +183,7 @@ fn library_sees_every_thought_with_stream_kind_section_and_links() {
     );
     note(&mut v, "Second stream", "~ A half-formed idea about light.", &[]);
     let ids = tree_block_ids(&mut v, &id);
-    v.section_create(&id, Some("Openings"), None, &ids[0..1].to_vec())
+    v.section_create(&id, Some("Openings"), None, &ids[0..1])
         .unwrap();
 
     let library = v.thought_library().unwrap();
@@ -242,7 +242,7 @@ fn promoting_a_thought_creates_a_stream_and_keeps_the_link_back() {
 
     // Folding a thought into another stream appends it with its link back.
     let into = note(&mut v, "Garden", "A place for grown thoughts.", &[]);
-    v.promote_into(&id, &ids[1..2].to_vec(), &into).unwrap();
+    v.promote_into(&id, &ids[1..2], &into).unwrap();
     let garden = v.read_note(&into).unwrap();
     let garden_texts: Vec<String> = garden.blocks.iter().map(|b| b.text.clone()).collect();
     assert!(garden_texts.iter().any(|t| t.contains("A beginning implies a cause.")));
