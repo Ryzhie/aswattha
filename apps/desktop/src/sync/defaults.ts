@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   accent: "indigo",
   glass: "regular",
   font_size: 100,
-  grain: true,
+  grain: false,
   reduced_motion: false,
   serif_face: false,
   editor_mode: "stream",

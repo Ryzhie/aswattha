@@ -75,7 +75,7 @@ impl Default for AppSettings {
             accent: "indigo".into(),
             glass: "regular".into(),
             font_size: 100,
-            grain: true,
+            grain: false,
             reduced_motion: false,
             serif_face: false,
             editor_mode: "stream".into(),
