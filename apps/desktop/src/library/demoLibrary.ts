@@ -39,6 +39,7 @@ import type {
   NewAnnotation,
   NewSource,
   NoteSummary,
+  PageImage,
   PdfPageLayout,
   PdfWordBox,
   QuoteToNoteInput,
@@ -110,6 +111,7 @@ type LibraryMethods = Pick<
   | "sourceResolveAnnotation"
   | "sourceDeleteAnnotation"
   | "sourcePdfLayout"
+  | "sourceImage"
   | "sourcePdfRects"
   | "sourceTranscript"
   | "sourceSaveTranscript"
@@ -179,6 +181,7 @@ export function emptyLibraryBackend(): LibraryMethods {
     sourceResolveAnnotation: async () => fail(),
     sourceDeleteAnnotation: async () => false,
     sourcePdfLayout: async () => [],
+    sourceImage: async () => null,
     sourcePdfRects: async () => [],
     sourceTranscript: async () => null,
     sourceSaveTranscript: async () => fail(),
@@ -2012,6 +2015,18 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       }
       if (words.length) pages.push({ page, width: PW, height: PH, words });
       return pages;
+    },
+
+    async sourceImage(id: string): Promise<PageImage | null> {
+      const rec = findRecord(id);
+      if (rec.source.kind !== "paper") return null;
+      // W52 — demo plate: the real app serves the stored image bytes; here a
+      // drawn figure stands in so the plate surface is verifiable headless.
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#f3eee2"/><g stroke="#1a1712" fill="none" stroke-width="2"><circle cx="320" cy="220" r="120"/><circle cx="320" cy="220" r="70"/><path d="M40 220 H600"/><path d="M320 40 V360"/></g><text x="320" y="380" text-anchor="middle" font-family="Georgia, serif" font-size="16" fill="#1a1712">FIGURE 3 — a wave crossing the medium</text></svg>`;
+      const bytes = new TextEncoder().encode(svg);
+      let bin = "";
+      for (const b of bytes) bin += String.fromCharCode(b);
+      return { mime: "image/svg+xml", data_base64: btoa(bin) };
     },
 
     async sourcePdfRects() {

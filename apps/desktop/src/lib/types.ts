@@ -680,6 +680,8 @@ export interface Backend {
   sourceResolveAnnotation(input: ResolveAnnotationInput): Promise<Annotation>;
   sourceDeleteAnnotation(input: AnnotationRef): Promise<boolean>;
   sourcePdfLayout(id: string): Promise<PdfPageLayout[]>;
+  /** W52 — the source's original image (a plate) as bytes the reader shows directly. */
+  sourceImage(id: string): Promise<PageImage | null>;
   sourcePdfRects(input: SourceRectInput): Promise<[number, number, number, number][]>;
   sourceTranscript(id: string): Promise<Transcript | null>;
   sourceSaveTranscript(input: TranscriptInput): Promise<Transcript>;

@@ -281,6 +281,7 @@ function createTauriBackend(): Backend {
       call<Annotation>("source_resolve_annotation", { input }),
     sourceDeleteAnnotation: (input: AnnotationRef) => call<boolean>("source_delete_annotation", { input }),
     sourcePdfLayout: (id: string) => call<PdfPageLayout[]>("source_pdf_layout", { id }),
+    sourceImage: (id) => call<PageImage | null>("source_image", { id }),
     sourcePdfRects: (input: SourceRectInput) =>
       call<[number, number, number, number][]>("source_pdf_rects", { input }),
     sourceTranscript: (id: string) => call<Transcript | null>("source_transcript", { id }),

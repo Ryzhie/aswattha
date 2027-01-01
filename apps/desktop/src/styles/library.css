@@ -831,6 +831,21 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 .pdf-w.hl { border-radius: 2px; }
 .src-pdf-page .src-page-num { position: absolute; left: 0; right: 0; bottom: 2.6cqw; margin: 0; }
 
+/* W52 — a plate sheet: the source's own image, drawn as a figure on paper */
+.src-plate {
+  width: min(100%, 640px); margin: 0; padding: 22px 22px 18px; border-radius: 5px;
+  background: #f3eee2; box-shadow: 0 1px 0 rgba(255, 255, 255, .05), 0 18px 42px rgba(0, 0, 0, .38);
+}
+.src-plate-img { display: block; width: 100%; height: auto; border-radius: 3px; background: #fbf8f1; }
+.src-plate-cap {
+  display: flex; align-items: baseline; gap: 10px; margin-top: 14px;
+  padding-top: 10px; border-top: 1px solid rgba(26, 23, 18, .16);
+  font: 600 10.5px/1 var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: rgba(26, 23, 18, .52);
+}
+.src-plate-mark { flex: none; color: #1a1712; }
+.src-plate-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-plate-author { flex: none; margin-left: auto; }
+
 /* W52 — source reader header progress control inside the shared ReaderShell */
 .src-progress { display: flex; align-items: center; gap: 8px; }
 .src-progress input[type="range"] { width: 96px; }

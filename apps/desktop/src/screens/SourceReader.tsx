@@ -6,7 +6,7 @@ import { GrowthChart, MasteryRing, errorText, fmtAgo, fmtNum, kindMeta, pct, REA
 import { Icon } from "../lib/icons";
 import { ReaderShell } from "../components/reader/ReaderShell";
 import { HighlightToolbar, type HighlightColorOption } from "../components/reader/HighlightToolbar";
-import type { Annotation, MirrorTerm, PdfPageLayout, ReadingState, SourceDNA, Transcript } from "../lib/types";
+import type { Annotation, MirrorTerm, PageImage, PdfPageLayout, ReadingState, SourceDNA, Transcript } from "../lib/types";
 import { useApp } from "../state/store";
 import { decoratePlain, useLexiconHighlight } from "../editor/lexiconDeco";
 
@@ -144,6 +144,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<PdfPageLayout[] | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [plate, setPlate] = useState<PageImage | null>(null);
   const [chapter, setChapter] = useState(0);
   const mainRef = useRef<HTMLElement | null>(null);
 
@@ -213,6 +214,24 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       })
       .catch(() => {
         if (alive) setTranscript(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sourceId, app.backend]);
+
+  // W52 — a source that *is* an image (a plate, a figure page) shows as the
+  // picture it was, not as extracted text.
+  useEffect(() => {
+    let alive = true;
+    setPlate(null);
+    void app.backend
+      .sourceImage(sourceId)
+      .then((img) => {
+        if (alive) setPlate(img && img.data_base64 ? img : null);
+      })
+      .catch(() => {
+        if (alive) setPlate(null);
       });
     return () => {
       alive = false;
@@ -828,6 +847,21 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       }
     >
         <main className="reader-main" ref={mainRef} onMouseUp={onMainMouseUp} onMouseDown={onMainMouseDown}>
+          {!transcript && plate && (
+            <figure className="src-plate" data-testid="source-plate">
+              <img
+                className="src-plate-img"
+                src={`data:${plate.mime};base64,${plate.data_base64}`}
+                alt={source.title}
+                draggable={false}
+              />
+              <figcaption className="src-plate-cap">
+                <span className="src-plate-mark">Plate</span>
+                <span className="src-plate-title">{source.title}</span>
+                {source.author && <span className="src-plate-author">{source.author}</span>}
+              </figcaption>
+            </figure>
+          )}
           {!transcript &&
             layout &&
             layout.map((pg) => {

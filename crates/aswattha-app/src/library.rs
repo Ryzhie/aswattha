@@ -4,6 +4,7 @@
 use std::process::Command;
 
 use aswattha_core::formats::{self, PdfPageLayout};
+use aswattha_core::library::read::PageImage;
 use aswattha_core::lexicon::GrowthPoint;
 use aswattha_core::model::NoteSummary;
 use aswattha_core::sources::{
@@ -521,6 +522,20 @@ impl AppState {
         Ok(formats::find_pdf_rects(&layout, page, quote))
     }
 
+    /// W52 — the source's original image (a plate/figure) as a data payload the
+    /// reader can show as a real picture instead of extracted text.
+    pub fn source_image(&self, id: &str) -> AppResult<Option<PageImage>> {
+        self.with_vault(|v| {
+            let Some(bytes) = v.source_format_bytes(id, SourceFormatKind::Image)? else {
+                return Ok(None);
+            };
+            Ok(Some(PageImage {
+                mime: image_mime_of(&bytes).to_string(),
+                data_base64: aswattha_core::library::base64_encode(&bytes),
+            }))
+        })
+    }
+
     pub fn source_transcript(&self, id: &str) -> AppResult<Option<Transcript>> {
         self.with_vault(|v| Ok(v.source_transcript(id)?))
     }
@@ -600,4 +615,21 @@ pub struct SourceSummaryLite {
     pub title: String,
     pub kind: String,
     pub reading_state: String,
+}
+
+/// Sniff a plate's MIME type from its first bytes (png, jpeg, gif, webp, svg).
+fn image_mime_of(bytes: &[u8]) -> &'static str {
+    if bytes.len() >= 8 && bytes[..8] == [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a] {
+        return "image/png";
+    }
+    if bytes.len() >= 3 && bytes[..3] == [0xff, 0xd8, 0xff] {
+        return "image/jpeg";
+    }
+    if bytes.len() >= 6 && (&bytes[..6] == b"GIF87a" || &bytes[..6] == b"GIF89a") {
+        return "image/gif";
+    }
+    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return "image/webp";
+    }
+    "image/svg+xml"
 }
