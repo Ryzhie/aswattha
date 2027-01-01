@@ -58,6 +58,13 @@ export function focalFor(dist: number, pixel: number): number {
   return pixel / 2 / Math.tan(fovFor(dist, pixel) / 2);
 }
 
+/** Pixel focal of the projection as built by `buildMatrix` (W49): both axes
+ *  scale by T·(h/2), where T = 1/tan(fovFor(w, h)/2). This is the number that
+ *  converts a pixel offset at the target plane into world units. */
+export function pixelFocal(w: number, h: number): number {
+  return Math.max(1, h) / 2 / Math.tan(fovFor(Math.max(1, w), Math.max(1, h)) / 2);
+}
+
 /** `u_focal` for the sprite shaders (`M2e`). */
 export function focalForView(cam: Cam3, w: number, h: number): number {
   if (cam.flat) return flatScale(cam);
@@ -315,16 +322,21 @@ export function easeCamera(cam: Cam3, goal: CamGoal, dtMs: number, instant: bool
   return goal;
 }
 
-/** Pointer drag (`P2e`): orbit, pan (shift/middle/right) or flat pan. */
-export function dragCamera(cam: Cam3, from: Cam3, dx: number, dy: number, pan: boolean): void {
+/** Pointer drag (`P2e`): orbit, pan (shift/middle/right) or flat pan.
+ *  W49 conventions: the camera GRABS the content — orbit drags move the
+ *  scene with the hand (drag right → the tree spins right), pan moves it
+ *  1:1 under the pointer. `panScale` is world-units per pixel for pan
+ *  (pass `dist/focalFor(w,h)` for an exact 1:1 feel; the ZF default is
+ *  dist/900). */
+export function dragCamera(cam: Cam3, from: Cam3, dx: number, dy: number, pan: boolean, panScale?: number): void {
   if (cam.flat) {
-    const o = flatScale(cam);
+    const o = panScale ?? flatScale(cam);
     cam.tx = from.tx - dx / o;
     cam.tz = from.tz - dy / o;
     return;
   }
   if (pan) {
-    const o = from.dist / 900;
+    const o = panScale ?? from.dist / 900;
     const a = Math.cos(from.yaw);
     const s = Math.sin(from.yaw);
     cam.tx = from.tx - dx * a * o;
@@ -332,13 +344,60 @@ export function dragCamera(cam: Cam3, from: Cam3, dx: number, dy: number, pan: b
     cam.ty = from.ty + dy * o;
     return;
   }
-  cam.yaw = from.yaw + dx * 0.005;
-  cam.pitch = clamp(from.pitch + dy * 0.004, -PITCH_LIMIT, PITCH_LIMIT);
+  // Orbit: content follows the hand. yaw+ moves the eye around the target so
+  // the scene slides left, so a right-drag decreases yaw (and a down-drag
+  // increases the screen-space-down spin by decreasing pitch).
+  cam.yaw = from.yaw - dx * 0.005;
+  cam.pitch = clamp(from.pitch - dy * 0.004, -PITCH_LIMIT, PITCH_LIMIT);
 }
 
 /** Wheel / pinch zoom (`Mee`). */
 export function zoomCamera(cam: Cam3, factor: number, maxDist: number): void {
   cam.dist = clamp(cam.dist * factor, ZOOM_MIN, Math.max(120, maxDist));
+}
+
+/** Wheel / pinch zoom anchored at the pointer (W49): the world point under
+ *  `px, py` stays under it while `factor` scales the distance. `factor` is
+ *  the new-dist / old-dist multiplier. */
+export function zoomAtPointer(cam: Cam3, px: number, py: number, w: number, h: number, factor: number, maxDist: number): void {
+  const next = clamp(cam.dist * factor, ZOOM_MIN, Math.max(120, maxDist));
+  const k = next / Math.max(1, cam.dist);
+  if (cam.flat) {
+    const N = flatScale(cam);
+    cam.tx += ((px - w / 2) * (1 - k)) / N;
+    cam.tz += ((h / 2 - py) * (k - 1)) / N;
+  } else {
+    // Keep the plane through the target pinned: shift the target along the
+    // screen right/up world axes by the pointer's offset, scaled by (1 − k).
+    const dist = Math.max(1, cam.dist);
+    const focal = pixelFocal(w, h);
+    const cp = Math.cos(cam.pitch);
+    // forward = target − eye, unit
+    const fx = -cp * Math.sin(cam.yaw);
+    const fy = Math.sin(cam.pitch);
+    const fz = -cp * Math.cos(cam.yaw);
+    // screen right (unit): (-fz, 0, fx)
+    let rx = -fz;
+    let rz = fx;
+    const rl = Math.hypot(rx, rz) || 1;
+    rx /= rl;
+    rz /= rl;
+    // screen up (unit): (-rz·fy, rz·fx − rx·fz, rx·fy)
+    let ux = -rz * fy;
+    let uy = rz * fx - rx * fz;
+    let uz = rx * fy;
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    ux /= ul;
+    uy /= ul;
+    uz /= ul;
+    const ax = (px - w / 2) * dist / focal;
+    const ay = (h / 2 - py) * dist / focal;
+    const g = 1 - k;
+    cam.tx += (rx * ax + ux * ay) * g;
+    cam.ty += uy * ay * g;
+    cam.tz += (rz * ax + uz * ay) * g;
+  }
+  cam.dist = next;
 }
 
 /** Idle spin: ZF adds dt_ms * 5e-5 to yaw while the 20 s spin window is open. */

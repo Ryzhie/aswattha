@@ -256,13 +256,13 @@ describe("ZF camera", () => {
     expect(c2.dist).toBe(1000);
   });
 
-  it("matches ZF drag, pan, zoom and idle-spin constants", () => {
+  it("matches ZF drag, pan, zoom and idle-spin constants (W49: orbit signs invert — the camera grabs the content; pan/zoom constants keep ZF parity)", () => {
     const cam = defaultCamera();
     const from = { ...cam };
     dragCamera(cam, from, 100, 0, false);
-    expect(cam.yaw).toBeCloseTo(from.yaw + 0.5, 12);
+    expect(cam.yaw).toBeCloseTo(from.yaw - 0.5, 12);
     dragCamera(cam, from, 0, 10_000, false);
-    expect(cam.pitch).toBe(1.45);
+    expect(cam.pitch).toBe(-1.45);
     const pan = { ...from };
     dragCamera(pan, from, 100, 50, true);
     expect(pan.tx).toBeCloseTo(from.tx - 100 * Math.cos(from.yaw) * (from.dist / 900), 9);

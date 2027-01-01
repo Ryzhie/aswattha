@@ -13,12 +13,14 @@ import {
   defaultCamera,
   dragCamera,
   easeCamera,
+  pixelFocal,
   frameCamera,
   frameTree,
   layoutRadius,
   maxDistFor,
   projectPoint,
   spinCamera,
+  zoomAtPointer,
   zoomCamera,
   type Cam3,
   type CamGoal,
@@ -831,7 +833,11 @@ export class GraphRenderer {
       const pts = [...this.pointers.values()];
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
       this.camera.dist = this.pinch.dist;
-      zoomCamera(this.camera, this.pinch.d / d, maxDistFor(this.scene?.n ?? 100));
+      // W49: pinch zooms around the midpoint of the two touches.
+      const r = this.stage.getBoundingClientRect();
+      const mx = (pts[0].x + pts[1].x) / 2 - r.left;
+      const my = (pts[0].y + pts[1].y) / 2 - r.top;
+      zoomAtPointer(this.camera, mx, my, this.width, this.height, this.pinch.d / d, maxDistFor(this.scene?.n ?? 100));
       this.callbacks.onCameraMove?.();
       this.requestRender();
       return;
@@ -841,7 +847,10 @@ export class GraphRenderer {
       const dy = ev.clientY - this.drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) this.drag.moved = true;
       if (this.drag.moved) {
-        dragCamera(this.camera, this.drag.from, dx, dy, this.drag.pan);
+        // W49: pan moves content 1:1 under the pointer (world-units per pixel
+        // from the drag-start camera; flat mode keeps its own 1:1 scale).
+        const o = this.drag.pan && !this.camera.flat ? this.drag.from.dist / pixelFocal(Math.max(1, this.width), Math.max(1, this.height)) : undefined;
+        dragCamera(this.camera, this.drag.from, dx, dy, this.drag.pan, o);
         this.stage.classList.add("graph-dragging");
         if (this.hover !== null) this.setHoverInternal(null);
         this.callbacks.onCameraMove?.();
@@ -903,7 +912,9 @@ export class GraphRenderer {
     this.goal = null;
     this.spinUntil = 0;
     const d = ev.deltaMode === 1 ? ev.deltaY * 18 : ev.deltaY;
-    zoomCamera(this.camera, Math.exp(clamp(d, -400, 400) * 0.0012), maxDistFor(this.scene?.n ?? 100));
+    // W49: zoom toward the cursor — the point under it stays under it.
+    const r = this.stage.getBoundingClientRect();
+    zoomAtPointer(this.camera, ev.clientX - r.left, ev.clientY - r.top, this.width, this.height, Math.exp(clamp(d, -400, 400) * 0.0012), maxDistFor(this.scene?.n ?? 100));
     if (this.hover !== null) this.setHoverInternal(null);
     this.callbacks.onCameraMove?.();
     this.requestRender();
