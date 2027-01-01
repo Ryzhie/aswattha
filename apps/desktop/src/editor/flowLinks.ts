@@ -21,7 +21,7 @@ export interface FlowKindDef {
 
 /** Order is the picker scan order (W34 §4.1). */
 export const FLOW_KINDS: FlowKindDef[] = [
-  { kind: "opposes", verb: "opposes", passive: "opposed by", glyph: "◆", hue: "rose", hint: "a counterpoint to that block" },
+  { kind: "opposes", verb: "opposes", passive: "opposed by", glyph: "◆", hue: "rose", hint: "a counterpoint to that note" },
   { kind: "questions", verb: "questions", passive: "questioned by", glyph: "?", hue: "violet", hint: "raises a doubt about it" },
   { kind: "supports", verb: "supports", passive: "supported by", glyph: "✚", hue: "green", hint: "is evidence for it" },
   { kind: "defines", verb: "defines", passive: "defined by", glyph: "≡", hue: "sky", hint: "pins the term it uses" },
@@ -75,20 +75,20 @@ export function inferFlowKind(source: FlowBlockFace, target: FlowBlockFace): Flo
   const sourceKind = source.kind ?? "";
   const targetKind = target.kind ?? "";
 
-  if (!s) return { kind: "supports", confidence: 0.4, reason: "the source block has no text yet" };
+  if (!s) return { kind: "supports", confidence: 0.4, reason: "the source note has no text yet" };
 
   // A stored/sigil kind on the source block is the strongest cue.
   if (sourceKind === "question" || s.endsWith("?")) {
     return { kind: "questions", confidence: 0.92, reason: "it ends with “?”" };
   }
   if (sourceKind === "contrast") {
-    return { kind: "opposes", confidence: 0.8, reason: "it is a contrast block" };
+    return { kind: "opposes", confidence: 0.8, reason: "it is a contrast note" };
   }
   if (sourceKind === "evidence") {
-    return { kind: "supports", confidence: 0.86, reason: "it is an evidence block" };
+    return { kind: "supports", confidence: 0.86, reason: "it is an evidence note" };
   }
   if (sourceKind === "definition") {
-    return { kind: "defines", confidence: 0.85, reason: "it is a definition block" };
+    return { kind: "defines", confidence: 0.85, reason: "it is a definition note" };
   }
 
   // Then the sentence cues, in the core's order.

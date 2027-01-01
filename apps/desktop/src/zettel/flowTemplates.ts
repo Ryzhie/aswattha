@@ -77,7 +77,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
   },
   {
     id: "literature",
-    name: "Literature note",
+    name: "Literature stream",
     blurb: "A source read closely, restated in your own words, joined to the web.",
     phase: "Process",
     state: "literature",
@@ -110,8 +110,8 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "relation",
         kind: "relation",
         label: "Connection",
-        prompt: "How does it connect to a note you already have?",
-        hint: "Literature notes earn their place by joining the web.",
+        prompt: "How does it connect to a stream you already have?",
+        hint: "Literature streams earn their place by joining the web.",
         relationKinds: ["supports", "contrasts", "extends", "questions", "prerequisite-of", "exemplifies"],
       },
     ],
@@ -134,7 +134,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
   },
   {
     id: "permanent",
-    name: "Concept note",
+    name: "Concept stream",
     blurb: "A kernel you would defend, defined one level down, anchored and linked.",
     phase: "Develop",
     state: "permanent",
@@ -174,7 +174,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "relation",
         kind: "relation",
         label: "Relation",
-        prompt: "Link it to the web — a permanent note needs at least one typed relation.",
+        prompt: "Link it to the web — a permanent stream needs at least one typed relation.",
         required: true,
         relationKinds: ["supports", "prerequisite-of", "used-by", "generalises", "special-case-of", "contrasts", "extends", "exemplifies"],
       },
@@ -281,7 +281,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         kind: "textarea",
         label: "The question",
         prompt: "Ask it plainly.",
-        placeholder: "What would make me notice that a note has gone stale?",
+        placeholder: "What would make me notice that a stream has gone stale?",
         required: true,
       },
       {
@@ -289,7 +289,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         kind: "textarea",
         label: "Why it matters",
         prompt: "What changes if you answer it?",
-        placeholder: "I keep re-reading notes I have already absorbed.",
+        placeholder: "I keep re-reading streams I have already absorbed.",
       },
       {
         id: "answer",
@@ -302,7 +302,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "relation",
         kind: "relation",
         label: "Relation",
-        prompt: "Which note does it question?",
+        prompt: "Which stream does it question?",
         relationKinds: ["questions", "contrasts", "extends"],
       },
     ],
@@ -383,9 +383,9 @@ export function buildFlowPreview(
     .filter((s) => s.required && !isStepAnswered(s, answers))
     .map((s) => s.label);
   const warnings: string[] = [];
-  if (!cleanTitle) warnings.push("Add a title before creating the note.");
+  if (!cleanTitle) warnings.push("Add a title before creating the stream.");
   if (cleanTitle && notes.some((n) => n.title.toLowerCase() === cleanTitle.toLowerCase())) {
-    warnings.push(`A note titled “${cleanTitle}” already exists — a new note will be created alongside it.`);
+    warnings.push(`A stream titled “${cleanTitle}” already exists — a new stream will be created alongside it.`);
   }
   const slug = slugifyTitle(cleanTitle || "untitled");
   let pathHint = `notes/${slug}.md`;
@@ -393,16 +393,16 @@ export function buildFlowPreview(
     pathHint = `notes/${slug}-${n}.md`;
   }
   const whatChanges: string[] = [];
-  whatChanges.push(cleanTitle ? `Creates note “${cleanTitle}” at ${pathHint}` : "No note will be created until it has a title.");
+  whatChanges.push(cleanTitle ? `Creates stream “${cleanTitle}” at ${pathHint}` : "No stream will be created until it has a title.");
   whatChanges.push(`State: ${template.state}`);
   whatChanges.push(
     built.blocks.length === 0
-      ? "No body blocks yet."
-      : `Writes ${built.blocks.length} block${built.blocks.length === 1 ? "" : "s"} to the body`,
+      ? "No body notes yet."
+      : `Writes ${built.blocks.length} note${built.blocks.length === 1 ? "" : "s"} to the body`,
   );
   if (built.tags.length) whatChanges.push(`Adds tags: ${built.tags.map((t) => `#${t}`).join(" ")}`);
   for (const r of resolvedRelations) {
-    whatChanges.push(`Adds relation: ${r.kind} → “${r.targetTitle}”${r.targetId ? "" : " (no matching note yet)"}`);
+    whatChanges.push(`Adds relation: ${r.kind} → “${r.targetTitle}”${r.targetId ? "" : " (no matching stream yet)"}`);
   }
   const extraKeys = Object.keys(built.extra);
   if (extraKeys.length) whatChanges.push(`Sets frontmatter: ${extraKeys.join(", ")}`);

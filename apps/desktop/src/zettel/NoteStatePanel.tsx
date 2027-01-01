@@ -323,8 +323,8 @@ export function RelationsEditor({
             notes={candidates}
             value={target}
             onChange={(v) => setTarget(v)}
-            placeholder="Search a note to link…"
-            ariaLabel="Target note"
+            placeholder="Search a stream to link…"
+            ariaLabel="Target stream"
             testId="rel-target-picker"
             autoFocus
           />

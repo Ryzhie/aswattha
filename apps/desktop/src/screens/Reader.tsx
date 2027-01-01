@@ -80,7 +80,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
         </div>
         <h1 className="zt-h1">Read over notes</h1>
         <p className="zt-sub">
-          Read any note as a book. Five ways through, up to {MAX_CHAPTERS} chapters, each with a role. Reading is read-only — it never
+          Read any stream as a book. Five ways through, up to {MAX_CHAPTERS} chapters, each with a role. Reading is read-only — it never
           writes into your notes.
         </p>
 
@@ -129,8 +129,8 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
         <section className="zt-section">
           <div className="zt-section-title">Read from here</div>
           <div className="zt-pick-row">
-            <select value={seedId} onChange={(e) => setSeedId(e.target.value)} aria-label="Choose a note to read">
-              <option value="">Choose a note…</option>
+            <select value={seedId} onChange={(e) => setSeedId(e.target.value)} aria-label="Choose a stream to read">
+              <option value="">Choose a stream…</option>
               {notes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.title}
@@ -139,7 +139,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
             </select>
           </div>
           <p className="zt-form-hint">
-            Pick a note and its five ways through open straight away: Around this note · Argument (typed supports and contradicts) ·
+            Pick a stream and its five ways through open straight away: Around this stream · Argument (typed supports and contradicts) ·
             Story of an idea (working dates) · Essentials (hubs) · Region (its graph region).
           </p>
         </section>
@@ -159,7 +159,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
               setChapterIndex(0);
             }}
           >
-            ← All notes
+            ← All streams
           </button>
           <span className="zt-draft-state">Reading is read-only · resume kept locally</span>
           <button className="pill-ghost" onClick={exitReading}>
@@ -272,7 +272,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
           </span>
           {chapterNote && (
             <button className="zt-text-btn" onClick={() => app.setNoteMode(chapterNote.id, "stream")}>
-              Open note ↗
+              Open stream ↗
             </button>
           )}
         </div>

@@ -183,7 +183,7 @@ describe("openNoteOnBoard", () => {
     const res = await openNoteOnBoard(host, "n_spec");
     expect(res).toBeNull();
     expect(opened).toEqual([]);
-    expect(toasts[0]?.[0]).toContain("Could not open the note on a board");
+    expect(toasts[0]?.[0]).toContain("Could not open the stream on a board");
     expect(getBoardFocus()).toBeNull();
   });
 });

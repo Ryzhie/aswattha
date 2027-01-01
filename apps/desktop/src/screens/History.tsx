@@ -385,7 +385,7 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
       source = { from: selected.momentId, fromLabel: nm ? noteMomentTitle(nm) : "then" };
     }
     if (!source) {
-      app.toast("Pick a whole-note version to diff against now first", "info");
+      app.toast("Pick a whole-stream version to diff against now first", "info");
       return;
     }
     setSavingDiff(true);
@@ -438,7 +438,7 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
         <div className="hist-head">
           <div>
             <button type="button" className="crumb hist-back" onClick={() => app.setNoteMode(noteId, "stream")}>
-              <b>← {read?.note.title ?? "note"}</b>
+              <b>← {read?.note.title ?? "stream"}</b>
             </button>
             <div className="micro hist-micro">History · Variorum</div>
             <h1>How this idea changed</h1>
@@ -548,7 +548,7 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
                         onClick={() => void forkSelected()}
                       >
                         <Icon name="branch" size={11} />
-                        {selected?.kind === "note-moment" ? "Fork copy" : "Fork note"}
+                        {selected?.kind === "note-moment" ? "Fork copy" : "Fork stream"}
                       </button>
                       {selected && selected.kind === "note-moment" && (
                         <button
@@ -558,7 +558,7 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
                           disabled={savingDiff}
                           onClick={() => void saveDiff()}
                         >
-                          {savingDiff ? "Saving…" : "Save diff as note"}
+                          {savingDiff ? "Saving…" : "Save diff as stream"}
                         </button>
                       )}
                       <button

@@ -100,7 +100,7 @@ function PaletteImpl() {
         const st = note ? noteState(note) : "permanent";
         out.push({
           id: `hit:${h.note_id}`,
-          group: "Notes",
+          group: "Streams",
           label: h.title,
           sub: h.path.replace(/^notes\//, ""),
           dot: STATE_COLOR[st],
@@ -120,7 +120,7 @@ function PaletteImpl() {
       { id: "s:cultivate", label: "Cultivate", icon: "sprout", run: () => app.openSurface("cultivate") },
       { id: "s:practice", label: "Practice", icon: "loop", run: () => app.openSurface("practice") },
       { id: "s:wizard", label: "Guided flow wizard", icon: "spark", run: () => app.openSurface("wizard") },
-      { id: "s:reader", label: "Reader — ways through notes", icon: "frame", run: () => app.openSurface("reader") },
+      { id: "s:reader", label: "Reader — ways through streams", icon: "frame", run: () => app.openSurface("reader") },
     ];
     for (const s of surfaces) {
       if (tokens.length && !matches(s.label, tokens)) continue;
@@ -144,7 +144,7 @@ function PaletteImpl() {
       ...splitActions,
       ...(app.canGoBack ? [{ id: "a:back", label: "Go back", icon: "arrowLeft", keys: ["Alt", "←"], run: app.goBack }] : []),
       ...(app.canGoForward ? [{ id: "a:forward", label: "Go forward", icon: "arrowRight", keys: ["Alt", "→"], run: app.goForward }] : []),
-      { id: "a:new", label: "New note", icon: "plus", keys: ["N"], run: () => void app.newNote() },
+      { id: "a:new", label: "New stream", icon: "plus", keys: ["N"], run: () => void app.newNote() },
       {
         id: "a:capture",
         label: "Capture a field sheet",
@@ -164,7 +164,7 @@ function PaletteImpl() {
             const id = app.focusedTab.noteId;
             window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: id }));
           } else {
-            app.toast("Open a note first to save a version");
+            app.toast("Open a stream first to save a version");
           }
         },
       },
@@ -176,7 +176,7 @@ function PaletteImpl() {
         run: () => {
           const noteId = app.focusedTab.kind === "note" ? app.focusedTab.noteId : app.recentNoteIds[0];
           if (noteId) app.openHistory(noteId);
-          else app.toast("Open a note first to see its history");
+          else app.toast("Open a stream first to see its history");
         },
       },
       {
@@ -295,7 +295,7 @@ function PaletteImpl() {
           <input
             ref={inputRef}
             type="text"
-            placeholder="Type a command or search notes…"
+            placeholder="Type a command or search streams…"
             autoComplete="off"
             spellCheck={false}
             value={query}

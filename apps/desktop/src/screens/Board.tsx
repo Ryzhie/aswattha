@@ -89,7 +89,7 @@ type SaveState = "idle" | "saving" | "saved" | "error";
 
 const TOOLS: { id: Tool; label: string; key: string; icon: BoardIconName }[] = [
   { id: "select", label: "Select", key: "V", icon: "select" },
-  { id: "note", label: "Note card", key: "N", icon: "note" },
+  { id: "note", label: "Stream card", key: "N", icon: "note" },
   { id: "text", label: "Text card", key: "T", icon: "text" },
   { id: "image", label: "Image card", key: "I", icon: "image" },
   { id: "link", label: "Link card", key: "L", icon: "link" },
@@ -101,7 +101,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: BoardIconName }[] = [
 
 const TOOL_HINTS: Record<Tool, string> = {
   select: "",
-  note: "Note tool · click the board to place a card",
+  note: "Stream tool · click the board to place a card",
   text: "Text tool · click the board to place a card",
   image: "Image tool · click the board to place an image",
   link: "Link tool · click the board to place a link",
@@ -870,10 +870,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           const n = notes.find((x) => x.id === id);
           updates[id] = {
             noteId: id,
-            title: n?.title ?? "Missing note",
+            title: n?.title ?? "Missing stream",
             folder: n ? folderOf(n.path) || "notes" : "notes",
             state: n ? noteState(n) : "archived",
-            excerpt: "This note is not in the vault.",
+            excerpt: "This stream is not in the vault.",
             body: "",
             words: 0,
             backlinks: 0,
@@ -949,7 +949,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     (noteId: string) => {
       const nd = noteDataRef.current[noteId];
       if (nd?.missing) {
-        toast("This note is not in the vault — the card points at a missing note", "error");
+        toast("This stream is not in the vault — the card points at a missing stream", "error");
         return;
       }
       openNote(noteId);
@@ -1066,7 +1066,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         upsertNote(created);
         placeNoteCard(created.id, world);
       } catch (e) {
-        toast(`Could not create a note: ${String(e)}`, "error");
+        toast(`Could not create a stream: ${String(e)}`, "error");
       }
     },
     [backend, placeNoteCard, toast, upsertNote],
@@ -2368,7 +2368,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         <div key={item.id} {...common}>
           <div className="bc-top">
             <i style={{ background: nd ? STATE_COLOR[nd.state] : "var(--faint)" }} />
-            <span>{nd ? `${nd.folder} · ${STATE_LABEL[nd.state]}` : "Note"}</span>
+            <span>{nd ? `${nd.folder} · ${STATE_LABEL[nd.state]}` : "Stream"}</span>
             <button
               className="bc-open"
               data-no-drag
@@ -2377,14 +2377,14 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 e.stopPropagation();
                 openCardNote(item.payload.noteId);
               }}
-              title="Open note (Enter)"
-              aria-label="Open note"
+              title="Open stream (Enter)"
+              aria-label="Open stream"
             >
               <BoardIcon name="open" size={11} />
             </button>
           </div>
-          <div className="bc-title">{nd?.title ?? fallbackTitle ?? "Note"}</div>
-          <div className="bc-text">{nd ? nd.excerpt || "Empty note" : "…"}</div>
+          <div className="bc-title">{nd?.title ?? fallbackTitle ?? "Stream"}</div>
+          <div className="bc-text">{nd ? nd.excerpt || "Empty stream" : "…"}</div>
           <div className="bc-meta">
             {nd ? (
               <>
@@ -2475,7 +2475,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
             </button>
           </div>
           <div className="bc-title">{target ? target.title : "Missing board"}</div>
-          <div className="bc-meta">{target ? (target.id === boardId ? "this board" : `${target.item_count} blocks`) : "This board is not in the vault"}</div>
+          <div className="bc-meta">{target ? (target.id === boardId ? "this board" : `${target.item_count} notes`) : "This board is not in the vault"}</div>
         </div>
       );
     }
@@ -2796,7 +2796,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
               <kbd>scroll</kbd> zoom
             </span>
             <span>
-              <kbd>double-click</kbd> open note
+              <kbd>double-click</kbd> open stream
             </span>
             <span>
               <kbd>F</kbd> fit
@@ -2807,9 +2807,9 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
 
       {isEmpty && (
         <div className="board-empty" data-board-ui>
-          <p>An empty board. Drop a note here, or start with a frame.</p>
+          <p>An empty board. Drop a stream here, or start with a frame.</p>
           <button className="pill-ink" onClick={() => chooseTool("note")}>
-            Add note
+            Add stream
           </button>
         </div>
       )}
@@ -2868,17 +2868,17 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 }
               }}
             >
-              <div className="bp-title">Note card</div>
+              <div className="bp-title">Stream card</div>
               <input
                 value={noteQuery}
-                placeholder="Search notes…"
+                placeholder="Search streams…"
                 autoFocus
                 data-testid="note-picker-input"
-                aria-label="Search notes"
+                aria-label="Search streams"
                 onChange={(e) => setNoteQuery(e.target.value)}
               />
-              <div className="bp-notes" role="listbox" aria-label="Notes">
-                {noteChoices.length === 0 && <div className="bp-empty">No note matches “{noteQuery}”. Make a new one below.</div>}
+              <div className="bp-notes" role="listbox" aria-label="Streams">
+                {noteChoices.length === 0 && <div className="bp-empty">No stream matches “{noteQuery}”. Make a new one below.</div>}
                 {noteChoices.map((c) => (
                   <button
                     key={c.id}
@@ -2911,7 +2911,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                     void placeNewNoteCard(world);
                   }}
                 >
-                  New note card
+                  New stream card
                 </button>
               </div>
             </form>

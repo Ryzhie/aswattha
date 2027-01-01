@@ -292,7 +292,7 @@ export function SourcesLibrary({ active }: { active: boolean }) {
                     <span className="src-progress-fill" style={{ width: `${Math.round(s.progress * 100)}%` }} />
                   </div>
                   <div className="src-card-foot">
-                    <div className="src-mirror" title="Key phrases from this source that already appear in your own notes">
+                    <div className="src-mirror" title="Key phrases from this source that already appear in your own streams">
                       <span className={`src-mirror-val ${s.coverage >= 0.5 ? "high" : s.coverage > 0 ? "mid" : ""}`}>{pct(s.coverage)}</span>
                       <span className="src-mirror-label">mirrored</span>
                     </div>
@@ -333,7 +333,7 @@ export function SourcesLibrary({ active }: { active: boolean }) {
                           {c.facsimile && <span className="cap-row-fac">facsimile</span>}
                         </div>
                         <div className="cap-row-meta">
-                          {blocks.length} blocks
+                          {blocks.length} notes
                           {c.status === "committed" && c.blocks_added ? ` · ${c.blocks_added} written` : ""} · {Math.round(c.confidence)}% confidence ·{" "}
                           {fmtAgo(c.created_at)}
                         </div>
@@ -567,7 +567,7 @@ function AddSourceModal({
               rows={8}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Paste the essay, chapter, lecture transcript or paper text. Paragraphs become blocks; headings become sections."
+              placeholder="Paste the essay, chapter, lecture transcript or paper text. Paragraphs become notes; headings become sections."
             />
           </label>
         ) : (

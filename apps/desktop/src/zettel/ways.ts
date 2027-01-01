@@ -77,7 +77,7 @@ export function computeWays(
 
   // 1. Around this note — the seed, its links, its backlinks, one hop out.
   {
-    const chapters: Chapter[] = [chapter(seed, "Thesis", "the note you started from")];
+    const chapters: Chapter[] = [chapter(seed, "Thesis", "the stream you started from")];
     seen.clear();
     seen.add(seed.id);
     const push = (note: NoteSummary | null | undefined, role: ChapterRole, reason: string) => {
@@ -95,11 +95,11 @@ export function computeWays(
       const kind = relByTarget.get(target?.id ?? "");
       const support = kind && ["supports", "grounds", "derives", "prerequisite-of", "exemplifies"].includes(kind);
       const counter = kind && ["contrasts", "contradicts", "questions"].includes(kind);
-      push(target, support ? "Support" : counter ? "Counterpoint" : "Context", kind ? `typed relation: ${kind}` : "links out from this note");
+      push(target, support ? "Support" : counter ? "Counterpoint" : "Context", kind ? `typed relation: ${kind}` : "links out from this stream");
     }
     for (const b of seedRead?.backlinks ?? []) {
       const target = byId.get(b.from_id);
-      push(target, "Support", "links to this note");
+      push(target, "Support", "links to this stream");
     }
     const firstHop = chapters.slice(1).map((c) => c.noteId);
     for (const id of firstHop) {
@@ -110,7 +110,7 @@ export function computeWays(
     }
     const around: WayThrough = {
       id: "around",
-      name: "Around this note",
+      name: "Around this stream",
       blurb: "The seed, what it points at, what points back, one hop out.",
       shape: shapeOf(chapters, "neighbours first"),
       chapters,
@@ -149,9 +149,9 @@ export function computeWays(
                   : "Context";
             const note = byId.get(target.id);
             if (!note) continue;
-            if (role === "Support") support.push(chapter(note, "Support", `this note ${r.kind} it`));
-            else if (role === "Counterpoint") counter.push(chapter(note, "Counterpoint", `this note ${r.kind} it`));
-            else context.push(chapter(note, "Context", `this note ${r.kind} it`));
+            if (role === "Support") support.push(chapter(note, "Support", `this stream ${r.kind} it`));
+            else if (role === "Counterpoint") counter.push(chapter(note, "Counterpoint", `this stream ${r.kind} it`));
+            else context.push(chapter(note, "Context", `this stream ${r.kind} it`));
           } else if (target.id === seed.id) {
             neighbours.add(id);
             const note = byId.get(id);
@@ -162,9 +162,9 @@ export function computeWays(
                 : ["contrasts", "contradicts", "questions"].includes(r.kind)
                   ? "Counterpoint"
                   : "Context";
-            if (role === "Support") support.push(chapter(note, "Support", `it ${r.kind} this note`));
-            else if (role === "Counterpoint") counter.push(chapter(note, "Counterpoint", `it ${r.kind} this note`));
-            else context.push(chapter(note, "Context", `it ${r.kind} this note`));
+            if (role === "Support") support.push(chapter(note, "Support", `it ${r.kind} this stream`));
+            else if (role === "Counterpoint") counter.push(chapter(note, "Counterpoint", `it ${r.kind} this stream`));
+            else context.push(chapter(note, "Context", `it ${r.kind} this stream`));
           }
         }
       }
@@ -219,17 +219,17 @@ export function computeWays(
         if (note.id === seed.id) {
           chapters.push(chapter(note, "Thesis", "where you are reading from"));
         } else if (note.updated_ms <= seed.updated_ms) {
-          chapters.push(chapter(note, "Context", "worked before this note"));
+          chapters.push(chapter(note, "Context", "worked before this stream"));
         } else if (idx === ordered.length - 1 && ordered.length >= 3) {
           chapters.push(chapter(note, "Synthesis", "the most recent working of the idea"));
         } else {
-          chapters.push(chapter(note, "Support", "worked after this note"));
+          chapters.push(chapter(note, "Support", "worked after this stream"));
         }
       });
       out.push({
         id: "story",
         name: "Story of an idea",
-        blurb: "The connected notes in the order you worked on them.",
+        blurb: "The connected streams in the order you worked on them.",
         shape: shapeOf(chapters, "by working dates"),
         chapters,
       });
@@ -244,7 +244,7 @@ export function computeWays(
           const db = degreeOf(b.id);
           return db - da || b.updated_ms - a.updated_ms;
         });
-      const chapters: Chapter[] = [chapter(seed, "Thesis", "the note you started from")];
+      const chapters: Chapter[] = [chapter(seed, "Thesis", "the stream you started from")];
       const seenIds = new Set<string>([seed.id]);
       for (const note of ranked) {
         if (chapters.length >= MAX_CHAPTERS) break;
@@ -258,7 +258,7 @@ export function computeWays(
       out.push({
         id: "essentials",
         name: "Essentials",
-        blurb: "Hubs only — the notes the vault is built around.",
+        blurb: "Hubs only — the streams the vault is built around.",
         shape: shapeOf(chapters, "most connected first"),
         chapters,
       });
@@ -270,7 +270,7 @@ export function computeWays(
       const inRegion = notes
         .filter((n) => folderOf(n.path) === folder && (n.note_type ?? "") !== "archived")
         .sort((a, b) => degreeOf(b.id) - degreeOf(a.id) || a.title.localeCompare(b.title));
-      const chapters: Chapter[] = [chapter(seed, "Thesis", "the note you started from")];
+      const chapters: Chapter[] = [chapter(seed, "Thesis", "the stream you started from")];
       const seenIds = new Set<string>([seed.id]);
       for (const note of inRegion) {
         if (chapters.length >= MAX_CHAPTERS) break;
@@ -292,8 +292,8 @@ export function computeWays(
       out.push({
         id: "region",
         name: "Region",
-        blurb: "The graph region around this note — its neighbours in the same folder.",
-        shape: shapeOf(chapters, folder ? `region: ${folder}` : "region: notes"),
+        blurb: "The graph region around this stream — its neighbours in the same folder.",
+        shape: shapeOf(chapters, folder ? `region: ${folder}` : "region: streams"),
         chapters,
       });
     }

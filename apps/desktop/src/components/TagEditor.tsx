@@ -220,7 +220,7 @@ export function NoteTags({
       app.toast(
         res.source === "cache"
           ? `Gemini (cached) · ${res.tags.map((t) => `#${t}`).join(" ")}`
-          : `Gemini read this note · ${res.tags.map((t) => `#${t}`).join(" ")}`,
+          : `Gemini read this stream · ${res.tags.map((t) => `#${t}`).join(" ")}`,
         "ok",
       );
     } catch (e) {
@@ -268,7 +268,7 @@ export function NoteTags({
         window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: {} }));
         void loadVaultTags();
         app.toast(
-          `Renamed #${from} → #${to} · ${res.notes_changed} ${res.notes_changed === 1 ? "note" : "notes"}`,
+          `Renamed #${from} → #${to} · ${res.notes_changed} ${res.notes_changed === 1 ? "stream" : "streams"}`,
           "ok",
           {
             label: "Undo",
@@ -380,7 +380,7 @@ export function NoteTags({
           className={`tag tag-derived ${menu?.tag === tag && menu.derived ? "open" : ""}`}
           key={`inline:${tag}`}
           data-testid={`tag-chip-inline-${tag}`}
-          title={`#${tag} comes from the note text — type #${tag} in the body, edit the text to remove it`}
+          title={`#${tag} comes from the stream text — type #${tag} in the body, edit the text to remove it`}
         >
           <button
             type="button"
@@ -411,7 +411,7 @@ export function NoteTags({
         <span
           className="tag-derived-hint"
           data-testid="tag-inline-hint"
-          title="Inline #hashtags in the note body count as tags — edit the text to remove them"
+          title="Inline #hashtags in the stream body count as tags — edit the text to remove them"
         >
           from the text
         </span>
@@ -503,7 +503,7 @@ export function NoteTags({
         data-testid="tag-ask-gemini"
         disabled={gemBusy}
         onClick={() => void askGemini()}
-        title="Ask Gemini for tags — sends this note’s title and first 4,000 characters to Google with your key"
+        title="Ask Gemini for tags — sends this stream’s title and first 4,000 characters to Google with your key"
       >
         <Icon name="spark" size={11} />
         {gemBusy ? "Asking…" : "Ask Gemini"}

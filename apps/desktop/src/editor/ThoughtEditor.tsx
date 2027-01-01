@@ -1371,14 +1371,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       if (res.status === "note_not_found") {
         const title = target.split("#")[0].trim();
         if (!title) {
-          appRef.current.toast("That block no longer exists", "error");
+          appRef.current.toast("That note no longer exists", "error");
           return;
         }
         const created = await appRef.current.newNote({ title });
         if (created) appRef.current.toast(`Created “${title}”`, "ok");
         return;
       }
-      appRef.current.toast(`That block no longer exists · ${target}`, "error");
+      appRef.current.toast(`That note no longer exists · ${target}`, "error");
       if (res.note_id && res.note_id !== noteIdRef.current) {
         requestBlockFocus(res.note_id, null);
         appRef.current.openNote(res.note_id);
@@ -1422,7 +1422,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     try {
       const views = await appRef.current.backend.thought.splitSentences(noteIdRef.current, block.id);
       await refresh();
-      if (views.length > 1) appRef.current.toast(`Split into ${views.length} sentence blocks`, "ok");
+      if (views.length > 1) appRef.current.toast(`Split into ${views.length} sentence notes`, "ok");
     } catch (e) {
       appRef.current.toast(errText(e), "error");
     }
@@ -1444,7 +1444,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     try {
       await appRef.current.backend.thought.deleteBlock(noteIdRef.current, block.id);
       await refresh();
-      appRef.current.toast("Block deleted · children moved up", "info");
+      appRef.current.toast("Note deleted · children moved up", "info");
     } catch (e) {
       appRef.current.toast(errText(e), "error");
     }
@@ -1515,7 +1515,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         if (!block.parent) {
           const prev = prevSiblingOf(treeRef.current, blockId);
           if (!prev) {
-            appRef.current.toast("A branch needs a previous block to branch from", "info");
+            appRef.current.toast("A branch needs a previous note to branch from", "info");
             return;
           }
           await api.indentBlock(nid, blockId);
@@ -1946,7 +1946,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           data-action="kind"
           data-kind={kind}
           title={`${formOf(kind).label} — ${formOf(kind).hint} · click to change the form`}
-          aria-label={`Block form: ${formOf(kind).label}`}
+          aria-label={`Note form: ${formOf(kind).label}`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.stopPropagation();
@@ -2031,7 +2031,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               type="button"
               className={`ts-ghost ${ghost.inferred ? "inferred" : ""}`}
               data-testid="contrast-ghost"
-              title="The block this opposes — click to go to it"
+              title="The note this opposes — click to go to it"
               onClick={(e) => {
                 e.stopPropagation();
                 focusBlock(ghost.id);
@@ -2072,7 +2072,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           initialSelEnd={edit.selEnd}
           extensions={cmExtensions}
           className="ts-edit"
-          ariaLabel={`Edit block ${shortBlockId(block.id)}`}
+          ariaLabel={`Edit note ${shortBlockId(block.id)}`}
           dataEditBlock={block.id}
           stateCache={stateCacheRef.current}
           onView={(v) => {
@@ -2125,7 +2125,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 extensions={cmExtensions}
                 placeholder={d.mode === "child" ? "Branch a thought… (Tab goes deeper)" : "Write a sentence… (Tab branches)"}
                 className="ts-edit ts-draft-input"
-                ariaLabel="New block"
+                ariaLabel="New note"
                 dataDraftInput
                 stateCache={stateCacheRef.current}
                 cacheable={false}
@@ -2193,7 +2193,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               type="button"
               className={`ts-id ${copiedId === block.id ? "copied" : ""}`}
               data-action="copy-id"
-              title="Copy a link to this block"
+              title="Copy a link to this note"
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -2318,7 +2318,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                       <button
                         type="button"
                         className="ts-thread-body"
-                        title={`${out ? def.verb : def.passive} ${other ? plainPreview(blockBody(other), 80) : "another block"}${l.origin === "inferred" ? " · inferred" : ""}`}
+                        title={`${out ? def.verb : def.passive} ${other ? plainPreview(blockBody(other), 80) : "another note"}${l.origin === "inferred" ? " · inferred" : ""}`}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -2356,8 +2356,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 type="button"
                 className="ts-act"
                 data-action="branch"
-                title="Branch a child block (Tab)"
-                aria-label="Branch a child block"
+                title="Branch a child note (Tab)"
+                aria-label="Branch a child note"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -2404,8 +2404,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                   type="button"
                   className="ts-act"
                   data-action="split-sentences"
-                  title="Split into sentence blocks"
-                  aria-label="Split into sentence blocks"
+                  title="Split into sentence notes"
+                  aria-label="Split into sentence notes"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -2420,8 +2420,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                   type="button"
                   className="ts-act"
                   data-action="sigil"
-                  title="Block form"
-                  aria-label="Block form"
+                  title="Note form"
+                  aria-label="Note form"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -2435,8 +2435,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 type="button"
                 className="ts-act ts-act-danger"
                 data-action="delete"
-                title="Delete block"
-                aria-label="Delete block"
+                title="Delete note"
+                aria-label="Delete note"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -2518,7 +2518,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             <div className="ts-empty">
               <div className="ts-empty-title">A sentence is a block.</div>
               <p>
-                Every block can branch into the thought that follows from it. Write the first one — <kbd>Tab</kbd> branches
+                Every note can branch into the thought that follows from it. Write the first one — <kbd>Tab</kbd> branches
                 deeper, <kbd>Shift</kbd>+<kbd>Tab</kbd> climbs back up.
               </p>
               <button type="button" className="pill-ink" data-action="start-writing" onClick={() => void openDraft("root", null)}>

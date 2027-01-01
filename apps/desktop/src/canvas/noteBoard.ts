@@ -73,11 +73,11 @@ export async function openNoteOnBoard(host: NoteBoardHost, noteId: string): Prom
     await host.openBoard(boardId, boardTitle);
     if (placed.created) {
       const title = host.notes.find((n) => n.id === noteId)?.title;
-      host.toast(title ? `Placed “${title}” on ${boardTitle}` : "Placed the note on the board", "ok");
+      host.toast(title ? `Placed “${title}” on ${boardTitle}` : "Placed the stream on the board", "ok");
     }
     return { boardId, boardTitle, itemId: placed.itemId, created: placed.created };
   } catch (e) {
-    host.toast(`Could not open the note on a board: ${String(e)}`, "error");
+    host.toast(`Could not open the stream on a board: ${String(e)}`, "error");
     return null;
   }
 }

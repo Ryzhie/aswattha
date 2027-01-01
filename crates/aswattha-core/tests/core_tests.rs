@@ -508,11 +508,11 @@ fn structural_operations_project_and_capture_note_moments() {
         .iter()
         .filter_map(|nm| nm.label.as_deref())
         .collect();
-    assert!(labels.contains(&"insert block"), "labels: {labels:?}");
-    assert!(labels.contains(&"reorder blocks"), "labels: {labels:?}");
-    assert!(labels.contains(&"split block"), "labels: {labels:?}");
-    assert!(labels.contains(&"merge blocks"), "labels: {labels:?}");
-    assert!(labels.contains(&"delete block"), "labels: {labels:?}");
+    assert!(labels.contains(&"insert note"), "labels: {labels:?}");
+    assert!(labels.contains(&"reorder notes"), "labels: {labels:?}");
+    assert!(labels.contains(&"split note"), "labels: {labels:?}");
+    assert!(labels.contains(&"merge notes"), "labels: {labels:?}");
+    assert!(labels.contains(&"delete note"), "labels: {labels:?}");
     assert!(history
         .note_moments
         .iter()

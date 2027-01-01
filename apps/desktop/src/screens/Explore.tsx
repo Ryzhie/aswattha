@@ -21,7 +21,7 @@ interface Answer {
 
 type Mode = "all" | "region" | "node" | "ask" | "role" | "tag";
 
-const ROLE_TITLES = ["Trunk & branches — concept notes", "Roots — sources & literature notes", "Leaves — outputs (evergreen, published pieces)"];
+const ROLE_TITLES = ["Trunk & branches — concept streams", "Roots — sources & literature streams", "Leaves — outputs (evergreen, published pieces)"];
 const ROLE_COLOUR_IDS = [ROLE_CONCEPT, ROLE_SOURCE, ROLE_OUTPUT];
 
 export function Explore({ active }: { active: boolean }) {
@@ -370,7 +370,7 @@ export function Explore({ active }: { active: boolean }) {
       setHighlight(set);
       setAnswer({
         eyebrow: `TAG · #${tag}`,
-        title: `${fmt(set.size)} ${set.size === 1 ? "note carries" : "notes carry"} #${tag}.`,
+        title: `${fmt(set.size)} ${set.size === 1 ? "stream carries" : "streams carry"} #${tag}.`,
         sub: "Found by: frontmatter tags and inline #hashtags.",
         meta: `${fmt(set.size)} results · ${ms} ms`,
         samples: samplesFrom(set),
@@ -461,27 +461,27 @@ export function Explore({ active }: { active: boolean }) {
       const copy: Record<string, { eyebrow: string; title: string; sub: string }> = {
         bridge: {
           eyebrow: "ANSWER · BRIDGES",
-          title: `${fmt(count)} ${count === 1 ? "note holds" : "notes hold"} two regions together.`,
+          title: `${fmt(count)} ${count === 1 ? "stream holds" : "streams hold"} two regions together.`,
           sub: "Found by: links that cross a region boundary.",
         },
         orphans: {
           eyebrow: "ANSWER · ORPHANS",
-          title: `${fmt(count)} ${count === 1 ? "note has" : "notes have"} no links yet.`,
+          title: `${fmt(count)} ${count === 1 ? "stream has" : "streams have"} no links yet.`,
           sub: "Found by: no incoming or outgoing links.",
         },
         alone: {
           eyebrow: "ANSWER · ON THEIR OWN",
-          title: `${fmt(count)} ${count === 1 ? "note sits" : "notes sit"} on their own.`,
+          title: `${fmt(count)} ${count === 1 ? "stream sits" : "streams sit"} on their own.`,
           sub: "Found by: no links to another note.",
         },
         fleeting: {
           eyebrow: "ANSWER · FLEETING",
-          title: `${fmt(count)} ${count === 1 ? "note is" : "notes are"} still fleeting.`,
+          title: `${fmt(count)} ${count === 1 ? "stream is" : "streams are"} still fleeting.`,
           sub: "Found by: lifecycle state = fleeting.",
         },
         permanent: {
           eyebrow: "ANSWER · PERMANENT",
-          title: `${fmt(count)} ${count === 1 ? "note is" : "notes are"} permanent.`,
+          title: `${fmt(count)} ${count === 1 ? "stream is" : "streams are"} permanent.`,
           sub: "Found by: lifecycle state = permanent.",
         },
       };
@@ -528,7 +528,7 @@ export function Explore({ active }: { active: boolean }) {
           "text",
           {
             eyebrow: "ANSWER · TEXT",
-            title: `${fmt(hits.length)} ${hits.length === 1 ? "note matches" : "notes match"} “${text}”.`,
+            title: `${fmt(hits.length)} ${hits.length === 1 ? "stream matches" : "streams match"} “${text}”.`,
             sub: "Found by: title, tags and body text.",
             meta: `${fmt(hits.length)} results · ${ms} ms`,
             samples: samplesFrom(set),
@@ -742,7 +742,7 @@ export function Explore({ active }: { active: boolean }) {
       clearIsolation();
       if (!silent) {
         const count = layoutRef.current?.nodes.length ?? 0;
-        toast(`Framed all · ${fmt(count)} notes`);
+        toast(`Framed all · ${fmt(count)} streams`);
       }
     },
     onSpaceTap: () => setPlaying((p) => !p),
@@ -933,8 +933,8 @@ export function Explore({ active }: { active: boolean }) {
               : null;
 
   const regionOfNode = (n: LayoutNode) => {
-    if (!layout || n.region < 0) return "notes";
-    return layout.regions[n.region]?.name ?? "notes";
+    if (!layout || n.region < 0) return "streams";
+    return layout.regions[n.region]?.name ?? "streams";
   };
 
   const onStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -977,9 +977,9 @@ export function Explore({ active }: { active: boolean }) {
       {isEmpty ? (
         <div className="explore-empty">
           <div className="explore-empty-card">
-            <p>Nothing to map yet. Write two notes and link them.</p>
+            <p>Nothing to map yet. Write two streams and link them.</p>
             <button className="pill-ink" onClick={() => void app.newNote()}>
-              New note
+             New stream
             </button>
           </div>
         </div>
@@ -991,7 +991,7 @@ export function Explore({ active }: { active: boolean }) {
               <input
                 ref={askRef}
                 type="text"
-                placeholder='Ask your graph — e.g. "permanent notes without a source"'
+                placeholder='Ask your graph — e.g. "permanent streams without a source"'
                 autoComplete="off"
                 spellCheck={false}
                 value={query}
@@ -1134,10 +1134,10 @@ export function Explore({ active }: { active: boolean }) {
               What joins my regions? <b>{fmt(stats.bridge)}</b>
             </button>
             <button className={`chip ${mode === "ask" && askKind === "orphans" ? "on" : ""}`} onClick={() => runAskKind("orphans")}>
-              Notes nothing links to <b>{fmt(stats.orphans)}</b>
+              Streams nothing links to <b>{fmt(stats.orphans)}</b>
             </button>
             <button className={`chip ${mode === "ask" && askKind === "alone" ? "on" : ""}`} onClick={() => runAskKind("alone")}>
-              Notes on their own <b>{fmt(stats.alone)}</b>
+              Streams on their own <b>{fmt(stats.alone)}</b>
             </button>
           </div>
 
@@ -1180,7 +1180,7 @@ export function Explore({ active }: { active: boolean }) {
                   <>
                     {" "}
                     <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-mono)" }}>
-                      {focusChip.count} {focusChip.count === 1 ? "note" : "notes"}
+                      {focusChip.count} {focusChip.count === 1 ? "stream" : "streams"}
                     </span>
                   </>
                 )}
@@ -1354,7 +1354,7 @@ export function Explore({ active }: { active: boolean }) {
               <div className="knob" style={{ left: `${scrub * 100}%` }} />
             </div>
             <div className="scrub-read">
-              <b>{scrubDate}</b> · {fmt(visibleCount)} notes
+              <b>{scrubDate}</b> · {fmt(visibleCount)} streams
             </div>
           </div>
 

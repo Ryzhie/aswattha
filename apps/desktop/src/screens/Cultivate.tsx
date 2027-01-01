@@ -30,7 +30,7 @@ type MoveId = "advance" | "challenge" | "connect" | "question" | "source";
 const MOVES: { id: MoveId; label: string; glyph: string; blurb: string }[] = [
   { id: "advance", label: "Advance", glyph: "↑", blurb: "Move its state, with the rule that allows it" },
   { id: "challenge", label: "Challenge", glyph: "≠", blurb: "Write your counterpoint before seeing the vault's" },
-  { id: "connect", label: "Connect", glyph: "→", blurb: "Link near notes that are not joined yet" },
+  { id: "connect", label: "Connect", glyph: "→", blurb: "Link near streams that are not joined yet" },
   { id: "question", label: "Question", glyph: "?", blurb: "Keep the question it leaves open" },
   { id: "source", label: "Source", glyph: "§", blurb: "Say where it came from" },
 ];
@@ -137,7 +137,7 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
         </div>
         <h1 className="zt-h1">Cultivate an idea</h1>
         <p className="zt-sub">
-          A guided session on one note with five moves: advance, challenge, connect, question, source. Friction first — you write your
+          A guided session on one stream with five moves: advance, challenge, connect, question, source. Friction first — you write your
           reading before the vault reveals its own. No AI required.
         </p>
 
@@ -167,8 +167,8 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
               value={query}
               onChange={(v) => setQuery(v)}
               onPick={(n) => setNoteId(n.id)}
-              placeholder="Search notes by title, tag or word…"
-              ariaLabel="Choose a note to cultivate"
+              placeholder="Search streams by title, tag or word…"
+              ariaLabel="Choose a stream to cultivate"
               testId="cultivate-note-search"
             />
           </div>
@@ -198,12 +198,12 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
           <h1>{note.title}</h1>
         </div>
         <button className="pill-ghost" onClick={() => app.setNoteMode(note.id, "stream")}>
-          Open note →
+          Open stream →
         </button>
       </div>
 
       <div className="zt-cultivate-idea">
-        <p>{body.trim().split(/\n+/).slice(0, 2).join(" ").slice(0, 260) || "This note has no body yet."}</p>
+        <p>{body.trim().split(/\n+/).slice(0, 2).join(" ").slice(0, 260) || "This stream has no body yet."}</p>
         <div className="zt-cultivate-facts">
           <span>
             <b>{relations.length}</b> typed relation{relations.length === 1 ? "" : "s"}
@@ -285,8 +285,8 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
                 if (thought) {
                   await app.updateThought(thought.id, { about: note.title });
                   await recordJudgement("challenge", `Keep counterpoint as a thought about “${note.title}”`, "accepted", note.id, text);
-                  addLog("challenge", "Counterpoint kept as a thought about this note");
-                  app.toast("Kept in Think · about this note", "ok");
+                  addLog("challenge", "Counterpoint kept as a thought about this stream");
+                  app.toast("Kept in Think · about this stream", "ok");
                 }
               }}
             />
@@ -320,8 +320,8 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
                 if (thought) {
                   await app.updateThought(thought.id, { about: note.title });
                   await recordJudgement("question", `Keep the open question as a thought about “${note.title}”`, "accepted", note.id, text);
-                  addLog("question", "Open question kept as a thought about this note");
-                  app.toast("Question kept in Think · about this note", "ok");
+                  addLog("question", "Open question kept as a thought about this stream");
+                  app.toast("Question kept in Think · about this stream", "ok");
                 }
               }}
             />
@@ -514,7 +514,7 @@ function ChallengeMove({
           const n = notes.find((x) => x.id === id);
           if (n && !seen.has(n.id)) {
             seen.add(n.id);
-            out.push({ note: n, reason: `${n.title} ${r.kind} this note` });
+            out.push({ note: n, reason: `${n.title} ${r.kind} this stream` });
           }
         }
       }
@@ -669,7 +669,7 @@ function ChallengeMove({
             setMine("");
           }}
         >
-          Keep my counterpoint as a thought about this note
+          Keep my counterpoint as a thought about this stream
         </button>
       </div>
     </div>
@@ -833,7 +833,7 @@ function QuestionMove({
       <textarea
         className="zt-answer"
         rows={3}
-        placeholder="What does this note leave unresolved?"
+        placeholder="What does this stream leave unresolved?"
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
@@ -889,7 +889,7 @@ function SourceMove({
     <div className="zt-card zt-move-card">
       <div className="zt-section-title">Where did it come from?</div>
       <p className="zt-panel-sub">
-        A literature note needs a source and a gloss in your own words. Recording the source here unlocks that promotion.
+        A literature stream needs a source and a gloss in your own words. Recording the source here unlocks that promotion.
       </p>
       <div className="zt-form-row">
         <label htmlFor="source-text">Source</label>
@@ -902,13 +902,13 @@ function SourceMove({
         />
       </div>
       <div className="zt-form-row">
-        <label htmlFor="source-cites">Cite a note in the vault (optional)</label>
+        <label htmlFor="source-cites">Cite a stream in the vault (optional)</label>
         <NotePicker
           notes={notes.filter((n) => n.id !== note.id)}
           value={cites}
           onChange={(v) => setCites(v)}
-          placeholder="Search a note to cite…"
-          ariaLabel="Cite a note in the vault"
+          placeholder="Search a stream to cite…"
+          ariaLabel="Cite a stream in the vault"
           suggestions={suggestions}
           testId="source-cites-picker"
         />

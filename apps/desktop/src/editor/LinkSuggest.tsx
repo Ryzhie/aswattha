@@ -55,7 +55,7 @@ export function LinkSuggest({ mode, query, items, index, rect, onPick, onHover }
       ref={ref}
       className="ts-suggest"
       role="listbox"
-      aria-label={mode === "embed" ? "Embed a note, heading or block" : "Link a note, heading or block"}
+      aria-label={mode === "embed" ? "Embed a stream, heading or note" : "Link a stream, heading or note"}
       style={{ left: pos.left, top: pos.top }}
       onMouseDown={(e) => e.preventDefault()}
     >

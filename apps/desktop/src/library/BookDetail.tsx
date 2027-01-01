@@ -688,7 +688,7 @@ export function BookDetailView({
                 />
                 <div className="bk-hl-form-grid">
                   <label className="cap-field">
-                    <span>Note</span>
+                    <span>Comment</span>
                     <input type="text" placeholder="Why it matters (optional)" value={hlNote} onChange={(e) => setHlNote(e.target.value)} data-testid="highlight-note" />
                   </label>
                   <label className="cap-field">

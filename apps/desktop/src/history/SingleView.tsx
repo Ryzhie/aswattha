@@ -130,7 +130,7 @@ export function SingleView({
             <>
               <span className="hp-kicker">
                 {selected.kind === "block-moment" && blockRef
-                  ? `Then · Block ${blockRef.blockPosition + 1} · ${takeName(blockRef.takeIndex, blockRef.takeLabel)}`
+                  ? `Then · Note ${blockRef.blockPosition + 1} · ${takeName(blockRef.takeIndex, blockRef.takeLabel)}`
                   : "Then"}
               </span>
               <span className="hp-name">“{title}” → now</span>

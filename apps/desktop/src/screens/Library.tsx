@@ -67,7 +67,7 @@ export function Library({ active }: { active: boolean }) {
               <code>Library/Author/Title (id)/</code> · <code>metadata.db</code> · <code>metadata.opf</code>
             </>
           ) : (
-            "Notes-as-sources with DNA, linguistic mirror and field-sheet captures"
+            "Streams-as-sources with DNA, linguistic mirror and field-sheet captures"
           )}
         </span>
       </div>

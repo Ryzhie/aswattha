@@ -27,7 +27,7 @@ type PracticeTab = "returns" | "recall" | "collisions" | "arrows" | "record";
 const TABS: { id: PracticeTab; label: string; blurb: string }[] = [
   { id: "returns", label: "Returns", blurb: "Claims, wagers, highlights" },
   { id: "recall", label: "Blind recall", blurb: "Think before you look" },
-  { id: "collisions", label: "Collisions", blurb: "Two unrelated notes" },
+  { id: "collisions", label: "Collisions", blurb: "Two unrelated streams" },
   { id: "arrows", label: "Which arrow?", blurb: "Diagnose a miss" },
   { id: "record", label: "Record", blurb: "Attempts & judgements" },
 ];
@@ -342,7 +342,7 @@ function ReturnsTab({
 
   const saveClaim = async () => {
     if (!claimNoteId) {
-      app.toast("Pick a note for the claim", "error");
+      app.toast("Pick a stream for the claim", "error");
       return;
     }
     const claim = claimText.trim();
@@ -370,7 +370,7 @@ function ReturnsTab({
 
   const saveHighlight = async () => {
     if (!hlNoteId) {
-      app.toast("Pick a note to mark", "error");
+      app.toast("Pick a stream to mark", "error");
       return;
     }
     const quote = hlQuote.trim();
@@ -417,7 +417,7 @@ function ReturnsTab({
         <div className="zt-card zt-form-card">
           <div className="zt-form-grid">
             <div className="zt-form-row">
-              <label htmlFor="claim-note">Note</label>
+              <label htmlFor="claim-note">Stream</label>
               <select
                 id="claim-note"
                 value={claimNoteId}
@@ -430,7 +430,7 @@ function ReturnsTab({
                   setClaimBy(extraString(extra, "by"));
                 }}
               >
-                <option value="">Choose a note…</option>
+                <option value="">Choose a stream…</option>
                 {notes.map((n) => (
                   <option key={n.id} value={n.id}>
                     {n.title}
@@ -484,7 +484,7 @@ function ReturnsTab({
       {showHighlightForm && (
         <div className="zt-card zt-form-card">
           <div className="zt-form-row">
-            <label htmlFor="hl-note">Note to mark</label>
+            <label htmlFor="hl-note">Stream to mark</label>
             <select
               id="hl-note"
               value={hlNoteId}
@@ -493,7 +493,7 @@ function ReturnsTab({
                 setHlQuote("");
               }}
             >
-              <option value="">Choose a note…</option>
+              <option value="">Choose a stream…</option>
               {notes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.title}
@@ -503,7 +503,7 @@ function ReturnsTab({
           </div>
           {hlBlocks.length > 0 && (
             <div className="zt-form-row">
-              <label htmlFor="hl-block">Use a block from this note</label>
+              <label htmlFor="hl-block">Use a note from this stream</label>
               <select
                 id="hl-block"
                 value=""
@@ -511,7 +511,7 @@ function ReturnsTab({
                   if (e.target.value) setHlQuote(e.target.value);
                 }}
               >
-                <option value="">Choose a block…</option>
+                <option value="">Choose a note…</option>
                 {hlBlocks.map((b) => (
                   <option key={b.id} value={b.text}>
                     {b.text.length > 90 ? b.text.slice(0, 90) + "…" : b.text}
@@ -874,9 +874,9 @@ function RecallTab({
       {!hidden && (
         <div className="zt-recall-pick">
           <div className="zt-form-row">
-            <label htmlFor="recall-note">Or pick a note</label>
+            <label htmlFor="recall-note">Or pick a stream</label>
             <select id="recall-note" value={noteId} onChange={(e) => setNoteId(e.target.value)}>
-              <option value="">Choose a note…</option>
+              <option value="">Choose a stream…</option>
               {notes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.title}
@@ -897,7 +897,7 @@ function RecallTab({
               <div className="zt-eyebrow zt-eyebrow-green">BLIND RECALL</div>
               <div className="zt-recall-title">{note.title}</div>
             </div>
-            <span className="zt-veil">note hidden</span>
+            <span className="zt-veil">stream hidden</span>
           </div>
           {!revealed ? (
             <>
@@ -905,7 +905,7 @@ function RecallTab({
                 <span className="zt-friction-dot" />
                 <div>
                   <b>Think before you look.</b>
-                  <p>The note stays shut until you write what you remember. Nothing is graded while you type.</p>
+                  <p>The stream stays shut until you write what you remember. Nothing is graded while you type.</p>
                 </div>
               </div>
               <Confidence value={confidence} onChange={setConfidence} />
@@ -913,7 +913,7 @@ function RecallTab({
                 className="zt-answer"
                 rows={6}
                 autoFocus
-                placeholder="Write what you remember about this note…"
+                placeholder="Write what you remember about this stream…"
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
               />
@@ -935,7 +935,7 @@ function RecallTab({
                   <div className="zt-reveal-conf">confidence {confidence}/5</div>
                 </div>
                 <div className="zt-reveal-card">
-                  <div className="zt-reveal-label">The note</div>
+                  <div className="zt-reveal-label">The stream</div>
                   <p className="zt-reveal-text zt-original">{original.trim()}</p>
                 </div>
               </div>
@@ -947,7 +947,7 @@ function RecallTab({
                       Coverage <b>{Math.round(analysis.coverage * 100)}%</b> of key terms
                     </span>
                     <span className="zt-diff-legend">
-                      <i className="same" /> matched <i className="del" /> in the note, missing <i className="add" /> added
+                      <i className="same" /> matched <i className="del" /> in the stream, missing <i className="add" /> added
                     </span>
                   </div>
                   <p className="zt-diff">
@@ -1091,17 +1091,17 @@ function CollisionsTab({
         <div className="zt-panel-head">
           <div>
             <div className="zt-section-title">Collisions</div>
-            <p className="zt-panel-sub">Two notes with nothing between them, side by side. The answer is yours — nothing here will offer one.</p>
+            <p className="zt-panel-sub">Two streams with nothing between them, side by side. The answer is yours — nothing here will offer one.</p>
           </div>
         </div>
-        <div className="zt-empty">No unrelated pair left — dismiss fewer pairs or add more notes.</div>
+        <div className="zt-empty">No unrelated pair left — dismiss fewer pairs or add more streams.</div>
       </div>
     );
   }
 
   const snippet = (n: NoteSummary) => {
     const body = (bodies[n.id] ?? "").replace(/\s+/g, " ").trim();
-    return body.length > 220 ? body.slice(0, 220) + "…" : body || "Empty note.";
+    return body.length > 220 ? body.slice(0, 220) + "…" : body || "Empty stream.";
   };
 
   const nextPair = () => setRotation((r) => r + 1);
@@ -1186,7 +1186,7 @@ function CollisionsTab({
 
       <div className="zt-collision-grid">
         {[pair.a, pair.b].map((n) => (
-          <button key={n.id} className="zt-collision-note" onClick={() => app.openNote(n.id)} title="Open the note">
+          <button key={n.id} className="zt-collision-note" onClick={() => app.openNote(n.id)} title="Open the stream">
             <div className="zt-collision-top">
               <span className="state-chip" data-s={noteState(n) === "evergreen" ? "accent" : noteState(n) === "permanent" ? "green" : noteState(n) === "developing" ? "violet" : noteState(n) === "literature" ? "sky" : "amber"}>
                 <i />
@@ -1328,9 +1328,9 @@ function ArrowsTab({
 
       <div className="zt-card zt-form-card">
         <div className="zt-form-row">
-          <label htmlFor="arrow-note">Which note was the miss on? (optional)</label>
+          <label htmlFor="arrow-note">Which stream was the miss on? (optional)</label>
           <select id="arrow-note" value={noteId} onChange={(e) => setNoteId(e.target.value)}>
-            <option value="">No particular note</option>
+            <option value="">No particular stream</option>
             {notes.map((n) => (
               <option key={n.id} value={n.id}>
                 {n.title}

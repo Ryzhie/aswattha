@@ -364,8 +364,8 @@ async function seedRemote(state: StoredState, backend: Backend): Promise<void> {
   }
   add(
     "archive-2024",
-    "Archive — 2024 notes",
-    "Old notes from 2024 kept on the site.\n",
+    "Archive — 2024 streams",
+    "Old streams from 2024 kept on the site.\n",
     { tags: ["archive"], date: "2024-12-31", visibility: "public" },
     1,
   );

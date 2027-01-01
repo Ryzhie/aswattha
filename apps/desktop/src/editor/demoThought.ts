@@ -753,7 +753,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     rebuildFlatOrder(note);
     reseedOrderKeys(note);
     pushBlockMoment(note, block, "branch", at);
-    captureNoteMoment(note, "branch block");
+    captureNoteMoment(note, "branch note");
     touch(note);
     return blockView(note, block);
   }
@@ -795,7 +795,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     note.blocks = [...rest.slice(0, insertAt), ...moved, ...rest.slice(insertAt)];
     rebuildFlatOrder(note);
     reseedOrderKeys(note);
-    captureNoteMoment(note, "indent block");
+    captureNoteMoment(note, "indent note");
     touch(note);
     return blockView(note, block);
   }
@@ -826,7 +826,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     note.blocks = [...rest.slice(0, insertAt), ...moved, ...rest.slice(insertAt)];
     rebuildFlatOrder(note);
     reseedOrderKeys(note);
-    captureNoteMoment(note, "outdent block");
+    captureNoteMoment(note, "outdent note");
     touch(note);
     return blockView(note, block);
   }
@@ -861,7 +861,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     rebuildFlatOrder(note);
     reseedOrderKeys(note);
     pushBlockMoment(note, created, "split", at);
-    captureNoteMoment(note, "split block");
+    captureNoteMoment(note, "split note");
     touch(note);
     return [blockView(note, block), blockView(note, created)];
   }
@@ -915,7 +915,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     rebuildFlatOrder(note);
     reseedOrderKeys(note);
     pushBlockMoment(note, block, "inserted", at);
-    captureNoteMoment(note, "insert block");
+    captureNoteMoment(note, "insert note");
     touch(note);
     return blockView(note, block);
   }
@@ -931,7 +931,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     note.blocks = note.blocks.filter((b) => b.id !== block.id);
     rebuildFlatOrder(note);
     reseedOrderKeys(note);
-    captureNoteMoment(note, "delete block");
+    captureNoteMoment(note, "delete note");
     touch(note);
   }
 

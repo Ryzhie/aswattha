@@ -123,12 +123,12 @@ const SEED_EXTRA: Record<string, Record<string, unknown>> = {
     kernel: "A spec only earns its keep if it can be wrong.",
     relations: {
       supports: ["Differentiating from first principles"],
-      contrasts: ["Why notes die in folders"],
+      contrasts: ["Why streams die in folders"],
     },
   },
   "Rebuilding the planner": {
     kernel: "The planner should answer one question on open: what is the next thing worth doing?",
-    relations: { contrasts: ["Why notes die in folders"] },
+    relations: { contrasts: ["Why streams die in folders"] },
   },
   "Differentiating from first principles": {
     claim: "A derivative is the limit of a chord's gradient as the two points collapse into one.",
@@ -182,7 +182,7 @@ const SEEDS: SeedNote[] = [
     versions: [],
     body: `A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong: a reader should be able to check it against the thing that gets built and say *this held* or *this did not*.
 
-Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent notes without a source]] problem wearing a calendar costume. It also shows up in [[Differentiating from first principles]], [[Integration as accumulation]], [[Why notes die in folders]], [[The ashvattha inversion]] and [[Questions I keep circling]].
+Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent streams without a source]] problem wearing a calendar costume. It also shows up in [[Differentiating from first principles]], [[Integration as accumulation]], [[Why streams die in folders]], [[The ashvattha inversion]] and [[Questions I keep circling]].
 
 ## What the spec has to name
 
@@ -198,7 +198,7 @@ fn holds(spec: &Spec, build: &Build) -> Verdict {
 }
 \`\`\`
 
-The rail beside each block is its whole history — manual saves in accent, quiet saves folded. Restore always saves now first.
+The rail beside each note is its whole history — manual saves in accent, quiet saves folded. Restore always saves now first.
 
 History is append-only: restore saves now first.`,
   },
@@ -214,7 +214,7 @@ History is append-only: restore saves now first.`,
 
 The planner should answer one question on open: what is the next thing worth doing? Everything else is [[The ashvattha inversion]] applied to tasks: prune inputs before they reach the trunk.
 
-Related: [[Why notes die in folders]] and [[Weekly review — 29 Dec]].`,
+Related: [[Why streams die in folders]] and [[Weekly review — 29 Dec]].`,
   },
   {
     title: "Differentiating from first principles",
@@ -308,13 +308,13 @@ See [[Chain rule, geometrically]].`,
 See [[Differentiating from first principles]].`,
   },
   {
-    title: "Why notes die in folders",
+    title: "Why streams die in folders",
     folder: "03 ANALYSIS",
     type: "fleeting",
     tags: ["system"],
     updatedHoursAgo: 5,
     createdDaysAgo: 3,
-    body: `A folder is a decision made once. A link is a decision made every time you reread. Notes filed once and never linked are notes that were never really thought about.
+    body: `A folder is a decision made once. A link is a decision made every time you reread. Streams filed once and never linked are streams that were never really thought about.
 
 Counter-claim to test: folders are cheap, links are expensive. See [[Rebuilding the planner]], [[The ashvattha inversion]], [[spec.ma]].`,
   },
@@ -327,7 +327,7 @@ Counter-claim to test: folders are cheap, links are expensive. See [[Rebuilding 
     createdDaysAgo: 5,
     body: `In the Gita the ashvattha tree is rooted above and branches below. Knowledge grows by pruning what you take in — the roots — not by adding more leaves.
 
-This is why [[Why notes die in folders]] and why curation beats capture. See also [[spec.ma]] and [[Rebuilding the planner]].`,
+This is why [[Why streams die in folders]] and why curation beats capture. See also [[spec.ma]] and [[Rebuilding the planner]].`,
   },
   {
     title: "Questions I keep circling",
@@ -336,9 +336,9 @@ This is why [[Why notes die in folders]] and why curation beats capture. See als
     tags: ["questions"],
     updatedHoursAgo: 26,
     createdDaysAgo: 2,
-    body: `What would make me notice that a note has gone stale? Why do I trust a list more after rewriting it? Is a thought that never becomes a note still thinking?
+    body: `What would make me notice that a stream has gone stale? Why do I trust a list more after rewriting it? Is a thought that never becomes a stream still thinking?
 
-See [[spec.ma]] and [[Why notes die in folders]].`,
+See [[spec.ma]] and [[Why streams die in folders]].`,
   },
   {
     title: "Weekly review — 29 Dec",
@@ -448,13 +448,13 @@ See [[Progressive waves — definitions]] and [[Nodes and antinodes]].`,
 See [[Stationary waves on a string]].`,
   },
   {
-    title: "Permanent notes without a source",
+    title: "Permanent streams without a source",
     folder: "05 SCHOOL",
     type: "developing",
-    tags: ["notes", "method"],
+    tags: ["streams", "method"],
     updatedHoursAgo: 48,
     createdDaysAgo: 10,
-    body: `A permanent note should be able to say where it came from and what it argues with. Without a source it is an opinion with good formatting.
+    body: `A permanent stream should be able to say where it came from and what it argues with. Without a source it is an opinion with good formatting.
 
 See [[spec.ma]] and [[Questions I keep circling]].`,
   },
@@ -520,7 +520,7 @@ This is the same test as [[spec.ma]]. See also [[The ashvattha inversion]] and [
     tags: ["stream", "method"],
     updatedHoursAgo: 1,
     createdDaysAgo: 1,
-    body: `! A sentence is the unit of a thought stream. Every block can branch into the thought that follows from it.
+    body: `! A sentence is the unit of a thought stream. Every note can branch into the thought that follows from it.
 
   ? What happens when the branch is itself a question? It becomes a thread you can fold away.
 
@@ -532,18 +532,18 @@ This is the same test as [[spec.ma]]. See also [[The ashvattha inversion]] and [
 
 ![[Rebuilding the planner]]
 
-Back to [[spec.ma]] and [[Why notes die in folders]]. Notes stay easy to mark when prose is separate from links.`,
+Back to [[spec.ma]] and [[Why streams die in folders]]. Streams stay easy to mark when prose is separate from links.`,
   },
   {
-    title: "Garden publish: first note",
+    title: "Garden publish: first stream",
     folder: "",
     type: "developing",
     tags: ["publish"],
     updatedHoursAgo: 2 * 24,
     createdDaysAgo: 3,
-    body: `The first note to leave the vault should be the one with the most to say: [[spec.ma]]. Publishing is a diff, not a switch — nothing leaves without seeing what changed.
+    body: `The first stream to leave the vault should be the one with the most to say: [[spec.ma]]. Publishing is a diff, not a switch — nothing leaves without seeing what changed.
 
-Depends on [[Permanent notes without a source]].`,
+Depends on [[Permanent streams without a source]].`,
   },
 ];
 
@@ -715,7 +715,7 @@ function seedSpecHistory(
   const T4 = texts[4];
   const T5 = texts[5];
   const T6 = texts[6];
-  const T7 = texts[7] ?? "The rail beside each block is its whole history — manual saves in accent, quiet saves folded.";
+  const T7 = texts[7] ?? "The rail beside each note is its whole history — manual saves in accent, quiet saves folded.";
   const T8 = texts[8] ?? "History is append-only: restore saves now first.";
   const created = at(12);
 
@@ -724,7 +724,7 @@ function seedSpecHistory(
   const b0_9 = "A specification is a claim about the future written in the present tense. It has to be checkable by a reader.";
   const b0_4 = "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong, and a wrong claim should be cheap to find.";
   const b0_2 = "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong: a reader should be able to check it against the thing that gets built.";
-  const b1_12 = "Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent notes without a source]] problem wearing a calendar costume.";
+  const b1_12 = "Most of what I write in [[Rebuilding the planner]] is really about this: the plan is a [[Permanent streams without a source]] problem wearing a calendar costume.";
 
   note.moments = [];
   note.noteMoments = [];
@@ -1000,8 +1000,8 @@ export function createDemoBackend(): Backend {
       frm_1: { id: "frm_1", kind: "frame", x: 96, y: 70, w: 792, h: 498, z: "A", payload: { label: "Argument map" } },
       crd_1: { id: "crd_1", kind: "note", x: 150, y: 132, w: 290, h: 158, z: "B", payload: { noteId: noteId("spec.ma") ?? "" } },
       crd_2: { id: "crd_2", kind: "note", x: 548, y: 104, w: 290, h: 150, z: "C", payload: { noteId: noteId("Rebuilding the planner") ?? "" } },
-      crd_3: { id: "crd_3", kind: "note", x: 536, y: 356, w: 290, h: 146, z: "D", payload: { noteId: noteId("Permanent notes without a source") ?? "" } },
-      crd_4: { id: "crd_4", kind: "note", x: 150, y: 396, w: 276, h: 132, z: "E", payload: { noteId: noteId("Why notes die in folders") ?? "" } },
+      crd_3: { id: "crd_3", kind: "note", x: 536, y: 356, w: 290, h: 146, z: "D", payload: { noteId: noteId("Permanent streams without a source") ?? "" } },
+      crd_4: { id: "crd_4", kind: "note", x: 150, y: 396, w: 276, h: 132, z: "E", payload: { noteId: noteId("Why streams die in folders") ?? "" } },
       txt_1: { id: "txt_1", kind: "text", x: 936, y: 236, w: 238, h: 112, z: "F", payload: { text: "Does the spec earn its keep? Check it against the build." } },
       edg_1: { id: "edg_1", kind: "edge", x: 0, y: 0, w: 0, h: 0, z: "G", payload: { from: "crd_1", to: "crd_2", fromSide: "right", toSide: "left", label: "supports", relation: "supports" } },
       edg_2: { id: "edg_2", kind: "edge", x: 0, y: 0, w: 0, h: 0, z: "H", payload: { from: "crd_1", to: "crd_3", fromSide: "right", toSide: "left", label: "expands", relation: "expands" } },
@@ -1073,7 +1073,7 @@ export function createDemoBackend(): Backend {
       },
       {
         id: "thg_d00002",
-        text: "Maybe a note should only earn a place in the graph once it argues with something. spec.ma is the only one that does that right now.",
+        text: "Maybe a stream should only earn a place in the graph once it argues with something. spec.ma is the only one that does that right now.",
         at: t - 5 * HOUR,
       },
       {

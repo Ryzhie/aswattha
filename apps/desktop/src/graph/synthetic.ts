@@ -77,7 +77,7 @@ const FIELD_TITLES = [
   "REBUILDING PLANNER",
   "spec.cs",
   "Collision: waves × vectors",
-  "Why notes die in folders",
+  "Why streams die in folders",
   "The ashvattha inversion",
   "MCP tool notes",
   "Questions I keep circling",
@@ -90,7 +90,7 @@ const FRESH_TITLES = [
   "Weekly review — 29 Dec",
   "What the planner keeps missing",
   "Ask: does Think need search?",
-  "Garden publish: first note",
+  "Garden publish: first stream",
   "Vault migration checklist",
   "Graph colour by state?",
   "Essay: attention as input",
@@ -262,7 +262,7 @@ export function createSyntheticBackend(count: number): Backend {
   const byId = new Map(notes.map((n) => [n.id, n]));
   const vault: VaultInfo = {
     path: "/synthetic",
-    name: `Synthetic · ${count.toLocaleString("en-US")} notes`,
+    name: `Synthetic · ${count.toLocaleString("en-US")} streams`,
     note_count: notes.length,
     state_dir: "",
     index_path: "",
@@ -282,7 +282,7 @@ export function createSyntheticBackend(count: number): Backend {
     const n = byId.get(id) ?? sorted[0];
     return {
       note: { ...n, blocks: [], edges: [] },
-      markdown: `# ${n.title}\n\nSynthetic note in the scale-test vault.\n`,
+      markdown: `# ${n.title}\n\nSynthetic stream in the scale-test vault.\n`,
       backlinks: [],
       links: [],
     };
@@ -304,7 +304,7 @@ export function createSyntheticBackend(count: number): Backend {
   };
   const thought: ThoughtBackend = {
     async tree(noteId) {
-      return { note_id: noteId, title: byId.get(noteId)?.title ?? "Note", roots: [], folded: [] };
+      return { note_id: noteId, title: byId.get(noteId)?.title ?? "Stream", roots: [], folded: [] };
     },
     async branchBlock() {
       return readOnly("branch");

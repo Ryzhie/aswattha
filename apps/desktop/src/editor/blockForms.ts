@@ -21,11 +21,11 @@ export const FORMS: FormDef[] = [
   { kind: "question", label: "Question", glyph: "?", hint: "open, waiting on an answer", cue: "ends with “?”" },
   { kind: "definition", label: "Definition", glyph: "≡", hint: "term : what it means", cue: "term : definition" },
   { kind: "evidence", label: "Evidence", glyph: "❝", hint: "a quote that backs something", cue: "“quote” — source" },
-  { kind: "contrast", label: "Contrast", glyph: "◆", hint: "pushes against another block", cue: "but · yet · not · instead" },
+  { kind: "contrast", label: "Contrast", glyph: "◆", hint: "pushes against another note", cue: "but · yet · not · instead" },
   { kind: "fleeting", label: "Fleeting", glyph: "~", hint: "half-formed, maybe", cue: "maybe · perhaps · ~" },
   { kind: "aside", label: "Aside", glyph: "↳", hint: "a parked tangent", cue: "(parenthetical)" },
   { kind: "step", label: "Step", glyph: "1", hint: "one step in an ordered chain", cue: "1. · first · then" },
-  { kind: "branch", label: "Branch", glyph: "⑂", hint: "a child off the block above", cue: "indented · Tab" },
+  { kind: "branch", label: "Branch", glyph: "⑂", hint: "a child off the note above", cue: "indented · Tab" },
   { kind: "heading", label: "Heading", glyph: "#", hint: "a section title", cue: "# · a section title" },
   { kind: "plain", label: "Plain", glyph: "·", hint: "just a sentence", cue: "everything else" },
 ];

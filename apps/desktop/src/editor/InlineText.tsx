@@ -112,7 +112,7 @@ function styleElement(s: StyleSpan, inner: ReactNode, key: string, ctx: InlineCt
         status === "note_not_found"
           ? `Create “${target}”`
           : status === "block_not_found" || status === "heading_not_found"
-            ? `That block no longer exists: ${target}`
+            ? `That note no longer exists: ${target}`
             : `Open “${target}”`;
       return (
         <a

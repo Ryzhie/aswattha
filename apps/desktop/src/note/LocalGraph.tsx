@@ -853,7 +853,7 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
         <div className="lg-sub-row">
           <span className="lg-sub">
             {nh.counts.neighbours === 0
-              ? "this note stands alone"
+              ? "this stream stands alone"
               : nh.counts.visible > 0
                 ? `${nh.counts.visible} ${nh.counts.visible === 1 ? "branch" : "branches"} showing`
                 : "expand a neighbour with + to walk outward"}
@@ -898,7 +898,7 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
           data-testid="lg-node-centre"
           data-node-id={nh.centre.id}
           data-title={nh.centre.title}
-          aria-label={`${nh.centre.title} (current note)`}
+          aria-label={`${nh.centre.title} (current stream)`}
           onMouseEnter={() => setHoverId(nh.centre.id)}
           onMouseLeave={() => setHoverId((h) => (h === nh.centre.id ? null : h))}
         />
@@ -918,7 +918,7 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
               aria-label={
                 chip.expanded
                   ? `Collapse branches of ${n.title}`
-                  : `Show ${chip.count} further ${chip.count === 1 ? "note" : "notes"} from ${n.title}`
+                  : `Show ${chip.count} further ${chip.count === 1 ? "stream" : "streams"} from ${n.title}`
               }
               onMouseEnter={() => setHoverId(chip.id)}
               onMouseLeave={() => setHoverId((h) => (h === chip.id ? null : h))}
@@ -1002,7 +1002,7 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
                       aria-label={
                         n.expanded
                           ? `Collapse branches of ${n.title}`
-                          : `Show ${n.furtherCount} further ${n.furtherCount === 1 ? "note" : "notes"} from ${n.title}`
+                          : `Show ${n.furtherCount} further ${n.furtherCount === 1 ? "stream" : "streams"} from ${n.title}`
                       }
                       onClick={() => toggle(n.id)}
                     >

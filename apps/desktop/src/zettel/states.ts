@@ -9,7 +9,7 @@ export const STATES: NoteState[] = ["fleeting", "literature", "developing", "per
 
 export const STATE_MEANING: Record<NoteState, string> = {
   fleeting: "Raw, rough, or just captured",
-  literature: "A note about a source, in your own words",
+  literature: "A stream about a source, in your own words",
   developing: "An idea being built",
   permanent: "You would defend its kernel and can rebuild it from blank",
   evergreen: "Retained across a return and reused in two contexts",
@@ -156,9 +156,9 @@ export function checkTransition(opts: {
   const body = opts.body ?? "";
   const evidence = opts.evidence ?? { returnsPassed: false, contexts: 0 };
   if (from === to) return { allowed: true, rule: "Already there." };
-  if (to === "archived") return { allowed: true, rule: "Archiving is not deletion — the note stays searchable and linked." };
+  if (to === "archived") return { allowed: true, rule: "Archiving is not deletion — the stream stays searchable and linked." };
   if (RANK[from] >= 0 && RANK[to] >= 0 && RANK[to] < RANK[from]) {
-    return { allowed: true, rule: "Demotion is always allowed; the note keeps its history." };
+    return { allowed: true, rule: "Demotion is always allowed; the stream keeps its history." };
   }
   switch (to) {
     case "fleeting":
@@ -192,7 +192,7 @@ export function checkTransition(opts: {
         return { allowed: false, rule: "Evergreen needs one spaced Return pass — run a claim return in Practice first." };
       }
       if (!(evidence.contexts >= 2 || extraNonempty(extra, "reuse"))) {
-        return { allowed: false, rule: "Evergreen needs reuse in two contexts — link it from another note first." };
+        return { allowed: false, rule: "Evergreen needs reuse in two contexts — link it from another stream first." };
       }
       return { allowed: true, rule: "Return passed + reused in two contexts." };
     }

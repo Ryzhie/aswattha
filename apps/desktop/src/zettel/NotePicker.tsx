@@ -54,8 +54,8 @@ export function NotePicker({
   value,
   onChange,
   onPick,
-  placeholder = "Search notes…",
-  ariaLabel = "Search notes",
+  placeholder = "Search streams…",
+  ariaLabel = "Search streams",
   excludeId,
   autoFocus,
   suggestions,
@@ -160,7 +160,7 @@ export function NotePicker({
           <button
             type="button"
             className="zt-picker-clear"
-            aria-label="Clear note"
+            aria-label="Clear stream"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               onChange("");

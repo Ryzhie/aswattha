@@ -93,7 +93,7 @@ export function Home() {
   const isEmpty = notes.length === 0;
   const writtenLine = useMemo(() => {
     if (!home) return "";
-    const parts = [`${fmt(home.notes)} notes`];
+    const parts = [`${fmt(home.notes)} streams`];
     if (home.written_this_week > 0) parts.push(`${fmt(home.written_this_week)} written this week`);
     else parts.push("Nothing written this week");
     parts.push(`${fmt(home.thoughts_kept)} thoughts kept`);
@@ -165,9 +165,9 @@ export function Home() {
 
           {isEmpty ? (
             <div className="home-empty-line">
-              <span>No notes yet. Write one, or let a thought sit in Think first.</span>
+              <span>No streams yet. Write one, or let a thought sit in Think first.</span>
               <button className="pill-ink" onClick={() => void app.newNote()}>
-                New note
+               New stream
               </button>
             </div>
           ) : (
@@ -181,7 +181,7 @@ export function Home() {
                   <button className="note-card" onClick={() => app.openNote(home.last_note!.id)}>
                     <div className="nc-top">
                       <Icon name="note" size={12} />
-                      Note
+                     Stream
                     </div>
                     <div className="nc-title">{home.last_note.title}</div>
                     <div className="nc-meta">
@@ -223,7 +223,7 @@ export function Home() {
                 <section className="stats" aria-label="This week">
                   <div className="stat">
                     <b>{fmt(home.written_this_week)}</b>
-                    <span>notes written</span>
+                    <span>streams written</span>
                   </div>
                   <div className="stat">
                     <b>{fmt(home.thoughts_kept)}</b>
@@ -242,7 +242,7 @@ export function Home() {
 
               <div className="keyhints">
                 <span>
-                  <kbd>N</kbd> new note
+                  <kbd>N</kbd> new stream
                 </span>
                 <span>
                   <kbd>T</kbd> think

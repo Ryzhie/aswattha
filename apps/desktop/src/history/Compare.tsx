@@ -230,7 +230,7 @@ export function Compare({
         key: aimKey(aim),
         aim,
         isNow: false,
-        kicker: `Then · Block ${(ref?.blockPosition ?? 0) + 1} · ${takeLabel}`,
+        kicker: `Then · Note ${(ref?.blockPosition ?? 0) + 1} · ${takeLabel}`,
         name: mLabel,
         sub: ref ? shortDate(ref.moment.created_at) : "",
         changes: model.thenCounts[i] ?? 0,
@@ -539,10 +539,10 @@ export function Compare({
             className="pill-ghost"
             data-testid="save-diff"
             disabled={!!savingDiff || !hasNoteAim}
-            title={hasNoteAim ? "Save this diff as a new note" : "Aim a column at a whole-note version to save its diff"}
+            title={hasNoteAim ? "Save this diff as a new stream" : "Aim a column at a whole-stream version to save its diff"}
             onClick={onSaveDiff}
           >
-            {savingDiff ? "Saving…" : "Save diff as note"}
+            {savingDiff ? "Saving…" : "Save diff as stream"}
           </button>
           <button type="button" className="pill-ghost" onClick={onOpenNote}>
             Open note

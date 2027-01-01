@@ -35,7 +35,7 @@ function NotePreviewCard({ preview, label }: { preview: FlowPreview; label: stri
     <div className="zt-side-card">
       <div className="zt-side-label">{label}</div>
       <div className="zt-note-preview">
-        <div className="zt-preview-title">{preview.title || "Untitled note"}</div>
+        <div className="zt-preview-title">{preview.title || "Untitled stream"}</div>
         <div className="zt-preview-meta">
           <span className="state-chip" data-s={STATE_HUE[preview.state]}>
             <i />
@@ -219,7 +219,7 @@ export function FlowWizard() {
   const discardDraft = async (id: string) => {
     await backend.flowDraftDelete(id);
     void loadDrafts();
-    app.toast("Draft discarded — no note was ever written");
+    app.toast("Draft discarded — no stream was ever written");
   };
 
   const exitToLanding = () => {
@@ -404,7 +404,7 @@ export function FlowWizard() {
                   : "One box to start — no type to choose."}
               </span>
               <button className="pill-ink" data-testid="flow-continue" disabled={!chosenTemplate || !seed.trim()} onClick={startFlow}>
-                Shape this note →
+                Shape this stream →
               </button>
             </div>
           </div>
@@ -480,7 +480,7 @@ export function FlowWizard() {
             <span>{STATE_LABEL[template.state]}</span>
           </span>
         </div>
-        <span className="zt-draft-state">{savingDraft ? "Saving draft…" : active.draftId ? "Draft kept · not a note yet" : "Nothing written yet"}</span>
+        <span className="zt-draft-state">{savingDraft ? "Saving draft…" : active.draftId ? "Draft kept · not a stream yet" : "Nothing written yet"}</span>
       </div>
 
       {changeOpen && (
@@ -524,7 +524,7 @@ export function FlowWizard() {
               data-testid="flow-title"
               type="text"
               value={active.title}
-              placeholder="Name the note — it can change later"
+              placeholder="Name the stream — it can change later"
               spellCheck={false}
               onChange={(e) => update({ title: e.target.value })}
             />
@@ -555,7 +555,7 @@ export function FlowWizard() {
             <span className="zt-spacer" />
             {isLast ? (
               <button className="pill-ink" data-testid="flow-write" disabled={busy || !preview.title} onClick={() => void commit()}>
-                {busy ? "Writing…" : "Write note"}
+                {busy ? "Writing…" : "Write stream"}
               </button>
             ) : (
               <button className="pill-ink" data-testid="flow-next" onClick={next}>
@@ -659,7 +659,7 @@ function StepInput({
         notes={app.notes}
         value={value}
         onChange={(v) => onChange(step.id, v)}
-        placeholder={step.placeholder ?? "Search notes…"}
+        placeholder={step.placeholder ?? "Search streams…"}
         ariaLabel={step.label}
         testId={`flow-step-${step.id}`}
       />
@@ -693,8 +693,8 @@ function StepInput({
           notes={app.notes}
           value={targetVal}
           onChange={(v) => onChange(`${step.id}:target`, v)}
-          placeholder="Search a note to link…"
-          ariaLabel="Target note"
+          placeholder="Search a stream to link…"
+          ariaLabel="Target stream"
           testId={`flow-step-${step.id}-target`}
           suggestions={targetSuggestion && targetSuggestion.target !== targetVal ? [{ title: targetSuggestion.target, why: targetSuggestion.reason }] : undefined}
         />

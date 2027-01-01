@@ -58,11 +58,11 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["Ctrl", "0"], label: "Reset zoom" },
   { keys: ["Ctrl", "B"], label: "Toggle sidebar" },
   { keys: ["Ctrl", "\\"], label: "Toggle split panes" },
-  { keys: ["Ctrl", "Shift", "\\"], label: "Note rail (links · history)" },
+  { keys: ["Ctrl", "Shift", "\\"], label: "Stream rail (links · history)" },
   { keys: ["Ctrl", "S"], label: "Save a version" },
   { keys: ["Ctrl", "Tab"], label: "Cycle tabs" },
   { keys: ["Ctrl", "W"], label: "Close tab" },
-  { keys: ["N"], label: "New note" },
+  { keys: ["N"], label: "New stream" },
   { keys: ["T"], label: "Think" },
   { keys: ["/"], label: "Filter files" },
 ];
@@ -432,7 +432,7 @@ export function Settings() {
         await app.backend.setNoteTags(id, [...n.tags, c.tag]);
         applied++;
       }
-      app.toast(applied ? `Tagged ${applied} notes · ${c.tag}` : `Already tagged · ${c.tag}`, "ok");
+      app.toast(applied ? `Tagged ${applied} streams · ${c.tag}` : `Already tagged · ${c.tag}`, "ok");
       void app.refreshAll();
     },
     [notes, app],
@@ -462,7 +462,7 @@ export function Settings() {
       const report = await w12.backend.vaultReindex();
       setReindex({ notes: report.notes, elapsed_ms: report.elapsed_ms });
       setIndexedAt(report.indexed_at_ms);
-      app.toast(`Indexed ${fmt(report.notes)} notes in ${report.elapsed_ms} ms`, "ok");
+      app.toast(`Indexed ${fmt(report.notes)} streams in ${report.elapsed_ms} ms`, "ok");
       void app.refreshAll();
     } catch (e) {
       app.toast(String(e instanceof Error ? e.message : e), "error");
@@ -525,7 +525,7 @@ export function Settings() {
                 <p>
                   <i />
                   <span>
-                    Vault at <b>{vault?.path ?? "—"}</b> — <b>{fmt(notes.length)} notes</b>, indexed {shortAgo(indexedAt)}.
+                    Vault at <b>{vault?.path ?? "—"}</b> — <b>{fmt(notes.length)} streams</b>, indexed {shortAgo(indexedAt)}.
                   </span>
                 </p>
                 <p>
@@ -618,7 +618,7 @@ export function Settings() {
                 <div className="kv">
                   <span className="k">Index</span>
                   <span className="v">
-                    {fmt(notes.length)} notes · indexed {shortAgo(indexedAt)}
+                    {fmt(notes.length)} streams · indexed {shortAgo(indexedAt)}
                   </span>
                 </div>
                 <div className="kv">
@@ -640,7 +640,7 @@ export function Settings() {
                     </div>
                     {reindex && (
                       <div className="sd" style={{ marginTop: 6 }} data-testid="reindex-result">
-                        {fmt(reindex.notes)} notes · {reindex.elapsed_ms} ms · indexed just now
+                        {fmt(reindex.notes)} streams · {reindex.elapsed_ms} ms · indexed just now
                       </div>
                     )}
                   </div>
@@ -1234,7 +1234,7 @@ export function Settings() {
                 />
                 <ToggleRow
                   title="Basteleur reading face"
-                  desc="Note bodies switch from Source Serif 4 to Basteleur Moonlight; the interface stays Archivo."
+                  desc="Stream bodies switch from Source Serif 4 to Basteleur Moonlight; the interface stays Archivo."
                   checked={settings.serif_face}
                   testId="set-serif"
                   onChange={(v) => void updateSettings({ serif_face: v })}
@@ -1254,14 +1254,14 @@ export function Settings() {
             <>
               <h2>Editor</h2>
               <p className="sdesc">
-                Every sentence is a block. A block can own children — branch deeper with Tab or the branch button — and
+                Every sentence is a note. A note can own children — branch deeper with Tab or the branch button — and
                 folded branches keep their depth behind a chip.
               </p>
               <div className="s-card">
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Editor model</div>
-                    <div className="sd">Sentence stream shows branches, indent guides and the outline. Document flattens the same blocks into paragraphs.</div>
+                    <div className="sd">Sentence stream shows branches, indent guides and the outline. Document flattens the same notes into paragraphs.</div>
                   </div>
                   <div className="sc">
                     <Seg<"stream" | "document">
@@ -1278,14 +1278,14 @@ export function Settings() {
                 </div>
                 <ToggleRow
                   title="Indent guides"
-                  desc="A hairline per ancestor beside a nested block."
+                  desc="A hairline per ancestor beside a nested note."
                   checked={settings.indent_guides}
                   testId="set-indent-guides"
                   onChange={(v) => void updateSettings({ indent_guides: v })}
                 />
                 <ToggleRow
                   title="History rail"
-                  desc="Manual saves in accent, quiet saves folded, deleted takes at the foot of each block."
+                  desc="Manual saves in accent, quiet saves folded, deleted takes at the foot of each note."
                   checked={settings.show_rail}
                   testId="set-show-rail"
                   onChange={(v) => void updateSettings({ show_rail: v })}
@@ -1294,14 +1294,14 @@ export function Settings() {
               <div className="s-card">
                 <ToggleRow
                   title="Link autocomplete"
-                  desc="Typing [[ lists every note; ![[ embeds a block. Plain titles become links when you finish the word."
+                  desc="Typing [[ lists every stream; ![[ embeds a note. Plain titles become links when you finish the word."
                   checked={settings.link_autocomplete}
                   testId="set-link-autocomplete"
                   onChange={(v) => void updateSettings({ link_autocomplete: v })}
                 />
                 <ToggleRow
                   title="Live embeds"
-                  desc="An embedded block re-renders when its source block changes."
+                  desc="An embedded note re-renders when its source note changes."
                   checked={settings.embeds_live}
                   testId="set-embeds-live"
                   onChange={(v) => void updateSettings({ embeds_live: v })}
@@ -1354,7 +1354,7 @@ export function Settings() {
             <>
               <h2>Publishing</h2>
               <p className="sdesc">
-                Manual publish always shows the diff first: NEW / CHANGED / UNCHANGED / REMOVED. Drafts and private notes
+                Manual publish always shows the diff first: NEW / CHANGED / UNCHANGED / REMOVED. Drafts and private streams
                 never auto-publish.
               </p>
               <div className="s-card">
@@ -1409,7 +1409,7 @@ export function Settings() {
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Default visibility</div>
-                    <div className="sd">Applied to notes the first time you publish them (Private notes stay local; Unlisted is hidden behind the study-site login; Garden is public).</div>
+                    <div className="sd">Applied to streams the first time you publish them (Private streams stay local; Unlisted is hidden behind the study-site login; Garden is public).</div>
                   </div>
                   <div className="sc">
                     <Seg<Visibility>
@@ -1426,8 +1426,8 @@ export function Settings() {
                   </div>
                 </div>
                 <ToggleRow
-                  title="Auto-publish notes marked publish: true"
-                  desc="Off. Only Garden/Unlisted notes with the flag update when saved; drafts and private notes never auto-publish."
+                  title="Auto-publish streams marked publish: true"
+                  desc="Off. Only Garden/Unlisted streams with the flag update when saved; drafts and private streams never auto-publish."
                   checked={settings.auto_publish}
                   testId="set-auto-publish"
                   onChange={(v) => void updateSettings({ auto_publish: v })}
@@ -1435,7 +1435,7 @@ export function Settings() {
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Publish dialog</div>
-                    <div className="sd">Open a note and press Publish. The dialog shows the vault diff, the note's paragraph diff, a reader preview, rollback and unpublish.</div>
+                    <div className="sd">Open a stream and press Publish. The dialog shows the vault diff, the stream's paragraph diff, a reader preview, rollback and unpublish.</div>
                   </div>
                   <div className="sc">
                     <button
@@ -1444,11 +1444,11 @@ export function Settings() {
                         if (app.activeTab.kind === "note" && app.activeTab.noteId) {
                           w12.openPublish(app.activeTab.noteId);
                         } else {
-                          app.toast("Open a note first, then press Publish");
+                          app.toast("Open a stream first, then press Publish");
                         }
                       }}
                     >
-                      Open publish for current note
+                      Open publish for current stream
                     </button>
                   </div>
                 </div>
@@ -1527,7 +1527,7 @@ export function Settings() {
             <>
               <h2>Semantic engine</h2>
               <p className="sdesc">
-                A 23 MB model reads your notes on this machine and lets search find by meaning, not only by words. Nothing
+                A 23 MB model reads your streams on this machine and lets search find by meaning, not only by words. Nothing
                 leaves the device and it works offline.
               </p>
               <div className="s-card" data-testid="semantic-card">
@@ -1545,7 +1545,7 @@ export function Settings() {
                         <div className="st">{semStatus.installed ? "Installed — all-MiniLM-L6-v2 (int8)" : "Not installed yet"}</div>
                         <div className="sd">
                           {semStatus.installed
-                            ? `${fmt(semStatus.embedded)} of ${fmt(semStatus.notes)} notes embedded · ${semStatus.dim}-dim vectors on this machine.`
+                            ? `${fmt(semStatus.embedded)} of ${fmt(semStatus.notes)} streams embedded · ${semStatus.dim}-dim vectors on this machine.`
                             : "One download of 23 MB, then everything runs locally."}
                         </div>
                       </div>
@@ -1655,8 +1655,8 @@ export function Settings() {
                   <div className="sl">
                     <div className="st">Optional: Gemini — leaves your machine</div>
                     <div className="sd">
-                      Used only when you press “Ask Gemini” on a note: the note’s title and first 4,000 characters go to
-                      Google with your own free-tier key. Answers are cached so the same note is never sent twice, and a rate
+                      Used only when you press “Ask Gemini” on a stream: the stream’s title and first 4,000 characters go to
+                      Google with your own free-tier key. Answers are cached so the same stream is never sent twice, and a rate
                       limit only means the local engine answers instead. No key — nothing ever leaves this machine.
                     </div>
                   </div>
@@ -1695,8 +1695,8 @@ export function Settings() {
             <>
               <h2>About</h2>
               <p className="sdesc">
-                Aswattha is a thinking system: notes that argue, a graph that shows the shape of them, and a stream of
-                thought that can branch.
+                Aswattha is a thinking system: streams that argue, a graph that shows the shape of them, and a thought stream that
+                can branch.
               </p>
               <div className="s-card">
                 <div className="about-hero">

@@ -140,7 +140,7 @@ export default function App() {
         e.preventDefault();
         const noteId = app.focusedTab.kind === "note" ? app.focusedTab.noteId : app.recentNoteIds[0];
         if (noteId) app.openHistory(noteId);
-        else app.toast("Open a note first to see its history");
+        else app.toast("Open a stream first to see its history");
         return;
       }
       if (e.key === "Escape" && focusedNoteMode(app.noteModes, app.focusedTab) !== "stream") {
@@ -156,7 +156,7 @@ export default function App() {
         if (app.focusedTab.kind === "note" && app.focusedTab.noteId) {
           window.dispatchEvent(new CustomEvent("aswattha:save-version", { detail: app.focusedTab.noteId }));
         } else {
-          app.toast("Open a note first to save a version");
+          app.toast("Open a stream first to save a version");
         }
         return;
       }
@@ -301,10 +301,10 @@ function focusedNoteMode(modes: Record<string, NoteMode>, tab: Tab): NoteMode {
 }
 
 const NOTE_MODES: { mode: NoteMode; label: string; title: string }[] = [
-  { mode: "stream", label: "Stream", title: "Stream — the note itself" },
-  { mode: "history", label: "History", title: "History — every version of this note (Ctrl+H)" },
+  { mode: "stream", label: "Stream", title: "Stream — the stream of thought itself" },
+  { mode: "history", label: "History", title: "History — every version of this stream (Ctrl+H)" },
   { mode: "cultivate", label: "Cultivate", title: "Cultivate — work the idea further" },
-  { mode: "reader", label: "Read", title: "Read — ways through this note" },
+  { mode: "reader", label: "Read", title: "Read — ways through this stream" },
 ];
 
 // One note tab, every note sub-feature inside it. The capsule switches which
@@ -319,7 +319,7 @@ function NoteTab({ noteId, active }: { noteId: string; active: boolean }) {
     <div className="note-tab" data-note-mode={mode} data-testid="note-tab">
       <div className="note-modebar" data-rail={railOpen ? "true" : undefined}>
         <div className="note-modebar-inner">
-        <div className="seg note-mode-seg" role="tablist" aria-label="Note mode">
+        <div className="seg note-mode-seg" role="tablist" aria-label="Stream mode">
           {NOTE_MODES.map((m) => (
             <button
               key={m.mode}
@@ -341,7 +341,7 @@ function NoteTab({ noteId, active }: { noteId: string; active: boolean }) {
             className="note-mode-back"
             data-testid="note-mode-back"
             onClick={() => app.setNoteMode(noteId, "stream")}
-            title="Back to the note (Esc)"
+            title="Back to the stream (Esc)"
           >
             <Icon name="arrowLeft" size={11} />
             Stream

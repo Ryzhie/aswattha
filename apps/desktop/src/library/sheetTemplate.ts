@@ -26,7 +26,7 @@ export interface SigilInfo {
 }
 
 export const SIGILS: SigilInfo[] = [
-  { sigil: ">", kind: "branch", label: "Branch", meaning: "child chain off the previous block", hue: "sky" },
+  { sigil: ">", kind: "branch", label: "Branch", meaning: "child chain off the previous note", hue: "sky" },
   { sigil: "?", kind: "question", label: "Question", meaning: "open question", hue: "amber" },
   { sigil: "!", kind: "claim", label: "Claim", meaning: "assertion to defend", hue: "rose" },
   { sigil: "=", kind: "definition", label: "Definition", meaning: "definition or equivalence", hue: "violet" },
@@ -350,7 +350,7 @@ export function parseSheetText(text: string): ParsedSheet {
   flush();
 
   const warnings: string[] = [];
-  if (!blocks.length) warnings.push("No blocks were recognised in the text.");
+  if (!blocks.length) warnings.push("No notes were recognised in the text.");
   const low = blocks.filter((b) => b.low_confidence).length;
   return {
     blocks,

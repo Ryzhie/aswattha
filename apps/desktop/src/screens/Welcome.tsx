@@ -39,7 +39,7 @@ export function Welcome() {
         </div>
         <h1>Open a vault.</h1>
         <p className="sub">
-          Your notes stay as plain Markdown in a folder you own. Open an existing vault, or start a new one in an empty folder.
+          Your streams stay as plain Markdown in a folder you own. Open an existing vault, or start a new one in an empty folder.
         </p>
         <div className="welcome-form">
           <label className="welcome-label" htmlFor="vault-path">

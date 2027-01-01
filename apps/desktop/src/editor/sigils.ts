@@ -28,7 +28,7 @@ export interface SigilDef {
 }
 
 export const SIGILS: SigilDef[] = [
-  { kind: "branch", sigil: ">", label: "Branch", meaning: "child chain off the previous block", hotkey: "1", hue: "sky" },
+  { kind: "branch", sigil: ">", label: "Branch", meaning: "child chain off the previous note", hotkey: "1", hue: "sky" },
   { kind: "question", sigil: "?", label: "Question", meaning: "open question", hotkey: "2", hue: "violet" },
   { kind: "claim", sigil: "!", label: "Claim", meaning: "assertion to defend", hotkey: "3", hue: "accent" },
   { kind: "definition", sigil: "=", label: "Definition", meaning: "X = Y; definition or equivalence", hotkey: "4", hue: "sky" },
@@ -48,7 +48,7 @@ const BRANCH_SPAN: SigilDef = {
 };
 
 const HEADING: SigilDef = { kind: "heading", sigil: "#", label: "Heading", meaning: "section heading", hue: "sky" };
-const PLAIN: SigilDef = { kind: "plain", sigil: "", label: "Plain", meaning: "ordinary block", hue: "faint" };
+const PLAIN: SigilDef = { kind: "plain", sigil: "", label: "Plain", meaning: "ordinary note", hue: "faint" };
 
 const SIGIL_BY_KIND = new Map<BlockKind, SigilDef>(
   [...SIGILS, BRANCH_SPAN, HEADING, PLAIN].map((s) => [s.kind, s]),

@@ -65,7 +65,7 @@ function BoardRow({
         <button className="bsh-open" onClick={onOpen} title={`Open ${title}`}>
           <span className="bsh-title">{title}</span>
           <span className="bsh-meta">
-            {count} {count === 1 ? "block" : "blocks"} · updated {timeAgo(updatedMs)}
+            {count} {count === 1 ? "note" : "notes"} · updated {timeAgo(updatedMs)}
           </span>
         </button>
       )}
@@ -172,7 +172,7 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
           </div>
           <h1>The boards you have made</h1>
           <p className="bsh-sub">
-            Every board is a vault document: it stays, it syncs, and it opens in the strip like a note. Pick one, or make a new one.
+            Every board is a vault document: it stays, it syncs, and it opens in the strip like a stream. Pick one, or make a new one.
           </p>
         </div>
         <div className="bsh-actions">

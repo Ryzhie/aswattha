@@ -46,7 +46,7 @@ function VaultPulseImpl() {
       </div>
       <canvas ref={canvasRef} />
       <div className="pulse-foot">
-        <span className="pf-count">{fmt(count)} notes</span>
+        <span className="pf-count">{fmt(count)} streams</span>
         <span className="pf-go">
           Explore <Icon name="arrowRight" size={10} />
         </span>

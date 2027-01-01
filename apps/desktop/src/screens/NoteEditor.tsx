@@ -109,10 +109,10 @@ function NoteRail({
   const [saving, setSaving] = useState(false);
 
   return (
-    <aside className="rail" aria-label="This note">
+    <aside className="rail" aria-label="This stream">
       <div className="rail-tabs">
         <button className={`rail-tab ${tab === "note" ? "active" : ""}`} onClick={() => app.setRail({ open: true, tab: "note" })}>
-          This note
+          This stream
         </button>
         <button className={`rail-tab ${tab === "history" ? "active" : ""}`} onClick={() => app.setRail({ open: true, tab: "history" })}>
           History
@@ -156,7 +156,7 @@ function NoteRail({
             <div className="rail-section zt-rail-actions">
               <button className="pill-ghost" onClick={() => app.openSurface("cultivate", meta.id)}>
                 <Icon name="sprout" size={12} />
-                Cultivate this note
+                Cultivate this stream
               </button>
               <button className="pill-ghost" onClick={() => app.openSurface("reader", meta.id)}>
                 <Icon name="frame" size={12} />
@@ -230,7 +230,7 @@ function NoteRail({
                       {v.kind === "manual" ? v.label ?? "Saved version" : v.label === "initial" ? "First version" : v.label ? `Quiet · ${v.label}` : "Quiet save"}
                     </div>
                     <div className="version-meta">
-                      {dayLabel(v.created_at)} · {clockTime(v.created_at)} · {v.entries.length} blocks
+                      {dayLabel(v.created_at)} · {clockTime(v.created_at)} · {v.entries.length} notes
                     </div>
                   </div>
                   <HoldButton label="Restore" holdingLabel="Restoring…" onComplete={() => onRestoreVersion(v.id)} />
@@ -908,7 +908,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   if (error) {
     return (
       <div className="note-wrap">
-        <div className="note-notice">Could not open this note: {error}</div>
+        <div className="note-notice">Could not open this stream: {error}</div>
       </div>
     );
   }
@@ -916,7 +916,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   if (!loaded || !meta) {
     return (
       <div className="note-wrap">
-        <div className="t-mono faint">opening note…</div>
+        <div className="t-mono faint">opening stream…</div>
       </div>
     );
   }
@@ -953,7 +953,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 (e.target as HTMLInputElement).blur();
               }
             }}
-            aria-label="Note title"
+            aria-label="Stream title"
           />
           <div className="props">
             <StateChipEditor note={meta} extra={meta.extra} body={markdown} onChanged={onMetaChanged} />
@@ -971,9 +971,9 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               <span
                 className="stream-chip"
                 data-testid="stream-chip"
-                title="Every sentence is a block; branches are children of a block"
+                title="Every sentence is a note; branches are children of a note"
               >
-                {streamStats.blocks} blocks · {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
+                {streamStats.blocks} notes · {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
               </span>
             )}
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
@@ -982,7 +982,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 <button
                   className="on"
                   data-mode="stream"
-                  title="Thought stream — sentence blocks as a tree"
+                  title="Thought stream — sentences as a tree"
                 >
                   Stream
                 </button>
@@ -991,7 +991,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 className="pill-ghost"
                 data-testid="note-edgeless"
                 onClick={() => void openNoteOnBoard(app, noteId)}
-                title="Open this note on an edgeless board"
+                title="Open this stream on an edgeless board"
               >
                 <Icon name="frame" size={13} />
                 Edgeless
@@ -1006,11 +1006,11 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 <Icon name="explore" size={13} />
                 Graph
               </button>
-              <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over notes from here">
+              <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over streams from here">
                 <Icon name="frame" size={13} />
                 Read
               </button>
-              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", noteId)} title="Cultivate this note">
+              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", noteId)} title="Cultivate this stream">
                 <Icon name="sprout" size={13} />
                 Cultivate
               </button>
@@ -1018,7 +1018,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 className="pill-ghost"
                 data-testid="note-canopy-btn"
                 onClick={() => app.showInCanopy(noteId)}
-                title="Show in Canopy — focus this note's neighbourhood"
+                title="Show in Canopy — focus this stream's neighbourhood"
               >
                 <Icon name="explore" size={13} />
                 Canopy
@@ -1075,7 +1075,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               />
             )}
           </div>
-          {mode === "source" && meta.block_count === 0 && markdown.trim() === "" && <div className="note-empty-hint">Start anywhere. Markdown, [[wikilinks]], headings — the block rail appears as history builds.</div>}
+          {mode === "source" && meta.block_count === 0 && markdown.trim() === "" && <div className="note-empty-hint">Start anywhere. Markdown, [[wikilinks]], headings — the history rail appears as history builds.</div>}
         </div>
       </div>
 

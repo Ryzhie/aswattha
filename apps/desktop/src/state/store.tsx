@@ -924,7 +924,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         kind: "note",
         noteId: id,
         noteMode: noteModeOf(noteModesRef.current, id),
-        title: titleUpdate ?? "Note",
+        title: titleUpdate ?? "Stream",
       };
       recordLocation(loc);
       applyLocation(loc, { titleUpdate });

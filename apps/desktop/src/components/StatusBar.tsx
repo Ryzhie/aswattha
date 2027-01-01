@@ -132,7 +132,7 @@ function StatusBarImpl() {
   if (activeTab.kind === "home") {
     left = (
       <span className="sitem">
-        Home <span className="sink">·</span> {fmt(notes.length)} notes <span className="sink">·</span> {regions} {regions === 1 ? "region" : "regions"}
+        Home <span className="sink">·</span> {fmt(notes.length)} streams <span className="sink">·</span> {regions} {regions === 1 ? "region" : "regions"}
       </span>
     );
     right = (
@@ -173,7 +173,7 @@ function StatusBarImpl() {
     const versions = noteStatus && noteStatus.noteId === activeTab.noteId ? noteStatus.versions : null;
     left = (
       <span className="sitem">
-        History <span className="sink">·</span> {note ? note.title : "note"}
+        History <span className="sink">·</span> {note ? note.title : "stream"}
         {versions !== null && (
           <>
             {" "}<span className="sink">·</span> {fmt(versions)} versions
@@ -271,7 +271,7 @@ function StatusBarImpl() {
     const state = noteStatus && noteStatus.noteId === activeTab.noteId ? noteStatus : null;
     const backlinks = state?.backlinks ?? 0;
     const words = state?.words ?? 0;
-    const folder = note ? folderOf(note.path) || "notes" : "note";
+    const folder = note ? folderOf(note.path) || "notes" : "stream";
     const saved = state
       ? state.failed
         ? "not saved — retrying"
@@ -283,7 +283,7 @@ function StatusBarImpl() {
         : "";
     left = (
       <>
-        <button className="sitem" onClick={() => app.toggleRail("note")} title="Open “This note”">
+        <button className="sitem" onClick={() => app.toggleRail("note")} title="Open “This stream”">
           <Icon name="backlinks" size={11} />
           {backlinks} {backlinks === 1 ? "backlink" : "backlinks"} <span className="sink">·</span> {folder}
         </button>

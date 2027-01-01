@@ -12,16 +12,16 @@ export function shortBlockId(id: string): string {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  note_not_found: "That note no longer exists",
-  block_not_found: "That block no longer exists",
+  note_not_found: "That stream no longer exists",
+  block_not_found: "That note no longer exists",
   heading_not_found: "That section no longer exists",
 };
 
 function embedAnchorLabel(embed: EmbedView): string {
   const a = embed.reference.anchor;
-  if (!a) return "whole note";
+  if (!a) return "whole stream";
   if (a.kind === "heading") return `→ ${a.value}`;
-  return "→ one block";
+  return "→ one note";
 }
 
 const EMBED_CTX = {
@@ -94,7 +94,7 @@ export function EmbedCard({ embed, onOpen, onWikiClick, onLinkClick, depth = 0 }
         <div className="ts-embed-head">
           <span className="ts-embed-chip">
             <EmbedGlyph />
-            <span className="ts-embed-title">{embed.reference.target || "this note"}</span>
+            <span className="ts-embed-title">{embed.reference.target || "this stream"}</span>
             {embed.reference.anchor && <span className="ts-embed-anchor">{embedAnchorLabel(embed)}</span>}
           </span>
           <span className="ts-embed-badge">{label}</span>
@@ -118,7 +118,7 @@ export function EmbedCard({ embed, onOpen, onWikiClick, onLinkClick, depth = 0 }
       data-source-title={embed.source_note_title ?? ""}
       data-raw={embed.raw}
       role="group"
-      aria-label={`Embedded from ${embed.source_note_title ?? "note"}`}
+      aria-label={`Embedded from ${embed.source_note_title ?? "stream"}`}
     >
       <div className="ts-embed-head">
         <button

@@ -78,7 +78,7 @@ export function TagsPanel({ filter }: { filter: string }) {
       await load();
       window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: {} }));
       app.toast(
-        `Renamed #${from} → #${to} · ${res.notes_changed} ${res.notes_changed === 1 ? "note" : "notes"}`,
+        `Renamed #${from} → #${to} · ${res.notes_changed} ${res.notes_changed === 1 ? "stream" : "streams"}`,
         "ok",
         {
           label: "Undo",
@@ -111,7 +111,7 @@ export function TagsPanel({ filter }: { filter: string }) {
       await app.refreshAll();
       await load();
       window.dispatchEvent(new CustomEvent("aswattha:tags-changed", { detail: {} }));
-      app.toast(`Deleted #${tag} · ${res.notes_changed} ${res.notes_changed === 1 ? "note" : "notes"}`, "ok");
+      app.toast(`Deleted #${tag} · ${res.notes_changed} ${res.notes_changed === 1 ? "stream" : "streams"}`, "ok");
     } catch (e) {
       app.toast(`Could not delete #${tag}: ${String(e)}`, "error");
     } finally {
@@ -126,7 +126,7 @@ export function TagsPanel({ filter }: { filter: string }) {
       {!error && counts !== null && list.length === 0 && (
         <div className="sb-empty">
           {counts.length === 0
-            ? "No tags yet. Add one with + Tag on a note, or type #tag in its text."
+            ? "No tags yet. Add one with + Tag on a stream, or type #tag in its text."
             : `No tags match “${filter.trim()}”.`}
         </div>
       )}
@@ -183,7 +183,7 @@ export function TagsPanel({ filter }: { filter: string }) {
           ) : confirmDelete === c.tag ? (
             <div className="tag-row-confirm" data-testid="tag-delete-confirm">
               <span>
-                Delete <b>#{c.tag}</b> from {c.count} {c.count === 1 ? "note" : "notes"}?
+                Delete <b>#{c.tag}</b> from {c.count} {c.count === 1 ? "stream" : "streams"}?
               </span>
               <button
                 type="button"

@@ -771,7 +771,7 @@ function SidebarImpl() {
       <div className="sb-tabs" role="tablist">
         <button className={`sb-tab ${sidebarMode === "files" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
           <Icon name="folder" size={12} />
-          Files
+          Streams
         </button>
         <button
           className={`sb-tab ${sidebarMode === "boards" ? "active" : ""}`}
@@ -825,8 +825,8 @@ function SidebarImpl() {
             ref={plusRef}
             className="sb-new"
             onClick={openNewMenu}
-            title="New note or folder"
-            aria-label="New note or folder"
+            title="New stream or folder"
+            aria-label="New stream or folder"
             aria-haspopup="menu"
             aria-expanded={menu?.kind === "root"}
           >
@@ -916,7 +916,7 @@ function SidebarImpl() {
                         data-testid="rename-input"
                         autoFocus
                         value={renameValue}
-                        aria-label={`Rename note ${n.title}`}
+                        aria-label={`Rename stream ${n.title}`}
                         spellCheck={false}
                         autoComplete="off"
                         onChange={(e) => setRenameValue(e.target.value)}
@@ -944,7 +944,7 @@ function SidebarImpl() {
               })
             )
           ) : tree.length === 0 ? (
-            <div className="sb-empty">No notes yet. Press N to write the first one.</div>
+            <div className="sb-empty">No streams yet. Press N to write the first one.</div>
           ) : (
             <div className="sb-vlist" style={{ height: windowed.total }} role="presentation">
               {rows.slice(windowed.start, windowed.end).map((row, i) => {
@@ -1036,7 +1036,7 @@ function SidebarImpl() {
                         data-testid="rename-input"
                         autoFocus
                         value={renameValue}
-                        aria-label={`Rename note ${n.title}`}
+                        aria-label={`Rename stream ${n.title}`}
                         spellCheck={false}
                         autoComplete="off"
                         onChange={(e) => setRenameValue(e.target.value)}
@@ -1073,7 +1073,7 @@ function SidebarImpl() {
 
         {sidebarMode === "search" &&
           (!query.trim() ? (
-            <div className="sb-empty">Search titles, tags and body text. Results show the note and the line that matched.</div>
+            <div className="sb-empty">Search titles, tags and body text. Results show the stream and the line that matched.</div>
           ) : hits === null || searching ? (
             <div className="sb-empty">Searching…</div>
           ) : hits.length === 0 ? (
@@ -1138,7 +1138,7 @@ function SidebarImpl() {
                 </div>
                 <button className="sbm-item" role="menuitem" onClick={() => void newNoteIn(menu.folderPath ?? "")}>
                   <Icon name="note" size={13} />
-                  New note here
+                  New stream here
                 </button>
                 <button className="sbm-item" role="menuitem" onClick={() => void newFolderIn(menu.folderPath ?? "")}>
                   <Icon name="folder" size={13} />
@@ -1163,7 +1163,7 @@ function SidebarImpl() {
               <>
                 <button className="sbm-item" role="menuitem" onClick={() => void newNoteIn("")}>
                   <Icon name="note" size={13} />
-                  New note
+                  New stream
                 </button>
                 <button className="sbm-item" role="menuitem" onClick={() => void newFolderIn("")}>
                   <Icon name="folder" size={13} />
@@ -1176,15 +1176,15 @@ function SidebarImpl() {
         )}
 
       {outlineOpen && outline && (
-        <div className="sb-outline show" data-testid="sb-outline" aria-label="Note outline">
+        <div className="sb-outline show" data-testid="sb-outline" aria-label="Stream outline">
           <div className="ol-head">
             <span>OUTLINE</span>
             <b>
-              {outline.title.toUpperCase()} · {outline.rows.length} {outline.rows.length === 1 ? "block" : "blocks"}
+              {outline.title.toUpperCase()} · {outline.rows.length} {outline.rows.length === 1 ? "note" : "notes"}
             </b>
           </div>
           {outline.rows.length === 0 ? (
-            <div className="ol-empty">No blocks yet.</div>
+            <div className="ol-empty">No notes yet.</div>
           ) : (
             outline.rows.map((row) => (
               <button

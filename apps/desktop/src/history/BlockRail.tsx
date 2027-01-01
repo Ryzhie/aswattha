@@ -204,7 +204,7 @@ export function BlockRail({
   return (
     <>
       {railBlocks.length > 0 && (
-        <div className="brail" data-testid="block-rail" aria-label="Block history">
+        <div className="brail" data-testid="block-rail" aria-label="Note history">
           {railBlocks.map((b) => {
             const top = tops[b.index];
             if (top === undefined) return null;
@@ -219,8 +219,8 @@ export function BlockRail({
                   type="button"
                   className="brail-add"
                   data-testid="rail-save-moment"
-                  title="Save a moment of this block"
-                  aria-label="Save a moment of this block"
+                  title="Save a moment of this note"
+                  aria-label="Save a moment of this note"
                   disabled={savingBlock === b.blockId}
                   onClick={(e) => {
                     e.stopPropagation();

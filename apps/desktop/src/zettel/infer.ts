@@ -420,7 +420,7 @@ export function suggestSourceNotes(source: string, notes: NoteSummary[], exclude
     }
     if (!why && /^(reading|source)\b/i.test(note.title)) {
       score += 1;
-      why = "a source note";
+      why = "a source stream";
     }
     if (!why && (note.tags.includes("reading") || note.tags.includes("literature"))) {
       score += 1;

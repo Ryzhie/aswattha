@@ -870,7 +870,7 @@ impl Vault {
     ) -> Result<BlockView> {
         if !is_single_block(new_text) {
             return Err(AswatthaError::InvalidBlockText(
-                "block text must be a single non-empty block (no blank lines outside code fences)"
+                "note text must be a single non-empty note (no blank lines outside code fences)"
                     .into(),
             ));
         }
@@ -2279,7 +2279,7 @@ impl Vault {
             Some("inserted"),
             now,
         )?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("insert block"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("insert note"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;
@@ -2311,7 +2311,7 @@ impl Vault {
             return Err(AswatthaError::BlockNotFound(block_query.to_string()));
         }
         reseed_order_keys(&doc)?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("delete block"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("delete note"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;
@@ -2334,7 +2334,7 @@ impl Vault {
             return Err(AswatthaError::BlockNotFound(block_query.to_string()));
         }
         reseed_order_keys(&doc)?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("reorder blocks"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("reorder notes"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;
@@ -2401,7 +2401,7 @@ impl Vault {
             Some("split"),
             now,
         )?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("split block"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("split note"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;
@@ -2425,7 +2425,7 @@ impl Vault {
         let second = resolve_block_id(&doc, second_query)?;
         if first == second {
             return Err(AswatthaError::InvalidArgument(
-                "cannot merge a block with itself".into(),
+                "cannot merge a note with itself".into(),
             ));
         }
         let order = doc.order();
@@ -2458,7 +2458,7 @@ impl Vault {
             spaced
         } else {
             return Err(AswatthaError::InvalidBlockText(
-                "cannot merge blocks into a single block".into(),
+                "cannot merge notes into a single note".into(),
             ));
         };
         let now = now_ms();
@@ -2483,7 +2483,7 @@ impl Vault {
         }
         doc.unplace_block(&second)?;
         reseed_order_keys(&doc)?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("merge blocks"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("merge notes"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;

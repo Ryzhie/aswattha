@@ -637,11 +637,11 @@ pub fn parse_ocr_tsv(tsv: &str, image_width: f32, image_height: f32) -> ParsedSh
     let low = blocks.iter().filter(|b| b.low_confidence).count();
     let mut warnings = Vec::new();
     if blocks.is_empty() {
-        warnings.push("No blocks were recognised on the sheet.".to_string());
+        warnings.push("No notes were recognised on the sheet.".to_string());
     }
     if low > 0 {
         warnings.push(format!(
-            "{low} block{} low confidence — kept as editable facsimile.",
+            "{low} note{} low confidence — kept as editable facsimile.",
             if low == 1 { " is" } else { "s are" }
         ));
     }
@@ -844,7 +844,7 @@ pub fn parse_sheet_text(text: &str) -> ParsedSheet {
 
     let mut warnings = Vec::new();
     if blocks.is_empty() {
-        warnings.push("No blocks were recognised in the text.".to_string());
+        warnings.push("No notes were recognised in the text.".to_string());
     }
     let confidence = if blocks.is_empty() { 0.0 } else { 100.0 };
     ParsedSheet {

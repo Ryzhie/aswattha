@@ -70,7 +70,7 @@ const DEFAULT_TITLES: Record<TabKind, string> = {
   home: "Home",
   explore: "Explore",
   think: "Think",
-  note: "Note",
+  note: "Stream",
   settings: "Settings",
   board: "Board",
   practice: "Practice",

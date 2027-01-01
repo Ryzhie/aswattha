@@ -14,7 +14,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "kept", label: "Kept" },
   { id: "set_aside", label: "Set aside" },
-  { id: "about", label: "About a note" },
+  { id: "about", label: "About a stream" },
 ];
 
 function thoughtStatus(t: Thought): string {
@@ -107,7 +107,7 @@ export function Think() {
       (n) => n.id === about || n.title.toLowerCase() === about.toLowerCase() || n.aliases.some((a) => a.toLowerCase() === about.toLowerCase()),
     );
     if (target) app.openNote(target.id);
-    else app.toast(`No note titled “${about}” yet`);
+    else app.toast(`No stream titled “${about}” yet`);
   };
 
   const toggleExpand = (id: string, mode: "challenge" | "fork" | "connect", initial = "", thoughtText = "") => {
@@ -175,8 +175,8 @@ export function Think() {
               notes={notes}
               value={about}
               onChange={setAbout}
-              placeholder="About a note (optional)"
-              ariaLabel="About a note (optional)"
+              placeholder="About a stream (optional)"
+              ariaLabel="About a stream (optional)"
               suggestions={aboutSuggestion && aboutSuggestion.target !== about ? [{ title: aboutSuggestion.target, why: aboutSuggestion.reason }] : undefined}
               compact
               testId="think-about-picker"
@@ -272,7 +272,7 @@ export function Think() {
                     {status !== "kept" && <span className={`zt-pill zt-pill-${status}`}>{statusLabel(t)}</span>}
                     {t.fork_of && <span className="zt-meta-chip">fork</span>}
                     {t.about && (
-                      <button className="zt-spine" onClick={() => openAbout(t.about!)} title="Open the note this thought is about">
+                      <button className="zt-spine" onClick={() => openAbout(t.about!)} title="Open the stream this thought is about">
                         about <b>{t.about}</b>
                       </button>
                     )}
@@ -322,13 +322,13 @@ export function Think() {
                       )}
                       {expanded.mode === "connect" && (
                         <>
-                          <label>Connect to a note</label>
+                          <label>Connect to a stream</label>
                           <NotePicker
                             notes={notes}
                             value={connectTarget}
                             onChange={setConnectTarget}
-                            placeholder="Search a note…"
-                            ariaLabel="Connect to a note"
+                            placeholder="Search a stream…"
+                            ariaLabel="Connect to a stream"
                             suggestions={
                               suggestRelationTarget(t.text, notes) && suggestRelationTarget(t.text, notes)!.target !== connectTarget
                                 ? [{ title: suggestRelationTarget(t.text, notes)!.target, why: suggestRelationTarget(t.text, notes)!.reason }]
@@ -350,7 +350,7 @@ export function Think() {
                   )}
                 </div>
                 <div className="tacts">
-                  <button onClick={() => setCrystalFor(t)} title="Turn this thought into a note (preview first)">
+                  <button onClick={() => setCrystalFor(t)} title="Turn this thought into a stream (preview first)">
                     Crystallize →
                   </button>
                   <button
@@ -367,7 +367,7 @@ export function Think() {
                   <button onClick={() => toggleExpand(t.id, "fork", t.text)} title="Keep a variant alongside">
                     Fork
                   </button>
-                  <button onClick={() => toggleExpand(t.id, "connect", "", t.text)} title="Link this thought to a note">
+                  <button onClick={() => toggleExpand(t.id, "connect", "", t.text)} title="Link this thought to a stream">
                     Connect
                   </button>
                   {status !== "decided_against" && (
@@ -507,13 +507,13 @@ function CrystallizeSheet({
             </div>
           </div>
           <div className="zt-form-row">
-            <label htmlFor="crystal-about">About a note (optional)</label>
+            <label htmlFor="crystal-about">About a stream (optional)</label>
             <NotePicker
               notes={notes}
               value={about}
               onChange={(v) => setAbout(v)}
-              placeholder="Search a note…"
-              ariaLabel="About a note (optional)"
+              placeholder="Search a stream…"
+              ariaLabel="About a stream (optional)"
               suggestions={aboutGuess && aboutGuess.target !== about ? [{ title: aboutGuess.target, why: aboutGuess.reason }] : undefined}
               testId="crystal-about-picker"
             />
@@ -528,13 +528,13 @@ function CrystallizeSheet({
               <div className="zt-preview-label">What this will change</div>
               <ul className="zt-change-list">
                 <li>
-                  Creates note <b>“{preview.title}”</b> at <code>{preview.path}</code>
+                  Creates stream <b>“{preview.title}”</b> at <code>{preview.path}</code>
                 </li>
                 <li>
                   State: <span className="zt-state-inline">{STATE_LABEL[preview.state as NoteState] ?? preview.state}</span>
                 </li>
                 <li>
-                  Writes {preview.blocks.length} block{preview.blocks.length === 1 ? "" : "s"}
+                  Writes {preview.blocks.length} note{preview.blocks.length === 1 ? "" : "s"}
                 </li>
                 {preview.about_note && (
                   <li>
@@ -563,7 +563,7 @@ function CrystallizeSheet({
             Cancel
           </button>
           <button className="pill-ink" disabled={!preview || busy} onClick={() => void confirm()}>
-            {busy ? "Writing…" : "Crystallize into a note"}
+            {busy ? "Writing…" : "Crystallize into a stream"}
           </button>
         </div>
       </div>

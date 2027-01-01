@@ -71,7 +71,7 @@ export function TakesLenses({
             data-testid="lens-chip"
             data-lens="default"
             onClick={() => onApplyLens("default")}
-            title="Reset every block to its default take"
+            title="Reset every note to its default take"
           >
             <span className="lens-dot" />
             Default
@@ -161,7 +161,7 @@ export function TakesLenses({
                 className="new-blank"
                 data-testid="new-blank-take"
                 onClick={() => onNewBlankTake(block.id)}
-                title="Start a new blank take for this block"
+                title="Start a new blank take for this note"
               >
                 <Icon name="plus" size={10} />
                 New blank take

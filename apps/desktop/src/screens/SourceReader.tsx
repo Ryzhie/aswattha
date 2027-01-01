@@ -321,7 +321,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   };
 
   const deleteSource = async () => {
-    if (!window.confirm(`Remove “${source.title}” from the library? Its note and annotations are deleted.`)) return;
+    if (!window.confirm(`Remove “${source.title}” from the library? Its stream and annotations are deleted.`)) return;
     try {
       await app.backend.sourceDelete(sourceId);
       app.closeTab(`source:${sourceId}`);
@@ -436,7 +436,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
     if (!sel) return;
     const note = sel.noteText.trim();
     if (!note) {
-      app.toast("Write a note first", "info");
+      app.toast("Write a comment first", "info");
       return;
     }
     try {
@@ -453,7 +453,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       finishSelection();
       reloadAll();
       setTab("notes");
-      app.toast("Note saved", "ok");
+      app.toast("Comment saved", "ok");
     } catch (e) {
       app.toast(errorText(e), "error");
     }
@@ -501,7 +501,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const saveEditedNote = async (annId: string) => {
     const note = editNote.trim();
     if (!note) {
-      app.toast("A note annotation needs some words", "info");
+      app.toast("A comment annotation needs some words", "info");
       return;
     }
     try {
@@ -509,7 +509,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       setEditingAnn(null);
       setEditNote("");
       reloadAll();
-      app.toast("Note updated", "ok");
+      app.toast("Comment updated", "ok");
     } catch (e) {
       app.toast(errorText(e), "error");
     }
@@ -581,7 +581,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
             </button>
             <button className={tab === "notes" ? "on" : ""} onClick={() => setTab("notes")}>
               <Icon name="marker" size={12} />
-              Notes
+              Annotations
               {annotations.length > 0 && <span className="rtab-count">{annotations.length}</span>}
             </button>
           </div>
@@ -639,7 +639,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                       ))}
                     </div>
                     <div className="mirror-legend-note">
-                      Metabolised: you wrote it yourself · Encountered: it appears in your literature notes or quotes · Unmetabolised: only in the source so far.
+                      Metabolised: you wrote it yourself · Encountered: it appears in your literature streams or quotes · Unmetabolised: only in the source so far.
                     </div>
 
                     {m.sections.length > 1 && (
@@ -755,7 +755,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
               <>
                 {annotations.length === 0 ? (
                   <div className="rail-empty big">
-                    No annotations yet. Select any sentence in the reading pane to highlight it, attach a note, or quote it straight into a literature note.
+                    No annotations yet. Select any sentence in the reading pane to highlight it, attach a comment, or quote it straight into a literature stream.
                   </div>
                 ) : (
                   <div className="ann-list">
@@ -772,7 +772,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                               “{ann.quote.length > 150 ? ann.quote.slice(0, 150) + "…" : ann.quote}”
                             </div>
                             <div className="ann-meta">
-                              <span className={`ann-kind ${ann.kind}`}>{ann.kind === "note" ? "Note" : "Highlight"}</span>
+                              <span className={`ann-kind ${ann.kind}`}>{ann.kind === "note" ? "Comment" : "Highlight"}</span>
                               <span>{fmtAgo(ann.created_at)}</span>
                               <div className="ann-colors">
                                 {COLORS.map((c) => (
@@ -788,7 +788,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                             </div>
                             {editing ? (
                               <div className="ann-edit">
-                                <textarea autoFocus rows={3} value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Your note…" />
+                                <textarea autoFocus rows={3} value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Your comment…" />
                                 <div className="ann-edit-actions">
                                   <button className="pill-ghost sm" onClick={() => { setEditingAnn(null); setEditNote(""); }}>
                                     Cancel
@@ -804,11 +804,11 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                 <div className="ann-actions">
                                   <button className="ann-act" onClick={() => startEditNote(ann)}>
                                     <Icon name="note" size={11} />
-                                    {ann.note ? "Edit note" : "Add note"}
+                                    {ann.note ? "Edit comment" : "Add comment"}
                                   </button>
                                   <button className="ann-act" onClick={() => void quoteToNote(ann.block_id, ann.start, ann.end)}>
                                     <Icon name="quote" size={11} />
-                                    Quote to note
+                                    Quote to stream
                                   </button>
                                   <button className="ann-act danger" aria-label="Delete annotation" onClick={() => void deleteAnnotation(ann.id)}>
                                     <Icon name="trash" size={11} />
@@ -954,8 +954,8 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                 onPick={(c) => void saveHighlight(c)}
                 onCancel={() => setSel(null)}
                 actions={[
-                  { id: "note", label: "Note", icon: <Icon name="note" size={11} />, onRun: () => setSel({ ...sel, mode: "note" }) },
-                  { id: "quote", label: "Quote to note", icon: <Icon name="quote" size={11} />, onRun: () => void quoteToNote(sel.blockId, sel.startByte, sel.endByte) },
+                  { id: "note", label: "Comment", icon: <Icon name="note" size={11} />, onRun: () => setSel({ ...sel, mode: "note" }) },
+                  { id: "quote", label: "Quote to stream", icon: <Icon name="quote" size={11} />, onRun: () => void quoteToNote(sel.blockId, sel.startByte, sel.endByte) },
                 ]}
               />
             </div>
@@ -977,7 +977,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                       key={c.id}
                       className={`swatch sm ${sel.color === c.id ? "on" : ""}`}
                       style={{ ["--sw" as string]: c.varName }}
-                      aria-label={`Note colour ${c.label}`}
+                      aria-label={`Comment colour ${c.label}`}
                       onClick={() => setSel({ ...sel, color: c.id })}
                     />
                   ))}
@@ -988,7 +988,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                   </button>
                   <button className="sel-btn accent" onClick={() => void saveNoteAnnotation()}>
                     <Icon name="check" size={11} />
-                    Save note
+                    Save comment
                   </button>
                 </div>
               </div>

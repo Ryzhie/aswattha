@@ -18,11 +18,11 @@ const MASTERY_COLOR: Record<Mastery, string> = {
   seen: "var(--faint)",
 };
 const STEPS: Array<{ key: Mastery; label: string; hint: string }> = [
-  { key: "seen", label: "Seen", hint: "met in a note or source" },
+  { key: "seen", label: "Seen", hint: "met in a stream or source" },
   { key: "looked_up", label: "Looked up", hint: "you checked it" },
   { key: "recognised", label: "Recognised", hint: "recalled in review" },
   { key: "used", label: "Used", hint: "written once" },
-  { key: "owned", label: "Owned", hint: "used in 2+ blocks or recalled" },
+  { key: "owned", label: "Owned", hint: "used in 2+ notes or recalled" },
 ];
 const POS_ORDER: Pos[] = ["verb", "noun", "adjective", "adverb", "other"];
 const POS_LABEL: Record<Pos, string> = { verb: "verb", noun: "noun", adjective: "adjective", adverb: "adverb", other: "other" };
@@ -33,13 +33,13 @@ type Tab = "words" | "review" | "families" | "links" | "guide";
 function nextStep(w: WordSummary): string {
   switch (w.mastery) {
     case "seen":
-      return "Write a gloss in your own words, or use it in a note — it moves forward as soon as you do.";
+      return "Write a gloss in your own words, or use it in a stream — it moves forward as soon as you do.";
     case "looked_up":
       return "Recall it once in Review to reach Recognised.";
     case "recognised":
       return "Use it once in your own writing to reach Used.";
     case "used":
-      return "Use it in one more block to own it.";
+      return "Use it in one more note to own it.";
     default:
       return "Owned — it is already part of how you write.";
   }
@@ -319,7 +319,7 @@ export function Lexicon({ active }: { active: boolean }) {
           </div>
           <h1>The words you think with</h1>
           <p className="lex-sub">
-            Words arrive on their own from your notes and sources. Open one to see where it came from, what it travels with, and where you have
+            Words arrive on their own from your streams and sources. Open one to see where it came from, what it travels with, and where you have
             already used it — then make it yours.
           </p>
         </div>
@@ -404,7 +404,7 @@ export function Lexicon({ active }: { active: boolean }) {
             Found in your vault
           </span>
           <span className="lex-found-num">
-            <b>{fmtNum(stats?.auto_words ?? 0)}</b> words discovered on their own from your notes and sources
+            <b>{fmtNum(stats?.auto_words ?? 0)}</b> words discovered on their own from your streams and sources
           </span>
           <span className="lex-found-meta">
             {fmtNum(stats?.new_this_week ?? 0)} new this week · {fmtNum(stats?.with_etymology ?? 0)} with roots (
@@ -505,7 +505,7 @@ export function Lexicon({ active }: { active: boolean }) {
             )}
             {showIgnored && (
               <div className="lex-ignored-note">
-                Ignored words stay in your vault and your notes — they only step out of the lexicon, review and links.
+                Ignored words stay in your vault and your streams — they only step out of the lexicon, review and links.
               </div>
             )}
             <div className="lex-list">
@@ -609,7 +609,7 @@ export function Lexicon({ active }: { active: boolean }) {
               hint={
                 reviewedCount > 0
                   ? `You reviewed ${reviewedCount} word${reviewedCount === 1 ? "" : "s"}. Graded cards come back when their interval ends — again in 10 minutes, good in a day, easy in three.`
-                  : "Words enter review when they appear in a source or you add them by hand, and leave once you own them (used in two blocks or recalled)."
+                  : "Words enter review when they appear in a source or you add them by hand, and leave once you own them (used in two notes or recalled)."
               }
             >
               <button className="pill-ghost" onClick={() => openTab("words")}>
@@ -839,7 +839,7 @@ function WordCardView({
         <div className="wcard-actions">
           <button className="pill-ghost sm" onClick={onUseInNote} title="Drop a prompt into Think">
             <Icon name="think" size={11} />
-            Use in a note
+           Use in a stream
           </button>
           <button className="pill-ghost sm" onClick={onStartGloss}>
             <Icon name="marker" size={11} />
@@ -901,7 +901,7 @@ function WordCardView({
           <b>{w.use_count}</b> use{w.use_count === 1 ? "" : "s"} in your writing
         </span>
         <span>
-          <b>{w.use_blocks}</b> block{w.use_blocks === 1 ? "" : "s"} · <b>{w.use_notes}</b> note{w.use_notes === 1 ? "" : "s"}
+          <b>{w.use_blocks}</b> note{w.use_blocks === 1 ? "" : "s"} · <b>{w.use_notes}</b> stream{w.use_notes === 1 ? "" : "s"}
         </span>
         <span>
           <b>{w.source_count}</b> in source{w.source_count === 1 ? "" : "s"}
@@ -976,10 +976,10 @@ function WordCardView({
               <span className="lx-link-label">Co-occurs in your vault</span>
               <div className="lx-rel-list">
                 {links.cooccurring.map((r) => (
-                  <button key={r.word.id} className="lx-rel" onClick={() => onPickFamily(r.word.id)} title={`${r.shared_blocks} shared blocks across ${r.shared_notes} notes`}>
+                  <button key={r.word.id} className="lx-rel" onClick={() => onPickFamily(r.word.id)} title={`${r.shared_blocks} shared notes across ${r.shared_notes} streams`}>
                     <b>{r.word.lemma}</b>
                     <span>
-                      {r.shared_blocks} block{r.shared_blocks === 1 ? "" : "s"} · {r.shared_notes} note{r.shared_notes === 1 ? "" : "s"}
+                      {r.shared_blocks} note{r.shared_blocks === 1 ? "" : "s"} · {r.shared_notes} stream{r.shared_notes === 1 ? "" : "s"}
                     </span>
                   </button>
                 ))}
@@ -1075,7 +1075,7 @@ function WordCardView({
                   title={clickable ? `Open ${o.note_title}` : o.note_title}
                 >
                   <span className="occ-top">
-                    <span className="occ-kind">{o.note_kind === "own" ? "your note" : o.note_kind === "literature" ? "literature" : "source"}</span>
+                    <span className="occ-kind">{o.note_kind === "own" ? "your stream" : o.note_kind === "literature" ? "literature" : "source"}</span>
                     <span className="occ-title">{o.note_title}</span>
                     {o.count > 1 && <b className="occ-count">×{o.count}</b>}
                     {clickable && <Icon name="arrowRight" size={10} />}
@@ -1158,7 +1158,7 @@ function LinksView({
             Word links · map
           </div>
           <p className="lx-map-sub">
-            Family roots pull inflections together; etymology roots link words across families; grey threads are words that share your blocks. Click a
+            Family roots pull inflections together; etymology roots link words across families; grey threads are words that share your notes. Click a
             word to centre the map on it.
           </p>
         </div>
@@ -1180,7 +1180,7 @@ function LinksView({
           {loading && !graph ? (
             <div className="rail-loading">Drawing the links…</div>
           ) : !graph || graph.nodes.length === 0 ? (
-            <EmptyState icon="link" title="No links yet" hint="Write a few words in your notes — the map grows as words meet each other." />
+            <EmptyState icon="link" title="No links yet" hint="Write a few words in your streams — the map grows as words meet each other." />
           ) : (
             <svg className="lx-graph" viewBox="0 0 900 520" role="img" aria-label="Lexicon word-link map">
               <g className="lx-edges">
@@ -1276,7 +1276,7 @@ function LinksView({
                       <button key={r.word.id} className="lx-rel" onClick={() => onPick(r.word.id)}>
                         <b>{r.word.lemma}</b>
                         <span>
-                          {r.shared_blocks} block{r.shared_blocks === 1 ? "" : "s"} · {r.shared_notes} note{r.shared_notes === 1 ? "" : "s"}
+                          {r.shared_blocks} note{r.shared_blocks === 1 ? "" : "s"} · {r.shared_notes} stream{r.shared_notes === 1 ? "" : "s"}
                         </span>
                       </button>
                     ))}
@@ -1420,17 +1420,17 @@ function GuideView({
     {
       n: "01",
       title: "Words find you",
-      body: "Every content word you write in a note, or meet in a source, lands in the Lexicon on its own — no list to maintain. The strip above counts what was discovered this week. Ignore a word and it steps out of the lexicon, review and links while staying in your notes.",
+      body: "Every content word you write in a stream, or meet in a source, lands in the Lexicon on its own — no list to maintain. The strip above counts what was discovered this week. Ignore a word and it steps out of the lexicon, review and links while staying in your streams.",
     },
     {
       n: "02",
       title: "Open a word",
-      body: "Pick any word to see its etymology (root, parts, cognates), its family, and the words it travels with in your vault. Same-root words sit together; co-occurring and nearest words come from the blocks you actually write.",
+      body: "Pick any word to see its etymology (root, parts, cognates), its family, and the words it travels with in your vault. Same-root words sit together; co-occurring and nearest words come from the notes you actually write.",
     },
     {
       n: "03",
       title: "Make it yours",
-      body: "Write a gloss in your own words, then use the word in a note — Use in a note drops a prompt into Think. When it appears in two blocks, or you recall it in review, you own it.",
+      body: "Write a gloss in your own words, then use the word in a stream — Use in a stream drops a prompt into Think. When it appears in two notes, or you recall it in review, you own it.",
     },
     {
       n: "04",
@@ -1461,7 +1461,7 @@ function GuideView({
           <div>
             <div className="t-eyebrow">
               <Icon name="quote" size={12} />
-              From your own notes
+             From your own streams
             </div>
             <p className="lx-guide-ex-sub">Real lines you wrote, with the words the Lexicon picked up from them.</p>
           </div>

@@ -78,7 +78,7 @@ export function SigilMenu({ x, y, current, inferred, onPick, onClose }: SigilMen
       onClick={(e) => e.stopPropagation()}
     >
       <div className="ts-sigil-head">
-        <span>Block form</span>
+        <span>Note form</span>
         <span className="ts-sigil-hint">one tap · Esc to close</span>
       </div>
       <button

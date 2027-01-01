@@ -54,7 +54,7 @@ function WhoPopover({ group, onPick }: { group: IncomingGroup; onPick: (id: stri
     <div
       className="rel-who"
       role="dialog"
-      aria-label={`Notes that ${group.meta.verb} this one`}
+      aria-label={`Streams that ${group.meta.verb} this one`}
       data-testid="rel-who"
       style={{ ["--c" as string]: group.meta.hue }}
     >
@@ -483,7 +483,7 @@ export function Relations({
               </span>
             );
           })}
-          <button className="rel-add-chip" data-testid="relate-add" onClick={openAdd} aria-label="Relate this note">
+          <button className="rel-add-chip" data-testid="relate-add" onClick={openAdd} aria-label="Relate this stream">
             <Icon name="plus" size={11} />
             <span>Relate</span>
           </button>
@@ -492,7 +492,7 @@ export function Relations({
         <>
           <button className="rel-quiet" data-testid="relate-empty" onClick={openAdd}>
             <Icon name="plus" size={11} />
-            <span>Relate this note</span>
+            <span>Relate this stream</span>
           </button>
           {!hasAny && (
             <span className="rel-quiet-hint">
@@ -515,7 +515,7 @@ export function Relations({
                 data-testid="rel-in-chip"
                 style={{ ["--c" as string]: g.meta.hue }}
                 aria-expanded={who === g.id}
-                title={`${g.count} ${g.count === 1 ? "note" : "notes"} ${g.meta.inverse} this one`}
+                title={`${g.count} ${g.count === 1 ? "stream" : "streams"} ${g.meta.inverse} this one`}
                 onClick={() => setWho((w) => (w === g.id ? null : g.id))}
               >
                 <Icon name={g.meta.icon} size={11} />
@@ -538,7 +538,7 @@ export function Relations({
       )}
 
       {adding && (
-        <div className="rel-add" data-testid="relate-popover" role="dialog" aria-label="Relate this note">
+        <div className="rel-add" data-testid="relate-popover" role="dialog" aria-label="Relate this stream">
           <div className="rel-add-head">
             <Icon name="search" size={13} />
             <input
@@ -547,8 +547,8 @@ export function Relations({
               data-testid="relate-input"
               type="text"
               autoFocus
-              placeholder="Which note?"
-              aria-label="Which note?"
+              placeholder="Which stream?"
+              aria-label="Which stream?"
               autoComplete="off"
               spellCheck={false}
               value={query}
@@ -563,7 +563,7 @@ export function Relations({
             <kbd className="rel-kbd">esc</kbd>
           </div>
           {candidate && (
-            <div className="rel-add-chips" role="group" aria-label={`How does this note relate to ${candidate.title}?`}>
+            <div className="rel-add-chips" role="group" aria-label={`How does this stream relate to ${candidate.title}?`}>
               {palette.map((m) => (
                 <button
                   key={m.id}
@@ -576,7 +576,7 @@ export function Relations({
                   onClick={() => void commit(m.id, candidate)}
                   title={
                     m.id === suggested.kind
-                      ? `Suggested${suggested.cue ? ` · the note says “${suggested.cue}”` : ""} — press Enter`
+                      ? `Suggested${suggested.cue ? ` · the stream says “${suggested.cue}”` : ""} — press Enter`
                       : undefined
                   }
                 >
@@ -588,10 +588,10 @@ export function Relations({
             </div>
           )}
           {!candidate && query.trim() !== "" && (
-            <div className="rel-add-empty">No note called “{query.trim()}”. Try another name.</div>
+            <div className="rel-add-empty">No stream called “{query.trim()}”. Try another name.</div>
           )}
           {!lockedId && matches.length > 0 && (
-            <div className="rel-matches" role="listbox" aria-label="Notes">
+            <div className="rel-matches" role="listbox" aria-label="Streams">
               {matches.map((n, i) => (
                 <button
                   key={n.id}

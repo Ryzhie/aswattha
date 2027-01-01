@@ -479,7 +479,7 @@ impl Vault {
             Some("branch"),
             now,
         )?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("branch block"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("branch note"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;
@@ -524,7 +524,7 @@ impl Vault {
         ));
         doc.put_block_meta(&meta)?;
         rebuild_flat_order(&doc)?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("indent block"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("indent note"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;
@@ -578,7 +578,7 @@ impl Vault {
         }
         doc.put_block_meta(&meta)?;
         rebuild_flat_order(&doc)?;
-        history::capture_note_moment(&doc, MomentKind::Auto, Some("outdent block"), now)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("outdent note"), now)?;
         doc.touch(now)?;
         doc.commit();
         self.save_doc(&doc)?;
@@ -819,7 +819,7 @@ impl Vault {
         }
         if matches!(kind, BlockKind::Branch | BlockKind::BranchSpan) && meta.parent.is_none() {
             return Err(AswatthaError::InvalidArgument(
-                "branch kinds require a parent block; indent or branch the block first".into(),
+                "branch kinds require a parent note; indent or branch the note first".into(),
             ));
         }
         let kind = crate::vault::normalize_block_kind(kind, &text);
@@ -900,7 +900,7 @@ impl Vault {
         let plain = marks::strip_marks(&text);
         if plain.trim().is_empty() {
             return Err(AswatthaError::InvalidBlockText(
-                "unmarking would leave an empty block".into(),
+                "unmarking would leave an empty note".into(),
             ));
         }
         self.edit_block(note_query, &block_id, &plain)

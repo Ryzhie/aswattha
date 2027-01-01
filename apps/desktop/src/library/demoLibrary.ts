@@ -775,7 +775,7 @@ const SEED_SOURCES: SeedSource[] = [
       "A specification is a claim about the future written in the present tense. It only earns its keep if it can be wrong: a reader should be able to check it against the thing that gets built and say that it held, or that it did not.",
       "Every specification has to name three things, in order: the invariant that must survive every edit, the measurement that proves it, and the version where the claim changed. Skip any of the three and the document becomes a wish.",
       "A specification is a promise with a diff attached. The diff is what turns a promise into something a reader can audit, because it shows exactly which part of the promise moved and when.",
-      "The same rule applies to notes. A permanent note should be able to say where it came from and what it argues with. Without a source it is an opinion with good formatting.",
+      "The same rule applies to streams. A permanent stream should be able to say where it came from and what it argues with. Without a source it is an opinion with good formatting.",
       "Write the invariant first and the wording second. Wording can always be repaired; an invariant discovered late usually means the thing being specified has already gone wrong.",
     ],
   },
@@ -813,10 +813,10 @@ const SEED_SOURCES: SeedSource[] = [
     tags: ["notes", "pkm"],
     admittedBy: "reading list",
     paragraphs: [
-      "A folder is a decision made once. A link is a decision made every time you reread. Notes filed once and never linked are notes that were never really thought about.",
+      "A folder is a decision made once. A link is a decision made every time you reread. Streams filed once and never linked are streams that were never really thought about.",
       "In the Gita the ashvattha tree is rooted above and branches below. Knowledge grows by pruning what you take in, the roots, not by adding more leaves.",
-      "A permanent note should be able to say where it came from and what it argues with. A note that never earns a link is a draft that has not yet met its question.",
-      "A note should only earn a place in the graph once it argues with something. Until then it is an opinion with good formatting, waiting for a reader who disagrees.",
+      "A permanent stream should be able to say where it came from and what it argues with. A stream that never earns a link is a draft that has not yet met its question.",
+      "A stream should only earn a place in the graph once it argues with something. Until then it is an opinion with good formatting, waiting for a reader who disagrees.",
       "Prune inputs before they reach the trunk. The garden is not a pile of seeds; it is the small number of plants you keep watering.",
     ],
   },
@@ -2379,7 +2379,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       } else if (input.image_base64) {
         parsed = parseSheetText(SAMPLE_SHEET_TEXT);
         imagePath = input.filename ?? "sheet-upload.png";
-        parsed.warnings.push("Browser demo: OCR runs locally in the desktop app. This preview was parsed from the bundled sample sheet; edit any block before committing.");
+        parsed.warnings.push("Browser demo: OCR runs locally in the desktop app. This preview was parsed from the bundled sample sheet; edit any note before committing.");
         const last = parsed.blocks[parsed.blocks.length - 1];
         if (last) {
           last.confidence = 48;
