@@ -831,3 +831,8 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 }
 .pdf-w.hl { border-radius: 2px; }
 .src-pdf-page .src-page-num { position: absolute; left: 0; right: 0; bottom: 2.6cqw; margin: 0; }
+
+/* W52 — source reader header progress control inside the shared ReaderShell */
+.src-progress { display: flex; align-items: center; gap: 8px; }
+.src-progress input[type="range"] { width: 96px; }
+.src-progress .reader-progress-val { font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim); white-space: nowrap; }

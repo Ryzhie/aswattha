@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GrowthChart, MasteryRing, errorText, fmtAgo, fmtNum, kindMeta, pct, READING_HUE, READING_LABEL, useLoader } from "../library/ui";
 import { Icon } from "../lib/icons";
+import { ReaderShell } from "../components/reader/ReaderShell";
 import type { Annotation, MirrorTerm, PdfPageLayout, ReadingState, SourceDNA } from "../lib/types";
 import { useApp } from "../state/store";
 import { decoratePlain, useLexiconHighlight } from "../editor/lexiconDeco";
@@ -454,246 +455,52 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const shownTerms = statusFilter === "all" ? terms : terms.filter((t) => t.status === statusFilter);
 
   return (
-    <div className="reader">
-      <header className="reader-top">
-        <div className="reader-crumb">
-          <button className="crumb-back" onClick={() => app.openSurface("library")}>
-            <Icon name="chevronLeft" size={12} />
-            Library
+    <ReaderShell
+      eyebrow={`Library · ${meta.label}`}
+      title={source.title}
+      byline={`${source.author ? source.author : "Unknown author"}${source.year ? ` · ${source.year}` : ""} · added ${fmtAgo(source.added_at)} · ${fmtNum(source.words)} words · ${fmtNum(source.chunks)} sentences${source.shelf_id ? ` · ${detail.data?.shelves.find((s) => s.id === source.shelf_id)?.name ?? "Shelf"}` : ""}`}
+      percent={progressPct}
+      onClose={() => app.openSurface("library")}
+      closeLabel="Library"
+      actions={
+        <>
+          <div className="seg reader-state" role="tablist" aria-label="Reading state">
+            {(["unread", "reading", "finished", "abandoned"] as ReadingState[]).map((st) => (
+              <button
+                key={st}
+                className={source.reading_state === st ? `on hue-${READING_HUE[st]}` : ""}
+                onClick={() => void setReading(st)}
+                title={READING_LABEL[st]}
+              >
+                {READING_LABEL[st]}
+              </button>
+            ))}
+          </div>
+          <button className="icon-btn" title="Rebuild DNA" aria-label="Rebuild DNA" onClick={() => void rebuildDna()} disabled={busy}>
+            <Icon name="refresh" size={14} />
           </button>
-          <span className="crumb-sep">/</span>
-          <span className="crumb-kind">
-            <Icon name={meta.icon} size={12} />
-            {meta.label}
-          </span>
-        </div>
-        <div className="reader-title-row">
-          <div>
-            <h1>{source.title}</h1>
-            <div className="reader-byline">
-              {source.author ? source.author : "Unknown author"}
-              {source.year ? ` · ${source.year}` : ""} · added {fmtAgo(source.added_at)} · {fmtNum(source.words)} words · {fmtNum(source.chunks)} sentences
-              {source.shelf_id ? ` · ${detail.data?.shelves.find((s) => s.id === source.shelf_id)?.name ?? "Shelf"}` : ""}
-            </div>
+          <button className="icon-btn danger" title="Remove source" aria-label="Remove source" onClick={() => void deleteSource()}>
+            <Icon name="trash" size={14} />
+          </button>
+          <div className="src-progress" title="Drag to record where you stopped">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={progressPct}
+              aria-label="Reading progress"
+              onChange={(e) => setProgressPct(Number(e.target.value))}
+              onMouseUp={() => void commitProgress(progressPct)}
+              onTouchEnd={() => void commitProgress(progressPct)}
+              onKeyUp={() => void commitProgress(progressPct)}
+            />
+            <span className="reader-progress-val">{progressPct}% read</span>
           </div>
-          <div className="reader-actions">
-            <div className="seg reader-state" role="tablist" aria-label="Reading state">
-              {(["unread", "reading", "finished", "abandoned"] as ReadingState[]).map((st) => (
-                <button
-                  key={st}
-                  className={source.reading_state === st ? `on hue-${READING_HUE[st]}` : ""}
-                  onClick={() => void setReading(st)}
-                  title={READING_LABEL[st]}
-                >
-                  {READING_LABEL[st]}
-                </button>
-              ))}
-            </div>
-            <button className="icon-btn" title="Rebuild DNA" aria-label="Rebuild DNA" onClick={() => void rebuildDna()} disabled={busy}>
-              <Icon name="refresh" size={14} />
-            </button>
-            <button className="icon-btn danger" title="Remove source" aria-label="Remove source" onClick={() => void deleteSource()}>
-              <Icon name="trash" size={14} />
-            </button>
-          </div>
-        </div>
-        <div className="reader-progress">
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={progressPct}
-            aria-label="Reading progress"
-            onChange={(e) => setProgressPct(Number(e.target.value))}
-            onMouseUp={() => void commitProgress(progressPct)}
-            onTouchEnd={() => void commitProgress(progressPct)}
-            onKeyUp={() => void commitProgress(progressPct)}
-          />
-          <span className="reader-progress-val">{progressPct}% read</span>
-          <span className="reader-progress-hint">Drag to record where you stopped</span>
-        </div>
-      </header>
-
-      <div className="reader-body">
-        <main className="reader-main" ref={mainRef} onMouseUp={onMainMouseUp} onMouseDown={onMainMouseDown}>
-          {layout &&
-            layout.map((pg) => {
-              const hits = pdfHits?.get(pg.page);
-              return (
-                <article
-                  className="src-page src-pdf-page"
-                  data-testid="source-page"
-                  data-page={pg.page}
-                  data-mode="pdf"
-                  key={`pdf-${pg.page}`}
-                  style={{ ["--ar" as string]: `${pg.width} / ${pg.height}` }}
-                >
-                  <span className="src-pdf-words">
-                    {pg.words.map((w, i) => {
-                      const ann = hits?.get(i);
-                      const style = {
-                        left: `${(w.rect[0] / pg.width) * 100}%`,
-                        top: `${(w.rect[1] / pg.height) * 100}%`,
-                        height: `${(w.rect[3] / pg.height) * 100}%`,
-                      };
-                      return ann ? (
-                        <mark
-                          key={i}
-                          className={`pdf-w hl hl-${ann.color ?? "accent"} ${ann.kind === "note" ? "hl-note" : ""} ${selectedAnn === ann.id ? "hl-sel" : ""}`}
-                          title={ann.note ?? "Highlight"}
-                          style={style}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedAnn(ann.id);
-                            setTab("notes");
-                          }}
-                        >
-                          {w.text}
-                        </mark>
-                      ) : (
-                        <span key={i} className="pdf-w" style={style}>
-                          {w.text}
-                        </span>
-                      );
-                    })}
-                  </span>
-                  <footer className="src-page-num">{pg.page}</footer>
-                </article>
-              );
-            })}
-          {!layout &&
-            pages.map((pg, pi) => (
-            <article className="src-page" data-testid="source-page" data-page={pi + 1} key={pi}>
-              <header className="src-page-head">
-                <span className="src-page-title">{source.title}</span>
-                {source.author && <span className="src-page-author">{source.author}</span>}
-              </header>
-              {pg.blocks.map((b) => {
-                const anns = annsByBlock.get(b.id) ?? [];
-                const segs = segmentsFor(b.text, anns);
-                return (
-                  <div key={b.id} className="reader-block" data-block-id={b.id}>
-                    <p className="reader-para">
-                  {segs.map((seg, i) =>
-                    seg.ann ? (
-                      <mark
-                        key={i}
-                        className={`hl hl-${seg.ann.color ?? "accent"} ${seg.ann.kind === "note" ? "hl-note" : ""} ${selectedAnn === seg.ann.id ? "hl-sel" : ""}`}
-                        title={seg.ann.note ?? "Highlight"}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedAnn(seg.ann!.id);
-                          setTab("notes");
-                        }}
-                      >
-                        {seg.text}
-                      </mark>
-                    ) : lx.matcher ? (
-                      <span key={i}>
-                        {decoratePlain(seg.text, lx.matcher).map((p, j) =>
-                          p.term ? (
-                            <span
-                              key={j}
-                              className="lx-word"
-                              data-tip={lx.matcher!.tip(p.term)}
-                              data-lx={p.term.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                lx.openWord(p.term!.id);
-                              }}
-                            >
-                              {p.text}
-                            </span>
-                          ) : (
-                            <span key={j}>{p.text}</span>
-                          ),
-                        )}
-                      </span>
-                    ) : (
-                      <span key={i}>{seg.text}</span>
-                    ),
-                  )}
-                    </p>
-                  </div>
-                );
-              })}
-              <footer className="src-page-num">{pi + 1}</footer>
-            </article>
-          ))}
-
-          {sel && (
-            <div
-              className={`sel-pop ${sel.mode === "note" ? "note-mode" : ""}`}
-              style={{ left: sel.x, top: sel.y }}
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              {sel.mode === "menu" ? (
-                <>
-                  <div className="sel-quote">“{sel.quote.length > 90 ? sel.quote.slice(0, 90) + "…" : sel.quote}”</div>
-                  <div className="sel-row">
-                    <span className="sel-label">Highlight</span>
-                    {COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        className={`swatch ${sel.color === c.id ? "on" : ""}`}
-                        style={{ ["--sw" as string]: c.varName }}
-                        title={`Highlight in ${c.label.toLowerCase()}`}
-                        aria-label={`Highlight in ${c.label}`}
-                        onClick={() => void saveHighlight(c.id)}
-                      />
-                    ))}
-                  </div>
-                  <div className="sel-row sel-actions">
-                    <button className="sel-btn" onClick={() => setSel({ ...sel, mode: "note" })}>
-                      <Icon name="note" size={11} />
-                      Note
-                    </button>
-                    <button className="sel-btn accent" onClick={() => void quoteToNote(sel.blockId, sel.startByte, sel.endByte)}>
-                      <Icon name="quote" size={11} />
-                      Quote to note
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="sel-quote">“{sel.quote.length > 80 ? sel.quote.slice(0, 80) + "…" : sel.quote}”</div>
-                  <textarea
-                    autoFocus
-                    rows={3}
-                    placeholder="What does this line make you think?"
-                    value={sel.noteText}
-                    onChange={(e) => setSel({ ...sel, noteText: e.target.value })}
-                  />
-                  <div className="sel-row sel-note-foot">
-                    <div className="sel-colors">
-                      {COLORS.map((c) => (
-                        <button
-                          key={c.id}
-                          className={`swatch sm ${sel.color === c.id ? "on" : ""}`}
-                          style={{ ["--sw" as string]: c.varName }}
-                          aria-label={`Note colour ${c.label}`}
-                          onClick={() => setSel({ ...sel, color: c.id })}
-                        />
-                      ))}
-                    </div>
-                    <div className="sel-actions">
-                      <button className="sel-btn" onClick={() => setSel({ ...sel, mode: "menu" })}>
-                        Back
-                      </button>
-                      <button className="sel-btn accent" onClick={() => void saveNoteAnnotation()}>
-                        <Icon name="check" size={11} />
-                        Save note
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </main>
-
+        </>
+      }
+      rail={
         <aside className="reader-rail" aria-label="Source intelligence">
-          <div className="rail-tabs" role="tablist">
+                    <div className="rail-tabs" role="tablist">
             <button className={tab === "mirror" ? "on" : ""} onClick={() => setTab("mirror")}>
               <Icon name="spark" size={12} />
               Mirror
@@ -948,8 +755,185 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
             )}
           </div>
         </aside>
-      </div>
-    </div>
+      }
+    >
+        <main className="reader-main" ref={mainRef} onMouseUp={onMainMouseUp} onMouseDown={onMainMouseDown}>
+          {layout &&
+            layout.map((pg) => {
+              const hits = pdfHits?.get(pg.page);
+              return (
+                <article
+                  className="src-page src-pdf-page"
+                  data-testid="source-page"
+                  data-page={pg.page}
+                  data-mode="pdf"
+                  key={`pdf-${pg.page}`}
+                  style={{ ["--ar" as string]: `${pg.width} / ${pg.height}` }}
+                >
+                  <span className="src-pdf-words">
+                    {pg.words.map((w, i) => {
+                      const ann = hits?.get(i);
+                      const style = {
+                        left: `${(w.rect[0] / pg.width) * 100}%`,
+                        top: `${(w.rect[1] / pg.height) * 100}%`,
+                        height: `${(w.rect[3] / pg.height) * 100}%`,
+                      };
+                      return ann ? (
+                        <mark
+                          key={i}
+                          className={`pdf-w hl hl-${ann.color ?? "accent"} ${ann.kind === "note" ? "hl-note" : ""} ${selectedAnn === ann.id ? "hl-sel" : ""}`}
+                          title={ann.note ?? "Highlight"}
+                          style={style}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedAnn(ann.id);
+                            setTab("notes");
+                          }}
+                        >
+                          {w.text}
+                        </mark>
+                      ) : (
+                        <span key={i} className="pdf-w" style={style}>
+                          {w.text}
+                        </span>
+                      );
+                    })}
+                  </span>
+                  <footer className="src-page-num">{pg.page}</footer>
+                </article>
+              );
+            })}
+          {!layout &&
+            pages.map((pg, pi) => (
+            <article className="src-page" data-testid="source-page" data-page={pi + 1} key={pi}>
+              <header className="src-page-head">
+                <span className="src-page-title">{source.title}</span>
+                {source.author && <span className="src-page-author">{source.author}</span>}
+              </header>
+              {pg.blocks.map((b) => {
+                const anns = annsByBlock.get(b.id) ?? [];
+                const segs = segmentsFor(b.text, anns);
+                return (
+                  <div key={b.id} className="reader-block" data-block-id={b.id}>
+                    <p className="reader-para">
+                  {segs.map((seg, i) =>
+                    seg.ann ? (
+                      <mark
+                        key={i}
+                        className={`hl hl-${seg.ann.color ?? "accent"} ${seg.ann.kind === "note" ? "hl-note" : ""} ${selectedAnn === seg.ann.id ? "hl-sel" : ""}`}
+                        title={seg.ann.note ?? "Highlight"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedAnn(seg.ann!.id);
+                          setTab("notes");
+                        }}
+                      >
+                        {seg.text}
+                      </mark>
+                    ) : lx.matcher ? (
+                      <span key={i}>
+                        {decoratePlain(seg.text, lx.matcher).map((p, j) =>
+                          p.term ? (
+                            <span
+                              key={j}
+                              className="lx-word"
+                              data-tip={lx.matcher!.tip(p.term)}
+                              data-lx={p.term.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                lx.openWord(p.term!.id);
+                              }}
+                            >
+                              {p.text}
+                            </span>
+                          ) : (
+                            <span key={j}>{p.text}</span>
+                          ),
+                        )}
+                      </span>
+                    ) : (
+                      <span key={i}>{seg.text}</span>
+                    ),
+                  )}
+                    </p>
+                  </div>
+                );
+              })}
+              <footer className="src-page-num">{pi + 1}</footer>
+            </article>
+          ))}
+
+          {sel && (
+            <div
+              className={`sel-pop ${sel.mode === "note" ? "note-mode" : ""}`}
+              style={{ left: sel.x, top: sel.y }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              {sel.mode === "menu" ? (
+                <>
+                  <div className="sel-quote">“{sel.quote.length > 90 ? sel.quote.slice(0, 90) + "…" : sel.quote}”</div>
+                  <div className="sel-row">
+                    <span className="sel-label">Highlight</span>
+                    {COLORS.map((c) => (
+                      <button
+                        key={c.id}
+                        className={`swatch ${sel.color === c.id ? "on" : ""}`}
+                        style={{ ["--sw" as string]: c.varName }}
+                        title={`Highlight in ${c.label.toLowerCase()}`}
+                        aria-label={`Highlight in ${c.label}`}
+                        onClick={() => void saveHighlight(c.id)}
+                      />
+                    ))}
+                  </div>
+                  <div className="sel-row sel-actions">
+                    <button className="sel-btn" onClick={() => setSel({ ...sel, mode: "note" })}>
+                      <Icon name="note" size={11} />
+                      Note
+                    </button>
+                    <button className="sel-btn accent" onClick={() => void quoteToNote(sel.blockId, sel.startByte, sel.endByte)}>
+                      <Icon name="quote" size={11} />
+                      Quote to note
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="sel-quote">“{sel.quote.length > 80 ? sel.quote.slice(0, 80) + "…" : sel.quote}”</div>
+                  <textarea
+                    autoFocus
+                    rows={3}
+                    placeholder="What does this line make you think?"
+                    value={sel.noteText}
+                    onChange={(e) => setSel({ ...sel, noteText: e.target.value })}
+                  />
+                  <div className="sel-row sel-note-foot">
+                    <div className="sel-colors">
+                      {COLORS.map((c) => (
+                        <button
+                          key={c.id}
+                          className={`swatch sm ${sel.color === c.id ? "on" : ""}`}
+                          style={{ ["--sw" as string]: c.varName }}
+                          aria-label={`Note colour ${c.label}`}
+                          onClick={() => setSel({ ...sel, color: c.id })}
+                        />
+                      ))}
+                    </div>
+                    <div className="sel-actions">
+                      <button className="sel-btn" onClick={() => setSel({ ...sel, mode: "menu" })}>
+                        Back
+                      </button>
+                      <button className="sel-btn accent" onClick={() => void saveNoteAnnotation()}>
+                        <Icon name="check" size={11} />
+                        Save note
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </main>
+    </ReaderShell>
   );
 }
 
