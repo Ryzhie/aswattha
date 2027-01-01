@@ -22,7 +22,7 @@ export const FORMS: FormDef[] = [
   { kind: "definition", label: "Definition", glyph: "≡", hint: "term : what it means", cue: "term : definition" },
   { kind: "evidence", label: "Evidence", glyph: "❝", hint: "a quote that backs something", cue: "“quote” — source" },
   { kind: "quote", label: "Quote", glyph: "“", hint: "someone else's words, kept as borrowed", cue: "a passage from a source" },
-  { kind: "contrast", label: "Contrast", glyph: "◆", hint: "pushes against another note", cue: "but · yet · not · instead" },
+  { kind: "contrast", label: "Contrast", glyph: "◆", hint: "pushes against another note", cue: "on the other hand · but · yet · not · instead" },
   { kind: "fleeting", label: "Fleeting", glyph: "~", hint: "half-formed, maybe", cue: "maybe · perhaps · ~" },
   { kind: "aside", label: "Aside", glyph: "↳", hint: "a parked tangent", cue: "(parenthetical)" },
   { kind: "step", label: "Step", glyph: "1", hint: "one step in an ordered chain", cue: "1. · first · then" },
@@ -51,6 +51,8 @@ export const BLOCK_LINKS: Record<BlockLinkKind, LinkDef> = {
   supports: { verb: "supports", passive: "supported by", glyph: "✚", hue: "--green" },
   defines: { verb: "defines", passive: "defined by", glyph: "≡", hue: "--sky" },
   answers: { verb: "answers", passive: "answered by", glyph: "✓", hue: "--violet" },
+  leads_to: { verb: "led to", passive: "because of", glyph: "→", hue: "--amber" },
+  illustrates: { verb: "illustrates", passive: "illustrated by", glyph: "◇", hue: "--teal" },
 };
 
 export function linkDef(kind: BlockLinkKind): LinkDef {

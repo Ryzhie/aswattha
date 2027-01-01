@@ -37,7 +37,7 @@ export interface TakeView {
   updated_at: number;
 }
 
-export type BlockLinkKind = "opposes" | "questions" | "supports" | "defines" | "answers";
+export type BlockLinkKind = "opposes" | "questions" | "supports" | "defines" | "answers" | "leads_to" | "illustrates";
 export type LinkOrigin = "explicit" | "inferred";
 export type BlockKindName =
   | "plain"

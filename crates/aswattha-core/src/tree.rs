@@ -40,6 +40,9 @@ pub struct BlockTreeView {
     /// Named sections of the stream, in the order they first appear.
     #[serde(default)]
     pub sections: Vec<SectionView>,
+    /// The logical skeleton the flow engine reads from the stream (W59).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skeleton: Option<BlockTreeFlow>,
 }
 
 /// A stream section as the viewer sees it: name, optional summary, and how
@@ -52,6 +55,14 @@ pub struct SectionView {
     pub summary: Option<String>,
     #[serde(default)]
     pub count: usize,
+}
+
+/// The quiet structure summary a note carries: what shape the writing has.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BlockTreeFlow {
+    pub structure: String,
+    pub confidence: f32,
+    pub summary: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -488,12 +499,28 @@ impl Vault {
                 .min()
                 .unwrap_or(usize::MAX)
         });
+        let ordered_texts: Vec<String> = order
+            .iter()
+            .filter_map(|id| views.get(id).map(|v| v.text.clone()))
+            .collect();
+        let unit_refs: Vec<&str> = ordered_texts.iter().map(|t| t.as_str()).collect();
+        let skeleton = if unit_refs.is_empty() {
+            None
+        } else {
+            let d = crate::flow::analyse_units(&unit_refs);
+            Some(BlockTreeFlow {
+                structure: d.skeleton.structure.as_str().to_string(),
+                confidence: d.skeleton.confidence,
+                summary: d.skeleton.summary,
+            })
+        };
         Ok(BlockTreeView {
             note_id: id,
             title: meta.title,
             roots,
             folded,
             sections,
+            skeleton,
         })
     }
 

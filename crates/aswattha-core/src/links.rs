@@ -223,6 +223,22 @@ fn has_finite_verb(lower: &str) -> bool {
     false
 }
 
+/// A single `~` marks a half-formed thought; `~~text~~` is a strikethrough mark.
+fn has_lone_tilde(t: &str) -> bool {
+    let chars: Vec<char> = t.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        if *c != '~' {
+            continue;
+        }
+        let prev = if i > 0 { Some(chars[i - 1]) } else { None };
+        let next = chars.get(i + 1).copied();
+        if prev != Some('~') && next != Some('~') {
+            return true;
+        }
+    }
+    false
+}
+
 fn has_contrast_cue(lower: &str) -> bool {
     for cue in ["but", "yet", "however", "vs", "not", "instead", "unlike"] {
         if starts_with_word(lower, cue) {
@@ -271,6 +287,12 @@ pub fn infer_kind_in_context(
         || t.contains(" = ")
         || lower.contains(" means ")
         || lower.contains(" is defined as ")
+        || lower.contains(" refers to ")
+        || (crate::flow::sentence_role(t).0 == crate::flow::Role::Definition
+            && !lower.contains(", not ")
+            && !["maybe", "perhaps", "possibly", "might"]
+                .iter()
+                .any(|c| starts_with_word(&lower, c)))
     {
         return (BlockKind::Definition, 0.85, "“: / = / means / is defined as”");
     }
@@ -284,10 +306,35 @@ pub fn infer_kind_in_context(
         }
     }
     // 5. contrast
-    for cue in ["but", "yet", "however", "vs", "not", "instead", "unlike"] {
+    for cue in [
+        "but",
+        "yet",
+        "however",
+        "vs",
+        "not",
+        "instead",
+        "unlike",
+        "on the one hand",
+        "on one hand",
+        "on the other hand",
+        "in contrast",
+        "by contrast",
+        "conversely",
+        "nevertheless",
+        "nonetheless",
+        "whereas",
+        "although",
+        "though",
+        "even though",
+        "despite",
+        "that said",
+    ] {
         if starts_with_word(&lower, cue) {
             return (BlockKind::Contrast, 0.8, "starts with a contrast cue");
         }
+    }
+    if crate::flow::sentence_role(t).0 == crate::flow::Role::Contrast {
+        return (BlockKind::Contrast, 0.78, "the sentence contrasts with what came before");
     }
     if lower.contains(", not ") || lower.contains(" — it's ") || lower.contains(" — it’s ") {
         return (BlockKind::Contrast, 0.76, "contains “, not ” or “ — it’s”");
@@ -298,7 +345,7 @@ pub fn infer_kind_in_context(
             return (BlockKind::Fleeting, 0.8, "starts with “maybe / perhaps / possibly / might”");
         }
     }
-    if t.contains('~') {
+    if has_lone_tilde(t) {
         return (BlockKind::Fleeting, 0.72, "contains “~”");
     }
     // 7. aside
@@ -314,7 +361,7 @@ pub fn infer_kind_in_context(
         return (BlockKind::Branch, 0.8, "indented or branched");
     }
     // 10. claim vs plain
-    if word_count > 5 && has_finite_verb(&lower) {
+    if word_count >= 5 && has_finite_verb(&lower) {
         return (BlockKind::Claim, 0.65, "a bare declarative sentence");
     }
     (BlockKind::Plain, 0.5, "a short fragment")
@@ -606,6 +653,20 @@ pub fn suggest_target(blocks: &[BlockView], from: &str, kind: EdgeKind) -> Optio
     })
 }
 
+fn flow_edge_kind(kind: crate::flow::FlowKind) -> Option<EdgeKind> {
+    use crate::flow::FlowKind::*;
+    match kind {
+        Causes | Sequences => Some(EdgeKind::LeadsTo),
+        Contrasts | Concedes => Some(EdgeKind::Opposes),
+        Conditions | Supports => Some(EdgeKind::Supports),
+        Defines => Some(EdgeKind::Defines),
+        Illustrates => Some(EdgeKind::Illustrates),
+        Answers => Some(EdgeKind::Answers),
+        Questions => Some(EdgeKind::Questions),
+        Qualifies => None,
+    }
+}
+
 fn effective_kind_of(block: &BlockView, follows_heading_gap: bool) -> BlockKind {
     if block.kind != BlockKind::Plain {
         block.kind
@@ -627,6 +688,40 @@ pub fn infer_links(note: &NoteDoc) -> Vec<Edge> {
         .collect();
     let now = now_ms();
     let mut out = Vec::new();
+    let mut covered: HashSet<(String, EdgeKind)> = HashSet::new();
+
+    // Flow-engine edges (W59): one inference engine reads the logical flow
+    // between the blocks — causal links, contrasts, definitions, examples,
+    // answers — and those win over the per-kind heuristics below.
+    let units: Vec<&str> = views.iter().map(|v| v.text.as_str()).collect();
+    for fe in crate::flow::unit_flows(&units) {
+        let Some(kind) = flow_edge_kind(fe.kind) else {
+            continue;
+        };
+        let (Some(from), Some(to)) = (views.get(fe.from), views.get(fe.to)) else {
+            continue;
+        };
+        if from.id == to.id || from.kind == BlockKind::Heading || to.kind == BlockKind::Heading {
+            continue;
+        }
+        if explicit.contains(&(from.id.clone(), kind)) {
+            continue;
+        }
+        if !covered.insert((from.id.clone(), kind)) {
+            continue;
+        }
+        out.push(Edge {
+            id: new_prefixed("edg_"),
+            from: from.id.clone(),
+            to: to.id.clone(),
+            kind,
+            created_at: now,
+            origin: LinkOrigin::Inferred,
+            confidence: Some(fe.confidence),
+            reason: Some(fe.reason()),
+        });
+    }
+
     for (idx, block) in views.iter().enumerate() {
         let follows_heading_gap = idx > 0 && views[idx - 1].kind == BlockKind::Heading;
         let eff = effective_kind_of(block, follows_heading_gap);
@@ -660,6 +755,9 @@ pub fn infer_links(note: &NoteDoc) -> Vec<Edge> {
             continue;
         };
         if explicit.contains(&(block.id.clone(), kind)) {
+            continue;
+        }
+        if covered.contains(&(block.id.clone(), kind)) {
             continue;
         }
         if let Some(sug) = suggest_target(&views, &block.id, kind) {

@@ -408,6 +408,10 @@ pub enum EdgeKind {
     Supports,
     Defines,
     Answers,
+    /// One block flows into the next: cause, reason, conclusion, step.
+    LeadsTo,
+    /// One block is a case of another ("for example", "such as").
+    Illustrates,
 }
 
 impl EdgeKind {
@@ -421,6 +425,8 @@ impl EdgeKind {
             EdgeKind::Supports => "supports",
             EdgeKind::Defines => "defines",
             EdgeKind::Answers => "answers",
+            EdgeKind::LeadsTo => "leads_to",
+            EdgeKind::Illustrates => "illustrates",
         }
     }
 
@@ -434,6 +440,8 @@ impl EdgeKind {
             "supports" | "support" => Some(EdgeKind::Supports),
             "defines" | "define" => Some(EdgeKind::Defines),
             "answers" | "answer" => Some(EdgeKind::Answers),
+            "leads_to" | "leadsto" | "leads" | "causes" | "led_to" => Some(EdgeKind::LeadsTo),
+            "illustrates" | "illustrate" | "example_of" => Some(EdgeKind::Illustrates),
             _ => None,
         }
     }
@@ -447,6 +455,8 @@ impl EdgeKind {
                 | EdgeKind::Supports
                 | EdgeKind::Defines
                 | EdgeKind::Answers
+                | EdgeKind::LeadsTo
+                | EdgeKind::Illustrates
         )
     }
 }

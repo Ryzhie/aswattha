@@ -69,4 +69,13 @@ describe("definition and evidence forms parse their own shape", () => {
     expect(BLOCK_LINKS.supports.passive).toBe("supported by");
     expect(BLOCK_LINKS.defines.passive).toBe("defined by");
   });
+
+  it("carries the flow verbs for causal links and examples", () => {
+    expect(BLOCK_LINKS.leads_to.verb).toBe("led to");
+    expect(BLOCK_LINKS.leads_to.passive).toBe("because of");
+    expect(BLOCK_LINKS.leads_to.glyph.length).toBeGreaterThan(0);
+    expect(BLOCK_LINKS.illustrates.verb).toBe("illustrates");
+    expect(BLOCK_LINKS.illustrates.passive).toBe("illustrated by");
+    expect(linkDef("leads_to")).toBe(BLOCK_LINKS.leads_to);
+  });
 });

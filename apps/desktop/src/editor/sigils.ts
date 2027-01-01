@@ -219,6 +219,89 @@ const PREFIX_KINDS: Array<[RegExp, BlockKind]> = [
  * Infer a block's kind from what was typed: an explicit leading sigil wins,
  * then content cues (a trailing `?` is a question, `claim:`/`=` prefixes, …).
  */
+const CONTRAST_STARTS = [
+  "but",
+  "yet",
+  "however",
+  "vs",
+  "not",
+  "instead",
+  "unlike",
+  "on the one hand",
+  "on one hand",
+  "on the other hand",
+  "in contrast",
+  "by contrast",
+  "conversely",
+  "nevertheless",
+  "nonetheless",
+  "whereas",
+  "although",
+  "though",
+  "even though",
+  "despite",
+  "that said",
+];
+
+const FLEETING_STARTS = ["maybe", "perhaps", "possibly", "might"];
+const STEP_STARTS = ["first", "second", "third", "then", "next", "finally", "lastly", "step"];
+
+const STRUCTURE_VERBS = new Set([
+  "is", "are", "was", "were", "am", "be", "been", "being", "has", "have", "had", "do", "does",
+  "did", "can", "could", "will", "would", "should", "may", "might", "must", "shall", "means",
+  "gives", "needs", "becomes", "says", "shows", "proves", "requires", "depends", "creates",
+  "produces", "leads", "follows", "holds", "keeps", "turns", "grows", "works", "fails",
+  "holds", "causes", "results", "increases", "reduces", "improves", "hurts", "helps",
+  "prevents", "allows", "enables", "protects", "damages", "raises", "lowers",
+]);
+
+function startsWord(lower: string, cue: string): boolean {
+  if (!lower.startsWith(cue)) return false;
+  const next = lower[cue.length];
+  return next === undefined || !/[a-z0-9]/.test(next);
+}
+
+function hasStructureVerb(lower: string): boolean {
+  for (const token of lower.split(/[^a-z0-9']+/)) {
+    if (!token) continue;
+    if (STRUCTURE_VERBS.has(token)) return true;
+    if (token.length > 3 && token.endsWith("s") && !/(ss|us|is)$/.test(token)) return true;
+    if (token.length > 4 && token.endsWith("ed")) return true;
+  }
+  return false;
+}
+
+/** A single `~` marks a half-formed thought; `~~text~~` is a strikethrough mark. */
+function hasLoneTilde(t: string): boolean {
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] !== "~") continue;
+    if (t[i - 1] !== "~" && t[i + 1] !== "~") return true;
+  }
+  return false;
+}
+
+function looksLikeDefinition(lower: string): boolean {
+  if (lower.includes(" means ") || lower.includes(" is defined as ") || lower.includes(" refers to ")) return true;
+  for (const sep of [" is a ", " is an ", " is the "]) {
+    const idx = lower.indexOf(sep);
+    if (idx > 0) {
+      const left = lower.slice(0, idx).trim();
+      if (left && left.split(/\s+/).length <= 4 && !hasStructureVerb(left)) return true;
+    }
+  }
+  const areIdx = lower.indexOf(" are ");
+  if (areIdx > 0) {
+    const left = lower.slice(0, areIdx).trim();
+    if (left && left.split(/\s+/).length <= 3 && !hasStructureVerb(left)) return true;
+  }
+  return false;
+}
+
+/**
+ * Infer a block's kind from what was typed: the same cue table as
+ * `links::infer_kind` in the Rust core (W59 — one inference engine), so the
+ * demo and the app give a sentence the same form.
+ */
 export function inferKind(text: string): BlockKind {
   const parsed = parseSigil(text);
   if (parsed.kind !== "plain") return parsed.kind;
@@ -229,6 +312,18 @@ export function inferKind(text: string): BlockKind {
   }
   if (trimmed.startsWith("=")) return "definition";
   if (/\?$/.test(trimmed)) return "question";
+  if (trimmed.startsWith("# ")) return "heading";
+  const lower = trimmed.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').toLowerCase();
+  if (looksLikeDefinition(lower) && !lower.includes(", not ") && !FLEETING_STARTS.some((c) => startsWord(lower, c))) return "definition";
+  if (trimmed.startsWith("“") || trimmed.startsWith('"') || trimmed.startsWith("«")) return "evidence";
+  if (CONTRAST_STARTS.some((c) => startsWord(lower, c))) return "contrast";
+  if (lower.includes(", not ") || lower.includes(" — it's ") || lower.includes(" — it’s ")) return "contrast";
+  if (FLEETING_STARTS.some((c) => startsWord(lower, c)) || hasLoneTilde(trimmed)) return "fleeting";
+  if (trimmed.startsWith("(") && trimmed.endsWith(")")) return "aside";
+  if (/^\d{1,2}[.)]\s+\S/.test(trimmed) || STEP_STARTS.some((c) => startsWord(lower, c))) return "step";
+  if (/^\t|^>\s|^↳/.test(text)) return "branch";
+  const words = trimmed.split(/\s+/).length;
+  if (words >= 5 && hasStructureVerb(lower)) return "claim";
   return "plain";
 }
 

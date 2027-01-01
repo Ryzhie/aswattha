@@ -108,6 +108,12 @@ export interface SectionView {
   count: number;
 }
 
+export interface BlockTreeSkeleton {
+  structure: string;
+  confidence: number;
+  summary?: string;
+}
+
 export interface BlockTreeView {
   note_id: string;
   title: string;
@@ -115,6 +121,7 @@ export interface BlockTreeView {
   folded: string[];
   /** W63 — named sections of the stream, in the order they appear. */
   sections?: SectionView[];
+  skeleton?: BlockTreeSkeleton | null;
 }
 
 /** Thought-stream operations exposed by every backend (Tauri IPC or demo). */

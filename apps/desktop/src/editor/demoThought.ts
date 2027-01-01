@@ -5,6 +5,7 @@
 
 import type { BlockLinkKind, BlockLinkView, LinkOrigin, SourceRef } from "../lib/types";
 import { applyLink, applyMark, stripMarks } from "./marks";
+import { analyseFlow } from "./flowInfer";
 import { headingText, parseOutline, renderOutline, type OutlineBlock } from "./outline";
 import {
   anchorKey,
@@ -623,7 +624,20 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     definition: "defines",
   };
 
-  function inferLinks(note: DemoThoughtNote): Map<string, BlockLinkView[]> {
+  // W59 — the browser mirror of aswattha-core `flow::analyse_units`: roles and
+  // flow edges read from the language itself. Flow edges win over the
+  // per-kind heuristics below, exactly as `links::infer_links` does.
+  const FLOW_LINK: Record<string, BlockLinkKind | undefined> = {
+    causes: "leads_to",
+    contrasts: "opposes",
+    defines: "defines",
+    illustrates: "illustrates",
+    supports: "supports",
+    answers: "answers",
+    questions: "questions",
+  };
+
+  function orderedBlocks(note: DemoThoughtNote): DemoThoughtBlock[] {
     const ordered: DemoThoughtBlock[] = [];
     const visit = (parent: string | null) => {
       for (const b of childrenOf(note, parent)) {
@@ -632,16 +646,35 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
       }
     };
     visit(null);
+    return ordered;
+  }
+
+  function inferLinks(note: DemoThoughtNote): Map<string, BlockLinkView[]> {
+    const ordered = orderedBlocks(note);
     const out: BlockLinkView[] = [];
     let seq = 0;
-    const add = (from: string, to: string, type: BlockLinkKind) => {
+    const add = (from: string, to: string, type: BlockLinkKind, reason = "inferred from its form", confidence = 0.7) => {
       if (!from || !to || from === to) return;
-      out.push({ id: `edg_demo_${++seq}`, from, to, type, origin: "inferred", confidence: 0.7, reason: "inferred from its form", created_at: 0, stale: false });
+      out.push({ id: `edg_demo_${++seq}`, from, to, type, origin: "inferred", confidence, reason, created_at: 0, stale: false });
     };
+    const covered = new Set<string>();
+    const flow = analyseFlow(ordered.map((b) => blockText(b)));
+    for (const edge of flow.flows) {
+      const type = FLOW_LINK[edge.rel];
+      if (!type) continue;
+      const from = ordered[edge.from];
+      const to = ordered[edge.to];
+      if (!from || !to) continue;
+      const key = `${from.id}:${type}`;
+      if (covered.has(key)) continue;
+      covered.add(key);
+      add(from.id, to.id, type, `the flow reads “${edge.cue}”`, edge.confidence);
+    }
     ordered.forEach((b, i) => {
       const kind = blockKind(b);
       const linkKind = LINK_FOR_KIND[kind];
       if (linkKind) {
+        if (covered.has(`${b.id}:${linkKind}`)) return;
         let target: DemoThoughtBlock | null = null;
         for (let j = i - 1; j >= 0; j--) {
           const k = blockKind(ordered[j]);
@@ -652,13 +685,19 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
           }
           if (!target) target = ordered[j];
         }
-        if (target) add(b.id, target.id, linkKind);
+        if (target) {
+          covered.add(`${b.id}:${linkKind}`);
+          add(b.id, target.id, linkKind);
+        }
         return;
       }
       if (kind === "claim" && depthOf(note, b.id) === 1) {
         const pid = effectiveParent(note, b.id);
         const parent = pid ? note.blocks.find((x) => x.id === pid) : null;
-        if (parent && blockKind(parent) === "question") add(b.id, parent.id, "answers");
+        if (parent && blockKind(parent) === "question" && !covered.has(`${b.id}:answers`)) {
+          covered.add(`${b.id}:answers`);
+          add(b.id, parent.id, "answers");
+        }
       }
     });
     const byBlock = new Map<string, BlockLinkView[]>();
@@ -763,12 +802,17 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
         folded: folded.has(b.id),
         children: build(b.id),
       }));
+    const ordered = orderedBlocks(note);
+    const flow = analyseFlow(ordered.map((b) => blockText(b)));
     return {
       note_id: note.id,
       title: note.title,
       roots: build(null),
       folded: Array.from(folded).sort(),
       sections: sectionsView(note),
+      skeleton: ordered.length
+        ? { structure: flow.skeleton.structure, confidence: flow.skeleton.confidence, summary: flow.skeleton.summary }
+        : null,
     };
   }
 

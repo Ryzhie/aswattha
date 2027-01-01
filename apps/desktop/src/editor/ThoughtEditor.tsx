@@ -2868,7 +2868,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const crumbDepth = activePath.length - 1;
 
   return (
-    <div className={`ts-shell ${active ? "active" : ""}`} data-note-id={noteId}>
+    <div
+      className={`ts-shell ${active ? "active" : ""}`}
+      data-note-id={noteId}
+      data-flow={tree.skeleton?.structure ?? "plain"}
+      data-flow-roles={tree.skeleton?.summary ?? ""}
+    >
       {crumbParent && (
         <div className="ts-crumb show" role="navigation" aria-label="Branch path" data-testid="branch-crumb">
           <span className="bc-txt">

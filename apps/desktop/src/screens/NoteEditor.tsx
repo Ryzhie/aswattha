@@ -1,26 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { autocompletion } from "@codemirror/autocomplete";
-import { defaultKeymap, history as cmHistory, historyKeymap } from "@codemirror/commands";
-import { streamMarkdown } from "../lib/cm/markdown";
-import { EditorState, Prec } from "@codemirror/state";
-import { EditorView, keymap, placeholder } from "@codemirror/view";
-import {
-  livePreview,
-  livePreviewConfig,
-  livePreviewHandlers,
-  refreshPreview,
-} from "../lib/cm/livePreview";
-import { linkShortcut, markdownKeymap } from "../lib/cm/markdownKeys";
-import {
-  applyLink as cmApplyLink,
-  clearMarks as cmClearMarks,
-  toggleHighlight,
-  toggleMark,
-} from "../lib/cm/marks";
-import { wikilinkCompletionSource } from "../lib/cm/wikilinks";
-import { activeMarksAt, type MarkActive } from "../editor/marks";
-import { MarkToolbar } from "../editor/MarkToolbar";
 import {
   breadcrumbOf,
   clockTime,
@@ -36,7 +14,6 @@ import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
 import { StateChipEditor } from "../zettel/NoteStatePanel";
 import { Relations, RelationsRailSection } from "../zettel/Relations";
-import { BlockRail } from "../history/BlockRail";
 import { NoteTags } from "../components/TagEditor";
 import { extractInlineTags } from "../lib/tags";
 import { HoldButton } from "../history/HoldButton";
@@ -44,8 +21,6 @@ import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
 import { LocalGraph } from "../note/LocalGraph";
 import { VoicePanel } from "../voice/VoicePanel";
-import { lexiconHighlight, lexiconRefresh } from "../editor/lexiconCm";
-import { useLexiconHighlight } from "../editor/lexiconDeco";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type {
@@ -251,9 +226,6 @@ function NoteRail({
 export function NoteEditor({ noteId, active }: { noteId: string; active: boolean }) {
   const app = useApp();
   const w12 = useW12();
-  const lx = useLexiconHighlight(active);
-  const lxRef = useRef(lx);
-  lxRef.current = lx;
   const appRef = useRef(app);
   appRef.current = app;
   const notesRef = useRef(app.notes);
@@ -272,38 +244,19 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [dirty, setDirty] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [savedAt, setSavedAt] = useState(Date.now());
-  // W52 — one editing surface: the thought stream. The raw Markdown view is gone.
-  const [mode] = useState<"stream" | "source">("stream");
   const [popover, setPopover] = useState<PopoverState | null>(null);
-  const [selRect, setSelRect] = useState<{ left: number; top: number; bottom: number } | null>(null);
-  const [markActive, setMarkActive] = useState<MarkActive>({
-    bold: false,
-    italic: false,
-    strikethrough: false,
-    underline: false,
-    code: false,
-    link: false,
-    highlight: null,
-    color: null,
-    linkUrl: null,
-  });
-  const [linkSignal, setLinkSignal] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
   const [streamStats, setStreamStats] = useState<{ blocks: number; branches: number } | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
 
-  const editorHost = useRef<HTMLDivElement | null>(null);
-  const viewRef = useRef<EditorView | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
   const saveTimer = useRef<number | null>(null);
   const retryTimer = useRef<number | null>(null);
   const latestBody = useRef("");
   const dirtyRef = useRef(false);
   const editSeq = useRef(0);
-  const suppressRef = useRef(false);
   const savingRef = useRef(false);
   const pendingSaveRef = useRef(false);
-  const markdownTimer = useRef<number | null>(null);
   const graphTimer = useRef<number | null>(null);
   const saveNowRef = useRef<() => Promise<boolean>>(async () => true);
 
@@ -312,10 +265,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     let cancelled = false;
     setLoaded(false);
     setError(null);
-    if (markdownTimer.current) {
-      window.clearTimeout(markdownTimer.current);
-      markdownTimer.current = null;
-    }
     if (graphTimer.current) {
       window.clearTimeout(graphTimer.current);
       graphTimer.current = null;
@@ -421,40 +370,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   }, [noteId]);
   saveNowRef.current = saveNow;
 
-  const scheduleSave = useCallback(() => {
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
-      saveTimer.current = null;
-      void saveNowRef.current();
-    }, 500);
-  }, [saveNow]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("aswattha.editorMode", mode);
-    } catch {
-      /* ignore */
-    }
-  }, [mode]);
-
-  const onChange = useCallback(
-    (text: string) => {
-      latestBody.current = text;
-      dirtyRef.current = true;
-      editSeq.current++;
-      setDirty(true);
-      if (markdownTimer.current) window.clearTimeout(markdownTimer.current);
-      markdownTimer.current = window.setTimeout(() => {
-        markdownTimer.current = null;
-        setMarkdown(latestBody.current);
-      }, 160);
-      scheduleSave();
-    },
-    [scheduleSave],
-  );
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-
   const openWikilink = useCallback(async (target: string) => {
     const t = target.trim();
     if (!t) return;
@@ -479,90 +394,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const openWikilinkRef = useRef(openWikilink);
   openWikilinkRef.current = openWikilink;
 
-  // Create the CodeMirror view once the note has loaded (Source mode only).
-  useEffect(() => {
-    if (!loaded || mode !== "source") return;
-    const host = editorHost.current;
-    if (!host || viewRef.current) return;
-    const state = EditorState.create({
-      doc: latestBody.current,
-      extensions: [
-        cmHistory(),
-        Prec.highest(keymap.of(markdownKeymap)),
-        keymap.of([...defaultKeymap, ...historyKeymap]),
-        streamMarkdown,
-        EditorView.lineWrapping,
-        autocompletion({
-          override: [wikilinkCompletionSource(() => notesRef.current)],
-          activateOnTyping: true,
-          icons: false,
-          maxRenderedOptions: 12,
-          closeOnBlur: true,
-        }),
-        livePreviewConfig.of({
-          isResolved: (target) => resolveInNotes(target, notesRef.current) !== null,
-          openLink: (target) => {
-            void openWikilinkRef.current(target);
-          },
-        }),
-        livePreview,
-        livePreviewHandlers,
-        linkShortcut(() => setLinkSignal((v) => v + 1)),
-        lexiconHighlight(
-          () => (lxRef.current.enabled ? lxRef.current.matcher : null),
-          (id) => lxRef.current.openWord(id),
-        ),
-        placeholder("Start anywhere."),
-        EditorView.updateListener.of((u) => {
-          if (u.docChanged && !suppressRef.current) onChangeRef.current(u.state.doc.toString());
-          if (u.selectionSet || u.docChanged || u.focusChanged) {
-            const sel = u.state.selection.main;
-            const active = document.activeElement as HTMLElement | null;
-            const inToolbar = !!active?.closest?.(".ts-toolbar");
-            if (sel.empty || (!u.view.hasFocus && !inToolbar)) {
-              setSelRect(null);
-            } else {
-              const a = u.view.coordsAtPos(sel.from);
-              const b = u.view.coordsAtPos(sel.to);
-              if (!a || !b) {
-                setSelRect(null);
-              } else {
-                setSelRect({
-                  left: (a.left + b.right) / 2,
-                  top: Math.min(a.top, b.top),
-                  bottom: Math.max(a.bottom, b.bottom),
-                });
-                setMarkActive(activeMarksAt(u.state.doc.toString(), sel.from, sel.to));
-              }
-            }
-          }
-        }),
-      ],
-    });
-    const view = new EditorView({ state, parent: host });
-    viewRef.current = view;
-    if (import.meta.env.DEV) (window as unknown as { __cmView?: EditorView }).__cmView = view;
-    return () => {
-      view.destroy();
-      viewRef.current = null;
-      if (import.meta.env.DEV && (window as unknown as { __cmView?: EditorView }).__cmView === view) {
-        delete (window as unknown as { __cmView?: EditorView }).__cmView;
-      }
-    };
-  }, [loaded, mode]);
-
-  // Re-decorate lexicon words when the index loads or the setting changes.
-  useEffect(() => {
-    const view = viewRef.current;
-    if (view) view.dispatch({ effects: lexiconRefresh.of(null) });
-  }, [lx.matcher]);
-
-  // Re-evaluate wikilink resolution when the notes list changes.
-  useEffect(() => {
-    if (!loaded) return;
-    viewRef.current?.dispatch({ effects: refreshPreview.of(null) });
-  }, [app.notes, loaded]);
-
   // Keep the open note's title/path in sync when the sidebar renames it or
   // its folder — the tab stays open and the breadcrumb follows the file.
   useEffect(() => {
@@ -576,20 +407,11 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     if (document.activeElement !== titleRef.current) setTitle(summary.title);
   }, [app.notes, noteId]);
 
-  // Focus the editor when a note becomes the active tab so you can type at once.
-  useEffect(() => {
-    if (!active || !loaded || !meta) return;
-    if (meta.title === "Untitled") return;
-    const id = requestAnimationFrame(() => viewRef.current?.focus());
-    return () => cancelAnimationFrame(id);
-  }, [active, loaded, meta?.id]);
-
   // Flush on unmount.
   useEffect(() => {
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
       if (retryTimer.current) window.clearTimeout(retryTimer.current);
-      if (markdownTimer.current) window.clearTimeout(markdownTimer.current);
       if (graphTimer.current) window.clearTimeout(graphTimer.current);
       if (dirtyRef.current) {
         void appRef.current.saveNote(noteId, latestBody.current);
@@ -632,15 +454,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   }, [popover]);
 
   const applyExternal = useCallback((read: NoteRead) => {
-    suppressRef.current = true;
-    const view = viewRef.current;
-    if (view) {
-      const cur = view.state.doc.toString();
-      if (cur !== read.markdown) {
-        view.dispatch({ changes: { from: 0, to: cur.length, insert: read.markdown }, selection: { anchor: 0 } });
-      }
-    }
-    suppressRef.current = false;
     latestBody.current = read.markdown;
     setMarkdown(read.markdown);
     setMeta(read.note);
@@ -853,15 +666,11 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   }, [noteId]);
 
   useEffect(() => {
-    if (mode !== "stream") {
-      document.documentElement.dataset.focus = "off";
-      return;
-    }
     document.documentElement.dataset.focus = focusMode ? "on" : "off";
     return () => {
       document.documentElement.dataset.focus = "off";
     };
-  }, [focusMode, mode]);
+  }, [focusMode]);
 
   useEffect(() => {
     const onStats = (e: Event) => {
@@ -874,15 +683,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
 
   useEffect(() => {
     setStreamStats(null);
-  }, [noteId, mode]);
-
-  useEffect(() => {
-    const onHighlight = () => {
-      if (mode === "source" && viewRef.current) toggleHighlight(viewRef.current, "amber");
-    };
-    window.addEventListener("aswattha:highlight-amber", onHighlight);
-    return () => window.removeEventListener("aswattha:highlight-amber", onHighlight);
-  }, [mode]);
+  }, [noteId]);
 
   const toggleFocusMode = () => {
     const next = !focusMode;
@@ -969,7 +770,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               onFlush={saveNow}
               onRewriteBody={rewriteBody}
             />
-            {mode === "stream" && streamStats && (
+            {streamStats && (
               <span
                 className="stream-chip"
                 data-testid="stream-chip"
@@ -980,15 +781,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
             )}
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
             <span className="prop-right">
-              <span className="editor-mode" role="group" aria-label="Editor mode">
-                <button
-                  className="on"
-                  data-mode="stream"
-                  title="Thought stream — sentences as a tree"
-                >
-                  Stream
-                </button>
-              </span>
               <button
                 className="pill-ghost"
                 data-testid="note-edgeless"
@@ -1061,33 +853,17 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
           </div>
           <Relations note={meta} extra={meta.extra} body={markdown} dirty={dirty} onChanged={onMetaChanged} />
 
-          <div className={`editor-shell ${mode === "stream" ? "stream-mode" : ""}`}>
-            {mode === "stream" ? (
-              <ThoughtEditor
-                key={`${noteId}:${editorEpoch}`}
-                noteId={noteId}
-                active={active}
-                history={history}
-                focusMode={focusMode}
-                onChanged={refreshFromThought}
-                onShowMoment={(blockId, moment, x, y) => setPopover({ blockId, moment, x, y })}
-              />
-            ) : (
-              <div ref={editorHost} />
-            )}
-            {mode === "source" && (
-              <BlockRail
-                noteId={noteId}
-                markdown={markdown}
-                history={history}
-                viewRef={viewRef}
-                loaded={loaded}
-                onRestoreMoment={restoreMoment}
-                onReload={reloadHistory}
-              />
-            )}
+          <div className="editor-shell stream-mode">
+            <ThoughtEditor
+              key={`${noteId}:${editorEpoch}`}
+              noteId={noteId}
+              active={active}
+              history={history}
+              focusMode={focusMode}
+              onChanged={refreshFromThought}
+              onShowMoment={(blockId, moment, x, y) => setPopover({ blockId, moment, x, y })}
+            />
           </div>
-          {mode === "source" && meta.block_count === 0 && markdown.trim() === "" && <div className="note-empty-hint">Start anywhere. Markdown, [[wikilinks]], headings — the history rail appears as history builds.</div>}
         </div>
       </div>
 
@@ -1135,38 +911,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
         </div>
       )}
       {active && null}
-      {selRect &&
-        createPortal(
-          <MarkToolbar
-            rect={selRect}
-            existingLinkUrl={markActive.linkUrl}
-            active={markActive}
-            onApply={(kind, color) => {
-              const v = viewRef.current;
-              if (!v) return;
-              toggleMark(v, kind, color);
-              v.focus();
-            }}
-            onApplyLink={(url) => {
-              const v = viewRef.current;
-              if (!v) return;
-              cmApplyLink(v, url);
-              v.focus();
-            }}
-            onClear={() => {
-              const v = viewRef.current;
-              if (!v) return;
-              cmClearMarks(v);
-              v.focus();
-            }}
-            onClose={() => {
-              setSelRect(null);
-              viewRef.current?.focus();
-            }}
-            linkSignal={linkSignal}
-          />,
-          document.body,
-        )}
     </div>
   );
 }
