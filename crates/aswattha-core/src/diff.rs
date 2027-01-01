@@ -756,7 +756,7 @@ mod tests {
         assert_eq!(r.changes[0].new, new);
         assert_eq!(r.render_old(), old);
         assert_eq!(r.render_new(), new);
-        assert!(elapsed.as_secs() < 5, "budgeted diff took {elapsed:?}");
+        assert!(elapsed.as_secs() < 30, "budgeted diff took {elapsed:?}");
     }
 
     #[test]

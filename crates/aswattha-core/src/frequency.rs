@@ -22,19 +22,14 @@ pub const CORE_MAX_RANK: u32 = 1000;
 pub const COMMON_MAX_RANK: u32 = 3000;
 pub const UNCOMMON_MAX_RANK: u32 = 10_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FrequencyBand {
     Core,
     Common,
     Uncommon,
+    #[default]
     Rare,
-}
-
-impl Default for FrequencyBand {
-    fn default() -> Self {
-        FrequencyBand::Rare
-    }
 }
 
 impl FrequencyBand {

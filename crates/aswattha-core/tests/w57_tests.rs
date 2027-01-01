@@ -65,8 +65,8 @@ fn lexicon_words_carry_a_band_and_discovery_puts_the_rarer_words_first() {
     assert!(pos("invariant") < pos("state"), "rare word should come before core");
     assert!(pos("equation") < pos("evidence"), "uncommon should come before common");
 
-    assert_eq!(overview.stats.by_band.get("core").copied().unwrap_or(0) >= 1, true);
-    assert_eq!(overview.stats.by_band.get("rare").copied().unwrap_or(0) >= 1, true);
+    assert!(overview.stats.by_band.get("core").copied().unwrap_or(0) >= 1);
+    assert!(overview.stats.by_band.get("rare").copied().unwrap_or(0) >= 1);
 
     // The highlight index carries the band and the mastery (the UI keeps
     // mastered words and common words out of the underline).

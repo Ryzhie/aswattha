@@ -27,20 +27,15 @@ pub const LEXICON_SCHEMA: u32 = 1;
 const DAY_MS: i64 = 86_400_000;
 const MAX_AUTO_ENCOUNTERS_PER_SOURCE: usize = 60;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mastery {
+    #[default]
     Seen,
     LookedUp,
     Recognised,
     Used,
     Owned,
-}
-
-impl Default for Mastery {
-    fn default() -> Self {
-        Mastery::Seen
-    }
 }
 
 impl Mastery {
