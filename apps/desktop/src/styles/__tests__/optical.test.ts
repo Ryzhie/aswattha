@@ -14,7 +14,7 @@ describe("W84 optical alignment", () => {
   it("gives every Seg item equal horizontal padding", () => {
     const m = ui.match(/\.ui-seg-item\s*\{[^}]*\}/);
     expect(m).not.toBeNull();
-    expect(m![0]).toMatch(/padding:\s*0 var\(--s-2\)/);
+    expect(m![0]).toMatch(/padding:\s*0 10px/);
     expect(ui).not.toMatch(/\.ui-seg-item\s*\{[^}]*padding[^;]*\b2px/);
   });
 

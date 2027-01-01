@@ -954,18 +954,24 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               ·
             </span>
             {streamStats && (
-              <span
-                className="stream-chip"
-                data-testid="stream-chip"
-                title="Every sentence is a note; branches are children of a note"
-              >
-                {streamStats.blocks} notes · {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
-              </span>
-            )}
-            {streamStats && (
-              <span className="note-meta-sep" aria-hidden="true">
-                ·
-              </span>
+              <>
+                <span
+                  className="stream-chip"
+                  data-testid="stream-chip"
+                  title="Every sentence is a note; branches are children of a note"
+                >
+                  {streamStats.blocks} {streamStats.blocks === 1 ? "note" : "notes"}
+                </span>
+                <span className="note-meta-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="stream-chip">
+                  {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
+                </span>
+                <span className="note-meta-sep" aria-hidden="true">
+                  ·
+                </span>
+              </>
             )}
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
           </div>
