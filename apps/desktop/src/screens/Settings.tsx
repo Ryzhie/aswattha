@@ -30,12 +30,12 @@ const NAV: Array<{ id: SettingsSection; label: string }> = [
 ];
 
 const ACCENT_SWATCHES: Array<{ id: AccentName; color: string; label: string }> = [
-  { id: "indigo", color: "#868cc4", label: "Dusty indigo" },
-  { id: "sky", color: "#7ea3b4", label: "Dusty sky" },
-  { id: "violet", color: "#a395bf", label: "Dusty violet" },
-  { id: "amber", color: "#bfa66e", label: "Dusty amber" },
-  { id: "emerald", color: "#89ab92", label: "Dusty emerald" },
-  { id: "rose", color: "#be8c9c", label: "Dusty rose" },
+  { id: "indigo", color: "var(--charm-indigo)", label: "Dusty indigo" },
+  { id: "sky", color: "var(--sky)", label: "Dusty sky" },
+  { id: "violet", color: "var(--violet)", label: "Dusty violet" },
+  { id: "amber", color: "var(--amber)", label: "Dusty amber" },
+  { id: "emerald", color: "var(--green)", label: "Dusty emerald" },
+  { id: "rose", color: "var(--rose)", label: "Dusty rose" },
 ];
 
 const NIGHT_OPTIONS: Array<{ id: NightStyle; label: string }> = [
