@@ -3,7 +3,7 @@
 // and writes the fps + zoom readouts straight to DOM nodes so the live loop
 // never re-renders React.
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { GraphLayout } from "./layout";
 import { GraphRenderer, type GraphCallbacks, type GraphStats } from "./renderer";
 import type { GraphMode, GraphOptions, GraphViewState } from "./view";
@@ -33,8 +33,24 @@ export function useGraphRenderer(args: UseGraphRendererArgs) {
   cbRef.current = callbacks;
   const [glOk, setGlOk] = useState(true);
   const [ready, setReady] = useState(false);
+  const [visible, setVisible] = useState(() => (typeof document === "undefined" ? true : !document.hidden));
+  const [focused, setFocused] = useState(true);
 
   useEffect(() => {
+    const onVis = () => setVisible(!document.hidden);
+    const onFocus = () => setFocused(true);
+    const onBlur = () => setFocused(false);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
     const stage = stageRef.current;
     const c2 = canvas2dRef.current;
     const c3 = canvas3dRef.current;
@@ -116,9 +132,10 @@ export function useGraphRenderer(args: UseGraphRendererArgs) {
     if (ready) rendererRef.current?.setMode(mode);
   }, [mode, ready]);
 
+  const running = active && visible && focused;
   useEffect(() => {
-    if (ready) rendererRef.current?.setActive(active);
-  }, [active, ready]);
+    if (ready) rendererRef.current?.setActive(running);
+  }, [running, ready]);
 
   return { rendererRef, glOk };
 }

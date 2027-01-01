@@ -126,7 +126,7 @@ const LONG_PRESS_SLOP = 6;
 
 const EMPTY_DIR = new Uint8Array(0);
 const EMPTY_EDGE = new Uint32Array(0);
-const SPIN_WINDOW_MS = 20_000;
+const SPIN_WINDOW_MS = 2600;
 const FRAME_MARGIN = 300;
 
 function isTyping(target: EventTarget | null): boolean {
@@ -201,6 +201,7 @@ export class GraphRenderer {
   private dpr = 1;
   private glDpr = 1;
   private software = false;
+  private slowFrames = 0;
   private reduced = false;
   private active = false;
   private raf = 0;
@@ -209,6 +210,7 @@ export class GraphRenderer {
   private fpsAcc = 0;
   private lastReadout = "";
   private drawCalls = 0;
+  private dirtyDraw = true;
   private rendering = false;
   private needRender = false;
 
@@ -407,7 +409,13 @@ export class GraphRenderer {
         this.spinUntil = performance.now() + SPIN_WINDOW_MS;
       }
       if (this.reduced) this.renderOnce();
-      else this.start();
+      else {
+        // Paint once synchronously so the first composited frame after a tab
+        // switch is the graph, never a blank canvas.
+        this.dirtyDraw = false;
+        this.renderNow(performance.now());
+        this.start();
+      }
     } else {
       this.stop();
       this.detach();
@@ -523,6 +531,7 @@ export class GraphRenderer {
   }
 
   private requestRender(): void {
+    this.dirtyDraw = true;
     if (!this.active) return;
     if (this.reduced) {
       if (this.rendering) {
@@ -572,6 +581,7 @@ export class GraphRenderer {
     this.raf = requestAnimationFrame(this.frame);
     const dt = this.lastT ? Math.min(64, Math.max(0, now - this.lastT)) : 16;
     this.lastT = now;
+    this.watchSlowFrames(dt);
     this.tickStep(dt, now);
     this.fpsFrames++;
     this.fpsAcc += dt;
@@ -583,7 +593,42 @@ export class GraphRenderer {
     }
   };
 
+  private watchSlowFrames(dt: number): void {
+    if (this.software || !this.gl || !this.glOk) return;
+    if (dt > 28) {
+      this.slowFrames++;
+      if (this.slowFrames >= 24) {
+        this.slowFrames = 0;
+        this.software = true;
+        this.gl.enableLowPower();
+        const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+        this.glDpr = Math.min(rawDpr, 0.3);
+        this.gl.resize(this.width, this.height, this.glDpr);
+      }
+    } else if (this.slowFrames > 0) {
+      this.slowFrames = Math.max(0, this.slowFrames - 1);
+    }
+  }
+
   private tickStep(dt: number, now: number): void {
+    const targetFade = this.paintState.focus || this.paintState.lit ? 1 : 0;
+    const moving =
+      !!this.goal ||
+      (this.spinUntil > now && !this.camera.flat && !this.drag) ||
+      this.layoutRunning ||
+      this.paintDirty ||
+      !!this.pendingPointer ||
+      !!this.drag ||
+      this.dirtyDraw ||
+      Math.abs(this.fade - targetFade) > 0.002;
+    if (!moving) {
+      // Idle means zero frames: the scene has settled, so park the loop until
+      // the next interaction calls requestRender().
+      this.stop();
+      this.fpsFrames = 0;
+      this.fpsAcc = 0;
+      return;
+    }
     if (this.pendingPointer) {
       const p = this.pendingPointer;
       this.pendingPointer = null;
@@ -613,6 +658,7 @@ export class GraphRenderer {
         this.settled(false);
       }
     }
+    this.dirtyDraw = false;
     this.renderNow(this.reduced ? 0 : now);
   }
 

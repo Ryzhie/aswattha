@@ -278,6 +278,37 @@ export default function App() {
     };
   }, []);
 
+  // Warm the common next screens during idle so the first switch never
+  // suspends into a blank frame.
+  useEffect(() => {
+    if (!vault) return;
+    const timers: number[] = [];
+    timers.push(
+      window.setTimeout(() => {
+        void import("./screens/Explore");
+        void import("./screens/Library");
+        void import("./screens/Lexicon");
+        void import("./screens/NoteEditor");
+        void import("./screens/Board");
+      }, 900),
+    );
+    timers.push(
+      window.setTimeout(() => {
+        void import("./screens/Settings");
+        void import("./screens/Think");
+        void import("./screens/History");
+        void import("./screens/SourceReader");
+        void import("./screens/Reader");
+        void import("./screens/Cultivate");
+        void import("./screens/Practice");
+        void import("./screens/FlowWizard");
+      }, 2200),
+    );
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [vault]);
+
   if (booting) {
     return (
       <div className="boot-screen">
@@ -428,6 +459,8 @@ function Workspace() {
       }
     }
   }, [activeTab.kind, splitTab?.kind]);
+  const mountedKind = (kind: string) =>
+    kind === "home" || visited.has(kind) || activeTab.kind === kind || splitTab?.kind === kind;
   const mainRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ pointerId: number } | null>(null);
   const appRef = useRef(app);
@@ -612,7 +645,7 @@ function Workspace() {
           {tabs.map((tab) => {
             if (
               (tab.kind === "explore" || tab.kind === "library" || tab.kind === "lexicon" || tab.kind === "voice") &&
-              !visited.has(tab.kind)
+              !mountedKind(tab.kind)
             ) {
               return null;
             }

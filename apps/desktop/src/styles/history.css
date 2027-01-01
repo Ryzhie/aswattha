@@ -6,7 +6,6 @@
 .view-history { overflow: hidden; }
 .hist-scroll { position: absolute; inset: 0; overflow-y: auto; }
 .hist-wrap { max-width: 1000px; margin: 0 auto; padding: 28px 48px 72px; }
-.hist-screen { animation: viewIn 320ms var(--ease) both; }
 .micro { font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
 
 .hist-screen del, .mread del {

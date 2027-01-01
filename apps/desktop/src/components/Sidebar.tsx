@@ -24,7 +24,7 @@ import {
   type FolderNode,
 } from "../lib/format";
 import { Icon } from "../lib/icons";
-import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useApp } from "../state/store";
+import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useApp, useAppSelector } from "../state/store";
 import type { SearchHit } from "../lib/types";
 import { blockBody, blockKind, type BlockKind } from "../editor/sigils";
 import { stripMarks } from "../editor/marks";
@@ -113,12 +113,14 @@ const ROW_OVERSCAN = 10;
 
 function SidebarImpl() {
   const app = useApp();
-  const { sidebarMode, activeTab } = app;
+  const { sidebarMode } = app;
   const notes = useMemo(
     () => app.notes.filter((n) => n.note_type !== "source" && !n.path.startsWith("notes/sources/")),
     [app.notes],
   );
-  const activeNoteId = activeTab.kind === "note" ? activeTab.noteId ?? null : null;
+  // Track only the note id: switching between Home/Explore/Library must not
+  // re-render the whole sidebar tree.
+  const activeNoteId = useAppSelector((s) => (s.activeTab.kind === "note" ? s.activeTab.noteId ?? null : null));
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");

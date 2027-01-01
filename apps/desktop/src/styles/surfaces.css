@@ -15,7 +15,6 @@
   background: var(--accent);
 }
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 44px; padding-top: 38px; align-items: start; }
-.view-home.active .home { animation: viewIn 420ms var(--ease) both; }
 .greet h1 { margin: 0; font: 600 var(--fs-display)/1.04 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .greet-sub { margin: 10px 0 0; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); letter-spacing: .002em; }
 .greet-sub b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }

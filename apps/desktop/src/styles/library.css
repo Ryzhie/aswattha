@@ -59,7 +59,6 @@ html[data-theme="day"] .chip.subtle.on { color: var(--ink); }
 
 /* ── Page shells ───────────────────────────────────────────────────────── */
 .library, .lexicon { max-width: 1180px; margin: 0 auto; padding: 26px 40px 64px; }
-.view-library.active .library, .view-lexicon.active .lexicon { animation: viewIn 420ms var(--ease) both; }
 .lib-head, .lex-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
 .lib-head h1, .lex-head h1 { margin: 10px 0 0; font: 600 var(--fs-title)/1.06 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .lib-sub, .lex-sub { margin: 10px 0 0; max-width: 640px; font: 400 var(--fs-small)/1.6 var(--font-sans); color: var(--dim); }
@@ -314,7 +313,6 @@ html[data-theme="night"] .capture-modal { background: rgba(15, 15, 15, .97); }
 
 /* ── Source reader ─────────────────────────────────────────────────────── */
 .view-source { overflow: hidden; }
-.view-source.active .reader { animation: viewIn 360ms var(--ease) both; }
 .reader { height: 100%; display: flex; flex-direction: column; }
 .reader-top { flex: none; padding: 14px 32px 0; border-bottom: 1px solid var(--edge); background: linear-gradient(180deg, var(--panel-soft), transparent); }
 .reader-crumb { display: flex; align-items: center; gap: 8px; font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim); }

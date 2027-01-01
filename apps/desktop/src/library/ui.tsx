@@ -55,15 +55,19 @@ export function useLoader<T>(
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const seq = useRef(0);
+  const hasData = useRef(false);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
   useEffect(() => {
     const my = ++seq.current;
-    setLoading(true);
+    // Stale-while-revalidate: a refresh keeps the last content on screen so a
+    // tab switch never flashes a loading placeholder.
+    if (!hasData.current) setLoading(true);
     loaderRef
       .current()
       .then((res) => {
         if (seq.current === my) {
+          hasData.current = true;
           setData(res);
           setError(null);
           setLoading(false);

@@ -305,7 +305,7 @@ export class Gl3dRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext;
   readonly kind = "webgl2" as const;
-  readonly software: boolean;
+  software: boolean;
   drawCalls = 0;
   private buffers: WebGLBuffer[] = [];
   private vaos: WebGLVertexArrayObject[] = [];
@@ -426,6 +426,14 @@ export class Gl3dRenderer {
 
   get isLost(): boolean {
     return this.lost;
+  }
+
+  /** Fall back to the low-power tier when the compositor/GPU is slow even if
+   *  the renderer string was masked (WebKitGTK reports Apple GPU on llvmpipe). */
+  enableLowPower(): void {
+    if (this.software) return;
+    this.software = true;
+    this.seen = { positions: -1, paint: -1, edges: -1, nebulae: -1, n: -1 };
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -702,7 +710,9 @@ export function createGlBackend(canvas: HTMLCanvasElement): Gl3dRenderer | null 
       antialias: !soft,
       alpha: false,
       premultipliedAlpha: true,
-      preserveDrawingBuffer: !soft,
+      // Keep the last frame: the Canopy parks its loop when settled, and a
+      // cleared buffer on re-activation showed up as a blank flash.
+      preserveDrawingBuffer: true,
     }) as WebGL2RenderingContext | null;
   } catch {
     gl = null;

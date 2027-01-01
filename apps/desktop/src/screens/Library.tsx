@@ -119,7 +119,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
-    setLoading(true);
+    if (!view) setLoading(true);
     app.backend
       .booksView({ ...filter, query: query.trim() || null })
       .then((res) => {
@@ -137,12 +137,6 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
       cancelled = true;
     };
   }, [active, app.backend, filter, query, tick]);
-
-  useEffect(() => {
-    if (!active) return;
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
 
   // Load covers for visible books, cached per id.
   useEffect(() => {

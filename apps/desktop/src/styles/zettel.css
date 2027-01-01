@@ -8,7 +8,6 @@
 /* ── Shared screen scaffolding ─────────────────────────────────────────── */
 .zt-screen { max-width: 1060px; margin: 0 auto; padding: 36px 48px 72px; overflow-y: auto; height: 100%; }
 .zt-screen.wizard, .zt-screen.reader, .zt-screen.cultivate { max-width: 1120px; }
-.view-cultivate.active .zt-screen, .view-practice.active .zt-screen, .view-wizard.active .zt-screen, .view-reader.active .zt-screen { animation: viewIn 320ms var(--ease) both; }
 .zt-eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .1em; color: var(--dim); }
 .zt-eyebrow i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 html[data-theme="day"] .zt-eyebrow i { box-shadow: none; }
@@ -103,7 +102,7 @@ button.zt-spine:hover b { color: var(--ink); }
 
 /* Crystallize modal */
 .zt-modal-scrim { position: fixed; inset: 0; z-index: 60; background: var(--scrim);   display: grid; place-items: center; padding: 24px; animation: fadeIn 160ms var(--ease) both; }
-.zt-modal { width: min(820px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; border-radius: var(--r-lg); padding: 20px 22px 16px; background: var(--panel-solid); border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop); animation: riseIn 220ms var(--ease) both; }
+.zt-modal { width: min(820px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; border-radius: var(--r-lg); padding: 20px 22px 16px; background: var(--panel-solid); border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop); animation: riseIn 320ms var(--ease) both; }
 html[data-theme="night"] .zt-modal { background: rgba(17, 17, 17, .98); }
 .zt-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .zt-modal-head h2 { margin: 8px 0 0; font: 600 var(--fs-heading)/1.2 var(--font-display); letter-spacing: 0; color: var(--ink); }

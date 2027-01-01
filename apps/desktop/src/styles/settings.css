@@ -78,7 +78,6 @@ html[data-theme="day"] .seg button.on { background: #fffdf8; box-shadow: 0 1px 3
 .hold-btn:disabled { opacity: .45; cursor: default; }
 
 /* ── Settings layout ───────────────────────────────────────────────────── */
-.view-settings.active .settings { animation: viewIn 360ms var(--ease) both; }
 .settings { max-width: 1080px; margin: 0 auto; padding: 30px 48px 72px; }
 .settings-head h1 {
   margin: 10px 0 0; font: 600 var(--fs-display)/1.02 var(--font-display);

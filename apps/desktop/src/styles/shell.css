@@ -294,7 +294,7 @@ html[data-theme="day"] .pulse { background: linear-gradient(180deg, #fffdf8, #f4
 }
 .pulse-head { position: absolute; top: 8px; left: 11px; right: 7px; display: flex; align-items: center; justify-content: space-between; z-index: 2; pointer-events: none; }
 .pulse-head .pl { display: flex; align-items: center; gap: 6px; font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .07em; text-transform: uppercase; color: var(--dim); }
-.pulse-head .live { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: livePulse 2.6s var(--ease) infinite; }
+.pulse-head .live { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .pulse-foot { position: absolute; left: 11px; right: 10px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; z-index: 2; pointer-events: none; }
 .pulse-foot .pf-count { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pulse-foot .pf-go { font: 600 var(--fs-label)/1 var(--font-sans); color: var(--ink-2); display: flex; align-items: center; gap: 3px; }
@@ -305,12 +305,24 @@ html[data-theme="day"] .pulse { background: linear-gradient(180deg, #fffdf8, #f4
 /* content zoom is applied to the reading/writing surfaces in glass.css (rev 3) */
 .view-explore { zoom: 1; }
 .view {
-  position: absolute; inset: 0; max-width: 100%; opacity: 0; pointer-events: none; visibility: hidden;
-  transition: opacity var(--t-3) var(--ease), visibility 0s linear var(--t-3);
+  position: absolute; inset: 0; max-width: 100%; z-index: 1;
+  opacity: 0; pointer-events: none; visibility: hidden;
+  transition: opacity 160ms var(--ease), visibility 0s linear 160ms;
   overflow: auto;
 }
-.view.active { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity var(--t-3) var(--ease), visibility 0s; }
+.view.active {
+  z-index: 2; opacity: 1; pointer-events: auto; visibility: visible;
+  transition: opacity 260ms var(--ease), visibility 0s;
+  animation: viewEnter 260ms var(--ease);
+}
+@keyframes viewEnter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
 .view-explore { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .view, .view.active { animation: none; transition: none; }
+}
 
 /* ── Status bar ────────────────────────────────────────────────────────── */
 .statusbar {
@@ -396,7 +408,7 @@ html[data-theme="night"] .palette { background: rgba(16, 16, 16, .96); }
 .welcome {
   position: fixed; inset: 0; z-index: 500; display: grid; place-items: center;
   background: linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 100%);
-  animation: viewIn 420ms var(--ease) both;
+  animation: viewEnter 320ms var(--ease) both;
 }
 .welcome-card { width: min(520px, calc(100vw - 48px)); }
 .welcome-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
@@ -480,3 +492,15 @@ html[data-theme="day"] .welcome-form { border-color: var(--accent-line); box-sha
 .version-restore:hover { background: var(--accent-soft); }
 
 .sb-vlist { position: relative; }
+
+
+/* ── W51 motion polish: one easing, press feedback, no hidden loops ────── */
+.tab, .icon-btn, .sb-new, .glass-btn, .seg button {
+  transition: transform 90ms var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), box-shadow var(--t-2) var(--ease), opacity var(--t-1) var(--ease);
+}
+button:not(:disabled):active, [role="tab"]:active, [role="button"]:active { transform: scale(.97); }
+.win-ctrl button:active, .tab .tx:active, .pane-close:active { transform: none; }
+.scrim.show .palette { transition-duration: 320ms; }
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active, [role="tab"]:active, [role="button"]:active { transform: none; }
+}

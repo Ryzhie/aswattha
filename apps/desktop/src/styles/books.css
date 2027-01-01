@@ -6,7 +6,6 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .booklib { max-width: 1180px; margin: 0 auto; padding: 16px 40px 64px; }
 .booklib > .library { max-width: none; margin: 0; padding: 0; }
 .booklib .bk-lib { max-width: none; margin: 0; padding: 0; }
-.view-library.active .booklib { animation: viewIn 420ms var(--ease) both; }
 
 /* ── mode bar (Books | Sources) ────────────────────────────────────────── */
 .bk-modebar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
