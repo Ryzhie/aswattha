@@ -2005,8 +2005,17 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       return [];
     },
 
-    async sourceTranscript() {
-      return null;
+    async sourceTranscript(id: string) {
+      const rec = findRecord(id);
+      if (rec.source.kind !== "lecture") return null;
+      // W52 — demo mirror of an aligned transcript: one timed segment per
+      // sentence-block (8 s per segment, monotonic).
+      const segs = rec.blocks.map((b, i) => ({
+        start_ms: i * 8000,
+        end_ms: i * 8000 + Math.max(2000, Math.min(7000, b.text.length * 60)),
+        text: b.text,
+      }));
+      return { source_id: id, segments: segs };
     },
 
     async sourceSaveTranscript(input) {

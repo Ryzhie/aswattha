@@ -1,5 +1,4 @@
-/* ==========================================================================
-   W15 — Library, Source reader + linguistic mirror, Lexicon, Field Sheets.
+/* ===================================================================   W15 — Library, Source reader + linguistic mirror, Lexicon, Field Sheets.
    Layered on tokens.css: one accent, semantic hues, glass panels, one easing.
    ========================================================================== */
 
@@ -866,3 +865,9 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 .lex-band-card em { font: 400 var(--fs-mono)/1 var(--font-mono); font-size: 10px; color: var(--faint); font-style: normal; }
 .lex-band-card.band-uncommon b { color: var(--sky); }
 .lex-band-card.band-rare b { color: var(--amber); }
+/* W52 — audio/lecture sources read as the aligned transcript: timed lines */
+.src-transcript { width: min(100%, 680px); margin: 0 auto; display: flex; flex-direction: column; gap: 2px; }
+.src-seg { display: flex; gap: 16px; padding: 9px 6px; border-radius: 8px; transition: background var(--t-1) var(--ease); }
+.src-seg:hover { background: var(--raise); }
+.src-seg-time { flex: none; width: 44px; padding-top: 3px; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+.src-seg-text { flex: 1; min-width: 0; font: 400 var(--fs-body)/1.6 var(--font-serif); color: var(--ink); }

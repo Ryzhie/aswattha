@@ -6,9 +6,15 @@ import { GrowthChart, MasteryRing, errorText, fmtAgo, fmtNum, kindMeta, pct, REA
 import { Icon } from "../lib/icons";
 import { ReaderShell } from "../components/reader/ReaderShell";
 import { HighlightToolbar, type HighlightColorOption } from "../components/reader/HighlightToolbar";
-import type { Annotation, MirrorTerm, PdfPageLayout, ReadingState, SourceDNA } from "../lib/types";
+import type { Annotation, MirrorTerm, PdfPageLayout, ReadingState, SourceDNA, Transcript } from "../lib/types";
 import { useApp } from "../state/store";
 import { decoratePlain, useLexiconHighlight } from "../editor/lexiconDeco";
+
+function fmtMs(ms: number): string {
+  const m = Math.floor(ms / 60000);
+  const sec = Math.floor((ms % 60000) / 1000);
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -137,6 +143,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const [progressPct, setProgressPct] = useState(0);
   const [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<PdfPageLayout[] | null>(null);
+  const [transcript, setTranscript] = useState<Transcript | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
   const source = detail.data?.source ?? null;
@@ -179,6 +186,23 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       })
       .catch(() => {
         if (alive) setLayout(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sourceId, app.backend]);
+
+  // W52 — an audio source reads as its aligned transcript (timed lines).
+  useEffect(() => {
+    let alive = true;
+    setTranscript(null);
+    void app.backend
+      .sourceTranscript(sourceId)
+      .then((t) => {
+        if (alive) setTranscript(t && t.segments.length ? t : null);
+      })
+      .catch(() => {
+        if (alive) setTranscript(null);
       });
     return () => {
       alive = false;
@@ -791,7 +815,8 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       }
     >
         <main className="reader-main" ref={mainRef} onMouseUp={onMainMouseUp} onMouseDown={onMainMouseDown}>
-          {layout &&
+          {!transcript &&
+            layout &&
             layout.map((pg) => {
               const hits = pdfHits?.get(pg.page);
               return (
@@ -836,7 +861,17 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                 </article>
               );
             })}
-          {!layout &&
+          {transcript && (
+            <div className="src-transcript" data-testid="source-transcript">
+              {transcript.segments.map((seg, i) => (
+                <div className="src-seg" key={i}>
+                  <span className="src-seg-time">{fmtMs(seg.start_ms)}</span>
+                  <span className="src-seg-text">{seg.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {!layout && !transcript &&
             pages.map((pg, pi) => (
             <article className="src-page" data-testid="source-page" data-page={pi + 1} key={pi}>
               <header className="src-page-head">
