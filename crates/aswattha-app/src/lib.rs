@@ -23,6 +23,7 @@ pub mod boards;
 pub mod books;
 pub mod capture;
 pub mod flow;
+pub mod gemini;
 pub mod home;
 pub mod lexicon_api;
 pub mod library;
@@ -365,8 +366,53 @@ impl AppState {
         self.with_vault(|v| Ok(v.rename_folder(path, new_name)?))
     }
 
+    /// Hybrid search: FTS5 lexical score blended with the semantic (MiniLM)
+    /// score when the model is installed; plain lexical otherwise.
     pub fn search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>> {
-        self.with_vault(|v| Ok(v.search(query, limit)?))
+        self.with_vault(|v| Ok(v.search_hybrid(query, limit)?))
+    }
+
+    pub fn semantic_status(&self) -> AppResult<aswattha_core::SemanticStatus> {
+        self.with_vault(|v| Ok(v.semantic_status()?))
+    }
+
+    /// Consented first-run download of the 23 MB embedding model.
+    pub fn semantic_install(&self) -> AppResult<aswattha_core::SemanticStatus> {
+        aswattha_core::install_model(&aswattha_core::model_dir())?;
+        self.with_vault(|v| Ok(v.semantic_status()?))
+    }
+
+    /// Incremental vectorisation: embeds up to `limit` notes whose vector is
+    /// missing or stale and returns what is left to do.
+    pub fn semantic_vectorise(&self, limit: usize) -> AppResult<aswattha_core::SemanticIndexReport> {
+        self.with_vault(|v| Ok(v.semantic_vectorise(limit)?))
+    }
+
+    /// Pure meaning search (no lexical matching).
+    pub fn semantic_search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>> {
+        self.with_vault(|v| Ok(v.semantic_search(query, limit)?))
+    }
+
+    /// Cluster-suggested tags: one candidate tag per semantic cluster.
+    pub fn semantic_tag_suggestions(&self) -> AppResult<Vec<aswattha_core::TagSuggestion>> {
+        self.with_vault(|v| Ok(v.semantic_tag_suggestions()?))
+    }
+
+    /// Optional cloud tier — status only; nothing is sent by asking.
+    pub fn gemini_status(&self, store: &SettingsStore) -> AppResult<gemini::GeminiStatus> {
+        let settings = store.snapshot();
+        self.with_vault(|v| gemini::status(v, &settings))
+    }
+
+    /// Explicit action: ask Gemini for tags for one note (cached; rate-limit
+    /// tolerant; the local engine is untouched if this fails).
+    pub fn gemini_suggest_tags(
+        &self,
+        store: &SettingsStore,
+        note_id: &str,
+    ) -> AppResult<gemini::GeminiTags> {
+        let settings = store.snapshot();
+        self.with_vault(|v| gemini::suggest_tags(v, &settings, note_id))
     }
 
     pub fn graph(&self) -> AppResult<Graph> {

@@ -164,3 +164,11 @@
 .tags-foot { padding: 12px 10px 4px; font: 400 var(--fs-label)/1.5 var(--font-sans); color: var(--faint); }
 
 /* Explore tag focus chip uses the existing focus chip; nothing extra needed. */
+
+/* W55 — optional cloud tier: explicit per-note action */
+.tag-add.tag-gem {
+  opacity: 0.72;
+}
+.tag-add.tag-gem:hover {
+  opacity: 1;
+}

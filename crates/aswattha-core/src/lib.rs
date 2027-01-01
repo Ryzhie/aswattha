@@ -37,6 +37,7 @@ pub mod morphology;
 pub mod parser;
 pub mod projector;
 pub mod reference;
+pub mod semantic;
 pub mod sentences;
 pub mod sources;
 pub mod state;
@@ -106,4 +107,5 @@ pub use sources::{
 };
 pub use tokenize::{Token, TokenKind};
 pub use tree::{BlockMarks, BlockTokens, BlockTreeNode, BlockTreeView, WordUsage};
+pub use semantic::{install_model, model_dir, model_present, SemanticEngine, SemanticIndexReport, SemanticStatus, TagSuggestion};
 pub use vault::{Vault, VaultOptions};

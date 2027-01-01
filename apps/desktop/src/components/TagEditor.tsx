@@ -45,6 +45,7 @@ export function NoteTags({
   const [menu, setMenu] = useState<ChipMenu | null>(null);
   const [renaming, setRenaming] = useState<{ tag: string; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [gemBusy, setGemBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const commitRef = useRef<(next: string[], opts?: { success?: string; previous?: string[]; undo?: boolean }) => Promise<boolean>>(async () => false);
 
@@ -193,6 +194,41 @@ export function NoteTags({
     },
     [commitTags, explicit, explicitSet],
   );
+
+  const addSuggestedTags = useCallback(
+    async (raw: string[]) => {
+      const next = normalizeTags([...explicit, ...raw]);
+      const fresh = next.filter((t) => !explicitSet.has(t));
+      if (fresh.length === 0) return;
+      setAdding(false);
+      await commitTags(next, { success: `Added ${fresh.map((t) => `#${t}`).join(" ")}`, previous: explicit });
+    },
+    [commitTags, explicit, explicitSet],
+  );
+
+  const askGemini = useCallback(async () => {
+    const fn = app.backend.geminiSuggestTags;
+    if (!fn) {
+      app.toast("Gemini is only available in the desktop app", "error");
+      return;
+    }
+    setGemBusy(true);
+    try {
+      await onFlush?.();
+      const res = await fn(noteId);
+      await addSuggestedTags(res.tags);
+      app.toast(
+        res.source === "cache"
+          ? `Gemini (cached) · ${res.tags.map((t) => `#${t}`).join(" ")}`
+          : `Gemini read this note · ${res.tags.map((t) => `#${t}`).join(" ")}`,
+        "ok",
+      );
+    } catch (e) {
+      app.toast(String(e instanceof Error ? e.message : e), "error");
+    } finally {
+      setGemBusy(false);
+    }
+  }, [app, noteId, onFlush, addSuggestedTags]);
 
   const removeExplicit = useCallback(
     async (tag: string) => {
@@ -461,6 +497,17 @@ export function NoteTags({
           Tag
         </button>
       )}
+      <button
+        type="button"
+        className="tag-add tag-gem"
+        data-testid="tag-ask-gemini"
+        disabled={gemBusy}
+        onClick={() => void askGemini()}
+        title="Ask Gemini for tags — sends this note’s title and first 4,000 characters to Google with your key"
+      >
+        <Icon name="spark" size={11} />
+        {gemBusy ? "Asking…" : "Ask Gemini"}
+      </button>
 
       {menu &&
         createPortal(

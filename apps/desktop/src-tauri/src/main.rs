@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use aswattha_app::books::{
     BookProgressInput, BookStatusInput, CollectionInput, CollectionRefInput, ImportBookInput,
 };
+use aswattha_core::library::read::{BookRead, PageImage};
 use aswattha_app::capture::{
     CaptureCommitInput, CaptureCommitResult, CaptureOcrInput, CaptureUpdateInput,
 };
@@ -616,6 +617,75 @@ async fn search(
     limit: Option<usize>,
 ) -> Result<Vec<SearchHit>, String> {
     state.search(&query, limit.unwrap_or(20)).map_err(err)
+}
+
+#[tauri::command]
+async fn semantic_status(state: State<'_, AppState>) -> Result<aswattha_core::SemanticStatus, String> {
+    state.semantic_status().map_err(err)
+}
+
+#[tauri::command]
+async fn semantic_install(state: State<'_, AppState>) -> Result<aswattha_core::SemanticStatus, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.semantic_install())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn semantic_vectorise(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> Result<aswattha_core::SemanticIndexReport, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.semantic_vectorise(limit.unwrap_or(0)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn semantic_search(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<SearchHit>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.semantic_search(&query, limit.unwrap_or(20)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn semantic_tag_suggestions(
+    state: State<'_, AppState>,
+) -> Result<Vec<aswattha_core::TagSuggestion>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.semantic_tag_suggestions())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn gemini_status(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+) -> Result<aswattha_app::gemini::GeminiStatus, String> {
+    state.gemini_status(&prefs.store).map_err(err)
+}
+
+#[tauri::command]
+async fn gemini_suggest_tags(
+    state: State<'_, AppState>,
+    prefs: State<'_, PrefsState>,
+    note_id: String,
+) -> Result<aswattha_app::gemini::GeminiTags, String> {
+    let state = state.inner().clone();
+    let store = prefs.store.clone();
+    blocking(move || state.gemini_suggest_tags(&store, &note_id)).await
 }
 
 #[tauri::command]
@@ -1279,6 +1349,16 @@ async fn book_set_progress(state: State<'_, AppState>, input: BookProgressInput)
 }
 
 #[tauri::command]
+async fn book_read(state: State<'_, AppState>, id: i64) -> Result<BookRead, String> {
+    state.book_read(id).map_err(err)
+}
+
+#[tauri::command]
+async fn book_page_image(state: State<'_, AppState>, id: i64, page: i64, dpi: Option<u32>) -> Result<PageImage, String> {
+    state.book_page_image(id, page, dpi).map_err(err)
+}
+
+#[tauri::command]
 async fn book_add_highlight(state: State<'_, AppState>, input: NewHighlightInput) -> Result<BookHighlight, String> {
     state.book_add_highlight(input).map_err(err)
 }
@@ -1743,6 +1823,13 @@ fn main() {
             folder_rename,
             note_resolve,
             search,
+            semantic_status,
+            semantic_install,
+            semantic_vectorise,
+            semantic_search,
+            semantic_tag_suggestions,
+            gemini_status,
+            gemini_suggest_tags,
             graph,
             note_backlinks,
             note_links,
@@ -1845,6 +1932,8 @@ fn main() {
             book_update,
             book_set_status,
             book_set_progress,
+            book_read,
+            book_page_image,
             book_add_highlight,
             book_update_highlight,
             book_delete_highlight,

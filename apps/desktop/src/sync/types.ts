@@ -32,6 +32,7 @@ export interface AppSettings {
   github_connected: boolean;
   publish_site: string;
   publish_token: string;
+  gemini_api_key: string;
   default_visibility: Visibility;
   auto_publish: boolean;
   recovery_saved_at_ms: number | null;

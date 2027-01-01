@@ -164,7 +164,10 @@ fn drop_derived_tables(conn: &Connection) -> Result<()> {
          DROP TABLE IF EXISTS echo_events;
          DROP TABLE IF EXISTS events;
          DROP TABLE IF EXISTS note_tags;
-         DROP TABLE IF EXISTS tags;",
+         DROP TABLE IF EXISTS tags;
+         DROP TABLE IF EXISTS note_vectors;
+         DROP TABLE IF EXISTS ai_cache;
+         DROP TABLE IF EXISTS ai_usage;",
     )?;
     Ok(())
 }
@@ -340,6 +343,26 @@ fn create_schema(conn: &Connection) -> Result<()> {
                note_count INTEGER NOT NULL DEFAULT 0,
                frontmatter_count INTEGER NOT NULL DEFAULT 0,
                inline_count INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS note_vectors (
+               note_id TEXT PRIMARY KEY,
+               model TEXT NOT NULL,
+               dim INTEGER NOT NULL,
+               vec BLOB NOT NULL,
+               content_hash TEXT NOT NULL,
+               updated_at INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE INDEX IF NOT EXISTS note_vectors_model_idx ON note_vectors(model);
+             CREATE TABLE IF NOT EXISTS ai_cache (
+               key TEXT PRIMARY KEY,
+               task TEXT NOT NULL,
+               note_id TEXT,
+               value TEXT NOT NULL,
+               created_at INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS ai_usage (
+               day TEXT PRIMARY KEY,
+               calls INTEGER NOT NULL DEFAULT 0
              );",
     )?;
     Ok(())
@@ -384,6 +407,18 @@ impl Index {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn note_path(&self, note_id: &str) -> Result<Option<String>> {
+        use rusqlite::OptionalExtension;
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT path FROM notes WHERE id = ?1",
+                params![note_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?)
     }
 
     pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {

@@ -23,6 +23,7 @@ export type SettingsSection =
   | "keys"
   | "appearance"
   | "editor"
+  | "semantic"
   | "publish"
   | "about"
   | "advanced";

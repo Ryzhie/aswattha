@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dayLabel, fmt, shortAgo, timeAgo } from "../lib/format";
 import { BrandMark, Icon } from "../lib/icons";
 import { useApp, ZOOM_STEPS } from "../state/store";
 import { siteDisplay } from "../sync/defaults";
 import { useW12, type SettingsSection } from "../sync/SyncProvider";
 import type { AccentName, GlassLevel, NightStyle, ThemeMode, Visibility } from "../sync/types";
+import type { GeminiStatus, SemanticStatus, TagSuggestion } from "../lib/types";
 import "../styles/settings.css";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -22,6 +23,7 @@ const NAV: Array<{ id: SettingsSection; label: string }> = [
   { id: "keys", label: "Keys" },
   { id: "appearance", label: "Appearance" },
   { id: "editor", label: "Editor" },
+  { id: "semantic", label: "Semantic" },
   { id: "publish", label: "Publishing" },
   { id: "about", label: "About" },
   { id: "advanced", label: "Advanced" },
@@ -245,6 +247,11 @@ export function Settings() {
   const [ghBranch, setGhBranch] = useState(settings.github_branch);
   const [pubSite, setPubSite] = useState(siteDisplay(settings.publish_site));
   const [pubToken, setPubToken] = useState(settings.publish_token);
+  const [gemKey, setGemKey] = useState(settings.gemini_api_key);
+  const [gemStatus, setGemStatus] = useState<GeminiStatus | null>(null);
+  const [semStatus, setSemStatus] = useState<SemanticStatus | null>(null);
+  const [semBusy, setSemBusy] = useState<"" | "install" | "embed" | "cluster">("");
+  const [semClusters, setSemClusters] = useState<TagSuggestion[] | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
   const [pairTicket, setPairTicket] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
@@ -329,6 +336,106 @@ export function Settings() {
       void updateSettings({ publish_token: value.trim() });
     }
   };
+
+  const semanticBackend = app.backend;
+  const refreshSemantic = useCallback(async () => {
+    if (!semanticBackend.semanticStatus) return;
+    try {
+      setSemStatus(await semanticBackend.semanticStatus());
+    } catch {
+      /* desktop backend only — the demo vault has no semantics */
+    }
+  }, [semanticBackend]);
+
+  const refreshGemini = useCallback(async () => {
+    if (!semanticBackend.geminiStatus) return;
+    try {
+      setGemStatus(await semanticBackend.geminiStatus());
+    } catch {
+      /* optional tier — silent when unavailable */
+    }
+  }, [semanticBackend]);
+
+  useEffect(() => {
+    setGemKey(settings.gemini_api_key);
+  }, [settings.gemini_api_key]);
+
+  useEffect(() => {
+    if (section === "semantic") {
+      void refreshSemantic();
+      void refreshGemini();
+    }
+  }, [section, refreshSemantic, refreshGemini, vault?.path]);
+
+  const saveGeminiKey = useCallback(() => {
+    const next = gemKey.trim();
+    if (next === settings.gemini_api_key.trim()) return;
+    void updateSettings({ gemini_api_key: next }).then(() => {
+      app.toast(next ? "Gemini key saved — local engine unchanged" : "Gemini key removed — everything stays local", "ok");
+      void refreshGemini();
+    });
+  }, [gemKey, settings.gemini_api_key, updateSettings, app, refreshGemini]);
+
+  const embedSemantic = useCallback(async () => {
+    if (!semanticBackend.semanticVectorise) return;
+    setSemBusy("embed");
+    try {
+      for (let guard = 0; guard < 200; guard++) {
+        const rep = await semanticBackend.semanticVectorise(48);
+        setSemStatus((s) => (s ? { ...s, embedded: s.notes - rep.remaining, pending: rep.remaining } : s));
+        if (rep.remaining === 0) break;
+      }
+      app.toast("Semantic index up to date", "ok");
+      void refreshSemantic();
+    } catch (e) {
+      app.toast(String(e instanceof Error ? e.message : e), "error");
+    } finally {
+      setSemBusy("");
+    }
+  }, [semanticBackend, app, refreshSemantic]);
+
+  const installSemantic = useCallback(async () => {
+    if (!semanticBackend.semanticInstall) return;
+    setSemBusy("install");
+    try {
+      const st = await semanticBackend.semanticInstall();
+      setSemStatus(st);
+      app.toast("Semantic model installed", "ok");
+      setSemBusy("");
+      await embedSemantic();
+    } catch (e) {
+      app.toast(String(e instanceof Error ? e.message : e), "error");
+      setSemBusy("");
+    }
+  }, [semanticBackend, app, embedSemantic]);
+
+  const suggestClusters = useCallback(async () => {
+    if (!semanticBackend.semanticTagSuggestions) return;
+    setSemBusy("cluster");
+    try {
+      setSemClusters(await semanticBackend.semanticTagSuggestions());
+    } catch (e) {
+      app.toast(String(e instanceof Error ? e.message : e), "error");
+    } finally {
+      setSemBusy("");
+    }
+  }, [semanticBackend, app]);
+
+  const applyClusterTag = useCallback(
+    async (c: TagSuggestion) => {
+      const byId = new Map(notes.map((n) => [n.id, n]));
+      let applied = 0;
+      for (const id of c.note_ids) {
+        const n = byId.get(id);
+        if (!n || n.tags.includes(c.tag)) continue;
+        await app.backend.setNoteTags(id, [...n.tags, c.tag]);
+        applied++;
+      }
+      app.toast(applied ? `Tagged ${applied} notes · ${c.tag}` : `Already tagged · ${c.tag}`, "ok");
+      void app.refreshAll();
+    },
+    [notes, app],
+  );
 
   const rebuild = async () => {
     if (rebuilding) return;
@@ -1367,6 +1474,143 @@ export function Settings() {
                           /* ignore */
                         }
                         app.toast(`Log level · ${v}`);
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {section === "semantic" && (
+            <>
+              <h2>Semantic engine</h2>
+              <p className="sdesc">
+                A 23 MB model reads your notes on this machine and lets search find by meaning, not only by words. Nothing
+                leaves the device and it works offline.
+              </p>
+              <div className="s-card" data-testid="semantic-card">
+                {!semStatus ? (
+                  <div className="srow-s">
+                    <div className="sl">
+                      <div className="st">Local semantic engine</div>
+                      <div className="sd">Only available in the desktop app with a vault open.</div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="srow-s">
+                      <div className="sl">
+                        <div className="st">{semStatus.installed ? "Installed — all-MiniLM-L6-v2 (int8)" : "Not installed yet"}</div>
+                        <div className="sd">
+                          {semStatus.installed
+                            ? `${fmt(semStatus.embedded)} of ${fmt(semStatus.notes)} notes embedded · ${semStatus.dim}-dim vectors on this machine.`
+                            : "One download of 23 MB, then everything runs locally."}
+                        </div>
+                      </div>
+                      <div className="sc">
+                        {semStatus.installed ? (
+                          <button
+                            type="button"
+                            className="pill"
+                            data-testid="semantic-embed"
+                            disabled={semBusy !== "" || semStatus.pending === 0}
+                            onClick={() => void embedSemantic()}
+                          >
+                            {semBusy === "embed"
+                              ? "Embedding…"
+                              : semStatus.pending === 0
+                                ? "Up to date"
+                                : `Embed ${fmt(semStatus.pending)} remaining`}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="pill-ink"
+                            data-testid="semantic-install"
+                            disabled={semBusy !== ""}
+                            onClick={() => void installSemantic()}
+                          >
+                            {semBusy === "install" ? "Downloading…" : "Install · 23 MB"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {semStatus.installed && (
+                      <div className="srow-s">
+                        <div className="sl">
+                          <div className="st">Suggested tags</div>
+                          <div className="sd">Group the vault by meaning and propose the tag each group already shares. One tap applies it.</div>
+                        </div>
+                        <div className="sc">
+                          <button
+                            type="button"
+                            className="pill"
+                            data-testid="semantic-suggest-tags"
+                            disabled={semBusy !== "" || semStatus.pending > 0}
+                            onClick={() => void suggestClusters()}
+                          >
+                            {semBusy === "cluster" ? "Clustering…" : "Suggest tags"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {semClusters && semClusters.length > 0 && (
+                      <div className="sem-clusters" data-testid="semantic-clusters">
+                        {semClusters.map((c) => (
+                          <button
+                            key={c.tag + c.note_ids.length}
+                            type="button"
+                            className="sem-cluster"
+                            data-testid="semantic-cluster"
+                            onClick={() => void applyClusterTag(c)}
+                          >
+                            <b>{c.tag}</b>
+                            <span>
+                              {c.note_ids.length} notes · {c.terms.slice(0, 3).join(", ")}
+                            </span>
+                            <em>Apply tag</em>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="s-card" data-testid="gemini-card">
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Optional: Gemini — leaves your machine</div>
+                    <div className="sd">
+                      Used only when you press “Ask Gemini” on a note: the note’s title and first 4,000 characters go to
+                      Google with your own free-tier key. Answers are cached so the same note is never sent twice, and a rate
+                      limit only means the local engine answers instead. No key — nothing ever leaves this machine.
+                    </div>
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Gemini API key</div>
+                    <div className="sd" data-testid="gemini-state">
+                      {gemStatus?.configured
+                        ? `${gemStatus.model} · ${gemStatus.calls_today} call${gemStatus.calls_today === 1 ? "" : "s"} today · ${gemStatus.cached} cached answers`
+                        : "Not configured — everything is answered locally."}
+                    </div>
+                  </div>
+                  <div className="sc">
+                    <input
+                      className="s-input wide tok-mask"
+                      data-testid="gemini-key"
+                      type="password"
+                      value={gemKey}
+                      placeholder="AIza… (leave empty to stay local)"
+                      spellCheck={false}
+                      autoComplete="off"
+                      onChange={(e) => setGemKey(e.target.value)}
+                      onBlur={saveGeminiKey}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                       }}
                     />
                   </div>

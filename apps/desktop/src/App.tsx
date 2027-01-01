@@ -366,6 +366,43 @@ function Workspace() {
     };
   }, [focusedTab.kind]);
 
+  // W55 — incremental background vectorisation: while a vault is open and the
+  // semantic model is installed, embed whatever is stale a few notes at a time
+  // so search stays ahead of the writing without blocking the UI.
+  const vaultPath = app.vault?.path ?? "";
+  const backendRef = useRef(app.backend);
+  backendRef.current = app.backend;
+  useEffect(() => {
+    if (!vaultPath) return;
+    let cancelled = false;
+    let busy = false;
+    const tick = async () => {
+      if (cancelled || busy) return;
+      const backend = backendRef.current;
+      if (!backend.semanticStatus) return;
+      busy = true;
+      try {
+        const st = await backend.semanticStatus();
+        if (st.installed && st.pending > 0) {
+          for (let i = 0; i < 3 && !cancelled; i++) {
+            const rep = await backend.semanticVectorise?.(8);
+            if (!rep || rep.remaining === 0) break;
+          }
+        }
+      } catch {
+        /* model absent or busy — lexical search still works */
+      } finally {
+        busy = false;
+      }
+    };
+    void tick();
+    const id = window.setInterval(() => void tick(), 6000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [vaultPath]);
+
   // The pinned Board launcher has no boardId until a board is resolved; do it
   // for whichever pane is showing the launcher.
   const baseBoardPending =

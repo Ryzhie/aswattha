@@ -17,13 +17,16 @@ flate2 = "1.2"
 getrandom = "0.3"
 hex = "0.4"
 loro = "1.21"
+ort = { version = "2.0.0-rc.15", features = ["download-binaries"] }
 md5 = "0.7"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
 sha2 = "0.10"
+tokenizers = { version = "0.21", default-features = false, features = ["onig"] }
 thiserror = "2"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 tempfile = "3"

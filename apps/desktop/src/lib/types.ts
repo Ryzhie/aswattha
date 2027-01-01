@@ -203,6 +203,44 @@ export interface VaultTree {
   folders: string[];
 }
 
+export interface SemanticStatus {
+  model: string;
+  model_dir: string;
+  installed: boolean;
+  dim: number;
+  notes: number;
+  embedded: number;
+  pending: number;
+}
+
+export interface SemanticIndexReport {
+  embedded: number;
+  remaining: number;
+  notes: number;
+  ms: number;
+}
+
+export interface TagSuggestion {
+  tag: string;
+  note_ids: string[];
+  terms: string[];
+  score: number;
+}
+
+export interface GeminiStatus {
+  configured: boolean;
+  model: string;
+  calls_today: number;
+  cached: number;
+}
+
+export interface GeminiTags {
+  note_id: string;
+  tags: string[];
+  source: "cache" | "gemini";
+  sent_chars: number;
+}
+
 export interface SearchHit {
   note_id: string;
   path: string;
@@ -557,6 +595,15 @@ export interface Backend {
   renameFolder(path: string, newName: string): Promise<VaultTree>;
   resolveNote(query: string): Promise<NoteSummary | null>;
   search(query: string, limit?: number): Promise<SearchHit[]>;
+  /** W55 — local semantic engine (desktop only; absent in the demo vault). */
+  semanticStatus?(): Promise<SemanticStatus>;
+  semanticInstall?(): Promise<SemanticStatus>;
+  semanticVectorise?(limit?: number): Promise<SemanticIndexReport>;
+  semanticSearch?(query: string, limit?: number): Promise<SearchHit[]>;
+  semanticTagSuggestions?(): Promise<TagSuggestion[]>;
+  /** W55 — optional cloud tier (Gemini), desktop only, explicit actions only. */
+  geminiStatus?(): Promise<GeminiStatus>;
+  geminiSuggestTags?(noteId: string): Promise<GeminiTags>;
   graph(): Promise<Graph>;
   history(id: string): Promise<HistoryView>;
   versionSave(id: string, label?: string): Promise<NoteMoment>;
@@ -677,6 +724,38 @@ export interface Backend {
   bookRemove(id: number): Promise<boolean>;
   bookCover(id: number): Promise<CoverData | null>;
   bookRescan(): Promise<ScanReport>;
+  bookRead(id: number): Promise<BookRead>;
+  bookPageImage(id: number, page: number, dpi?: number): Promise<PageImage>;
+}
+
+// W56 — reading a book: EPUB spine chapters (reflow) or PDF pages.
+export interface BookChapter {
+  index: number;
+  title: string;
+  html: string | null;
+  text: string;
+  page: number | null;
+}
+
+export interface BookResume {
+  chapter: number;
+  percent: number;
+}
+
+export interface BookRead {
+  book_id: number;
+  format: string;
+  mode: "reflow" | "pages";
+  title: string;
+  authors: string[];
+  chapters: BookChapter[];
+  total_pages: number | null;
+  resume: BookResume | null;
+}
+
+export interface PageImage {
+  mime: string;
+  data_base64: string;
 }
 
 // ----- W15: Library, linguistic mirror, lexicon, field sheets --------------

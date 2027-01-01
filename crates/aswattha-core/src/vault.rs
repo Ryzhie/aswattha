@@ -50,6 +50,8 @@ pub struct Vault {
     state_dir: PathBuf,
     pub(crate) index: Index,
     pending_events: Vec<SyncEvent>,
+    /// W55 — lazily loaded MiniLM engine (None until the model is installed).
+    pub(crate) semantic: Option<crate::semantic::SemanticEngine>,
 }
 
 impl std::fmt::Debug for Vault {
@@ -125,6 +127,7 @@ impl Vault {
             state_dir,
             index,
             pending_events: Vec::new(),
+            semantic: None,
         })
     }
 
@@ -156,6 +159,7 @@ impl Vault {
             state_dir,
             index,
             pending_events: Vec::new(),
+            semantic: None,
         };
         let index_ok = vault.index.get_meta("vault_id")?.as_deref()
             == Some(vault.config.vault_id.as_str())
