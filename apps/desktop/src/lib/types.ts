@@ -1214,6 +1214,9 @@ export interface ReviewState {
   last_grade?: string | null;
 }
 
+/** W57 — how common a word is in English (offline frequency list, top 10k). */
+export type FrequencyBand = "core" | "common" | "uncommon" | "rare";
+
 export interface WordSummary {
   id: string;
   lemma: string;
@@ -1222,6 +1225,7 @@ export interface WordSummary {
   gloss?: string | null;
   mastery: Mastery;
   mastery_index: number;
+  band: FrequencyBand;
   use_count: number;
   source_count: number;
   use_notes: number;
@@ -1261,6 +1265,7 @@ export interface LexiconStats {
   ignored_count: number;
   with_etymology: number;
   etymology_coverage: number;
+  by_band: Record<string, number>;
 }
 
 export interface GrowthPoint {
@@ -1379,6 +1384,8 @@ export interface LexiconIndexEntry {
   gloss?: string | null;
   family_root: string;
   origin_hint?: string | null;
+  band: FrequencyBand;
+  mastery?: Mastery;
 }
 
 export interface LexiconIgnoreInput {

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AswatthaError, Result};
 use crate::etymology::{self, Etymology};
+use crate::frequency::{self, FrequencyBand};
 use crate::index::{NoteInfoRow, TokenRow};
 use crate::morphology::{self, WordPos};
 use crate::projector::write_atomic;
@@ -34,6 +35,12 @@ pub enum Mastery {
     Recognised,
     Used,
     Owned,
+}
+
+impl Default for Mastery {
+    fn default() -> Self {
+        Mastery::Seen
+    }
 }
 
 impl Mastery {
@@ -171,6 +178,9 @@ pub struct LexiconWord {
     #[serde(default)]
     pub first_seen_at: i64,
     pub mastery: Mastery,
+    /// W57 — how common the word is in English (offline frequency list).
+    #[serde(default)]
+    pub band: FrequencyBand,
     #[serde(default)]
     pub source_count: usize,
     #[serde(default)]
@@ -251,6 +261,7 @@ pub struct WordSummary {
     pub gloss: Option<String>,
     pub mastery: Mastery,
     pub mastery_index: u8,
+    pub band: FrequencyBand,
     pub use_count: usize,
     pub source_count: usize,
     pub use_notes: usize,
@@ -273,6 +284,8 @@ pub struct WordSummary {
 impl WordSummary {
     fn from_word(w: &LexiconWord, now: i64) -> Self {
         let etymology = etymology::etymology_of(&w.lemma);
+        let form_names: Vec<String> = w.forms.iter().map(|f| f.form.clone()).collect();
+        let band = frequency::band_for(&w.lemma, &form_names);
         Self {
             id: w.id.clone(),
             lemma: w.lemma.clone(),
@@ -281,6 +294,7 @@ impl WordSummary {
             gloss: w.gloss.clone(),
             mastery: w.mastery,
             mastery_index: w.mastery.index(),
+            band,
             use_count: w.use_count,
             source_count: w.source_count,
             use_notes: w.use_notes,
@@ -329,6 +343,8 @@ pub struct LexiconStats {
     pub with_etymology: usize,
     #[serde(default)]
     pub etymology_coverage: f32,
+    #[serde(default)]
+    pub by_band: BTreeMap<String, usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -450,6 +466,10 @@ pub struct LexiconIndexEntry {
     pub family_root: String,
     #[serde(default)]
     pub origin_hint: Option<String>,
+    #[serde(default)]
+    pub band: FrequencyBand,
+    #[serde(default)]
+    pub mastery: Mastery,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -959,6 +979,7 @@ impl Vault {
             let family_root = morphology::family_root(&lemma, Some(&vocab));
             let family_id = family_id(&family_root);
 
+            let band = frequency::band_for(&lemma, &form_names);
             built_ids.insert(id.clone());
             words.push(LexiconWord {
                 id,
@@ -969,6 +990,7 @@ impl Vault {
                 gloss,
                 first_seen_at: prev.map_or(first_seen, |w| w.first_seen_at.min(first_seen)),
                 mastery,
+                band,
                 source_count,
                 use_count,
                 use_notes: use_note_ids.len(),
@@ -1089,9 +1111,13 @@ impl Vault {
             .filter(|w| !w.ignored)
             .map(|w| WordSummary::from_word(w, now))
             .collect();
+        // W57 — discovery de-prioritises Core words: the rarer a word is, the
+        // more worth learning it is, so higher bands come first.
         words.sort_by(|a, b| {
-            (b.source_count + b.use_count)
-                .cmp(&(a.source_count + a.use_count))
+            b.band
+                .index()
+                .cmp(&a.band.index())
+                .then_with(|| (b.source_count + b.use_count).cmp(&(a.source_count + a.use_count)))
                 .then_with(|| a.lemma.cmp(&b.lemma))
         });
         let mut due: Vec<WordSummary> = words.iter().filter(|w| w.due).cloned().collect();
@@ -1140,6 +1166,13 @@ impl Vault {
         let week_start = week_key(now).2;
         let with_etymology = words.iter().filter(|w| w.origin_hint.is_some()).count();
         let etymology_coverage = if words.is_empty() { 0.0 } else { with_etymology as f32 / words.len() as f32 };
+        let mut by_band: BTreeMap<String, usize> = BTreeMap::new();
+        for band in [FrequencyBand::Core, FrequencyBand::Common, FrequencyBand::Uncommon, FrequencyBand::Rare] {
+            by_band.insert(band.as_str().to_string(), 0);
+        }
+        for w in &words {
+            *by_band.entry(w.band.as_str().to_string()).or_default() += 1;
+        }
         let stats = LexiconStats {
             total_words: words.len(),
             total_families: families.len(),
@@ -1152,6 +1185,7 @@ impl Vault {
             ignored_count: lex.words.iter().filter(|w| w.ignored).count(),
             with_etymology,
             etymology_coverage,
+            by_band,
         };
         let mut ignored: Vec<WordSummary> = lex
             .words
@@ -1190,19 +1224,25 @@ impl Vault {
         if lex.words.is_empty() {
             lex = self.lexicon_build()?;
         }
+        // W57 — each entry carries its frequency band and mastery; the UI
+        // keeps mastered words and common words out of the underline.
         Ok(lex
             .words
             .iter()
             .filter(|w| !w.ignored)
             .map(|w| {
                 let etymology = etymology::etymology_of(&w.lemma);
+                let forms: Vec<String> = w.forms.iter().map(|f| f.form.clone()).collect();
+                let band = frequency::band_for(&w.lemma, &forms);
                 LexiconIndexEntry {
                     id: w.id.clone(),
                     lemma: w.lemma.clone(),
-                    forms: w.forms.iter().map(|f| f.form.clone()).collect(),
+                    forms,
                     gloss: w.gloss.clone(),
                     family_root: w.family_root.clone(),
                     origin_hint: etymology.map(|e| e.hint),
+                    band,
+                    mastery: w.mastery,
                 }
             })
             .collect())
@@ -1714,6 +1754,7 @@ impl Vault {
                 gloss: None,
                 first_seen_at: now,
                 mastery: Mastery::LookedUp,
+                band: frequency::band_for(&lemma, std::slice::from_ref(&raw)),
                 source_count: 0,
                 use_count: 0,
                 use_notes: 0,
@@ -1803,6 +1844,7 @@ impl Vault {
                 gloss: gloss.map(|g| g.trim().to_string()).filter(|g| !g.is_empty()),
                 first_seen_at: now,
                 mastery: Mastery::Seen,
+                band: frequency::band_for(&lemma, std::slice::from_ref(&raw)),
                 source_count: 0,
                 use_count: 0,
                 use_notes: 0,

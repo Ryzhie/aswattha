@@ -1,12 +1,13 @@
 // Default settings and normalisation mirroring crates/aswattha-app/src/settings.rs.
 
-import type { AccentName, AppSettings, GlassLevel, NightStyle, ThemeMode, Visibility } from "./types";
+import type { AccentName, AppSettings, GlassLevel, LexiconHighlightBand, NightStyle, ThemeMode, Visibility } from "./types";
 
 export const THEME_MODES: ThemeMode[] = ["night", "day", "auto"];
 export const NIGHT_STYLES: NightStyle[] = ["onyx", "ink"];
 export const ACCENTS: AccentName[] = ["indigo", "sky", "violet", "amber", "emerald", "rose"];
 export const GLASS_LEVELS: GlassLevel[] = ["off", "subtle", "regular", "strong"];
 export const VISIBILITIES: Visibility[] = ["private", "unlisted", "public"];
+export const LEXICON_HIGHLIGHT_BANDS: LexiconHighlightBand[] = ["rare", "uncommon", "all"];
 export const DEFAULT_PUBLISH_SITE = "https://study.ryzhe.me";
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   link_autocomplete: true,
   embeds_live: true,
   lexicon_highlight: true,
+  lexicon_highlight_band: "rare",
   auto_sync: true,
   metered_sync: false,
   github_repo: "",
@@ -61,6 +63,7 @@ export function normalizeSettings(input: Partial<AppSettings> | null | undefined
   if (!GLASS_LEVELS.includes(merged.glass)) merged.glass = "regular";
   if (!VISIBILITIES.includes(merged.default_visibility)) merged.default_visibility = "unlisted";
   if (merged.editor_mode !== "stream" && merged.editor_mode !== "document") merged.editor_mode = "stream";
+  if (!LEXICON_HIGHLIGHT_BANDS.includes(merged.lexicon_highlight_band)) merged.lexicon_highlight_band = "rare";
   const size = Number(merged.font_size);
   merged.font_size = Number.isFinite(size) ? Math.min(160, Math.max(80, Math.round(size))) : 100;
   merged.publish_site = normalizeSite(merged.publish_site ?? "");

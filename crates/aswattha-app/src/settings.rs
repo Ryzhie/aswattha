@@ -42,6 +42,8 @@ pub struct AppSettings {
     pub link_autocomplete: bool,
     pub embeds_live: bool,
     pub lexicon_highlight: bool,
+    /// W57 — which frequency bands get underlined: `rare` | `uncommon` | `all`.
+    pub lexicon_highlight_band: String,
     // Sync & GitHub
     pub auto_sync: bool,
     pub metered_sync: bool,
@@ -82,6 +84,7 @@ impl Default for AppSettings {
             link_autocomplete: true,
             embeds_live: true,
             lexicon_highlight: true,
+            lexicon_highlight_band: "rare".into(),
             auto_sync: true,
             metered_sync: false,
             github_repo: String::new(),

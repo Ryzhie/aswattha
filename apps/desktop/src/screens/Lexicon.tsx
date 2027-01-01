@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, errorText, fmtAgo, fmtDue, fmtNum, GrowthChart, masteryLabel, MasteryRing, useLoader } from "../library/ui";
 import { Icon } from "../lib/icons";
-import type { LexiconGraph, LexiconGraphEdge, LexiconGraphNode, Mastery, Pos, WordCard, WordSummary } from "../lib/types";
+import type { FrequencyBand, LexiconGraph, LexiconGraphEdge, LexiconGraphNode, Mastery, Pos, WordCard, WordSummary } from "../lib/types";
+import { BAND_HINT, BAND_LABEL, FREQUENCY_BANDS, bestRank, fmtRank } from "../library/frequency";
 import { useApp } from "../state/store";
 
 const MASTERY_ORDER: Mastery[] = ["owned", "used", "recognised", "looked_up", "seen"];
@@ -53,6 +54,8 @@ export function Lexicon({ active }: { active: boolean }) {
     [tab, app.vault?.path],
   );
   const [masteryFilter, setMasteryFilter] = useState<string>("all");
+  const [bandFilter, setBandFilter] = useState<FrequencyBand | "all">("all");
+  const [showCommon, setShowCommon] = useState(false);
   const [query, setQuery] = useState("");
   const [showIgnored, setShowIgnored] = useState(false);
   const [card, setCard] = useState<WordCard | null>(null);
@@ -117,6 +120,7 @@ export function Lexicon({ active }: { active: boolean }) {
     app.clearLexiconFocus();
     setTab("words");
     setMasteryFilter("all");
+    setBandFilter("all");
     setShowIgnored(false);
     void selectWord(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,10 +160,18 @@ export function Lexicon({ active }: { active: boolean }) {
     const q = query.trim().toLowerCase();
     return pool.filter((w) => {
       if (masteryFilter !== "all" && w.mastery !== masteryFilter) return false;
+      if (!showIgnored) {
+        const band: FrequencyBand = w.band ?? "rare";
+        if (bandFilter !== "all") {
+          if (band !== bandFilter) return false;
+        } else if (!showCommon && (band === "core" || band === "common")) {
+          return false;
+        }
+      }
       if (q && !w.lemma.includes(q) && !(w.gloss ?? "").toLowerCase().includes(q) && !w.forms.some((f) => f.form.includes(q))) return false;
       return true;
     });
-  }, [pool, masteryFilter, query]);
+  }, [pool, masteryFilter, bandFilter, showCommon, showIgnored, query]);
 
   const filteredFamilies = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -168,6 +180,7 @@ export function Lexicon({ active }: { active: boolean }) {
   }, [families, query]);
 
   const byMastery = stats?.by_mastery ?? {};
+  const byBand = stats?.by_band ?? {};
 
   const saveGloss = async () => {
     if (!card) return;
@@ -453,6 +466,35 @@ export function Lexicon({ active }: { active: boolean }) {
               ))}
             </div>
             {!showIgnored && (
+              <div className="chip-row lex-bands" data-testid="lex-bands">
+                <button className={`chip subtle ${bandFilter === "all" ? "on" : ""}`} onClick={() => setBandFilter("all")} data-band="all">
+                  Worth learning <b>{fmtNum((byBand.uncommon ?? 0) + (byBand.rare ?? 0))}</b>
+                </button>
+                {FREQUENCY_BANDS.slice()
+                  .reverse()
+                  .map((b) => (
+                    <button
+                      key={b}
+                      className={`chip subtle band-${b} ${bandFilter === b ? "on" : ""}`}
+                      onClick={() => setBandFilter(b)}
+                      data-band={b}
+                      title={BAND_HINT[b]}
+                    >
+                      {BAND_LABEL[b]} <b>{fmtNum(byBand[b] ?? 0)}</b>
+                    </button>
+                  ))}
+                <button
+                  className={`chip subtle lex-show-common ${showCommon ? "on" : ""}`}
+                  data-testid="lex-show-common"
+                  aria-pressed={showCommon}
+                  title="Core and Common words are the words you already know — they are hidden by default."
+                  onClick={() => setShowCommon((v) => !v)}
+                >
+                  {showCommon ? "Hide common words" : "Show common words"}
+                </button>
+              </div>
+            )}
+            {!showIgnored && (
               <div className="lex-growth-mini">
                 <div className="t-eyebrow">
                   <Icon name="sprout" size={12} />
@@ -468,9 +510,15 @@ export function Lexicon({ active }: { active: boolean }) {
             )}
             <div className="lex-list">
               {filteredWords.length === 0 ? (
-                <div className="rail-empty">{showIgnored ? "Nothing ignored — every word found stays in the lexicon." : "No words match that filter."}</div>
+                <div className="rail-empty">
+                  {showIgnored
+                    ? "Nothing ignored — every word found stays in the lexicon."
+                    : !showCommon && bandFilter === "all" && !query.trim()
+                      ? "No uncommon words yet — every word found so far is one you already know. Show common words to see them."
+                      : "No words match that filter."}
+                </div>
               ) : (
-                filteredWords.slice(0, 140).map((w) => (
+                filteredWords.slice(0, showCommon ? 500 : 140).map((w) => (
                   <div
                     key={w.id}
                     className={`lex-row ${card?.word.id === w.id ? "on" : ""}`}
@@ -488,6 +536,11 @@ export function Lexicon({ active }: { active: boolean }) {
                     <span className="lex-row-main">
                       <span className="lex-lemma">
                         {w.lemma}
+                        {!showIgnored && (
+                          <span className={`lex-band band-${w.band ?? "rare"}`} data-band={w.band ?? "rare"} title={BAND_HINT[w.band ?? "rare"]}>
+                            {BAND_LABEL[w.band ?? "rare"]}
+                          </span>
+                        )}
                         {w.auto_discovered && !showIgnored && <em className="lex-auto-tag">auto</em>}
                       </span>
                       <span className="lex-gloss">
@@ -512,7 +565,11 @@ export function Lexicon({ active }: { active: boolean }) {
                   </div>
                 ))
               )}
-              {filteredWords.length > 140 && <div className="lex-more">Showing 140 of {filteredWords.length} — filter or search to narrow.</div>}
+              {filteredWords.length > (showCommon ? 500 : 140) && (
+                <div className="lex-more">
+                  Showing {showCommon ? 500 : 140} of {filteredWords.length} — filter or search to narrow.
+                </div>
+              )}
             </div>
           </section>
 
@@ -848,6 +905,10 @@ function WordCardView({
         </span>
         <span>
           <b>{w.source_count}</b> in source{w.source_count === 1 ? "" : "s"}
+        </span>
+        <span className={`lex-band-card band-${w.band ?? "rare"}`} data-testid="lex-band" data-band={w.band ?? "rare"} title={BAND_HINT[w.band ?? "rare"]}>
+          <b>{BAND_LABEL[w.band ?? "rare"]}</b>
+          <em>{fmtRank(bestRank(w.lemma, w.forms.map((f) => f.form)))}</em>
         </span>
         {w.looked_up && <span className="fact-chip">looked up</span>}
         {w.recalled && <span className="fact-chip">recalled</span>}

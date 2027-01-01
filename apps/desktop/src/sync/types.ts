@@ -8,6 +8,8 @@ export type NightStyle = "onyx" | "ink";
 export type GlassLevel = "off" | "subtle" | "regular" | "strong";
 export type Visibility = "private" | "unlisted" | "public";
 export type SyncState = "synced" | "syncing" | "offline" | "error";
+/** W57 — in-text highlight threshold: Rare only · Uncommon + Rare · All. */
+export type LexiconHighlightBand = "rare" | "uncommon" | "all";
 
 export interface AppSettings {
   theme_mode: ThemeMode;
@@ -24,6 +26,7 @@ export interface AppSettings {
   link_autocomplete: boolean;
   embeds_live: boolean;
   lexicon_highlight: boolean;
+  lexicon_highlight_band: LexiconHighlightBand;
   auto_sync: boolean;
   metered_sync: boolean;
   github_repo: string;

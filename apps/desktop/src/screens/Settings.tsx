@@ -4,7 +4,7 @@ import { BrandMark, Icon } from "../lib/icons";
 import { useApp, ZOOM_STEPS } from "../state/store";
 import { siteDisplay } from "../sync/defaults";
 import { useW12, type SettingsSection } from "../sync/SyncProvider";
-import type { AccentName, GlassLevel, NightStyle, ThemeMode, Visibility } from "../sync/types";
+import type { AccentName, GlassLevel, LexiconHighlightBand, NightStyle, ThemeMode, Visibility } from "../sync/types";
 import type { GeminiStatus, SemanticStatus, TagSuggestion } from "../lib/types";
 import "../styles/settings.css";
 
@@ -1308,11 +1308,35 @@ export function Settings() {
                 />
                 <ToggleRow
                   title="Lexicon highlights"
-                  desc="Subtle underline on words already in your Lexicon while reading or writing; hover for the gloss, click to open the word."
+                  desc="Subtle underline on the words worth learning while reading or writing; hover for the gloss, click to open the word. Words you already know stay quiet."
                   checked={settings.lexicon_highlight}
                   testId="set-lexicon-highlight"
                   onChange={(v) => void updateSettings({ lexicon_highlight: v })}
                 />
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Which words get underlined</div>
+                    <div className="sd">Core words (the top 1,000 — “link”, “state”) are never underlined by default. Rare only is the quietest; All also marks everyday words.</div>
+                  </div>
+                  <div className="sc">
+                    <Seg<LexiconHighlightBand>
+                      label="Lexicon highlight level"
+                      testId="set-lexicon-band"
+                      value={settings.lexicon_highlight_band ?? "rare"}
+                      options={[
+                        { id: "rare", label: "Rare only" },
+                        { id: "uncommon", label: "Uncommon + Rare" },
+                        { id: "all", label: "All" },
+                      ]}
+                      onChange={(v) => {
+                        void updateSettings({ lexicon_highlight_band: v });
+                        app.toast(
+                          v === "rare" ? "Highlights · rare words only" : v === "all" ? "Highlights · every lexicon word" : "Highlights · uncommon + rare",
+                        );
+                      }}
+                    />
+                  </div>
+                </div>
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Marks</div>

@@ -4,9 +4,10 @@
 // Pure helpers live here; React/CodeMirror wiring imports from this module.
 
 import { useEffect, useMemo, useState } from "react";
-import type { LexiconIndexEntry } from "../lib/types";
+import type { FrequencyBand, LexiconIndexEntry } from "../lib/types";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
+import type { LexiconHighlightBand } from "../sync/types";
 
 export interface LexiconTerm {
   id: string;
@@ -102,6 +103,18 @@ export function decoratePlain(text: string, matcher: LexiconMatcher | null): Pla
   return out;
 }
 
+/**
+ * W57 — which bands get underlined: Rare only · Uncommon + Rare (default) ·
+ * All. Core words ("link", "state") are never underlined unless the person
+ * explicitly asks for All.
+ */
+export function bandAllowed(band: FrequencyBand | undefined, threshold: LexiconHighlightBand): boolean {
+  const b = band ?? "rare";
+  if (threshold === "all") return true;
+  if (threshold === "uncommon") return b === "uncommon" || b === "rare";
+  return b === "rare";
+}
+
 /** Loads the lexicon index for in-text highlighting and respects the setting. */
 export function useLexiconHighlight(active: boolean): {
   enabled: boolean;
@@ -111,6 +124,7 @@ export function useLexiconHighlight(active: boolean): {
   const app = useApp();
   const { settings } = useW12();
   const enabled = settings.lexicon_highlight;
+  const threshold = settings.lexicon_highlight_band ?? "rare";
   const [entries, setEntries] = useState<LexiconIndexEntry[]>([]);
   const vaultPath = app.vault?.path ?? "";
 
@@ -120,7 +134,9 @@ export function useLexiconHighlight(active: boolean): {
     app.backend
       .lexiconIndex()
       .then((rows) => {
-        if (!cancelled) setEntries(rows);
+        // Mastered words stop being underlined too: a word you own is not one
+        // to teach you.
+        if (!cancelled) setEntries(rows.filter((r) => r.mastery !== "owned" && bandAllowed(r.band, threshold)));
       })
       .catch(() => {
         /* highlighting is optional; a missing index simply renders plain text */
@@ -128,7 +144,7 @@ export function useLexiconHighlight(active: boolean): {
     return () => {
       cancelled = true;
     };
-  }, [enabled, active, app.backend, vaultPath]);
+  }, [enabled, active, app.backend, vaultPath, threshold]);
 
   const matcher = useMemo(() => (enabled && entries.length ? new LexiconMatcher(entries) : null), [enabled, entries]);
   return { enabled, matcher, openWord: app.openLexiconWord };

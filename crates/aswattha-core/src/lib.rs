@@ -22,6 +22,7 @@ pub mod etymology;
 pub mod fields;
 pub mod formats;
 pub mod fractional;
+pub mod frequency;
 pub mod frontmatter;
 pub mod graph;
 pub mod growth;

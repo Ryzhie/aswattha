@@ -18,6 +18,7 @@ import type {
   GrowthPoint,
   ImportSourceInput,
   KeyPhrase,
+  FrequencyBand,
   LexiconAddInput,
   LexiconGlossInput,
   LexiconGraph,
@@ -65,6 +66,7 @@ import type {
   WordSummary,
 } from "../lib/types";
 import { etymologyOf } from "./etymology";
+import { bandFor, bandIndex } from "./frequency";
 import { cleanSurface, familyRoot, inflectionsOf, inferPos, isStopword, lemmaOf, tokenize } from "./morphology";
 import { parseSheetText, renderSheetOutline, renderTemplateSvg, SAMPLE_SHEET_TEXT } from "./sheetTemplate";
 
@@ -153,6 +155,7 @@ export function emptyLibraryBackend(): LibraryMethods {
       ignored_count: 0,
       with_etymology: 0,
       etymology_coverage: 0,
+      by_band: {},
     },
     due: [],
     ignored: [],
@@ -896,6 +899,7 @@ interface LexWordInternal {
   gloss: string | null;
   forms: WordForm[];
   mastery: Mastery;
+  band: FrequencyBand;
   useCount: number;
   sourceCount: number;
   useNotes: number;
@@ -1312,6 +1316,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
         gloss,
         forms,
         mastery,
+        band: bandFor(lemma, formNames),
         useCount,
         sourceCount,
         useNotes: useNoteIds.size,
@@ -1418,6 +1423,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       gloss: w.gloss,
       mastery: w.mastery,
       mastery_index: MASTERY_INDEX[w.mastery],
+      band: w.band,
       use_count: w.useCount,
       source_count: w.sourceCount,
       use_notes: w.useNotes,
@@ -2094,7 +2100,12 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       const words = lex.words
         .filter((w) => !w.ignored)
         .map((w) => summaryOf(w, now))
-        .sort((a, b) => b.source_count + b.use_count - (a.source_count + a.use_count) || a.lemma.localeCompare(b.lemma));
+        .sort(
+          (a, b) =>
+            bandIndex(b.band) - bandIndex(a.band) ||
+            b.source_count + b.use_count - (a.source_count + a.use_count) ||
+            a.lemma.localeCompare(b.lemma),
+        );
       const visibleIds = new Set(words.map((w) => w.id));
       const families: FamilyView[] = lex.families
         .map((f) => {
@@ -2106,6 +2117,8 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
         .sort((a, b) => b.size - a.size || a.root.localeCompare(b.root));
       const byMastery: Record<string, number> = {};
       for (const w of words) byMastery[w.mastery] = (byMastery[w.mastery] ?? 0) + 1;
+      const byBand: Record<string, number> = { core: 0, common: 0, uncommon: 0, rare: 0 };
+      for (const w of words) byBand[w.band] = (byBand[w.band] ?? 0) + 1;
       const due = words.filter((w) => w.due).sort((a, b) => a.due_at - b.due_at || a.lemma.localeCompare(b.lemma));
       const weekStart = weekKey(now).start;
       const withEtymology = words.filter((w) => w.origin_hint != null).length;
@@ -2124,6 +2137,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
           ignored_count: lex.words.filter((w) => w.ignored).length,
           with_etymology: withEtymology,
           etymology_coverage: words.length ? withEtymology / words.length : 0,
+          by_band: byBand,
         },
         due,
         ignored: lex.words
@@ -2262,6 +2276,8 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
           gloss: w.gloss,
           family_root: w.familyRoot,
           origin_hint: etymologyOf(w.lemma)?.hint ?? null,
+          band: w.band,
+          mastery: w.mastery,
         }));
     },
 
