@@ -13,7 +13,7 @@ import {
 import type { BoardSummary } from "../canvas/model";
 import { loadBackend } from "../lib/backend";
 import { folderOf, noteSlug } from "../lib/format";
-import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraph";
+import { readGraphPanelPref, writeGraphPanelPref } from "../note/localGraphModel";
 import {
   applyOrder,
   createGroup as createTabGroup,

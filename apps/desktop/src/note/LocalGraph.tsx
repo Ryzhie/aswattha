@@ -28,7 +28,7 @@ import {
   type Neighbourhood,
   seededUnit,
   type NodeRole,
-} from "./localGraph";
+} from "./localGraphModel";
 
 export interface LocalGraphProps {
   noteId: string;

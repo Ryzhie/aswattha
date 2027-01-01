@@ -5,6 +5,8 @@
 // grounded in the same source) and the branches coming off each neighbour
 // (second hop, expanded per neighbour). No React or DOM here — the Canvas2D
 // view in LocalGraph.tsx and the unit tests both consume these functions.
+// (Named ...Model so the module never collides with LocalGraph.tsx on a
+// case-insensitive filesystem such as Windows.)
 
 import { noteState, STATE_COLOR, STATE_LABEL } from "../lib/format";
 import type {

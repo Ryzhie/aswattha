@@ -13,7 +13,7 @@ import {
   toggleExpanded,
   writeGraphPanelPref,
   type NeighbourhoodInput,
-} from "../localGraph";
+} from "../localGraphModel";
 
 function note(
   id: string,
