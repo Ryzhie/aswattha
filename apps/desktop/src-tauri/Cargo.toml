@@ -1,6 +1,6 @@
 [package]
 name = "aswattha-desktop"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Aswattha desktop shell — Tauri 2.11 over aswattha-app"
 license = "MIT"
