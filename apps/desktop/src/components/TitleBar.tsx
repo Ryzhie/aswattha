@@ -404,13 +404,19 @@ function TitleBarImpl({
           data-testid="rail-toggle"
           aria-pressed={!railCollapsed}
           onClick={onToggleRail}
-          title={railCollapsed ? "Show surfaces (Ctrl+1–6)" : "Hide surfaces rail"}
+          title={railCollapsed ? "Show surfaces rail (Ctrl+1–6)" : "Hide surfaces rail"}
           aria-label="Surfaces rail"
         >
-          <Icon name="ribbon" />
+          <Icon name="grid" />
         </button>
       )}
-      <button className="icon-btn" onClick={app.toggleSidebar} title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
+      <button
+        className="icon-btn"
+        data-testid="sidebar-toggle"
+        onClick={app.toggleSidebar}
+        title={app.sidebarCollapsed ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}
+        aria-label="Sidebar"
+      >
         <Icon name="sidebar" />
       </button>
       <div className="nav-history" role="group" aria-label="Navigation history">

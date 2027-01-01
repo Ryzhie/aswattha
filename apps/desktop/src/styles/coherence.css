@@ -193,7 +193,7 @@ html[data-theme] :is(.titlebar, .sidebar, .statusbar)::after {
 /* Reader rail: same capsule as the note rail and the sidebar */
 .reader-rail .rail-tabs { display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; margin: 0; border: 0; background: transparent; flex: none; }
 .reader-rail .rail-seg { flex: 1 1 auto; min-width: 0; }
-.reader-rail .rail-tab { flex: 1 1 auto; height: 28px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim); background: transparent; }
+.reader-rail .rail-tab { flex: 1 1 auto; height: 28px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-pill); font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim); background: transparent; }
 .reader-rail .rail-tab.on::after { display: none; }
 .reader-rail .rail-tab.ui-seg-item { font: 500 var(--fs-meta)/1 var(--font-sans); }
 .reader-rail .rail-tab:hover { color: var(--ink-2); }
@@ -1263,7 +1263,7 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
   height: 28px;
   padding: 0 var(--s-2);
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-pill);
   font: 500 var(--fs-meta)/1 var(--font-sans);
   color: var(--dim);
   background: transparent;
@@ -1603,17 +1603,17 @@ html[data-theme] :is(button, a[href], input, textarea, select, [role="button"], 
    same on the note header, the library and settings. */
 .seg {
   display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 4px;
-  border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--edge);
+  border-radius: var(--r-pill); background: var(--raise); border: 1px solid var(--edge);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .14);
 }
 .seg button {
-  height: var(--h-sm); min-height: var(--h-sm); padding: 0 var(--s-2); border-radius: var(--r-sm);
+  height: var(--h-sm); min-height: var(--h-sm); padding: 0 var(--s-2); border-radius: var(--r-pill);
   font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim);
 }
 .seg button.on, html[data-theme] .seg button.on, html[data-theme="day"] .seg button.on {
   background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent-line); font-weight: 500;
 }
-.bk-modebar .seg button, .pd-summary .seg button { height: var(--h-sm); padding: 0 var(--s-2); font-size: var(--fs-meta); border-radius: var(--r-sm); }
+.bk-modebar .seg button, .pd-summary .seg button { height: var(--h-sm); padding: 0 var(--s-2); font-size: var(--fs-meta); border-radius: var(--r-pill); }
 
 /* The note title is a wrapping field, never a clipping one. */
 textarea.note-title-input { resize: none; overflow: hidden; height: auto; }

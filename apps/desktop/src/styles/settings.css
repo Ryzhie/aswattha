@@ -26,11 +26,11 @@ html { --font-scale: 1; }
 /* ── Shared primitives (seg, switch, cards, inputs) ─────────────────────── */
 .seg {
   display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 4px;
-  border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--edge);
+  border-radius: var(--r-pill); background: var(--raise); border: 1px solid var(--edge);
   box-shadow: inset 0 1px 0 var(--edge-hi);
 }
 .seg button {
-  height: 28px; padding: 0 12px; border-radius: var(--r-md);
+  height: 28px; padding: 0 12px; border-radius: var(--r-pill);
   font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim);
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
 }

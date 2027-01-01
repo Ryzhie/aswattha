@@ -52,12 +52,12 @@
 /* ── Seg (the capsule tab row) ───────────────────────────────────────────── */
 .ui-seg {
   display: inline-flex; align-items: center; gap: 2px; padding: 4px;
-  height: 36px; border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--edge);
+  height: 36px; border-radius: var(--r-pill); background: var(--raise); border: 1px solid var(--edge);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .14);
 }
 .ui-seg-item {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); height: var(--h-sm);
-  min-width: 28px; padding: 0 2px; border: 0; border-radius: var(--r-sm); background: transparent;
+  min-width: 28px; padding: 0 2px; border: 0; border-radius: var(--r-pill); background: transparent;
   font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim); white-space: nowrap;
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
 }
