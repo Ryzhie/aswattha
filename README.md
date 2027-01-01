@@ -214,8 +214,9 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   peer-to-peer sync on top (`iroh` transport, age envelopes, device keys in Settings → Keys).
 - **Command line** — the `aswattha` binary over the same core: notes, blocks, history, marks, embeds,
   search, graph, gardener, archive export/import, `--json` on data commands.
-- **In-app updates** — the app notices a newer GitHub release and updates the AppImage beside the
-  running one, verifying the published SHA-256 before it swaps anything.
+- **In-app updates** — the app notices a newer GitHub release and updates the Linux AppImage beside the
+  running one, verifying the published SHA-256 before it swaps anything. On Windows it says the update
+  is manual and links the release instead.
 - **A local semantic engine** — in-process `all-MiniLM-L6-v2` (int8 ONNX, 384-dim), with hybrid
   search blending FTS5 and cosine, plus tag suggestions from clusters. No key; works offline.
 - **Gardener** — local, deterministic analysis of the vault: parsing, bonds and clusters, echo
@@ -234,7 +235,7 @@ Everything in this list is shipped in v0.3.8 and on `main`.
 | Desktop shell | Tauri 2 (2.11.5) + React 19 + TypeScript + Vite 7 + CodeMirror 6; a purpose-built WebGL2 renderer for the graph and the board. |
 | Storage | Each note is a Loro document (the source of truth), projected deterministically to plain Markdown + a JSON sidecar. Derived state — the SQLite index, vectors, bonds — is rebuildable and never synced. |
 | Semantic model | `all-MiniLM-L6-v2`, int8 quantised ONNX, run in-process with `ort` + `tokenizers`; 23 MB, downloaded on first consent. |
-| Packaging | A portable x86_64 AppImage built on Ubuntu 22.04 (WebKitGTK 4.1 and GTK 3 bundled), and an Arch Linux source package. |
+| Packaging | A portable x86_64 AppImage built on Ubuntu 24.04 (WebKitGTK 4.1 and GTK 3 bundled), x86_64 Windows installers (NSIS `.exe` and WiX `.msi`) built on `windows-latest`, and an Arch Linux source package. |
 
 ## Install
 
@@ -252,6 +253,21 @@ chmod +x ~/Applications/Aswattha.AppImage
 
 The URL above is for the current release, v0.3.8; each release also publishes a `.sha256`. Needs FUSE, or
 run with `--appimage-extract-and-run`.
+
+### Windows (x86_64)
+
+Every release from v0.3.9 on ships two Windows installers beside the AppImage, built by the release
+workflow on `windows-latest`:
+
+- `aswattha-<version>-x64-setup.exe` — NSIS installer, installs for the current user (no admin prompt)
+- `aswattha-<version>-x64.msi` — WiX MSI package
+
+Download either from [Releases](https://github.com/Ryzhie/aswattha/releases) and run it; each ships a
+`.sha256` beside it. WebView2 is needed (already present on Windows 11; the installer fetches it if
+missing). In-app updates are manual on Windows for now: the app still tells you a newer release exists
+and links its release page, and you install the new version by hand — the Linux AppImage is the one
+platform that replaces itself in place. (Until the next tag, the same two files are attached to the
+`Release` workflow run under Actions → Release → Artifacts.)
 
 ### Arch Linux (from source)
 
@@ -302,8 +318,8 @@ other surface works unchanged.
 
 ## Status
 
-**v0.3.8** (January 2027) — a working, single-user Linux desktop app (x86_64 AppImage, Arch source
-package), built in the open as it grows. Streams, relations, concepts, the Canopy, boards, library and
+**v0.3.8** (January 2027) — a working, single-user desktop app (x86_64 Linux AppImage, Arch source
+package, and x86_64 Windows installers from the next release tag on), built in the open as it grows. Streams, relations, concepts, the Canopy, boards, library and
 reader, How it reads, publishing, sync, the CLI and in-app updates are shipped and exercised. The
 `aswattha-api` and `aswattha-mcp` crates exist but are stubs; the app is Linux-first; and some
 documents under [docs/](docs) were written per wave and lag the code in places. The modules and the
