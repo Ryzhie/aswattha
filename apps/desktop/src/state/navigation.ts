@@ -9,19 +9,32 @@ export type TabKind =
   | "note"
   | "settings"
   | "board"
-  | "cultivate"
   | "practice"
   | "wizard"
-  | "reader"
-  | "history"
   | "library"
   | "lexicon"
   | "source";
+
+// A note tab keeps its sub-features inside itself: Stream is the note, the
+// rest are modes of the same note tab — never tabs of their own.
+export type NoteMode = "stream" | "history" | "cultivate" | "reader";
+export type NoteTool = Exclude<NoteMode, "stream">;
+export const NOTE_MODES: readonly NoteMode[] = ["stream", "history", "cultivate", "reader"];
+export const NOTE_TOOLS: ReadonlySet<string> = new Set<string>(["history", "cultivate", "reader"]);
+
+export function isNoteTool(kind: string): kind is NoteTool {
+  return NOTE_TOOLS.has(kind);
+}
+
+export function noteModeOf(modes: Record<string, NoteMode>, noteId: string): NoteMode {
+  return modes[noteId] ?? "stream";
+}
 
 export interface NavLocation {
   tabKey: string;
   kind: TabKind;
   noteId?: string;
+  noteMode?: NoteMode;
   boardId?: string;
   sourceId?: string;
   prefill?: string | null;
@@ -51,7 +64,7 @@ export interface HistoryMove {
 }
 
 export const HISTORY_LIMIT = 100;
-export const PREFILL_KINDS: ReadonlySet<TabKind> = new Set<TabKind>(["think", "cultivate", "reader"]);
+export const PREFILL_KINDS: ReadonlySet<TabKind> = new Set<TabKind>(["think"]);
 
 const DEFAULT_TITLES: Record<TabKind, string> = {
   home: "Home",
@@ -60,11 +73,8 @@ const DEFAULT_TITLES: Record<TabKind, string> = {
   note: "Note",
   settings: "Settings",
   board: "Board",
-  cultivate: "Cultivate",
   practice: "Practice",
   wizard: "Flow wizard",
-  reader: "Reader",
-  history: "History",
   library: "Library",
   lexicon: "Lexicon",
   source: "Source",
@@ -90,11 +100,17 @@ export function currentLocation(state: HistoryState): NavLocation | null {
   return state.entries[state.index] ?? null;
 }
 
+function noteModeKey(loc: NavLocation): string | null {
+  if (loc.kind === "note") return loc.noteMode ?? "stream";
+  return loc.noteMode ?? null;
+}
+
 export function sameLocation(a: NavLocation, b: NavLocation): boolean {
   return (
     a.tabKey === b.tabKey &&
     a.kind === b.kind &&
     (a.noteId ?? null) === (b.noteId ?? null) &&
+    noteModeKey(a) === noteModeKey(b) &&
     (a.boardId ?? null) === (b.boardId ?? null) &&
     (a.sourceId ?? null) === (b.sourceId ?? null) &&
     (a.prefill ?? null) === (b.prefill ?? null)
@@ -114,6 +130,10 @@ function withDefined(base: NavLocation, patch: Partial<NavLocation>): { next: Na
   }
   if (patch.blockId !== undefined && patch.blockId !== base.blockId) {
     next.blockId = patch.blockId;
+    changed = true;
+  }
+  if (patch.noteMode !== undefined && patch.noteMode !== base.noteMode) {
+    next.noteMode = patch.noteMode;
     changed = true;
   }
   return { next, changed };
@@ -166,9 +186,10 @@ export function goForward(state: HistoryState): HistoryMove | null {
   return { state: next, target: state.entries[next.index] };
 }
 
-export function locationFromTab(tab: NavTab, prefill?: string | null): NavLocation {
+export function locationFromTab(tab: NavTab, prefill?: string | null, noteMode?: NoteMode): NavLocation {
   const loc: NavLocation = { tabKey: tab.key, kind: tab.kind, title: tab.title };
   if (tab.noteId !== undefined) loc.noteId = tab.noteId;
+  if (tab.kind === "note" && noteMode !== undefined) loc.noteMode = noteMode;
   if (tab.boardId !== undefined) loc.boardId = tab.boardId;
   if (tab.sourceId !== undefined) loc.sourceId = tab.sourceId;
   if (PREFILL_KINDS.has(tab.kind)) loc.prefill = prefill ?? null;

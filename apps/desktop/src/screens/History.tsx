@@ -437,7 +437,7 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
       <div className="hist-wrap hist-screen" data-testid="history-screen">
         <div className="hist-head">
           <div>
-            <button type="button" className="crumb hist-back" onClick={() => app.openNote(noteId)}>
+            <button type="button" className="crumb hist-back" onClick={() => app.setNoteMode(noteId, "stream")}>
               <b>← {read?.note.title ?? "note"}</b>
             </button>
             <div className="micro hist-micro">History · Variorum</div>
@@ -565,7 +565,7 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
                         type="button"
                         className="pill-ghost"
                         data-testid="open-note"
-                        onClick={() => app.openNote(noteId)}
+                        onClick={() => app.setNoteMode(noteId, "stream")}
                       >
                         Open note
                       </button>
@@ -588,7 +588,7 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
                   savingDiff={savingDiff}
                   savedDiffNote={savedDiffNote}
                   onOpenDiffNote={() => savedDiffNote && app.openNote(savedDiffNote.id)}
-                  onOpenNote={() => app.openNote(noteId)}
+                  onOpenNote={() => app.setNoteMode(noteId, "stream")}
                 />
               )}
 

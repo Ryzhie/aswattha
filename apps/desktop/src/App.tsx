@@ -24,7 +24,8 @@ import { PublishDialog } from "./publish/PublishDialog";
 import { Home } from "./screens/Home";
 import { Welcome } from "./screens/Welcome";
 import { clampSplitRatio, SPLIT_MIN_PANE, type Pane } from "./state/split";
-import { useApp, type Tab } from "./state/store";
+import { useApp, type NoteMode, type Tab } from "./state/store";
+import "./styles/note-modes.css";
 import { SyncProvider } from "./sync/SyncProvider";
 
 // Heavy surfaces are split into their own chunks and mounted on first visit:
@@ -137,13 +138,17 @@ export default function App() {
       }
       if (mod && e.key.toLowerCase() === "h") {
         e.preventDefault();
-        const noteId =
-          app.focusedTab.kind === "note" || app.focusedTab.kind === "history"
-            ? app.focusedTab.noteId
-            : app.recentNoteIds[0];
+        const noteId = app.focusedTab.kind === "note" ? app.focusedTab.noteId : app.recentNoteIds[0];
         if (noteId) app.openHistory(noteId);
         else app.toast("Open a note first to see its history");
         return;
+      }
+      if (e.key === "Escape" && focusedNoteMode(app.noteModes, app.focusedTab) !== "stream") {
+        if (!isTyping(e.target)) {
+          e.preventDefault();
+          app.setNoteMode(app.focusedTab.noteId!, "stream");
+          return;
+        }
       }
       if (mod && e.key.toLowerCase() === "s") {
         if (app.focusedTab.kind === "board") return;
@@ -290,6 +295,75 @@ const SPLIT_GAP = 7;
 const PANE_HEAD_H = 32;
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
 
+function focusedNoteMode(modes: Record<string, NoteMode>, tab: Tab): NoteMode {
+  if (tab.kind !== "note" || !tab.noteId) return "stream";
+  return modes[tab.noteId] ?? "stream";
+}
+
+const NOTE_MODES: { mode: NoteMode; label: string; title: string }[] = [
+  { mode: "stream", label: "Stream", title: "Stream — the note itself" },
+  { mode: "history", label: "History", title: "History — every version of this note (Ctrl+H)" },
+  { mode: "cultivate", label: "Cultivate", title: "Cultivate — work the idea further" },
+  { mode: "reader", label: "Read", title: "Read — ways through this note" },
+];
+
+// One note tab, every note sub-feature inside it. The capsule switches which
+// face of the note is showing; the tab strip never grows a second tab.
+function NoteTab({ noteId, active }: { noteId: string; active: boolean }) {
+  const app = useApp();
+  const mode = app.noteModes[noteId] ?? "stream";
+  // The capsule keeps one place in the note column: when the rail is open the
+  // bar reserves its width in every mode, so switching modes never shifts it.
+  const railOpen = app.rail.open;
+  return (
+    <div className="note-tab" data-note-mode={mode} data-testid="note-tab">
+      <div className="note-modebar" data-rail={railOpen ? "true" : undefined}>
+        <div className="note-modebar-inner">
+        <div className="seg note-mode-seg" role="tablist" aria-label="Note mode">
+          {NOTE_MODES.map((m) => (
+            <button
+              key={m.mode}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.mode}
+              className={mode === m.mode ? "on" : ""}
+              data-testid={`note-mode-${m.mode}`}
+              title={m.title}
+              onClick={() => app.setNoteMode(noteId, m.mode)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        {mode !== "stream" && (
+          <button
+            type="button"
+            className="note-mode-back"
+            data-testid="note-mode-back"
+            onClick={() => app.setNoteMode(noteId, "stream")}
+            title="Back to the note (Esc)"
+          >
+            <Icon name="arrowLeft" size={11} />
+            Stream
+            <kbd>Esc</kbd>
+          </button>
+        )}
+        </div>
+      </div>
+      <div className="note-tab-stage" hidden={mode !== "stream"}>
+        <NoteEditor noteId={noteId} active={active && mode === "stream"} />
+      </div>
+      {mode !== "stream" && (
+        <div className="note-tab-stage">
+          {mode === "history" && <History noteId={noteId} active={active} />}
+          {mode === "cultivate" && <Cultivate noteId={noteId} />}
+          {mode === "reader" && <Reader noteId={noteId} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function renderView(tab: Tab, active: boolean) {
   return <Suspense fallback={null}>{renderViewInner(tab, active)}</Suspense>;
 }
@@ -310,20 +384,14 @@ function renderViewInner(tab: Tab, active: boolean) {
       return <Settings />;
     case "board":
       return tab.boardId ? <Board boardId={tab.boardId} active={active} /> : <BoardsShelf active={active} />;
-    case "cultivate":
-      return <Cultivate />;
     case "practice":
       return <Practice />;
     case "wizard":
       return <FlowWizard />;
-    case "reader":
-      return <Reader />;
     case "source":
       return <SourceReader sourceId={tab.sourceId!} active={active} />;
     case "note":
-      return <NoteEditor noteId={tab.noteId!} active={active} />;
-    case "history":
-      return <History noteId={tab.noteId!} active={active} />;
+      return <NoteTab noteId={tab.noteId!} active={active} />;
     default:
       return null;
   }

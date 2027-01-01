@@ -126,6 +126,9 @@ function StatusBarImpl() {
     </button>
   );
 
+  // A note tab shows the status of the mode it is in (Stream · History · Cultivate · Read).
+  const view = activeTab.kind === "note" && activeTab.noteId ? (app.noteModes[activeTab.noteId] ?? "stream") : activeTab.kind;
+
   if (activeTab.kind === "home") {
     left = (
       <span className="sitem">
@@ -165,7 +168,7 @@ function StatusBarImpl() {
         {branchItem}
       </>
     );
-  } else if (activeTab.kind === "history") {
+  } else if (view === "history") {
     const note = notes.find((n) => n.id === activeTab.noteId);
     const versions = noteStatus && noteStatus.noteId === activeTab.noteId ? noteStatus.versions : null;
     left = (
@@ -214,7 +217,7 @@ function StatusBarImpl() {
         {indexedItem}
       </>
     );
-  } else if (activeTab.kind === "cultivate") {
+  } else if (view === "cultivate") {
     left = (
       <span className="sitem">
         Cultivate <span className="sink">·</span> five moves <span className="sink">·</span> proposal → verdict → record
@@ -250,7 +253,7 @@ function StatusBarImpl() {
         {syncItem}
       </>
     );
-  } else if (activeTab.kind === "reader") {
+  } else if (view === "reader") {
     left = (
       <span className="sitem">
         Reader <span className="sink">·</span> read-only <span className="sink">·</span> resume kept locally

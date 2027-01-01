@@ -37,11 +37,15 @@ import {
   goBack as historyGoBack,
   goForward as historyGoForward,
   homeLocation,
+  isNoteTool,
   locationFromTab,
+  noteModeOf,
   pushLocation,
   updateCurrent,
   type HistoryState,
   type NavLocation,
+  type NoteMode,
+  type NoteTool,
   type TabKind,
 } from "./navigation";
 import { applyScrollTop, findViewRoot, hasBlockRow, readScrollTop } from "./viewState";
@@ -69,8 +73,10 @@ import {
 } from "./split";
 
 export type { Pane } from "./split";
-export type { TabKind } from "./navigation";
-export type SurfaceKind = Exclude<TabKind, "note" | "board" | "history" | "source">;
+export type { TabKind, NoteMode, NoteTool } from "./navigation";
+export type SurfaceKind = Exclude<TabKind, "note" | "board" | "source">;
+/** Surfaces that are really modes of a note: they render inside the note tab. */
+export type OpenKind = SurfaceKind | NoteTool;
 export type Theme = "night" | "day";
 export type ThemeMode = "night" | "day" | "auto";
 export type SidebarMode = "files" | "search" | "thoughts" | "tags" | "boards";
@@ -79,6 +85,8 @@ export interface Tab {
   key: string;
   kind: TabKind;
   noteId?: string;
+  /** Only set when a saved pre-submode tab was migrated back into its note. */
+  noteMode?: NoteMode;
   boardId?: string;
   sourceId?: string;
   title: string;
@@ -143,8 +151,6 @@ interface AppStore {
   sidebarMode: SidebarMode;
   rail: RailState;
   thinkPrefill: string | null;
-  cultivatePrefill: string | null;
-  readerPrefill: string | null;
   lexiconFocus: string | null;
   /** A note the Canopy should focus next (set by "Show in Canopy"). */
   canopyFocus: { id: string; nonce: number } | null;
@@ -152,6 +158,8 @@ interface AppStore {
   recentNoteIds: string[];
   indexedAt: number;
   noteStatus: NoteStatus | null;
+  /** Which mode each note tab is showing — Stream, History, Cultivate or Read. */
+  noteModes: Record<string, NoteMode>;
   canGoBack: boolean;
   canGoForward: boolean;
   // actions
@@ -169,7 +177,7 @@ interface AppStore {
   zoomOut(): void;
   resetZoom(): void;
   setSidebarWidth(width: number): void;
-  openSurface(kind: SurfaceKind, prefill?: string): void;
+  openSurface(kind: OpenKind, prefill?: string): void;
   openLexiconWord(wordId: string): void;
   clearLexiconFocus(): void;
   openBoard(boardId?: string, title?: string): Promise<void>;
@@ -179,6 +187,7 @@ interface AppStore {
   setTabTitle(key: string, title: string): void;
   openNote(id: string, titleHint?: string): void;
   openHistory(id: string): void;
+  setNoteMode(id: string, mode: NoteMode): void;
   openSource(id: string, title?: string): void;
   activateTab(key: string): void;
   setSplit(key: string): void;
@@ -204,8 +213,6 @@ interface AppStore {
   restoreThought(thought: Thought): Promise<Thought | null>;
   crystallizeThought(id: string, opts?: CrystallizeOptions): Promise<void>;
   clearThinkPrefill(): void;
-  clearCultivatePrefill(): void;
-  clearReaderPrefill(): void;
   showInCanopy(id: string): void;
   clearCanopyFocus(): void;
   upsertNote(summary: NoteSummary): void;
@@ -333,12 +340,10 @@ function focusedKeyOf(nav: NavState): string {
 
 function prefillForTab(
   tab: Tab,
-  prefills: { think: string | null; cultivate: string | null; reader: string | null },
+  prefills: { think: string | null },
   clear = false,
 ): string | null | undefined {
   if (tab.kind === "think") return clear ? null : prefills.think;
-  if (tab.kind === "cultivate") return clear ? null : prefills.cultivate;
-  if (tab.kind === "reader") return clear ? null : prefills.reader;
   return undefined;
 }
 
@@ -405,18 +410,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRailRaw(next);
   }, []);
   const [thinkPrefill, setThinkPrefill] = useState<string | null>(null);
-  const [cultivatePrefill, setCultivatePrefill] = useState<string | null>(null);
-  const [readerPrefill, setReaderPrefill] = useState<string | null>(null);
+  const [noteModes, setNoteModes] = useState<Record<string, NoteMode>>({});
+  const noteModesRef = useRef<Record<string, NoteMode>>(noteModes);
+  noteModesRef.current = noteModes;
   const [lexiconFocus, setLexiconFocus] = useState<string | null>(null);
   const [canopyFocus, setCanopyFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [recentNoteIds, setRecentNoteIds] = useState<string[]>(loadRecent);
+  const recentNoteIdsRef = useRef(recentNoteIds);
+  recentNoteIdsRef.current = recentNoteIds;
   const [indexedAt, setIndexedAt] = useState(Date.now());
   const [noteStatus, setNoteStatus] = useState<NoteStatus | null>(null);
   const [historyState, setHistoryState] = useState<HistoryState>(() => createHistory());
   const historyRef = useRef<HistoryState>(historyState);
-  const prefillRef = useRef({ think: thinkPrefill, cultivate: cultivatePrefill, reader: readerPrefill });
-  prefillRef.current = { think: thinkPrefill, cultivate: cultivatePrefill, reader: readerPrefill };
+  const prefillRef = useRef({ think: thinkPrefill });
+  prefillRef.current = { think: thinkPrefill };
   const activeBlocksRef = useRef<Map<string, string>>(new Map());
   const restoreSeqRef = useRef(0);
   const notesRef = useRef<NoteSummary[]>(notes);
@@ -576,8 +584,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       navRef.current = nextNav;
       setNav(nextNav);
       bootedRef.current = true;
+      const restoredModes: Record<string, NoteMode> = {};
+      for (const t of nextNav.tabs) {
+        if (t.kind === "note" && t.noteId && t.noteMode) restoredModes[t.noteId] = t.noteMode;
+      }
+      if (Object.keys(restoredModes).length) {
+        noteModesRef.current = { ...noteModesRef.current, ...restoredModes };
+        setNoteModes(noteModesRef.current);
+      }
       const restoredTab = nextNav.tabs.find((t) => t.key === focusedKeyOf(nextNav)) ?? nextNav.tabs[0];
-      const freshHistory = createHistory(restoredTab ? locationFromTab(restoredTab) : homeLocation());
+      const freshHistory = createHistory(
+        restoredTab
+          ? locationFromTab(
+              restoredTab,
+              undefined,
+              restoredTab.kind === "note" && restoredTab.noteId ? noteModeOf(noteModesRef.current, restoredTab.noteId) : undefined,
+            )
+          : homeLocation(),
+      );
       historyRef.current = freshHistory;
       setHistoryState(freshHistory);
       restoreSeqRef.current += 1;
@@ -666,6 +690,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // touching history; it targets the focused pane (left → activeKey, right →
   // splitKey). recordLocation captures where the user is leaving and pushes
   // the new location; moveHistory walks the stack without pushing.
+  const applyNoteMode = useCallback((noteId: string, mode: NoteMode) => {
+    if (noteModeOf(noteModesRef.current, noteId) === mode) return;
+    const next = { ...noteModesRef.current, [noteId]: mode };
+    noteModesRef.current = next;
+    setNoteModes(next);
+  }, []);
+
   const applyLocation = useCallback(
     (loc: NavLocation, opts?: { fromHistory?: boolean; titleUpdate?: string | null }) => {
       if (!opts?.fromHistory) restoreSeqRef.current += 1;
@@ -678,9 +709,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (loc.kind === "note" && loc.noteId) {
             const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
             if (fresh) title = opts?.titleUpdate ?? fresh;
-          } else if (loc.kind === "history" && loc.noteId) {
-            const fresh = notesRef.current.find((n) => n.id === loc.noteId)?.title;
-            if (fresh) title = `History · ${fresh}`;
           }
           const tab: Tab = {
             key: loc.tabKey,
@@ -699,11 +727,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       setPaletteOpen(false);
       if (loc.kind === "think" && (!opts?.fromHistory || !existed)) setThinkPrefill(loc.prefill ?? null);
-      if (loc.kind === "cultivate" && (!opts?.fromHistory || !existed)) setCultivatePrefill(loc.prefill ?? null);
-      if (loc.kind === "reader" && (!opts?.fromHistory || !existed)) setReaderPrefill(loc.prefill ?? null);
-      if ((loc.kind === "note" || loc.kind === "history") && loc.noteId) rememberRecent(loc.noteId);
+      if (loc.kind === "note" && loc.noteId) {
+        applyNoteMode(loc.noteId, loc.noteMode ?? noteModeOf(noteModesRef.current, loc.noteId));
+      }
+      if (loc.kind === "note" && loc.noteId) rememberRecent(loc.noteId);
     },
-    [rememberRecent, updateNav],
+    [applyNoteMode, rememberRecent, updateNav],
   );
 
   const captureCurrentIntoHistory = useCallback((): HistoryState => {
@@ -762,10 +791,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [captureCurrentIntoHistory],
   );
 
-  const tabLocation = useCallback(
-    (tab: Tab, clearPrefill = false): NavLocation => locationFromTab(tab, prefillForTab(tab, prefillRef.current, clearPrefill)),
-    [],
-  );
+  const tabLocation = useCallback((tab: Tab, clearPrefill = false): NavLocation => {
+    const mode =
+      tab.kind === "note" && tab.noteId ? noteModeOf(noteModesRef.current, tab.noteId) : undefined;
+    return locationFromTab(tab, prefillForTab(tab, prefillRef.current, clearPrefill), mode);
+  }, []);
 
   const moveHistory = useCallback(
     (dir: -1 | 1) => {
@@ -791,14 +821,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const goBack = useCallback(() => moveHistory(-1), [moveHistory]);
   const goForward = useCallback(() => moveHistory(1), [moveHistory]);
 
+  const setNoteMode = useCallback(
+    (id: string, mode: NoteMode) => {
+      const summary = notesRef.current.find((n) => n.id === id);
+      const title = summary?.title ?? "Note";
+      const loc: NavLocation = { tabKey: `note:${id}`, kind: "note", noteId: id, noteMode: mode, title };
+      recordLocation(loc);
+      applyLocation(loc, { titleUpdate: summary?.title ?? null });
+    },
+    [applyLocation, recordLocation],
+  );
+
   const openSurface = useCallback(
-    (kind: SurfaceKind, prefill?: string) => {
+    (kind: OpenKind, prefill?: string) => {
+      // History, Cultivate and Read are modes of a note, not tabs: they always
+      // open inside the note tab of the note they are about.
+      if (isNoteTool(kind)) {
+        const active = navRef.current.tabs.find((t) => t.key === focusedKeyOf(navRef.current));
+        const noteId =
+          prefill ?? (active?.kind === "note" ? active.noteId : undefined) ?? recentNoteIdsRef.current[0];
+        if (!noteId) {
+          toast(
+            kind === "history"
+              ? "Open a note first to see its history"
+              : kind === "cultivate"
+                ? "Open a note first to cultivate it"
+                : "Open a note first to read over it",
+          );
+          return;
+        }
+        setNoteMode(noteId, kind);
+        return;
+      }
       const loc: NavLocation = { tabKey: kind, kind, title: defaultTabTitle(kind) };
       if (PREFILL_KINDS.has(kind)) loc.prefill = prefill ?? null;
       recordLocation(loc);
       applyLocation(loc);
     },
-    [applyLocation, recordLocation],
+    [applyLocation, recordLocation, setNoteMode, toast],
   );
 
   const showInCanopy = useCallback(
@@ -859,23 +919,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (id: string, titleHint?: string) => {
       const summary = notesRef.current.find((n) => n.id === id);
       const titleUpdate = summary?.title ?? titleHint ?? null;
-      const loc: NavLocation = { tabKey: `note:${id}`, kind: "note", noteId: id, title: titleUpdate ?? "Note" };
+      const loc: NavLocation = {
+        tabKey: `note:${id}`,
+        kind: "note",
+        noteId: id,
+        noteMode: noteModeOf(noteModesRef.current, id),
+        title: titleUpdate ?? "Note",
+      };
       recordLocation(loc);
       applyLocation(loc, { titleUpdate });
     },
     [applyLocation, recordLocation],
   );
 
-  const openHistory = useCallback(
-    (id: string) => {
-      const summary = notesRef.current.find((n) => n.id === id);
-      const title = summary ? `History · ${summary.title}` : "History";
-      const loc: NavLocation = { tabKey: `history:${id}`, kind: "history", noteId: id, title };
-      recordLocation(loc);
-      applyLocation(loc);
-    },
-    [applyLocation, recordLocation],
-  );
+  const openHistory = useCallback((id: string) => setNoteMode(id, "history"), [setNoteMode]);
 
   const openSource = useCallback(
     (id: string, title?: string) => {
@@ -912,6 +969,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           if (pick) next = { ...next, activeKey: pick.key };
         }
+      }
+      if (tab.kind === "note" && tab.noteId && noteModesRef.current[tab.noteId]) {
+        const rest = { ...noteModesRef.current };
+        delete rest[tab.noteId];
+        noteModesRef.current = rest;
+        setNoteModes(rest);
       }
       updateNav(() => next);
       if (!closedFocused) return;
@@ -1009,9 +1072,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const updated = await backend.renameNote(id, title);
         upsertNote(updated);
-        updateNav((cur) =>
-          retitleTabNav(retitleTabNav(cur, `note:${id}`, updated.title), `history:${id}`, `History · ${updated.title}`),
-        );
+        updateNav((cur) => retitleTabNav(cur, `note:${id}`, updated.title));
         void refreshGraph();
         void refreshHome();
         void backend
@@ -1263,7 +1324,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         recordLocation(tabLocation(tab));
         updateNav((prev) => activateTabNav(prev, key));
         setPaletteOpen(false);
-        if ((tab.kind === "note" || tab.kind === "history") && tab.noteId) rememberRecent(tab.noteId);
+        if (tab.kind === "note" && tab.noteId) rememberRecent(tab.noteId);
         return;
       }
       const freshTitle =
@@ -1273,9 +1334,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateNav((prev) => activateTabNav(nextTab !== tab ? withTabNav(prev, nextTab, true) : prev, key));
       setPaletteOpen(false);
       if (tab.kind === "think") setThinkPrefill(null);
-      if (tab.kind === "cultivate") setCultivatePrefill(null);
-      if (tab.kind === "reader") setReaderPrefill(null);
-      if ((tab.kind === "note" || tab.kind === "history") && tab.noteId) rememberRecent(tab.noteId);
+      if (tab.kind === "note" && tab.noteId) rememberRecent(tab.noteId);
     },
     [rememberRecent, recordLocation, tabLocation, updateNav],
   );
@@ -1348,8 +1407,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearThinkPrefill = useCallback(() => setThinkPrefill(null), []);
-  const clearCultivatePrefill = useCallback(() => setCultivatePrefill(null), []);
-  const clearReaderPrefill = useCallback(() => setReaderPrefill(null), []);
   const clearCanopyFocus = useCallback(() => setCanopyFocus(null), []);
 
   const toggleRail = useCallback((tab: RailState["tab"]) => {
@@ -1481,8 +1538,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sidebarMode,
     rail,
     thinkPrefill,
-    cultivatePrefill,
-    readerPrefill,
+    noteModes,
     lexiconFocus,
     canopyFocus,
     toasts,
@@ -1515,6 +1571,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTabTitle,
     openNote,
     openHistory,
+    setNoteMode,
     openSource,
     activateTab,
     setSplit,
@@ -1540,8 +1597,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     restoreThought,
     crystallizeThought,
     clearThinkPrefill,
-    clearCultivatePrefill,
-    clearReaderPrefill,
     showInCanopy,
     clearCanopyFocus,
     upsertNote,

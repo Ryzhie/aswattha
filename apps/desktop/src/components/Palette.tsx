@@ -174,10 +174,7 @@ function PaletteImpl() {
         icon: "history",
         keys: ["Ctrl", "H"],
         run: () => {
-          const noteId =
-            app.focusedTab.kind === "note" || app.focusedTab.kind === "history"
-              ? app.focusedTab.noteId
-              : app.recentNoteIds[0];
+          const noteId = app.focusedTab.kind === "note" ? app.focusedTab.noteId : app.recentNoteIds[0];
           if (noteId) app.openHistory(noteId);
           else app.toast("Open a note first to see its history");
         },

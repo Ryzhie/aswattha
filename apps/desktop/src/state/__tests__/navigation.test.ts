@@ -11,7 +11,9 @@ import {
   goForward,
   HISTORY_LIMIT,
   homeLocation,
+  isNoteTool,
   locationFromTab,
+  noteModeOf,
   pushLocation,
   sameLocation,
   updateCurrent,
@@ -258,7 +260,34 @@ describe("navigation history", () => {
     expect(closableForKind("library")).toBe(true);
     expect(closableForKind("note")).toBe(true);
     expect(defaultTabTitle("wizard")).toBe("Flow wizard");
-    expect(defaultTabTitle("reader")).toBe("Reader");
     expect(defaultTabTitle("settings")).toBe("Settings");
+  });
+
+  it("carries a note tab's sub-mode as part of its location, so Back returns to Stream", () => {
+    const stream: NavLocation = { ...note("n1", "Spec"), noteMode: "stream" };
+    const history: NavLocation = { ...note("n1", "Spec"), noteMode: "history" };
+    expect(sameLocation(stream, history)).toBe(false);
+    expect(sameLocation(stream, { ...note("n1", "Spec") })).toBe(true);
+
+    const pushed = pushLocation(createHistory(stream), history);
+    expect(pushed.index).toBe(1);
+    const back = goBack(pushed);
+    expect(back?.target.noteMode).toBe("stream");
+    const forward = back ? goForward(back.state) : null;
+    expect(forward?.target.noteMode).toBe("history");
+  });
+
+  it("keeps note tools (history, cultivate, reader) inside the note tab", () => {
+    expect(isNoteTool("history")).toBe(true);
+    expect(isNoteTool("cultivate")).toBe(true);
+    expect(isNoteTool("reader")).toBe(true);
+    expect(isNoteTool("note")).toBe(false);
+    expect(isNoteTool("practice")).toBe(false);
+
+    const noteTab: NavTab = { key: "note:n1", kind: "note", noteId: "n1", title: "Spec", closable: true };
+    expect(locationFromTab(noteTab, undefined, "history")).toMatchObject({ kind: "note", noteMode: "history" });
+    expect(locationFromTab(noteTab, undefined, undefined).noteMode).toBeUndefined();
+    expect(noteModeOf({}, "n1")).toBe("stream");
+    expect(noteModeOf({ n1: "cultivate" }, "n1")).toBe("cultivate");
   });
 });

@@ -22,23 +22,21 @@ const ROLE_CLASS: Record<ChapterRole, string> = {
   Context: "role-context",
 };
 
-export function Reader() {
+export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
   const app = useApp();
-  const { notes, graph, readerPrefill } = app;
+  const { notes, graph } = app;
   const { reads } = useAllReads(notes);
-  const [seedId, setSeedId] = useState("");
+  const [seedId, setSeedId] = useState(seedNoteId ?? "");
   const [wayId, setWayId] = useState<WayThrough["id"] | null>(null);
   const [chapterIndex, setChapterIndex] = useState(0);
   const [places, setPlaces] = useState<ReaderPlace[]>(() => loadPlaces());
 
   useEffect(() => {
-    if (readerPrefill) {
-      setSeedId(readerPrefill);
-      setWayId(null);
-      setChapterIndex(0);
-      app.clearReaderPrefill();
-    }
-  }, [readerPrefill, app]);
+    if (!seedNoteId) return;
+    setSeedId(seedNoteId);
+    setWayId(null);
+    setChapterIndex(0);
+  }, [seedNoteId]);
 
   const seed = notes.find((n) => n.id === seedId) ?? null;
   const seedRead = seed ? reads.get(seed.id) : undefined;
@@ -69,7 +67,8 @@ export function Reader() {
   }, [seed?.id, way?.id, chapterIndex]);
 
   const exitReading = () => {
-    app.closeTab("reader");
+    if (seedNoteId) app.setNoteMode(seedNoteId, "stream");
+    else if (seed) app.setNoteMode(seed.id, "stream");
   };
 
   if (!seed) {
@@ -272,7 +271,7 @@ export function Reader() {
             {STATE_LABEL[chapterState]}
           </span>
           {chapterNote && (
-            <button className="zt-text-btn" onClick={() => app.openNote(chapterNote.id)}>
+            <button className="zt-text-btn" onClick={() => app.setNoteMode(chapterNote.id, "stream")}>
               Open note ↗
             </button>
           )}

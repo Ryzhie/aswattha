@@ -1,0 +1,62 @@
+/* ==========================================================================
+   W61 — note sub-features live inside the note tab.
+   One note tab keeps its modes (Stream · History · Cultivate · Read) on a
+   quiet capsule at the top of its own surface; the tab strip never grows a
+   second tab for them.
+   ========================================================================== */
+
+.note-tab { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+.note-modebar {
+  flex: none; display: flex; min-width: 0; padding: 12px 0 0; min-height: 42px; box-sizing: border-box;
+}
+/* The note's right rail narrows the note column; the capsule follows it so it
+   stays flush with the note's own text column in every state. */
+.note-modebar[data-rail="true"] { margin-right: var(--rail-w, 300px); }
+.note-modebar-inner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; max-width: 860px; margin: 0 auto; min-width: 0; padding: 0 48px; box-sizing: border-box;
+}
+.note-mode-seg { flex: none; }
+.note-modebar .note-mode-back {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 7px; border-radius: 8px;
+  font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim);
+  transition: color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.note-modebar .note-mode-back:hover { color: var(--ink); background: var(--raise); }
+.note-modebar .note-mode-back kbd { opacity: .55; }
+
+.note-tab-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
+.note-tab-stage[hidden] { display: none; }
+
+/* Content zoom reaches the sub-mode screens the same way it reaches the note. */
+.note-tab[data-note-mode="history"] .hist-wrap,
+.note-tab[data-note-mode="cultivate"] .zt-screen > *,
+.note-tab[data-note-mode="reader"] .zt-screen > * { zoom: calc(var(--content-zoom, 1) * var(--font-scale, 1)); }
+
+/* Text inside the sub-modes stays selectable, like the note body. */
+.note-tab[data-note-mode="history"] .mread,
+.note-tab[data-note-mode="history"] .cmp-text,
+.note-tab[data-note-mode="reader"] .zt-chapter-body,
+.note-tab[data-note-mode="reader"] .zt-reader-excerpt,
+.note-tab[data-note-mode="reader"] .zt-reader-seed .zt-h1 { -webkit-user-select: text; user-select: text; }
+
+/* The sub-modes already carry their own screen padding; the note bar is enough. */
+.note-tab[data-note-mode="history"] .hist-wrap { padding-top: 18px; }
+.note-tab[data-note-mode="cultivate"] .zt-screen,
+.note-tab[data-note-mode="reader"] .zt-screen { padding-top: 14px; }
+
+@media (max-width: 860px) {
+  .note-modebar-inner { padding: 0 20px; }
+}
+
+.main.split .note-modebar-inner { padding: 0 16px; }
+
+/* The capsule owns the note's modes, so the note header keeps only the tools
+   that are not modes (Edgeless · Graph · Canopy · Focus · Publish). Hiding the
+   four pills that opened Stream / History / Cultivate / Read keeps the header
+   to one mode control instead of two. */
+.note-tab .props .editor-mode,
+.note-tab .props [data-testid="open-history"],
+.note-tab .props .pill-ghost[title="Cultivate this note"],
+.note-tab .props .pill-ghost[title="Read over notes from here"] { display: none; }

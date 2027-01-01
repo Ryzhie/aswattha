@@ -41,22 +41,19 @@ interface SessionMove {
   at: number;
 }
 
-export function Cultivate() {
+export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
   const app = useApp();
-  const { notes, graph, backend, thoughts, cultivatePrefill } = app;
+  const { notes, graph, backend, thoughts } = app;
   const { reads, reload: reloadReads } = useAllReads(notes);
-  const [noteId, setNoteId] = useState<string>("");
+  const [noteId, setNoteId] = useState<string>(seedNoteId ?? "");
   const [move, setMove] = useState<MoveId>("advance");
   const [log, setLog] = useState<SessionMove[]>([]);
   const [evidence, setEvidence] = useState<StateEvidence>({ returnsPassed: false, contexts: 0 });
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    if (cultivatePrefill) {
-      setNoteId(cultivatePrefill);
-      app.clearCultivatePrefill();
-    }
-  }, [cultivatePrefill, app]);
+    if (seedNoteId) setNoteId(seedNoteId);
+  }, [seedNoteId]);
 
   useEffect(() => {
     setMove("advance");
@@ -189,7 +186,6 @@ export function Cultivate() {
           onClick={() => {
             setNoteId("");
             setLog([]);
-            app.clearCultivatePrefill();
           }}
         >
           ← All ideas
@@ -201,7 +197,7 @@ export function Cultivate() {
           </span>
           <h1>{note.title}</h1>
         </div>
-        <button className="pill-ghost" onClick={() => app.openNote(note.id)}>
+        <button className="pill-ghost" onClick={() => app.setNoteMode(note.id, "stream")}>
           Open note →
         </button>
       </div>

@@ -2,6 +2,7 @@
 // the split tab. Every transition here is pure so the store and the tests share
 // one definition of how focus, opening, closing and swapping behave.
 
+import type { NoteMode } from "./navigation";
 import type { Tab, TabKind } from "./store";
 
 export type Pane = "left" | "right";
@@ -33,15 +34,14 @@ const TAB_KINDS: ReadonlySet<string> = new Set<TabKind>([
   "note",
   "settings",
   "board",
-  "cultivate",
   "practice",
   "wizard",
-  "reader",
-  "history",
   "library",
   "lexicon",
   "source",
 ]);
+
+const LEGACY_NOTE_TOOLS: ReadonlySet<string> = new Set(["history", "cultivate", "reader"]);
 
 export function clampStoredRatio(ratio: number): number {
   if (!Number.isFinite(ratio)) return SPLIT_RATIO_DEFAULT;
@@ -239,15 +239,35 @@ export function cycleTabNav(nav: NavState, dir: 1 | -1): NavState {
   return { ...nav, activeKey: next.key, focusedPane: "left" };
 }
 
+// A saved layout from before the note sub-modes were folded into the note tab
+// can still hold a "history:" / "cultivate:" / "reader:" tab. It degrades to
+// the note itself, carrying the mode it was showing.
+function legacyNoteMode(raw: Record<string, unknown>): NoteMode | null {
+  if (typeof raw.kind !== "string" || !LEGACY_NOTE_TOOLS.has(raw.kind)) return null;
+  return raw.kind as NoteMode;
+}
+
 function validTab(raw: unknown): Tab | null {
   if (!raw || typeof raw !== "object") return null;
   const t = raw as Record<string, unknown>;
   if (typeof t.key !== "string" || !t.key) return null;
-  if (typeof t.kind !== "string" || !TAB_KINDS.has(t.kind)) return null;
   if (typeof t.title !== "string") return null;
+  const legacyMode = legacyNoteMode(t);
+  if (legacyMode) {
+    if (typeof t.noteId !== "string" || !t.noteId) return null;
+    return {
+      key: `note:${t.noteId}`,
+      kind: "note",
+      noteId: t.noteId,
+      noteMode: legacyMode,
+      title: t.title.replace(/^(History|Cultivate|Reader) · /, "") || "Note",
+      closable: t.closable !== false,
+    };
+  }
+  if (typeof t.kind !== "string" || !TAB_KINDS.has(t.kind)) return null;
   const kind = t.kind as TabKind;
   const tab: Tab = { key: t.key, kind, title: t.title, closable: t.closable !== false };
-  if (kind === "note" || kind === "history") {
+  if (kind === "note") {
     if (typeof t.noteId !== "string" || !t.noteId) return null;
     tab.noteId = t.noteId;
   } else if (kind === "board") {
