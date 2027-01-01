@@ -504,6 +504,7 @@ h4.pr-h { font-size: var(--fs-body); }
 .view-home { padding: 20px 24px; }
 .view-home .home { max-width: none; margin: 0; padding: 0; }
 .home-wrap { max-width: 1040px; margin: 0 auto; padding: 0; }
+.home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .home-head h1 { font: 900 var(--fs-display)/1.05 var(--font-sans); letter-spacing: var(--tr-display); color: var(--ink); }
 .home-sub { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font: 400 var(--fs-small)/1.4 var(--font-sans); color: var(--dim); }
 .home-sub b { color: var(--ink-2); font-weight: 600; }
@@ -1279,7 +1280,7 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .view-note .ts-row.editing { background: var(--raise); box-shadow: none; }
 .view-note .ts-row:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 2px; box-shadow: none; }
 .view-note .ts-row.ts-draft { background: var(--raise); }
-.view-note .ts-gutter { width: 16px; padding: 8px 0 0; align-items: center; gap: 4px; }
+.view-note .ts-gutter { width: 56px; padding: 8px 0 0; align-items: center; gap: 4px; }
 .view-note .ts-id { display: none; }
 .view-note .ts-hist { gap: 4px; align-items: center; }
 .view-note .ts-hist .ts-hist-dot { width: 24px; height: 24px; display: grid; place-items: center; opacity: .7; transform: none; border-radius: 8px; }

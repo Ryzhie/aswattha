@@ -565,6 +565,7 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 
 .flow-chip {
   position: absolute; transform: translate(-50%, -50%); z-index: 4; pointer-events: auto;
+  padding: 0 6px; gap: 4px;
   box-shadow: 0 1px 5px rgba(0, 0, 0, .28);
   transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), transform var(--t-1) var(--ease);
 }

@@ -108,12 +108,17 @@ function styleElement(s: StyleSpan, inner: ReactNode, key: string, ctx: InlineCt
       const target = s.target ?? "";
       const status = ctx.resolved[target];
       const cls = status === undefined || status === "resolved" ? "ts-wl" : "ts-wl ts-wl-missing";
+      // A block anchor is a coordinate, not a name: show the note's title.
+      const anchorAt = target.indexOf("#");
+      const blockAnchor = anchorAt >= 0 && target.slice(anchorAt).startsWith("#^");
+      const titleOnly = blockAnchor ? target.slice(0, anchorAt) : target;
+      const shown = blockAnchor && inner === target ? titleOnly : inner;
       const title =
         status === "note_not_found"
-          ? `Create “${target}”`
+          ? `Create “${titleOnly}”`
           : status === "block_not_found" || status === "heading_not_found"
-            ? `That note no longer exists: ${target}`
-            : `Open “${target}”`;
+            ? `That note no longer exists: ${titleOnly}`
+            : `Open “${titleOnly}”`;
       return (
         <a
           className={cls}
@@ -128,7 +133,7 @@ function styleElement(s: StyleSpan, inner: ReactNode, key: string, ctx: InlineCt
             ctx.onWikiClick(target);
           }}
         >
-          {inner}
+          {shown}
         </a>
       );
     }

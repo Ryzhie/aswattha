@@ -223,6 +223,9 @@ export function Home() {
               )}
             </div>
           </div>
+          <Button variant="primary" icon="plus" data-testid="home-new-stream" onClick={() => void app.newNote()}>
+            New stream
+          </Button>
         </header>
 
         <div className="home-grid">
