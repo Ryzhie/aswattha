@@ -1,8 +1,12 @@
 #!/bin/bash
-# Build the Aswattha AppImage inside a Debian 12 container (glibc 2.36 baseline).
+# Build the Aswattha AppImage inside an Ubuntu 24.04 container (glibc 2.39).
 # Tauri's AppImage bundler does not produce an AppImage on Arch (linuxdeploy
 # fails silently and leaves only the AppDir), so the release artifact is built
 # here instead.
+#
+# The base must be glibc >= 2.38: the prebuilt onnxruntime that `ort` links
+# (the local semantic engine, W55) references __isoc23_strtol, which Debian 12
+# (glibc 2.36) does not provide — linking there fails with an undefined symbol.
 #
 # Usage: packaging/scripts/build-in-debian.sh [git-ref] [output-dir]
 #   git-ref     commit/tag/branch to archive (default: HEAD)
@@ -25,7 +29,7 @@ docker run --rm \
   -v "$WORK/ctx:/src:ro" \
   -v "$OUTDIR:/out" \
   -e APPIMAGE_EXTRACT_AND_RUN=1 \
-  debian:12 bash -euxc '
+  ubuntu:24.04 bash -euxc '
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y --no-install-recommends \
