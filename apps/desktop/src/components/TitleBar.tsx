@@ -24,7 +24,6 @@ export const TAB_ICON: Record<TabKind, IconName> = {
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
 
-<<<<<<< HEAD
 // Fixed primary surfaces: always visible in the title bar, never scroll away
 // with the tab strip. Everything else (notes, boards, reader, settings…) is a
 // content tab that lives in the scrollable strip.
@@ -40,9 +39,6 @@ const SURFACES: { key: TabKind; icon: IconName; label: string }[] = [
 const SURFACE_KEYS = new Set<string>(SURFACES.map((s) => s.key));
 
 function TitleBarImpl() {
-=======
-export function TitleBar({ bare = false }: { bare?: boolean }) {
->>>>>>> b68d07b (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
   const app = useApp();
   const w12 = useW12Optional();
   const { tabs, tabGroups, activeKey, splitKey, focusedPane, theme, backend } = app;

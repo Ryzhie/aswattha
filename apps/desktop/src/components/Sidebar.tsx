@@ -124,6 +124,7 @@ function SidebarImpl() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
   const filterRef = useRef<HTMLInputElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const tagFilterRef = useRef<HTMLInputElement | null>(null);
@@ -242,6 +243,13 @@ function SidebarImpl() {
     window.addEventListener("aswattha:focus-sidebar", handler);
     return () => window.removeEventListener("aswattha:focus-sidebar", handler);
   }, [app]);
+
+  useEffect(() => {
+    const active = tabsRef.current?.querySelector(".sb-tab.active");
+    if (active && tabsRef.current && tabsRef.current.scrollWidth > tabsRef.current.clientWidth) {
+      active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [sidebarMode]);
 
   useEffect(() => {
     if (sidebarMode !== "search") return;
@@ -767,7 +775,7 @@ function SidebarImpl() {
 
   return (
     <aside className="sidebar" aria-label="Vault">
-      <div className="sb-tabs ui-seg" role="tablist" aria-label="Sidebar">
+      <div className="sb-tabs ui-seg" role="tablist" aria-label="Sidebar" ref={tabsRef}>
         <button className={`sb-tab ui-seg-item ${sidebarMode === "files" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
           Streams
         </button>

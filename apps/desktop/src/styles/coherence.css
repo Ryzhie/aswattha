@@ -221,25 +221,26 @@ html[data-theme] :is(.titlebar, .sidebar, .statusbar)::after {
 .reader-rail .rail-tab.active .rtab-count { color: var(--accent-hi); }
 
 /* Sidebar */
-.sidebar .sb-tabs { margin: var(--s-2) var(--s-1) 0; padding: 3px; gap: 2px; height: 36px; }
+.sidebar .sb-tabs { margin: var(--s-2) 6px 0; padding: 3px; gap: 1px; height: 36px; overflow-x: auto; scrollbar-width: none; }
+.sidebar .sb-tabs::-webkit-scrollbar { display: none; }
 .sidebar .sb-tab {
   flex: 1 1 auto;
   gap: 3px;
   height: 28px;
   min-height: 28px;
-  padding: 0 var(--s-2);
+  padding: 0 2px;
   border: 0;
   margin: 0;
   border-radius: var(--r-sm);
-  font: 500 var(--fs-meta)/1 var(--font-sans);
+  font: 500 var(--fs-label)/1 var(--font-sans);
+  letter-spacing: -.005em;
   color: var(--dim);
   background: transparent;
 }
 .sidebar .sb-tab svg { display: none; }
 .sidebar .sb-tab:hover { color: var(--ink-2); }
 .sidebar .sb-tab.active { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.sidebar .sb-tab .sb-count { margin-left: 0; font: 600 var(--fs-label)/1 var(--font-mono); color: var(--faint); transform: translateY(-.32em); }
-.sidebar .sb-tab.active .sb-count { color: var(--accent-hi); }
+.sidebar .sb-tab .sb-count { display: none; }
 .sidebar .sb-filter-row { gap: 8px; margin: 12px 12px 8px; }
 .sidebar .sb-filter input {
   height: 32px;
@@ -1671,4 +1672,36 @@ html[data-theme] .view-note .ts-embed-missing { border-radius: 12px; background:
 html[data-theme] :is(button, a[href], input, textarea, select, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [tabindex]:not([tabindex="-1"])):focus-visible {
   outline: 2px solid var(--focus, var(--accent-hi));
   outline-offset: 2px;
+}
+
+/* Hit-area floor: every control at least 28px on its short edge (main's newer
+   outline rows, board filter and editor thread chips were 16–23px). */
+.ol-row, .flow-chip, .bsh-search input { min-height: 28px; }
+
+/* One segmented control: main's .seg now speaks the same capsule as .ui-seg
+   (36px well, 28px items, accent-tinted active) so a mode switch reads the
+   same on the note header, the library and settings. */
+.seg {
+  display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 3px;
+  border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .14);
+}
+.seg button {
+  height: var(--h-sm); min-height: var(--h-sm); padding: 0 var(--s-2); border-radius: var(--r-sm);
+  font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim);
+}
+.seg button.on, html[data-theme] .seg button.on, html[data-theme="day"] .seg button.on {
+  background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent-line); font-weight: 500;
+}
+.bk-modebar .seg button, .pd-summary .seg button { height: var(--h-sm); padding: 0 var(--s-2); font-size: var(--fs-meta); border-radius: var(--r-sm); }
+
+/* The note title is a wrapping field, never a clipping one. */
+textarea.note-title-input { resize: none; overflow: hidden; height: auto; }
+
+/* Branch editors (CodeMirror) take a Tab stop; give the whole field a ring
+   when it holds focus, including focus moved in by the editor's own keys. */
+.view-note .ts-cm .cm-editor:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus);
+  border-radius: var(--r-sm);
 }

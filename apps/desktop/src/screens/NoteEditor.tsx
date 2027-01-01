@@ -86,7 +86,7 @@ function NoteRail({
   const [saving, setSaving] = useState(false);
 
   return (
-    <aside className="rail" aria-label="This stream">
+    <aside className="rail note-rail" aria-label="This stream">
       <div className="rail-tabs">
         <div className="rail-seg ui-seg" role="tablist" aria-label="Note panel">
           <button className={`rail-tab ui-seg-item ${tab === "note" ? "active on" : ""}`} role="tab" aria-selected={tab === "note"} onClick={() => app.setRail({ open: true, tab: "note" })}>
@@ -261,11 +261,12 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [streamStats, setStreamStats] = useState<{ blocks: number; branches: number } | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
 
-  const titleRef = useRef<HTMLInputElement | null>(null);
+  const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const saveTimer = useRef<number | null>(null);
   const retryTimer = useRef<number | null>(null);
   const latestBody = useRef("");
   const dirtyRef = useRef(false);
+  const skipTitleCommit = useRef(false);
   const editSeq = useRef(0);
   const savingRef = useRef(false);
   const pendingSaveRef = useRef(false);
@@ -704,6 +705,10 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   };
 
   const commitTitle = async () => {
+    if (skipTitleCommit.current) {
+      skipTitleCommit.current = false;
+      return;
+    }
     if (!meta) return;
     const next = title.trim();
     if (!next) {
@@ -751,21 +756,23 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
             ))}
             <span>{crumbs[crumbs.length - 1]}</span>
           </div>
-          <input
+          <textarea
             ref={titleRef}
             className="note-title-input"
             value={title}
+            rows={1}
             placeholder="Untitled"
             spellCheck={false}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
             onBlur={() => void commitTitle()}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                (e.target as HTMLInputElement).blur();
+                e.currentTarget.blur();
               } else if (e.key === "Escape") {
+                skipTitleCommit.current = true;
                 setTitle(meta.title);
-                (e.target as HTMLInputElement).blur();
+                e.currentTarget.blur();
               }
             }}
             aria-label="Stream title"
