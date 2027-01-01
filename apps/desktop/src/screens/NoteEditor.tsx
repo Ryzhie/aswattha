@@ -21,7 +21,7 @@ import { HoldButton } from "../history/HoldButton";
 import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
 import { LocalGraph } from "../note/LocalGraph";
-import { VoicePanel } from "../voice/VoicePanel";
+import { VoiceSurface } from "../voice/VoiceSurface";
 import { ConceptLine } from "../components/ConceptLine";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
@@ -765,7 +765,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
 
   if (error) {
     return (
-      <div className="note-wrap">
+      <div className={`note-wrap${voiceOpen ? " is-voice" : ""}`}>
         <div className="note-notice">Could not open this stream: {error}</div>
       </div>
     );
@@ -773,7 +773,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
 
   if (!loaded || !meta) {
     return (
-      <div className="note-wrap">
+      <div className={`note-wrap${voiceOpen ? " is-voice" : ""}`}>
         <div className="t-mono faint">opening stream…</div>
       </div>
     );
@@ -784,7 +784,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   return (
     <div className="note-layout" data-rail={app.rail.open ? "true" : undefined}>
       <div className="note-scroll">
-        <div className="note-wrap">
+        <div className={`note-wrap${voiceOpen ? " is-voice" : ""}`}>
           <div className="note-head">
             <div className="t-eyebrow note-crumb">
               <Icon name="note" size={16} />
@@ -971,7 +971,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
           </div>
           <Relations note={meta} extra={meta.extra} body={markdown} dirty={dirty} onChanged={onMetaChanged} />
 
-          <div className="editor-shell stream-mode">
+          <div className="editor-shell stream-mode" hidden={voiceOpen}>
             <ThoughtEditor
               key={`${noteId}:${editorEpoch}`}
               noteId={noteId}
@@ -982,18 +982,22 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               onShowMoment={(blockId, moment, x, y) => setPopover({ blockId, moment, x, y })}
             />
           </div>
+
+          {voiceOpen && (
+            <VoiceSurface
+              noteId={noteId}
+              onBack={() => setVoiceOpen(false)}
+              onJumpBlock={(blockId) => {
+                setVoiceOpen(false);
+                window.setTimeout(
+                  () => window.dispatchEvent(new CustomEvent("aswattha:jump-block", { detail: { noteId, blockId } })),
+                  60,
+                );
+              }}
+            />
+          )}
         </div>
       </div>
-
-      {voiceOpen && (
-        <VoicePanel
-          noteId={noteId}
-          onClose={() => setVoiceOpen(false)}
-          onJumpBlock={(blockId) =>
-            window.dispatchEvent(new CustomEvent("aswattha:jump-block", { detail: { noteId, blockId } }))
-          }
-        />
-      )}
 
       {app.rail.open && active && (
         <NoteRail

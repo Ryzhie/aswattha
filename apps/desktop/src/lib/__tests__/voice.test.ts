@@ -129,3 +129,154 @@ describe("W65 voice analysis (TS mirror)", () => {
     expect(vault.profile.buckets).toHaveLength(5);
   });
 });
+
+describe("W76 deeper analysis (TS mirror)", () => {
+  it("builds a sentence-length histogram and the longest sentence", () => {
+    const r = analyzeVoiceBlocks("n", [
+      {
+        id: "b1",
+        kind: "plain",
+        text: "Short one. Another short line. Still short again. One more small line. Then a sentence that stretches on and on with clause after clause after clause until the reader wonders where it will ever end and keeps going well past thirty words in total here for sure.",
+      },
+    ]);
+    expect(r.length_bins).toHaveLength(8);
+    expect(r.length_bins.reduce((a, b) => a + b.count, 0)).toBe(r.sentences);
+    expect(r.rhythm.longest).toBeGreaterThanOrEqual(30);
+    expect(r.longest_sentence).toBeTruthy();
+    expect(r.longest_sentence!.words).toBe(r.rhythm.longest);
+    expect(r.longest_sentence!.block_id).toBe("b1");
+    expect(r.longest_sentence!.text).toContain("stretches");
+  });
+
+  it("counts repeated openings and their share", () => {
+    const r = analyzeVoiceText("o", "The river runs. The stone waits. The lantern flickers. Copper corrodes. Verdigris hoards green.");
+    expect(r.openings.top[0].text).toBe("the");
+    expect(r.openings.top[0].count).toBe(3);
+    expect(r.openings.top.length).toBeLessThanOrEqual(3);
+    expect(r.openings.top[0].block_id).toBeTruthy();
+    expect(r.openings.repeated).toBe(3);
+    expect(r.openings.repeated_share).toBeCloseTo(0.6, 2);
+    const phrase = analyzeVoiceText("p", "In order to see, look. In order to learn, ask. In order to know, write. The river is deep.");
+    expect(phrase.openings.top[0].text).toBe("in order");
+    expect(phrase.openings.top[0].count).toBe(3);
+  });
+
+  it("maps where repeats cluster per paragraph", () => {
+    const r = analyzeVoiceBlocks("h", [
+      { id: "p1", kind: "plain", text: "Very good. Very clear. Very simple." },
+      { id: "p2", kind: "plain", text: "The lattice binds across the lattice while the lattice holds." },
+      { id: "p3", kind: "plain", text: "A quiet finish with nothing much repeated here." },
+    ]);
+    expect(r.repetition_map.bars).toHaveLength(3);
+    const p1 = r.repetition_map.bars[0];
+    expect(p1.block_id).toBe("p1");
+    expect(p1.hits).toBeGreaterThanOrEqual(3);
+    expect(p1.phrases.some((p) => p.text === "very" && p.count === 3)).toBe(true);
+    expect(r.repetition_map.bars[1].hits).toBeGreaterThanOrEqual(3);
+    expect(r.repetition_map.max_hits).toBe(Math.max(p1.hits, r.repetition_map.bars[1].hits));
+    expect(r.repetition_map.hottest).not.toBeNull();
+    expect(r.repetition_map.bars[2].hits).toBe(0);
+  });
+
+  it("separates hedges, intensifiers and assertions", () => {
+    const r = analyzeVoiceText(
+      "hd",
+      "This might be right. Perhaps the river is deep. It seems to work. It seems to hold. The copper is very rare and really heavy. We tried because it was there; therefore it holds, however it may fail.",
+    );
+    expect(r.hedging.hedges).toBeGreaterThanOrEqual(5);
+    expect(r.hedging.top_hedges.some((h) => h.word === "might")).toBe(true);
+    expect(r.hedging.top_hedges.some((h) => h.word === "perhaps")).toBe(true);
+    expect(r.hedging.top_hedges.some((h) => h.word === "seems" || h.word === "seem")).toBe(true);
+    expect(r.hedging.intensifiers).toBeGreaterThanOrEqual(2);
+    expect(r.hedging.top_intensifiers.some((h) => h.word === "really")).toBe(true);
+    expect(r.hedging.hedge_sentences + r.hedging.question_sentences + r.hedging.assertive_sentences).toBe(r.sentences);
+    expect(r.hedging.hedge_sentences).toBeGreaterThanOrEqual(3);
+    expect(r.hedging.assertive_sentences).toBeGreaterThanOrEqual(1);
+  });
+
+  it("counts connectives from the discourse engine with frequencies", () => {
+    const r = analyzeVoiceText(
+      "cn",
+      "We tried because it was there. Therefore it holds. However, because the river rose, the bridge closed. On the other hand, the road stayed open.",
+    );
+    expect(r.connectives.total).toBeGreaterThanOrEqual(4);
+    const find = (t: string) => r.connectives.used.find((c) => c.text === t);
+    expect(find("because")?.count).toBe(2);
+    expect(find("therefore")).toBeTruthy();
+    expect(find("however")).toBeTruthy();
+    const oth = find("on the other hand");
+    expect(oth?.count).toBe(1);
+    expect(oth?.relation).toBe("contrast");
+    expect(find("on the other")).toBeFalsy();
+    expect(r.connectives.kinds).toBe(r.connectives.used.length);
+  });
+
+  it("reads the flow shape from the discourse recogniser", () => {
+    const causal = analyzeVoiceText(
+      "st",
+      "The rain fell, which led to a flood. The flood led to the bridge washing away. Therefore the road was closed, and consequently the town was cut off.",
+    );
+    expect(causal.structure.dominant).toBeTruthy();
+    expect(causal.structure.confidence).toBeGreaterThan(0);
+    expect(causal.structure.shapes.length).toBeGreaterThan(0);
+    const two = analyzeVoiceText(
+      "ts",
+      "The plan looks good. On the one hand it is cheap and fast. On the other hand it is slow to build and hard to keep. However, it still wins.",
+    );
+    expect(two.structure.dominant).not.toBe("plain");
+  });
+
+  it("measures density and the words behind each kind", () => {
+    const r = analyzeVoiceBlocks("d", [
+      { id: "c1", kind: "claim", text: "The river is deep and cold." },
+      { id: "q1", kind: "question", text: "Why does it hold?" },
+    ]);
+    expect(r.density.notes).toBe(2);
+    expect(r.density.avg_words_per_note).toBeCloseTo(r.words / 2, 2);
+    expect(r.density.sentences_per_100_words).toBeCloseTo((r.sentences / r.words) * 100, 2);
+    const claim = r.thoughts.kinds.find((k) => k.kind === "claim")!;
+    expect(claim.words).toBeGreaterThanOrEqual(5);
+  });
+
+  it("writes a next step specific to this stream", () => {
+    const open = analyzeVoiceBlocks("ns", [
+      { id: "o1", kind: "plain", text: "The river runs. The stone waits. The lantern flickers. Copper corrodes." },
+    ]);
+    expect(open.next_step).toBeTruthy();
+    expect(open.next_step!.text).toContain("“the” opens 3 sentences");
+    expect(open.next_step!.block_id).toBe("o1");
+
+    const long = analyzeVoiceBlocks("nl", [
+      {
+        id: "l1",
+        kind: "plain",
+        text: "Copper corrodes the way a river carries a stone slowly and then all at once over the long fen, marking every joint and every seam with a thin green film that hardens in the damp autumn air and stays there. Quartz capillaries catch the flame while marsh gas curls beneath the bridge and the lantern gutters against the wind, throwing a wavering amber light across the wet stones and the black water that runs under the arch all night long.",
+      },
+    ]);
+    expect(long.next_step).toBeTruthy();
+    expect(long.next_step!.text).toContain("longest sentences run");
+    expect(long.next_step!.text).toContain("words — try splitting");
+    expect(long.next_step!.block_id).toBe("l1");
+  });
+
+  it("rolls the new metrics up into the vault view", () => {
+    const a = analyzeVoiceBlocks("a", [
+      { id: "a1", kind: "claim", text: "Copper corrodes because the air is wet. Therefore the patina grows. However the core holds." },
+    ]);
+    const b = analyzeVoiceBlocks("b", [
+      { id: "b1", kind: "plain", text: "It is very good. It is really good. This might be fine." },
+    ]);
+    const vault = rollupVaultVoice([
+      { noteId: "a", title: "Copper", updatedMs: 1, report: a },
+      { noteId: "b", title: "Generic", updatedMs: 2, report: b },
+    ]);
+    expect(vault.length_bins).toHaveLength(8);
+    expect(vault.length_bins.reduce((x, y) => x + y.count, 0)).toBe(vault.sentences);
+    expect(vault.hedging.top_hedges.some((h) => h.word === "might")).toBe(true);
+    expect(vault.connectives.used.some((c) => c.text === "because")).toBe(true);
+    expect(vault.density.notes).toBe(2);
+    expect(vault.density.avg_words_per_note).toBeGreaterThan(0);
+    expect(vault.structures.length).toBeGreaterThan(0);
+    expect(vault.openings.total).toBeGreaterThanOrEqual(vault.openings.repeated);
+  });
+});

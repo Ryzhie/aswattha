@@ -2014,6 +2014,106 @@ export interface Specificity {
 export interface KindCount {
   kind: string;
   count: number;
+  words: number;
+}
+
+export interface LengthBin {
+  label: string;
+  lo: number;
+  hi: number;
+  count: number;
+}
+
+export interface LongestSentence {
+  words: number;
+  block_id?: string | null;
+  excerpt: string;
+  text: string;
+}
+
+export interface Opening {
+  text: string;
+  count: number;
+  block_id?: string | null;
+  excerpt: string;
+}
+
+export interface Openings {
+  total: number;
+  repeated: number;
+  repeated_share: number;
+  top: Opening[];
+}
+
+export interface HeatPhrase {
+  text: string;
+  count: number;
+}
+
+export interface HeatBar {
+  block_id: string;
+  index: number;
+  excerpt: string;
+  hits: number;
+  phrases: HeatPhrase[];
+}
+
+export interface RepetitionMap {
+  bars: HeatBar[];
+  max_hits: number;
+  hottest?: number | null;
+}
+
+export interface WordFreq {
+  word: string;
+  count: number;
+}
+
+export interface HedgingRead {
+  hedges: number;
+  hedge_sentences: number;
+  hedge_share: number;
+  question_sentences: number;
+  assertive_sentences: number;
+  assertive_share: number;
+  top_hedges: WordFreq[];
+  intensifiers: number;
+  top_intensifiers: WordFreq[];
+}
+
+export interface ConnectiveUse {
+  text: string;
+  relation: string;
+  count: number;
+}
+
+export interface ConnectivesRead {
+  total: number;
+  kinds: number;
+  used: ConnectiveUse[];
+}
+
+export interface ShapeMatch {
+  kind: string;
+  confidence: number;
+}
+
+export interface StructureRead {
+  dominant: string;
+  confidence: number;
+  shapes: ShapeMatch[];
+}
+
+export interface Density {
+  notes: number;
+  avg_words_per_note: number;
+  sentences_per_100_words: number;
+}
+
+export interface NextStep {
+  text: string;
+  block_id?: string | null;
+  excerpt: string;
 }
 
 export interface ThoughtMix {
@@ -2039,6 +2139,15 @@ export interface VoiceReport {
   lexical: LexicalDiversity;
   sentence_lengths: number[];
   rhythm: SentenceRhythm;
+  length_bins: LengthBin[];
+  longest_sentence: LongestSentence | null;
+  openings: Openings;
+  repetition_map: RepetitionMap;
+  hedging: HedgingRead;
+  connectives: ConnectivesRead;
+  structure: StructureRead;
+  density: Density;
+  next_step: NextStep | null;
   repeats: Repeat[];
   grammar: GrammarMix;
   punctuation: PunctuationMix;
@@ -2075,6 +2184,12 @@ export interface VaultVoice {
   profile: FrequencyProfile;
   punctuation: PunctuationMix;
   grammar: GrammarMix;
+  length_bins: LengthBin[];
+  openings: Openings;
+  hedging: HedgingRead;
+  connectives: ConnectivesRead;
+  structures: KindCount[];
+  density: Density;
   repeats: Repeat[];
   thoughts: ThoughtMix;
   works: Readout[];

@@ -1,21 +1,35 @@
-// W65 — "How it reads": the per-stream writing analysis, opened from the
-// stream header. Quiet facts, three things that work, three that drag; every
-// line links to the exact spot in the stream.
+// W76 — "How it reads" as a mode of the note, not an overlay: a full surface
+// in the note's own flow with a clear way back to Stream. Every readout still
+// links to the exact spot it came from; nothing floats over the text.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../lib/icons";
 import type { VoiceReport } from "../lib/types";
 import { fmtReadingTime } from "../lib/voice";
 import { useApp } from "../state/store";
-import { ProfileBlock, ReadoutList, RhythmBlock, ThoughtMixBlock, VarietyBlock } from "./VoiceBits";
+import { Button, IconButton } from "../ui";
+import {
+  ConnectivesBlock,
+  DensityBlock,
+  HedgingBlock,
+  KindMixWords,
+  NextStepCard,
+  OpeningsBlock,
+  ProfileBlock,
+  ReadoutList,
+  RepetitionMapBlock,
+  RhythmBlock,
+  StructureBlock,
+  VarietyBlock,
+} from "./VoiceBits";
 
-export function VoicePanel({
+export function VoiceSurface({
   noteId,
-  onClose,
+  onBack,
   onJumpBlock,
 }: {
   noteId: string;
-  onClose: () => void;
+  onBack: () => void;
   onJumpBlock: (blockId: string) => void;
 }) {
   const app = useApp();
@@ -66,11 +80,11 @@ export function VoicePanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onBack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onBack]);
 
   const jump = (id: string | null | undefined) => {
     if (!id) return;
@@ -78,53 +92,73 @@ export function VoicePanel({
   };
 
   return (
-    <aside className="voice-panel" aria-label="How it reads" data-testid="voice-panel">
-      <header className="vp-head">
-        <div className="vp-head-main">
-          <span className="vp-eyebrow">
+    <section className="vs" aria-label="How it reads" data-testid="voice-surface">
+      <header className="vs-bar">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="arrowLeft"
+          onClick={onBack}
+          data-testid="voice-back"
+          title="Back to the stream (Esc)"
+        >
+          Stream
+        </Button>
+        <div className="vs-bar-main">
+          <span className="vs-eyebrow">
             <Icon name="voice" size={12} />
             How it reads
           </span>
           {report && (
-            <span className="vp-lead" data-testid="voice-lead">
+            <span className="vs-lead" data-testid="voice-lead">
               {report.words} words · {report.sentences} sentences · {fmtReadingTime(report.reading_seconds)} to read
             </span>
           )}
         </div>
-        <button
-          className="icon-btn sm"
-          onClick={() => void load()}
-          aria-label="Refresh the analysis"
-          title="Refresh"
+        <IconButton
+          icon="refresh"
+          label="Refresh the analysis"
+          size="sm"
           disabled={busy}
-        >
-          <Icon name="refresh" size={16} />
-        </button>
-        <button className="icon-btn sm" onClick={onClose} aria-label="Close how it reads">
-          <Icon name="close" size={16} />
-        </button>
+          onClick={() => void load()}
+          data-testid="voice-refresh"
+        />
       </header>
 
-      <div className="vp-scroll">
+      <div className="vs-scroll">
         {error && <div className="vp-error">Could not read this stream: {error}</div>}
         {!report && !error && <div className="vp-empty">Reading the stream…</div>}
         {report && report.words === 0 && (
-          <div className="vp-empty">Write a sentence and this fills in — variety, rhythm, repetition and the shape of your words.</div>
+          <div className="vs-empty">
+            <p className="vp-empty">
+              Write a sentence and this fills in — the shape of your words, the rhythm, where repeats
+              cluster, how much hedges and how it is held together.
+            </p>
+          </div>
         )}
         {report && report.words > 0 && (
-          <>
-            <section className="vp-section vp-section-readouts">
-              <ReadoutList works={report.works} drags={report.drags} onJump={(_note, block) => jump(block)} />
-            </section>
+          <div className="vs-grid" data-testid="voice-grid">
+            {report.next_step && <NextStepCard step={report.next_step} onJump={jump} />}
 
-            <section className="vp-section">
-              <h4>Your words vs the flat average</h4>
+            <section className="vs-card vs-span-2" data-testid="vs-card-profile">
+              <h3>Your words vs the flat average</h3>
               <ProfileBlock profile={report.profile} />
             </section>
 
-            <section className="vp-section">
-              <h4>Variety</h4>
+            <section className="vs-card vs-span-2" data-testid="vs-card-readouts">
+              <h3>What works and what drags</h3>
+              <ReadoutList works={report.works} drags={report.drags} onJump={(_note, block) => jump(block)} />
+            </section>
+
+            <section className="vs-card" data-testid="vs-card-rhythm">
+              <h3>Rhythm</h3>
+              <RhythmBlock report={report} onJump={jump} />
+            </section>
+
+            <section className="vs-card" data-testid="vs-card-variety">
+              <h3>Variety &amp; density</h3>
               <VarietyBlock report={report} />
+              <DensityBlock report={report} />
               <div className="vp-fineprint">
                 <span>
                   Nouns &amp; names <b>{Math.round(report.specificity.share * 100)}%</b> of content words
@@ -132,36 +166,33 @@ export function VoicePanel({
               </div>
             </section>
 
-            <section className="vp-section">
-              <h4>Rhythm</h4>
-              <RhythmBlock report={report} />
+            <section className="vs-card" data-testid="vs-card-openings">
+              <h3>Openings</h3>
+              <OpeningsBlock report={report} />
             </section>
 
-            {report.repeats.length > 0 && (
-              <section className="vp-section">
-                <h4>Repeats</h4>
-                <div className="vp-repeats">
-                  {report.repeats.slice(0, 6).map((r, i) => (
-                    <button
-                      key={`${r.kind}-${r.text}-${i}`}
-                      type="button"
-                      className={`vp-repeat ${r.block_id ? "is-jump" : ""}`}
-                      disabled={!r.block_id}
-                      onClick={() => jump(r.block_id)}
-                      title={r.block_id ? "Show this spot in the stream" : undefined}
-                    >
-                      <span className={`vp-repeat-kind vp-repeat-${r.kind}`}>{r.kind}</span>
-                      <span className="vp-repeat-text">{r.text}</span>
-                      <b>×{r.count}</b>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
+            <section className="vs-card" data-testid="vs-card-repeats">
+              <h3>Where repeats cluster</h3>
+              <RepetitionMapBlock report={report} onJump={jump} />
+            </section>
 
-            <section className="vp-section">
-              <h4>Voice &amp; punctuation</h4>
-              <div className="vp-fineprint vp-fineprint-col">
+            <section className="vs-card" data-testid="vs-card-hedging">
+              <h3>Hedging vs assertion</h3>
+              <HedgingBlock hedging={report.hedging} />
+            </section>
+
+            <section className="vs-card" data-testid="vs-card-structure">
+              <h3>How it is held together</h3>
+              <StructureBlock structure={report.structure} />
+              <div className="vp-subhead">Connectives</div>
+              <ConnectivesBlock connectives={report.connectives} />
+              <div className="vp-subhead">What this stream is made of</div>
+              <KindMixWords thoughts={report.thoughts} />
+            </section>
+
+            <section className="vs-card vs-span-2" data-testid="vs-card-voice">
+              <h3>Voice &amp; punctuation</h3>
+              <div className="vp-fineprint">
                 <span>
                   Passive turns <b>{Math.round(report.grammar.passive_share * 100)}%</b>
                 </span>
@@ -175,14 +206,9 @@ export function VoicePanel({
                 </span>
               </div>
             </section>
-
-            <section className="vp-section">
-              <h4>What this stream is made of</h4>
-              <ThoughtMixBlock thoughts={report.thoughts} />
-            </section>
-          </>
+          </div>
         )}
       </div>
-    </aside>
+    </section>
   );
 }

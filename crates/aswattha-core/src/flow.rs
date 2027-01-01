@@ -1600,3 +1600,202 @@ pub fn skeleton(text: &str) -> Skeleton {
 pub fn unit_flows(units: &[&str]) -> Vec<FlowEdge> {
     analyse_units(units).flows
 }
+
+// ---------------------------------------------------------------------------
+// Connectives
+// ---------------------------------------------------------------------------
+
+/// One connective the discourse engine listens for, as it appears in a text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnectiveUse {
+    pub text: String,
+    /// The relation the connective signals: cause, result, contrast,
+    /// concession, condition, example, sequence, summary, addition.
+    pub relation: String,
+    pub count: u32,
+}
+
+/// Every connective in the engine's own cue lexicons, with how often the text
+/// actually uses it. Longest phrase first, non-overlapping, deterministic.
+const CONNECTIVES: &[(&str, &str)] = &[
+    ("on the other hand", "contrast"),
+    ("on the one hand", "contrast"),
+    ("all things considered", "summary"),
+    ("for the reason that", "cause"),
+    ("on condition that", "condition"),
+    ("it follows that", "result"),
+    ("in spite of", "concession"),
+    ("as a result", "result"),
+    ("as long as", "condition"),
+    ("after that", "sequence"),
+    ("in addition", "addition"),
+    ("in conclusion", "summary"),
+    ("in contrast", "contrast"),
+    ("for example", "example"),
+    ("for instance", "example"),
+    ("in summary", "summary"),
+    ("to conclude", "summary"),
+    ("to illustrate", "example"),
+    ("a case in point", "example"),
+    ("on the whole", "summary"),
+    ("on balance", "summary"),
+    ("all the same", "contrast"),
+    ("by contrast", "contrast"),
+    ("for this reason", "result"),
+    ("it is true that", "concession"),
+    ("while it is true", "concession"),
+    ("even though", "concession"),
+    ("apart from", "contrast"),
+    ("in short", "summary"),
+    ("to sum up", "summary"),
+    ("all in all", "summary"),
+    ("the upshot", "summary"),
+    ("that said", "contrast"),
+    ("even so", "contrast"),
+    ("on the flip side", "contrast"),
+    ("as an example", "example"),
+    ("to be sure", "concession"),
+    ("to begin with", "sequence"),
+    ("given that", "cause"),
+    ("now that", "cause"),
+    ("seeing that", "cause"),
+    ("due to", "cause"),
+    ("owing to", "cause"),
+    ("thanks to", "cause"),
+    ("caused by", "cause"),
+    ("stems from", "cause"),
+    ("comes from", "cause"),
+    ("arises from", "cause"),
+    ("results from", "cause"),
+    ("follows from", "cause"),
+    ("on account of", "cause"),
+    ("in that", "cause"),
+    ("leads to", "cause"),
+    ("lead to", "cause"),
+    ("led to", "cause"),
+    ("leading to", "cause"),
+    ("results in", "result"),
+    ("result in", "result"),
+    ("causes", "cause"),
+    ("caused", "cause"),
+    ("gives rise to", "cause"),
+    ("give rise to", "cause"),
+    ("brings about", "cause"),
+    ("bring about", "cause"),
+    ("triggers", "cause"),
+    ("ends up", "cause"),
+    ("ends in", "cause"),
+    ("therefore", "result"),
+    ("thus", "result"),
+    ("hence", "result"),
+    ("consequently", "result"),
+    ("accordingly", "result"),
+    ("that means", "result"),
+    ("this means", "result"),
+    ("we can conclude", "result"),
+    ("in turn", "result"),
+    ("so that", "result"),
+    ("which means", "result"),
+    ("however", "contrast"),
+    ("nevertheless", "contrast"),
+    ("nonetheless", "contrast"),
+    ("conversely", "contrast"),
+    ("whereas", "contrast"),
+    ("but", "contrast"),
+    ("yet", "contrast"),
+    ("instead", "contrast"),
+    ("rather than", "contrast"),
+    ("although", "concession"),
+    ("though", "concession"),
+    ("despite", "concession"),
+    ("granted", "concession"),
+    ("admittedly", "concession"),
+    ("albeit", "concession"),
+    ("unless", "condition"),
+    ("provided that", "condition"),
+    ("provided", "condition"),
+    ("whenever", "condition"),
+    ("assuming", "condition"),
+    ("in case", "condition"),
+    ("only if", "condition"),
+    ("if", "condition"),
+    ("such as", "example"),
+    ("including", "example"),
+    ("namely", "example"),
+    ("e.g.", "example"),
+    ("firstly", "sequence"),
+    ("secondly", "sequence"),
+    ("thirdly", "sequence"),
+    ("first", "sequence"),
+    ("second", "sequence"),
+    ("third", "sequence"),
+    ("finally", "sequence"),
+    ("lastly", "sequence"),
+    ("subsequently", "sequence"),
+    ("then", "sequence"),
+    ("next", "sequence"),
+    ("since", "cause"),
+    ("because", "cause"),
+    ("also", "addition"),
+    ("moreover", "addition"),
+    ("furthermore", "addition"),
+    ("besides", "addition"),
+    ("as well as", "addition"),
+];
+
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric()
+}
+
+/// Count `phrase` in `working` (already lowercased) with word boundaries and
+/// blank the matched spans so longer phrases hide shorter ones inside them.
+fn take_phrase(working: &mut [char], phrase: &str) -> u32 {
+    let needle: Vec<char> = phrase.chars().collect();
+    if needle.is_empty() {
+        return 0;
+    }
+    let mut count = 0u32;
+    let mut i = 0usize;
+    while i + needle.len() <= working.len() {
+        if working[i..i + needle.len()] == needle[..] {
+            let before_ok = i == 0 || !is_word_char(working[i - 1]);
+            let after = i + needle.len();
+            let after_ok = after >= working.len() || !is_word_char(working[after]);
+            if before_ok && after_ok {
+                for slot in &mut working[i..after] {
+                    *slot = '\u{0}';
+                }
+                count += 1;
+                i += needle.len();
+                continue;
+            }
+        }
+        i += 1;
+    }
+    count
+}
+
+/// Every connective from the engine's cue lexicons that appears in `text`,
+/// counted. Sorted by frequency, then alphabetically.
+pub fn connectives_used(text: &str) -> Vec<ConnectiveUse> {
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    let lower = normalise(text).replace('\u{0}', " ");
+    let mut working: Vec<char> = lower.chars().collect();
+    let mut phrases: Vec<(&str, &str)> = CONNECTIVES.to_vec();
+    phrases.sort_by(|a, b| b.0.chars().count().cmp(&a.0.chars().count()).then(a.0.cmp(b.0)));
+    let mut out: Vec<ConnectiveUse> = Vec::new();
+    for (phrase, relation) in phrases {
+        let count = take_phrase(&mut working, phrase);
+        if count > 0 {
+            out.push(ConnectiveUse {
+                text: phrase.to_string(),
+                relation: relation.to_string(),
+                count,
+            });
+        }
+    }
+    out.sort_by(|a, b| b.count.cmp(&a.count).then(a.text.cmp(&b.text)));
+    out
+}

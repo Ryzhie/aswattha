@@ -5,11 +5,27 @@
 // device.
 
 import { splitSentences } from "../editor/sentences";
+import { analyseFlow } from "../editor/flowInfer";
 import { rankOf } from "../library/frequency";
 import { inferPos, isStopword, tokenize } from "../library/morphology";
 import type {
   BandBucket,
+  ConnectiveUse,
+  ConnectivesRead,
+  Density,
   FrequencyProfile,
+  HeatBar,
+  HeatPhrase,
+  HedgingRead,
+  LengthBin,
+  LongestSentence,
+  NextStep,
+  Opening,
+  Openings,
+  RepetitionMap,
+  ShapeMatch,
+  StructureRead,
+  WordFreq,
   GrammarMix,
   KindCount,
   LexicalDiversity,
@@ -43,6 +59,153 @@ const FILLERS = new Set([
   "truly", "totally", "completely", "absolutely", "definitely", "obviously", "essentially",
   "thing", "things", "stuff", "maybe", "perhaps",
 ]);
+
+const HEDGES = new Set([
+  "might", "may", "maybe", "perhaps", "possibly", "probably", "arguably", "likely", "roughly",
+  "somewhat", "partly", "usually", "often", "seems", "seem", "seemed", "appears", "appear",
+  "appeared", "tends", "tend",
+]);
+const HEDGE_PHRASES = ["kind of", "sort of", "i think", "i guess"];
+const INTENSIFIERS = new Set([
+  "very", "really", "extremely", "utterly", "totally", "absolutely", "completely", "incredibly",
+  "truly", "definitely", "obviously", "literally", "actually", "just", "simply", "quite",
+]);
+export const LENGTH_BINS: [string, number, number][] = [
+  ["1–5", 0, 5],
+  ["6–10", 6, 10],
+  ["11–15", 11, 15],
+  ["16–20", 16, 20],
+  ["21–25", 21, 25],
+  ["26–30", 26, 30],
+  ["31–40", 31, 40],
+  ["41+", 41, 999],
+];
+
+const CONNECTIVES: [string, string][] = [
+  ["on the other hand", "contrast"],
+  ["on the one hand", "contrast"],
+  ["all things considered", "summary"],
+  ["for the reason that", "cause"],
+  ["on condition that", "condition"],
+  ["it follows that", "result"],
+  ["in spite of", "concession"],
+  ["as a result", "result"],
+  ["as long as", "condition"],
+  ["after that", "sequence"],
+  ["in addition", "addition"],
+  ["in conclusion", "summary"],
+  ["in contrast", "contrast"],
+  ["for example", "example"],
+  ["for instance", "example"],
+  ["in summary", "summary"],
+  ["to conclude", "summary"],
+  ["to illustrate", "example"],
+  ["a case in point", "example"],
+  ["on the whole", "summary"],
+  ["on balance", "summary"],
+  ["all the same", "contrast"],
+  ["by contrast", "contrast"],
+  ["for this reason", "result"],
+  ["it is true that", "concession"],
+  ["while it is true", "concession"],
+  ["even though", "concession"],
+  ["apart from", "contrast"],
+  ["in short", "summary"],
+  ["to sum up", "summary"],
+  ["all in all", "summary"],
+  ["the upshot", "summary"],
+  ["that said", "contrast"],
+  ["even so", "contrast"],
+  ["on the flip side", "contrast"],
+  ["as an example", "example"],
+  ["to be sure", "concession"],
+  ["to begin with", "sequence"],
+  ["given that", "cause"],
+  ["now that", "cause"],
+  ["seeing that", "cause"],
+  ["due to", "cause"],
+  ["owing to", "cause"],
+  ["thanks to", "cause"],
+  ["caused by", "cause"],
+  ["stems from", "cause"],
+  ["comes from", "cause"],
+  ["arises from", "cause"],
+  ["results from", "cause"],
+  ["follows from", "cause"],
+  ["on account of", "cause"],
+  ["in that", "cause"],
+  ["leads to", "cause"],
+  ["lead to", "cause"],
+  ["led to", "cause"],
+  ["leading to", "cause"],
+  ["results in", "result"],
+  ["result in", "result"],
+  ["causes", "cause"],
+  ["caused", "cause"],
+  ["gives rise to", "cause"],
+  ["give rise to", "cause"],
+  ["brings about", "cause"],
+  ["bring about", "cause"],
+  ["triggers", "cause"],
+  ["ends up", "cause"],
+  ["ends in", "cause"],
+  ["therefore", "result"],
+  ["thus", "result"],
+  ["hence", "result"],
+  ["consequently", "result"],
+  ["accordingly", "result"],
+  ["that means", "result"],
+  ["this means", "result"],
+  ["we can conclude", "result"],
+  ["in turn", "result"],
+  ["so that", "result"],
+  ["which means", "result"],
+  ["however", "contrast"],
+  ["nevertheless", "contrast"],
+  ["nonetheless", "contrast"],
+  ["conversely", "contrast"],
+  ["whereas", "contrast"],
+  ["but", "contrast"],
+  ["yet", "contrast"],
+  ["instead", "contrast"],
+  ["rather than", "contrast"],
+  ["although", "concession"],
+  ["though", "concession"],
+  ["despite", "concession"],
+  ["granted", "concession"],
+  ["admittedly", "concession"],
+  ["albeit", "concession"],
+  ["unless", "condition"],
+  ["provided that", "condition"],
+  ["provided", "condition"],
+  ["whenever", "condition"],
+  ["assuming", "condition"],
+  ["in case", "condition"],
+  ["only if", "condition"],
+  ["if", "condition"],
+  ["such as", "example"],
+  ["including", "example"],
+  ["namely", "example"],
+  ["e.g.", "example"],
+  ["firstly", "sequence"],
+  ["secondly", "sequence"],
+  ["thirdly", "sequence"],
+  ["first", "sequence"],
+  ["second", "sequence"],
+  ["third", "sequence"],
+  ["finally", "sequence"],
+  ["lastly", "sequence"],
+  ["subsequently", "sequence"],
+  ["then", "sequence"],
+  ["next", "sequence"],
+  ["since", "cause"],
+  ["because", "cause"],
+  ["also", "addition"],
+  ["moreover", "addition"],
+  ["furthermore", "addition"],
+  ["besides", "addition"],
+  ["as well as", "addition"]
+];
 
 const BE_VERBS = new Set(["is", "are", "was", "were", "be", "been", "being", "am"]);
 const IRREGULAR_PARTICIPLES = new Set([
@@ -263,6 +426,82 @@ export function profileFromCounts(counts: number[]): FrequencyProfile {
   };
 }
 
+function normaliseText(text: string): string {
+  const s = text.replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
+  return s.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function isWordChar(c: string): boolean {
+  return /[\p{L}\p{N}]/u.test(c);
+}
+
+function countOccurrences(text: string, phrase: string): number {
+  if (!phrase || !text) return 0;
+  const chars = Array.from(text);
+  const needle = Array.from(phrase);
+  let count = 0;
+  let i = 0;
+  while (i + needle.length <= chars.length) {
+    let match = true;
+    for (let k = 0; k < needle.length; k++) {
+      if (chars[i + k] !== needle[k]) { match = false; break; }
+    }
+    if (match) {
+      const beforeOk = i === 0 || !isWordChar(chars[i - 1]);
+      const after = i + needle.length;
+      const afterOk = after >= chars.length || !isWordChar(chars[after]);
+      if (beforeOk && afterOk) {
+        count += 1;
+        i += needle.length;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return count;
+}
+
+function quoteText(text: string): string {
+  const flat = text.replace(/[*=_~`#]/g, " ").split(/\s+/).filter(Boolean).join(" ");
+  const chars = Array.from(flat);
+  if (chars.length <= 240) return flat;
+  return `${chars.slice(0, 237).join("").trimEnd()}…`;
+}
+
+/** Every connective from the discourse engine's cue table, counted. */
+export function connectivesUsed(text: string): ConnectiveUse[] {
+  if (!text.trim()) return [];
+  const working = Array.from(normaliseText(text).replace(/\u0000/g, " "));
+  const phrases = [...CONNECTIVES].sort((a, b) => b[0].length - a[0].length || a[0].localeCompare(b[0]));
+  const out: ConnectiveUse[] = [];
+  for (const [phrase, relation] of phrases) {
+    const needle = Array.from(phrase);
+    let count = 0;
+    let i = 0;
+    while (i + needle.length <= working.length) {
+      let match = true;
+      for (let k = 0; k < needle.length; k++) {
+        if (working[i + k] !== needle[k]) { match = false; break; }
+      }
+      if (match) {
+        const beforeOk = i === 0 || !isWordChar(working[i - 1]);
+        const after = i + needle.length;
+        const afterOk = after >= working.length || !isWordChar(working[after]);
+        if (beforeOk && afterOk) {
+          for (let k = 0; k < needle.length; k++) working[i + k] = "\u0000";
+          count += 1;
+          i += needle.length;
+          continue;
+        }
+      }
+      i += 1;
+    }
+    if (count > 0) out.push({ text: phrase, relation, count });
+  }
+  out.sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+  return out;
+}
+
 interface TokRec {
   norm: string;
   block: number;
@@ -278,12 +517,14 @@ interface SentenceRec {
   text: string;
   passive: boolean;
   imperative: boolean;
+  hedged: boolean;
+  question: boolean;
 }
 
 export function analyzeVoiceBlocks(noteId: string, blocks: VoiceBlockInput[]): VoiceReport {
   const tokens: TokRec[] = [];
   const sentences: SentenceRec[] = [];
-  const kindCounts = new Map<string, number>();
+  const kindCounts = new Map<string, { count: number; words: number }>();
   const punct: PunctuationMix = { dashes: 0, semicolons: 0, questions: 0, exclamations: 0, colons: 0, ellipses: 0, parentheses: 0, kinds: 0 };
   let quoted = 0;
   const wordsForMtld: string[] = [];
@@ -291,7 +532,6 @@ export function analyzeVoiceBlocks(noteId: string, blocks: VoiceBlockInput[]): V
   blocks.forEach((b, bi) => {
     if (!b.text.trim()) return;
     const kindKey = (b.kind || "plain").trim().toLowerCase();
-    kindCounts.set(kindKey, (kindCounts.get(kindKey) ?? 0) + 1);
     const p = punctuationOf(b.text);
     punct.dashes += p.dashes;
     punct.semicolons += p.semicolons;
@@ -304,12 +544,17 @@ export function analyzeVoiceBlocks(noteId: string, blocks: VoiceBlockInput[]): V
 
     const sents = splitSentences(b.text);
     const words = proseOnly(b.text).match(/[A-Za-z][A-Za-z'’]*/g) ?? [];
+    const kindEntry = kindCounts.get(kindKey) ?? { count: 0, words: 0 };
+    kindEntry.count += 1;
+    kindEntry.words += words.length;
+    kindCounts.set(kindKey, kindEntry);
     const norms = words.map((w) => w.toLowerCase().replace(/’/g, "'"));
     let cursor = 0;
     for (let si = 0; si < sents.length; si++) {
       const count = (sents[si].match(/[A-Za-z0-9][A-Za-z0-9'’]*/g) ?? []).length;
       const slice = norms.slice(cursor, cursor + count);
       cursor += count;
+      const lowerSent = sents[si].replace(/[’‘]/g, "'").toLowerCase();
       sentences.push({
         block: bi,
         index: si,
@@ -317,6 +562,8 @@ export function analyzeVoiceBlocks(noteId: string, blocks: VoiceBlockInput[]): V
         text: sents[si],
         passive: looksPassive(slice),
         imperative: looksImperative(slice),
+        hedged: slice.some((w) => HEDGES.has(w)) || HEDGE_PHRASES.some((p) => countOccurrences(lowerSent, p) > 0),
+        question: /\?\s*$/.test(sents[si]),
       });
     }
     let wi = 0;
@@ -445,9 +692,202 @@ export function analyzeVoiceBlocks(noteId: string, blocks: VoiceBlockInput[]): V
   }
   repeats.splice(8);
 
-  const kinds: KindCount[] = [...kindCounts.entries()].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
+  const kinds: KindCount[] = [...kindCounts.entries()].map(([kind, v]) => ({ kind, count: v.count, words: v.words })).sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
   const quotedShare = wordsTotal ? quoted / wordsTotal : 0;
   const thoughts: ThoughtMix = { kinds, quoted_words: quoted, quoted_share: quotedShare, voice_share: Math.max(0, 1 - quotedShare) };
+
+  // ----- rhythm distribution + the longest sentence -----
+  const length_bins: LengthBin[] = LENGTH_BINS.map(([label, lo, hi]) => ({
+    label,
+    lo,
+    hi,
+    count: lengths.filter((l) => l >= lo && l <= hi).length,
+  }));
+  let longestIdx = -1;
+  sentences.forEach((s, i) => {
+    if (longestIdx < 0 || s.words > sentences[longestIdx].words) longestIdx = i;
+  });
+  const longest_sentence: LongestSentence | null =
+    longestIdx >= 0
+      ? {
+          words: sentences[longestIdx].words,
+          block_id: blockId(sentences[longestIdx].block),
+          excerpt: excerpt(sentences[longestIdx].text),
+          text: quoteText(sentences[longestIdx].text),
+        }
+      : null;
+
+  // ----- openings -----
+  const sentenceTokens = (s: SentenceRec) => tokens.filter((t) => t.block === s.block && t.sentence === s.index && !t.number).map((t) => t.norm);
+  const firstCounts = new Map<string, { count: number; block: number }>();
+  const pairCounts = new Map<string, { count: number; block: number }>();
+  for (const s of sentences) {
+    const ws = sentenceTokens(s);
+    if (!ws.length) continue;
+    const first = ws[0];
+    const cur = firstCounts.get(first);
+    if (cur) cur.count += 1;
+    else firstCounts.set(first, { count: 1, block: s.block });
+    if (ws.length >= 2) {
+      const pair = `${ws[0]} ${ws[1]}`;
+      const pc = pairCounts.get(pair);
+      if (pc) pc.count += 1;
+      else pairCounts.set(pair, { count: 1, block: s.block });
+    }
+  }
+  const openingTotal = sentences.filter((s) => sentenceTokens(s).length > 0).length;
+  const repeatedRaw = [...firstCounts.values()].filter((v) => v.count >= 2).reduce((a, v) => a + v.count, 0);
+  const repeated = Math.min(repeatedRaw, openingTotal);
+  const openingCandidates: { text: string; count: number; block: number; pair: boolean }[] = [];
+  for (const [pair, v] of pairCounts) if (v.count >= 3) openingCandidates.push({ text: pair, count: v.count, block: v.block, pair: true });
+  for (const [word, v] of firstCounts) if (v.count >= 2) openingCandidates.push({ text: word, count: v.count, block: v.block, pair: false });
+  openingCandidates.sort((a, b) => b.count - a.count || (b.pair ? 1 : 0) - (a.pair ? 1 : 0) || a.text.localeCompare(b.text));
+  const openingsTop: Opening[] = [];
+  for (const c of openingCandidates) {
+    if (openingsTop.length >= 3) break;
+    if (!c.pair && openingsTop.some((o) => o.text.includes(" ") && o.text.split(" ")[0] === c.text)) continue;
+    openingsTop.push({ text: c.text, count: c.count, block_id: blockId(c.block), excerpt: blockExcerpt(c.block) });
+  }
+  const openings: Openings = {
+    total: openingTotal,
+    repeated,
+    repeated_share: openingTotal ? repeated / openingTotal : 0,
+    top: openingsTop,
+  };
+
+  // ----- repetition map -----
+  const bars: HeatBar[] = [];
+  blocks.forEach((b, bi) => {
+    if (!b.text.trim()) return;
+    const lower = normaliseText(b.text);
+    let hits = 0;
+    const here: HeatPhrase[] = [];
+    for (const r of repeats) {
+      const c = countOccurrences(lower, r.text);
+      if (c > 0) {
+        hits += c;
+        here.push({ text: r.text, count: c });
+      }
+    }
+    here.sort((a, c) => c.count - a.count || a.text.localeCompare(c.text));
+    here.splice(3);
+    bars.push({ block_id: b.id ?? "", index: bars.length, excerpt: blockExcerpt(bi), hits, phrases: here });
+  });
+  const max_hits = bars.reduce((m, b) => Math.max(m, b.hits), 0);
+  const hottest = max_hits > 0 ? bars.findIndex((b) => b.hits === max_hits) : null;
+  const repetition_map: RepetitionMap = { bars, max_hits, hottest };
+
+  // ----- hedging vs assertion -----
+  const hedgeWords = new Map<string, number>();
+  const intensWords = new Map<string, number>();
+  for (const t of tokens) {
+    if (t.number) continue;
+    if (HEDGES.has(t.norm)) hedgeWords.set(t.norm, (hedgeWords.get(t.norm) ?? 0) + 1);
+    if (INTENSIFIERS.has(t.norm)) intensWords.set(t.norm, (intensWords.get(t.norm) ?? 0) + 1);
+  }
+  for (const b of blocks) {
+    if (!b.text.trim()) continue;
+    const lower = normaliseText(b.text);
+    for (const ph of HEDGE_PHRASES) {
+      const c = countOccurrences(lower, ph);
+      if (c > 0) hedgeWords.set(ph, (hedgeWords.get(ph) ?? 0) + c);
+    }
+  }
+  const toFreq = (m: Map<string, number>): WordFreq[] =>
+    [...m.entries()].map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
+  const hedgesTotal = [...hedgeWords.values()].reduce((a, b) => a + b, 0);
+  const top_hedges = toFreq(hedgeWords).slice(0, 4);
+  const intensifiersTotal = [...intensWords.values()].reduce((a, b) => a + b, 0);
+  const top_intensifiers = toFreq(intensWords).slice(0, 4);
+  const hedgeSentences = sentences.filter((s) => s.hedged).length;
+  const questionSentences = sentences.filter((s) => s.question).length;
+  const assertiveSentences = Math.max(0, n - hedgeSentences - questionSentences);
+  const hedging: HedgingRead = {
+    hedges: hedgesTotal,
+    hedge_sentences: hedgeSentences,
+    hedge_share: hedgeSentences / Math.max(1, n),
+    question_sentences: questionSentences,
+    assertive_sentences: assertiveSentences,
+    assertive_share: assertiveSentences / Math.max(1, n),
+    top_hedges,
+    intensifiers: intensifiersTotal,
+    top_intensifiers,
+  };
+
+  // ----- connectives + structure -----
+  const streamText = blocks.filter((b) => b.text.trim()).map((b) => b.text).join("\n\n");
+  const usedConnectives = connectivesUsed(streamText);
+  const connectives: ConnectivesRead = {
+    total: usedConnectives.reduce((a, c) => a + c.count, 0),
+    kinds: usedConnectives.length,
+    used: usedConnectives,
+  };
+  const flow = analyseFlow(sentences.map((s) => s.text));
+  const dominant = flow.skeleton.structure || "plain";
+  const shapes: ShapeMatch[] = dominant !== "plain" ? [{ kind: dominant, confidence: flow.skeleton.confidence }] : [];
+  const structure: StructureRead = {
+    dominant,
+    confidence: flow.skeleton.confidence,
+    shapes,
+  };
+
+  // ----- claim density -----
+  const noteCount = blocks.filter((b) => b.text.trim()).length;
+  const density: Density = {
+    notes: noteCount,
+    avg_words_per_note: noteCount ? wordsTotal / noteCount : 0,
+    sentences_per_100_words: wordsTotal ? (n / wordsTotal) * 100 : 0,
+  };
+
+  // ----- what to try next -----
+  let next_step: NextStep | null = null;
+  const topOpening = openings.top[0];
+  if (topOpening && topOpening.count >= 3) {
+    next_step = {
+      text: `“${topOpening.text}” opens ${topOpening.count} sentences — try a different start on one.`,
+      block_id: topOpening.block_id ?? null,
+      excerpt: topOpening.excerpt,
+    };
+  }
+  if (!next_step && rhythm.longest >= 28 && sentences.length >= 2) {
+    const sorted = [...lengths].sort((a, b) => b - a);
+    const topLens = sorted.slice(0, Math.min(3, sorted.length));
+    const listed = topLens.length === 1 ? `${topLens[0]}` : topLens.length === 2 ? `${topLens[0]} and ${topLens[1]}` : `${topLens[0]}, ${topLens[1]} and ${topLens[2]}`;
+    const lead = topLens.length === 1 ? "Your longest sentence runs" : topLens.length === 2 ? "Your two longest sentences run" : "Your three longest sentences run";
+    const tail = topLens.length === 1 ? "try splitting it." : "try splitting the longest.";
+    next_step = {
+      text: `${lead} ${listed} words — ${tail}`,
+      block_id: longest_sentence?.block_id ?? null,
+      excerpt: longest_sentence?.excerpt ?? "",
+    };
+  }
+  if (!next_step && hottest !== null && hottest >= 0) {
+    const bar = bars[hottest];
+    if (bar && bar.hits >= 4 && bar.phrases[0]) {
+      next_step = {
+        text: `“${bar.phrases[0].text}” lands ${bar.phrases[0].count} times in one paragraph — try trimming it there.`,
+        block_id: bar.block_id || null,
+        excerpt: bar.excerpt,
+      };
+    }
+  }
+  if (!next_step && hedgeSentences >= 3 && hedging.hedge_share >= 0.4) {
+    const which = hedging.top_hedges[0] ? ` (mostly “${hedging.top_hedges[0].word}”)` : "";
+    const hedgedSent = sentences.find((s) => s.hedged);
+    next_step = {
+      text: `${hedgeSentences} of ${n} sentences hedge${which} — try asserting one outright.`,
+      block_id: hedgedSent ? blockId(hedgedSent.block) : null,
+      excerpt: hedgedSent ? blockExcerpt(hedgedSent.block) : "",
+    };
+  }
+  if (!next_step && profile.verdict === "flat" && wordsTotal >= 40) {
+    const bi = blocks.findIndex((b) => b.text.trim().length > 0);
+    next_step = {
+      text: "Words stay in the common middle — try naming one concrete thing.",
+      block_id: blockId(bi),
+      excerpt: blockExcerpt(bi),
+    };
+  }
 
   const firstKindBlock = (kind: string) => blocks.findIndex((b) => (b.kind || "").toLowerCase() === kind && b.text.trim().length > 0);
   const countKind = (kind: string) => blocks.filter((b) => (b.kind || "").toLowerCase() === kind && b.text.trim().length > 0).length;
@@ -569,6 +1009,15 @@ export function analyzeVoiceBlocks(noteId: string, blocks: VoiceBlockInput[]): V
     lexical,
     sentence_lengths: lengths,
     rhythm,
+    length_bins,
+    longest_sentence,
+    openings,
+    repetition_map,
+    hedging,
+    connectives,
+    structure,
+    density,
+    next_step,
     repeats,
     grammar,
     punctuation: punct,
@@ -597,12 +1046,25 @@ export function rollupVaultVoice(entries: { noteId: string; title: string; updat
   let imperative = 0;
   let quoted = 0;
   const punct: PunctuationMix = { dashes: 0, semicolons: 0, questions: 0, exclamations: 0, colons: 0, ellipses: 0, parentheses: 0, kinds: 0 };
-  const kindCounts = new Map<string, number>();
+  const kindCounts = new Map<string, { count: number; words: number }>();
   const repeatMap = new Map<string, { kind: string; text: string; count: number; note_id: string; block_id?: string | null; excerpt: string }>();
   let mtldNum = 0;
   let stdevNum = 0;
   let meanSentenceNum = 0;
   let weightSum = 0;
+  const binTotals = [0, 0, 0, 0, 0, 0, 0, 0];
+  const openingTotals = new Map<string, { count: number; block_id?: string | null; excerpt: string }>();
+  let openingTotal = 0;
+  let openingRepeated = 0;
+  let hedgesTotal = 0;
+  let hedgeSentencesTotal = 0;
+  let questionSentencesTotal = 0;
+  let assertiveSentencesTotal = 0;
+  let intensifiersTotal = 0;
+  const hedgeWords = new Map<string, number>();
+  const intensWords = new Map<string, number>();
+  const connectiveTotals = new Map<string, { count: number; relation: string }>();
+  const structureCounts = new Map<string, number>();
   const list: VoiceStreamSummary[] = [];
 
   for (const e of entries) {
@@ -621,13 +1083,41 @@ export function rollupVaultVoice(entries: { noteId: string; title: string; updat
     punct.ellipses += r.punctuation.ellipses;
     punct.parentheses += r.punctuation.parentheses;
     quoted += r.thoughts.quoted_words;
-    for (const k of r.thoughts.kinds) kindCounts.set(k.kind, (kindCounts.get(k.kind) ?? 0) + k.count);
+    for (const k of r.thoughts.kinds) {
+      const cur = kindCounts.get(k.kind) ?? { count: 0, words: 0 };
+      cur.count += k.count;
+      cur.words += k.words ?? 0;
+      kindCounts.set(k.kind, cur);
+    }
     for (const rep of r.repeats) {
       const key = `${rep.kind}:${rep.text}`;
       const cur = repeatMap.get(key);
       if (cur) cur.count += rep.count;
       else repeatMap.set(key, { kind: rep.kind, text: rep.text, count: rep.count, note_id: e.noteId, block_id: rep.block_id, excerpt: rep.excerpt });
     }
+    r.length_bins.forEach((b, i) => {
+      if (i < binTotals.length) binTotals[i] += b.count;
+    });
+    openingTotal += r.openings.total;
+    openingRepeated += r.openings.repeated;
+    for (const o of r.openings.top) {
+      const cur = openingTotals.get(o.text);
+      if (cur) cur.count += o.count;
+      else openingTotals.set(o.text, { count: o.count, block_id: o.block_id, excerpt: o.excerpt });
+    }
+    hedgesTotal += r.hedging.hedges;
+    hedgeSentencesTotal += r.hedging.hedge_sentences;
+    questionSentencesTotal += r.hedging.question_sentences;
+    assertiveSentencesTotal += r.hedging.assertive_sentences;
+    intensifiersTotal += r.hedging.intensifiers;
+    for (const w of r.hedging.top_hedges) hedgeWords.set(w.word, (hedgeWords.get(w.word) ?? 0) + w.count);
+    for (const w of r.hedging.top_intensifiers) intensWords.set(w.word, (intensWords.get(w.word) ?? 0) + w.count);
+    for (const c of r.connectives.used) {
+      const cur = connectiveTotals.get(c.text);
+      if (cur) cur.count += c.count;
+      else connectiveTotals.set(c.text, { count: c.count, relation: c.relation });
+    }
+    structureCounts.set(r.structure.dominant, (structureCounts.get(r.structure.dominant) ?? 0) + 1);
     mtldNum += r.lexical.mtld * r.sentences;
     stdevNum += r.rhythm.stdev * r.sentences;
     meanSentenceNum += r.rhythm.mean * r.sentences;
@@ -652,8 +1142,48 @@ export function rollupVaultVoice(entries: { noteId: string; title: string; updat
   const repeats: Repeat[] = [...repeatMap.values()]
     .map((r) => ({ kind: r.kind, text: r.text, count: r.count, block_id: r.block_id, excerpt: r.excerpt }))
     .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
-  const kinds: KindCount[] = [...kindCounts.entries()].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
+  const kinds: KindCount[] = [...kindCounts.entries()].map(([kind, v]) => ({ kind, count: v.count, words: v.words })).sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
   const quotedShare = words ? quoted / words : 0;
+  const length_bins: LengthBin[] = LENGTH_BINS.map(([label, lo, hi], i) => ({ label, lo, hi, count: binTotals[i] }));
+  const openingsTop: Opening[] = [...openingTotals.entries()]
+    .map(([text, v]) => ({ text, count: v.count, block_id: v.block_id ?? null, excerpt: v.excerpt }))
+    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
+    .slice(0, 3);
+  const openings: Openings = {
+    total: openingTotal,
+    repeated: openingRepeated,
+    repeated_share: openingTotal ? openingRepeated / openingTotal : 0,
+    top: openingsTop,
+  };
+  const freqOf = (m: Map<string, number>): WordFreq[] =>
+    [...m.entries()].map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
+  const hedging: HedgingRead = {
+    hedges: hedgesTotal,
+    hedge_sentences: hedgeSentencesTotal,
+    hedge_share: hedgeSentencesTotal / Math.max(1, sentences),
+    question_sentences: questionSentencesTotal,
+    assertive_sentences: assertiveSentencesTotal,
+    assertive_share: assertiveSentencesTotal / Math.max(1, sentences),
+    top_hedges: freqOf(hedgeWords).slice(0, 4),
+    intensifiers: intensifiersTotal,
+    top_intensifiers: freqOf(intensWords).slice(0, 4),
+  };
+  const connectiveUsed: ConnectiveUse[] = [...connectiveTotals.entries()]
+    .map(([text, v]) => ({ text, relation: v.relation, count: v.count }))
+    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+  const connectives: ConnectivesRead = {
+    total: connectiveUsed.reduce((a, c) => a + c.count, 0),
+    kinds: connectiveUsed.length,
+    used: connectiveUsed,
+  };
+  const structures: KindCount[] = [...structureCounts.entries()]
+    .map(([kind, count]) => ({ kind, count, words: 0 }))
+    .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
+  const density: Density = {
+    notes: list.length,
+    avg_words_per_note: list.length ? words / list.length : 0,
+    sentences_per_100_words: words ? (sentences / words) * 100 : 0,
+  };
   const grammar: GrammarMix = {
     passive_sentences: passive,
     passive_share: passive / Math.max(1, sentences),
@@ -669,9 +1199,9 @@ export function rollupVaultVoice(entries: { noteId: string; title: string; updat
   if (meanStdev >= 4.5) {
     works.push({ title: "The rhythm varies", detail: `Sentences average ${Math.round(meanSentenceNum / divisor)} words but swing around it — the pace changes as you think.`, excerpt: "" });
   }
-  const claims = kindCounts.get("claim") ?? 0;
-  const questions = kindCounts.get("question") ?? 0;
-  const evidence = kindCounts.get("evidence") ?? 0;
+  const claims = kindCounts.get("claim")?.count ?? 0;
+  const questions = kindCounts.get("question")?.count ?? 0;
+  const evidence = kindCounts.get("evidence")?.count ?? 0;
   if (claims || questions || evidence) {
     const forms: [string, number][] = [
       ["claims", claims],
@@ -721,6 +1251,12 @@ export function rollupVaultVoice(entries: { noteId: string; title: string; updat
     profile,
     punctuation: punct,
     grammar,
+    length_bins,
+    openings,
+    hedging,
+    connectives,
+    structures,
+    density,
     repeats,
     thoughts: { kinds, quoted_words: quoted, quoted_share: quotedShare, voice_share: Math.max(0, 1 - quotedShare) },
     works,

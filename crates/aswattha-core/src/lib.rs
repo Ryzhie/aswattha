@@ -134,7 +134,8 @@ pub use semantic::{install_model, model_dir, model_present, SemanticEngine, Sema
 pub use vault::{Vault, VaultOptions};
 pub use voice::{
     analyze_voice_blocks, analyze_voice_text, mtld, mtld_bidirectional, BandBucket,
-    FrequencyProfile, GrammarMix, KindCount, LexicalDiversity, PunctuationMix, Readout, Repeat,
-    SentenceRhythm, Specificity, ThoughtMix, VaultVoice, Verdict, VoiceBlock, VoiceReport,
-    VoiceStreamSummary,
+    ConnectivesRead, Density, FrequencyProfile, GrammarMix, HeatBar, HedgingRead, KindCount,
+    LengthBin, LexicalDiversity, LongestSentence, NextStep, Opening, Openings, PunctuationMix,
+    Readout, RepetitionMap, Repeat, SentenceRhythm, ShapeMatch, Specificity, StructureRead,
+    ThoughtMix, VaultVoice, Verdict, VoiceBlock, VoiceReport, VoiceStreamSummary, WordFreq,
 };

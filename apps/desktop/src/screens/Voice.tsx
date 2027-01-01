@@ -10,10 +10,43 @@ import { fmtReadingTime } from "../lib/voice";
 import { Button, EmptyState, PageHead, Skeleton } from "../ui";
 import { errorText, fmtNum, useLoader } from "../library/ui";
 import { useApp } from "../state/store";
-import { ProfileBlock, ReadoutList, ThoughtMixBlock, VerdictChip } from "../voice/VoiceBits";
-import { RhythmSparkline } from "../voice/VoiceCharts";
+import {
+  ConnectivesBlock,
+  HedgingBlock,
+  ProfileBlock,
+  ReadoutList,
+  ThoughtMixBlock,
+  VerdictChip,
+  shapeLabel,
+} from "../voice/VoiceBits";
+import { LengthHistogram, RhythmSparkline } from "../voice/VoiceCharts";
 
 const SPARK_MAX = 40;
+
+function OpeningSummary({ openings }: { openings: VaultVoice["openings"] }) {
+  const pct = Math.round(openings.repeated_share * 100);
+  return (
+    <div>
+      {openings.top.length > 0 ? (
+        <ul className="vp-openings">
+          {openings.top.map((o) => (
+            <li key={o.text} className="vp-opening">
+              <span className="vp-opening-word">{o.text}</span>
+              <span className="vp-opening-count">×{o.count}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="vp-empty">No repeated openings across the vault.</p>
+      )}
+      <div className="vp-fineprint">
+        <span>
+          Shared openings <b>{openings.repeated} of {openings.total}</b> sentences ({pct}%)
+        </span>
+      </div>
+    </div>
+  );
+}
 
 function jumpToBlockInNote(noteId: string, blockId: string, open: (id: string) => void) {
   open(noteId);
@@ -159,6 +192,52 @@ export function Voice({ active }: { active: boolean }) {
                   ))}
                 </div>
               )}
+            </section>
+
+            <section className="vp-card">
+              <h3>Rhythm across the vault</h3>
+              <LengthHistogram bins={data.length_bins} />
+              <div className="vp-fineprint">
+                <span>
+                  Average sentence <b>{data.mean_sentence.toFixed(1)} words</b>
+                </span>
+                <span>
+                  Swings <b>±{data.mean_stdev.toFixed(1)}</b>
+                </span>
+                <span>
+                  <b>{data.density.sentences_per_100_words.toFixed(1)}</b> sentences per 100 words
+                </span>
+                <span>
+                  <b>{data.density.avg_words_per_note.toFixed(0)}</b> words per stream
+                </span>
+              </div>
+            </section>
+
+            <section className="vp-card">
+              <h3>Hedging, assertion &amp; connectives</h3>
+              <HedgingBlock hedging={data.hedging} />
+              <div className="vp-subhead">Connectives you reach for</div>
+              <ConnectivesBlock connectives={data.connectives} />
+            </section>
+
+            <section className="vp-card">
+              <h3>Openings &amp; structure</h3>
+              <OpeningSummary openings={data.openings} />
+              <div className="vp-subhead">How your streams are shaped</div>
+              <div className="vp-kind-list">
+                {data.structures
+                  .filter((s) => s.kind !== "plain")
+                  .slice(0, 6)
+                  .map((s) => (
+                    <span key={s.kind} className="vp-kind">
+                      <i style={{ background: "var(--accent)" }} />
+                      <b>{s.count}</b> {shapeLabel(s.kind).toLowerCase()}
+                    </span>
+                  ))}
+                {data.structures.every((s) => s.kind === "plain") && (
+                  <span className="vp-empty">No strong argument shape yet — plain thinking.</span>
+                )}
+              </div>
             </section>
 
             <section className="vp-card">

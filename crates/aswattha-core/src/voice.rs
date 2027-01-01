@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::flow;
 use crate::frequency::rank_of;
 use crate::parser::{analyze_text, Pos};
 use crate::tree::BlockTreeNode;
@@ -66,6 +67,35 @@ const FILLERS: &[&str] = &[
     "stuff",
     "maybe",
     "perhaps",
+];
+
+/// Words that soften a claim.
+const HEDGES: &[&str] = &[
+    "might", "may", "maybe", "perhaps", "possibly", "probably", "arguably", "likely",
+    "roughly", "somewhat", "partly", "usually", "often", "seems", "seem", "seemed",
+    "appears", "appear", "appeared", "tends", "tend",
+];
+
+/// Multi-word hedges matched on the sentence text.
+const HEDGE_PHRASES: &[&str] = &["kind of", "sort of", "i think", "i guess"];
+
+/// Words that turn the volume up instead of saying more.
+const INTENSIFIERS: &[&str] = &[
+    "very", "really", "extremely", "utterly", "totally", "absolutely", "completely",
+    "incredibly", "truly", "definitely", "obviously", "literally", "actually", "just",
+    "simply", "quite",
+];
+
+/// The sentence-length histogram bins.
+pub const LENGTH_BINS: [(&str, u32, u32); 8] = [
+    ("1–5", 0, 5),
+    ("6–10", 6, 10),
+    ("11–15", 11, 15),
+    ("16–20", 16, 20),
+    ("21–25", 21, 25),
+    ("26–30", 26, 30),
+    ("31–40", 31, 40),
+    ("41+", 41, 999),
 ];
 
 const BE_VERBS: &[&str] = &["is", "are", "was", "were", "be", "been", "being", "am"];
@@ -235,6 +265,8 @@ pub struct Specificity {
 pub struct KindCount {
     pub kind: String,
     pub count: u32,
+    #[serde(default)]
+    pub words: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -243,6 +275,121 @@ pub struct ThoughtMix {
     pub quoted_words: u32,
     pub quoted_share: f32,
     pub voice_share: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LengthBin {
+    pub label: String,
+    pub lo: u32,
+    pub hi: u32,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LongestSentence {
+    pub words: u32,
+    #[serde(default)]
+    pub block_id: Option<String>,
+    #[serde(default)]
+    pub excerpt: String,
+    #[serde(default)]
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Opening {
+    pub text: String,
+    pub count: u32,
+    #[serde(default)]
+    pub block_id: Option<String>,
+    #[serde(default)]
+    pub excerpt: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Openings {
+    pub total: u32,
+    pub repeated: u32,
+    pub repeated_share: f32,
+    pub top: Vec<Opening>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeatPhrase {
+    pub text: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeatBar {
+    pub block_id: String,
+    pub index: u32,
+    pub excerpt: String,
+    pub hits: u32,
+    pub phrases: Vec<HeatPhrase>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RepetitionMap {
+    pub bars: Vec<HeatBar>,
+    pub max_hits: u32,
+    #[serde(default)]
+    pub hottest: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WordFreq {
+    pub word: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HedgingRead {
+    pub hedges: u32,
+    pub hedge_sentences: u32,
+    pub hedge_share: f32,
+    pub question_sentences: u32,
+    pub assertive_sentences: u32,
+    pub assertive_share: f32,
+    pub top_hedges: Vec<WordFreq>,
+    pub intensifiers: u32,
+    pub top_intensifiers: Vec<WordFreq>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConnectivesRead {
+    pub total: u32,
+    pub kinds: u32,
+    pub used: Vec<flow::ConnectiveUse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShapeMatch {
+    pub kind: String,
+    pub confidence: f32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StructureRead {
+    pub dominant: String,
+    pub confidence: f32,
+    pub shapes: Vec<ShapeMatch>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Density {
+    pub notes: u32,
+    pub avg_words_per_note: f32,
+    pub sentences_per_100_words: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NextStep {
+    pub text: String,
+    #[serde(default)]
+    pub block_id: Option<String>,
+    #[serde(default)]
+    pub excerpt: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -266,6 +413,24 @@ pub struct VoiceReport {
     pub lexical: LexicalDiversity,
     pub sentence_lengths: Vec<u32>,
     pub rhythm: SentenceRhythm,
+    #[serde(default)]
+    pub length_bins: Vec<LengthBin>,
+    #[serde(default)]
+    pub longest_sentence: Option<LongestSentence>,
+    #[serde(default)]
+    pub openings: Openings,
+    #[serde(default)]
+    pub repetition_map: RepetitionMap,
+    #[serde(default)]
+    pub hedging: HedgingRead,
+    #[serde(default)]
+    pub connectives: ConnectivesRead,
+    #[serde(default)]
+    pub structure: StructureRead,
+    #[serde(default)]
+    pub density: Density,
+    #[serde(default)]
+    pub next_step: Option<NextStep>,
     pub repeats: Vec<Repeat>,
     pub grammar: GrammarMix,
     pub punctuation: PunctuationMix,
@@ -305,6 +470,18 @@ pub struct VaultVoice {
     pub profile: FrequencyProfile,
     pub punctuation: PunctuationMix,
     pub grammar: GrammarMix,
+    #[serde(default)]
+    pub length_bins: Vec<LengthBin>,
+    #[serde(default)]
+    pub openings: Openings,
+    #[serde(default)]
+    pub hedging: HedgingRead,
+    #[serde(default)]
+    pub connectives: ConnectivesRead,
+    #[serde(default)]
+    pub structures: Vec<KindCount>,
+    #[serde(default)]
+    pub density: Density,
     pub repeats: Vec<Repeat>,
     pub thoughts: ThoughtMix,
     pub works: Vec<Readout>,
@@ -337,6 +514,8 @@ struct SentenceRec {
     text: String,
     passive: bool,
     imperative: bool,
+    hedged: bool,
+    question: bool,
 }
 
 fn word_bucket(word: &str) -> usize {
@@ -509,6 +688,74 @@ fn excerpt(text: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
+/// Lowercased, whitespace-collapsed text for phrase counting.
+fn normalise_text(text: &str) -> String {
+    let s = text
+        .replace(['’', '‘'], "'")
+        .replace(['“', '”'], "\"");
+    let mut out = String::with_capacity(s.len());
+    let mut last_space = false;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            if !last_space && !out.is_empty() {
+                out.push(' ');
+            }
+            last_space = true;
+        } else {
+            out.push(c.to_ascii_lowercase());
+            last_space = false;
+        }
+    }
+    out.trim().to_string()
+}
+
+/// Does `phrase` appear in `text` (already normalised) on word boundaries?
+fn count_occurrences(text: &str, phrase: &str) -> u32 {
+    if phrase.is_empty() || text.is_empty() {
+        return 0;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let needle: Vec<char> = phrase.chars().collect();
+    let mut count = 0u32;
+    let mut i = 0usize;
+    while i + needle.len() <= chars.len() {
+        if chars[i..i + needle.len()] == needle[..] {
+            let before_ok = i == 0 || !chars[i - 1].is_alphanumeric();
+            let after = i + needle.len();
+            let after_ok = after >= chars.len() || !chars[after].is_alphanumeric();
+            if before_ok && after_ok {
+                count += 1;
+                i += needle.len();
+                continue;
+            }
+        }
+        i += 1;
+    }
+    count
+}
+
+fn contains_phrase(text: &str, phrase: &str) -> bool {
+    count_occurrences(text, phrase) > 0
+}
+
+/// A full sentence quoted in the readout, capped so a runaway sentence can't
+/// take over the surface.
+fn quote_text(text: &str) -> String {
+    let clean: String = text
+        .chars()
+        .map(|c| match c {
+            '*' | '=' | '_' | '~' | '`' | '#' => ' ',
+            other => other,
+        })
+        .collect();
+    let flat = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= 240 {
+        return flat;
+    }
+    let cut: String = flat.chars().take(237).collect();
+    format!("{}…", cut.trim_end())
+}
+
 fn looks_passive(sentence_words: &[String]) -> bool {
     for (i, w) in sentence_words.iter().enumerate() {
         if BE_VERBS.contains(&w.as_str()) {
@@ -629,7 +876,7 @@ fn profile_from_counts(counts: [u32; 5]) -> FrequencyProfile {
 pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport {
     let mut tokens: Vec<TokRec> = Vec::new();
     let mut sentences: Vec<SentenceRec> = Vec::new();
-    let mut kind_counts: HashMap<String, u32> = HashMap::new();
+    let mut kind_counts: HashMap<String, (u32, u32)> = HashMap::new();
     let mut punctuation = PunctuationMix::default();
     let mut quoted = 0u32;
     let mut words_for_mtld: Vec<String> = Vec::new();
@@ -643,7 +890,6 @@ pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport
         } else {
             b.kind.trim().to_ascii_lowercase()
         };
-        *kind_counts.entry(kind_key).or_insert(0) += 1;
 
         let p = punctuation_of(&b.text);
         punctuation.dashes += p.dashes;
@@ -656,6 +902,9 @@ pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport
         quoted += quoted_words(&b.text);
 
         let analysis = analyze_text(&b.text);
+        let entry = kind_counts.entry(kind_key).or_insert((0, 0));
+        entry.0 += 1;
+        entry.1 += analysis.tokens.len() as u32;
         for s in &analysis.sentences {
             let mut words: Vec<String> = Vec::new();
             let mut words_any = 0u32;
@@ -665,6 +914,13 @@ pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport
                     words.push(t.norm.clone());
                 }
             }
+            let lower = s.text.to_lowercase().replace(['’', '‘'], "'");
+            let hedged = words
+                .iter()
+                .any(|w| HEDGES.contains(&w.as_str()))
+                || HEDGE_PHRASES
+                    .iter()
+                    .any(|p| contains_phrase(&lower, p));
             sentences.push(SentenceRec {
                 block: bi,
                 sentence: s.index,
@@ -672,6 +928,8 @@ pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport
                 text: s.text.clone(),
                 passive: looks_passive(&words),
                 imperative: looks_imperative(&words),
+                hedged,
+                question: s.text.trim_end().ends_with('?'),
             });
         }
         for t in &analysis.tokens {
@@ -906,7 +1164,7 @@ pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport
     // ----- thoughts mix -----
     let mut kinds: Vec<KindCount> = kind_counts
         .into_iter()
-        .map(|(kind, count)| KindCount { kind, count })
+        .map(|(kind, (count, words))| KindCount { kind, count, words })
         .collect();
     kinds.sort_by(|a, b| b.count.cmp(&a.count).then(a.kind.cmp(&b.kind)));
     let quoted_share = if words_total > 0 {
@@ -920,6 +1178,339 @@ pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport
         quoted_share,
         voice_share: (1.0 - quoted_share).max(0.0),
     };
+
+    // ----- rhythm distribution + the longest sentence -----
+    let length_bins: Vec<LengthBin> = LENGTH_BINS
+        .iter()
+        .map(|(label, lo, hi)| LengthBin {
+            label: label.to_string(),
+            lo: *lo,
+            hi: *hi,
+            count: lengths.iter().filter(|l| **l >= *lo && **l <= *hi).count() as u32,
+        })
+        .collect();
+    let mut longest_idx: Option<usize> = None;
+    for (i, s) in sentences.iter().enumerate() {
+        match longest_idx {
+            Some(cur) if sentences[cur].words >= s.words => {}
+            _ => longest_idx = Some(i),
+        }
+    }
+    let longest_sentence = longest_idx.map(|i| {
+        let s = &sentences[i];
+        LongestSentence {
+            words: s.words,
+            block_id: block_id(s.block),
+            excerpt: excerpt(&s.text),
+            text: quote_text(&s.text),
+        }
+    });
+
+    // ----- openings: how sentences begin -----
+    let sentence_words = |s: &SentenceRec| -> Vec<&str> {
+        tokens
+            .iter()
+            .filter(|t| t.block == s.block && t.sentence == s.sentence && t.pos != Pos::Number)
+            .map(|t| t.norm.as_str())
+            .collect()
+    };
+    let mut first_counts: HashMap<String, (u32, usize)> = HashMap::new();
+    let mut pair_counts: HashMap<String, (u32, usize)> = HashMap::new();
+    for s in &sentences {
+        let ws = sentence_words(s);
+        if let Some(first) = ws.first() {
+            first_counts
+                .entry((*first).to_string())
+                .and_modify(|(c, _)| *c += 1)
+                .or_insert((1, s.block));
+            if ws.len() >= 2 {
+                pair_counts
+                    .entry(format!("{} {}", ws[0], ws[1]))
+                    .and_modify(|(c, _)| *c += 1)
+                    .or_insert((1, s.block));
+            }
+        }
+    }
+    let opening_total = sentences
+        .iter()
+        .filter(|s| !sentence_words(s).is_empty())
+        .count() as u32;
+    let repeated: u32 = first_counts
+        .values()
+        .filter(|(c, _)| *c >= 2)
+        .map(|(c, _)| *c)
+        .sum();
+    let mut opening_candidates: Vec<(String, u32, usize, bool)> = Vec::new();
+    for (pair, (c, bi)) in &pair_counts {
+        if *c >= 3 {
+            opening_candidates.push((pair.clone(), *c, *bi, true));
+        }
+    }
+    for (word, (c, bi)) in &first_counts {
+        if *c >= 2 {
+            opening_candidates.push((word.clone(), *c, *bi, false));
+        }
+    }
+    opening_candidates.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then(b.3.cmp(&a.3))
+            .then(a.0.cmp(&b.0))
+    });
+    let mut openings_top: Vec<Opening> = Vec::new();
+    for (text, count, bi, is_pair) in opening_candidates {
+        if openings_top.len() >= 3 {
+            break;
+        }
+        if !is_pair {
+            // skip a single word already covered by a listed pair that starts with it
+            let covered = openings_top
+                .iter()
+                .any(|o| o.text.split(' ').next() == Some(text.as_str()) && o.text.contains(' '));
+            if covered {
+                continue;
+            }
+        }
+        openings_top.push(Opening {
+            text,
+            count,
+            block_id: block_id(bi),
+            excerpt: block_excerpt(bi),
+        });
+    }
+    let openings = Openings {
+        total: opening_total,
+        repeated: repeated.min(opening_total),
+        repeated_share: if opening_total > 0 {
+            repeated.min(opening_total) as f32 / opening_total as f32
+        } else {
+            0.0
+        },
+        top: openings_top,
+    };
+
+    // ----- repetition map: where repeats cluster, paragraph by paragraph -----
+    let mut bars: Vec<HeatBar> = Vec::new();
+    for (bi, b) in blocks.iter().enumerate() {
+        if b.text.trim().is_empty() {
+            continue;
+        }
+        let lower = normalise_text(&b.text);
+        let mut hits = 0u32;
+        let mut here: Vec<HeatPhrase> = Vec::new();
+        for r in &repeats {
+            let c = count_occurrences(&lower, &r.text);
+            if c > 0 {
+                hits += c;
+                here.push(HeatPhrase {
+                    text: r.text.clone(),
+                    count: c,
+                });
+            }
+        }
+        here.sort_by(|a, b2| b2.count.cmp(&a.count).then(a.text.cmp(&b2.text)));
+        here.truncate(3);
+        bars.push(HeatBar {
+            block_id: b.id.clone(),
+            index: bars.len() as u32,
+            excerpt: block_excerpt(bi),
+            hits,
+            phrases: here,
+        });
+    }
+    let max_hits = bars.iter().map(|b| b.hits).max().unwrap_or(0);
+    let hottest = if max_hits > 0 {
+        bars.iter().position(|b| b.hits == max_hits).map(|i| i as u32)
+    } else {
+        None
+    };
+    let repetition_map = RepetitionMap {
+        bars,
+        max_hits,
+        hottest,
+    };
+
+    // ----- hedging vs assertion, intensifiers -----
+    let mut hedge_words: HashMap<String, u32> = HashMap::new();
+    let mut intens_words: HashMap<String, u32> = HashMap::new();
+    for t in &tokens {
+        let w = t.norm.as_str();
+        if HEDGES.contains(&w) {
+            *hedge_words.entry(w.to_string()).or_insert(0) += 1;
+        }
+        if INTENSIFIERS.contains(&w) {
+            *intens_words.entry(w.to_string()).or_insert(0) += 1;
+        }
+    }
+    for b in blocks.iter().filter(|b| !b.text.trim().is_empty()) {
+        let lower = normalise_text(&b.text);
+        for ph in HEDGE_PHRASES {
+            let c = count_occurrences(&lower, ph);
+            if c > 0 {
+                *hedge_words.entry((*ph).to_string()).or_insert(0) += c;
+            }
+        }
+    }
+    let to_freq = |m: HashMap<String, u32>| -> Vec<WordFreq> {
+        let mut v: Vec<WordFreq> = m
+            .into_iter()
+            .map(|(word, count)| WordFreq { word, count })
+            .collect();
+        v.sort_by(|a, b| b.count.cmp(&a.count).then(a.word.cmp(&b.word)));
+        v
+    };
+    let hedges_total: u32 = hedge_words.values().sum();
+    let mut top_hedges = to_freq(hedge_words);
+    top_hedges.truncate(4);
+    let intensifiers_total: u32 = intens_words.values().sum();
+    let mut top_intensifiers = to_freq(intens_words);
+    top_intensifiers.truncate(4);
+    let hedge_sentences = sentences.iter().filter(|s| s.hedged).count() as u32;
+    let question_sentences = sentences.iter().filter(|s| s.question).count() as u32;
+    let assertive_sentences = (n as u32).saturating_sub(hedge_sentences + question_sentences);
+    let hedging = HedgingRead {
+        hedges: hedges_total,
+        hedge_sentences,
+        hedge_share: hedge_sentences as f32 / n.max(1) as f32,
+        question_sentences,
+        assertive_sentences,
+        assertive_share: assertive_sentences as f32 / n.max(1) as f32,
+        top_hedges,
+        intensifiers: intensifiers_total,
+        top_intensifiers,
+    };
+
+    // ----- connectives + structure, read by the discourse engine -----
+    let stream_text: String = blocks
+        .iter()
+        .filter(|b| !b.text.trim().is_empty())
+        .map(|b| b.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let used_connectives = flow::connectives_used(&stream_text);
+    let connectives = ConnectivesRead {
+        total: used_connectives.iter().map(|c| c.count).sum(),
+        kinds: used_connectives.len() as u32,
+        used: used_connectives,
+    };
+    let discourse = flow::analyse(&stream_text);
+    let structure = StructureRead {
+        dominant: discourse.skeleton.structure.as_str().to_string(),
+        confidence: discourse.skeleton.confidence,
+        shapes: discourse
+            .structures
+            .iter()
+            .filter(|m| m.kind != flow::StructureKind::Plain && m.confidence > 0.0)
+            .take(3)
+            .map(|m| ShapeMatch {
+                kind: m.kind.as_str().to_string(),
+                confidence: m.confidence,
+            })
+            .collect(),
+    };
+
+    // ----- claim density -----
+    let note_count = blocks.iter().filter(|b| !b.text.trim().is_empty()).count() as u32;
+    let density = Density {
+        notes: note_count,
+        avg_words_per_note: if note_count > 0 {
+            words_total as f32 / note_count as f32
+        } else {
+            0.0
+        },
+        sentences_per_100_words: if words_total > 0 {
+            n as f32 / words_total as f32 * 100.0
+        } else {
+            0.0
+        },
+    };
+
+    // ----- what to try next: one line, from this stream's own numbers -----
+    let mut next_step: Option<NextStep> = None;
+    if let Some(op) = openings.top.first() {
+        if op.count >= 3 {
+            next_step = Some(NextStep {
+                text: format!(
+                    "“{}” opens {} sentences — try a different start on one.",
+                    op.text, op.count
+                ),
+                block_id: op.block_id.clone(),
+                excerpt: op.excerpt.clone(),
+            });
+        }
+    }
+    if next_step.is_none() && rhythm.longest >= 28 && sentences.len() >= 2 {
+        let mut lens = lengths.clone();
+        lens.sort_by(|a, b| b.cmp(a));
+        let take = lens.len().min(3);
+        let top_lens = &lens[..take];
+        let listed = match take {
+            1 => format!("{}", top_lens[0]),
+            2 => format!("{} and {}", top_lens[0], top_lens[1]),
+            _ => format!("{}, {} and {}", top_lens[0], top_lens[1], top_lens[2]),
+        };
+        let lead = match take {
+            1 => "Your longest sentence runs",
+            2 => "Your two longest sentences run",
+            _ => "Your three longest sentences run",
+        };
+        let tail = if take == 1 {
+            "try splitting it."
+        } else {
+            "try splitting the longest."
+        };
+        next_step = Some(NextStep {
+            text: format!("{lead} {listed} words — {tail}"),
+            block_id: longest_sentence.as_ref().and_then(|l| l.block_id.clone()),
+            excerpt: longest_sentence
+                .as_ref()
+                .map(|l| l.excerpt.clone())
+                .unwrap_or_default(),
+        });
+    }
+    if next_step.is_none() {
+        if let Some(hi) = hottest {
+            if let Some(bar) = repetition_map.bars.get(hi as usize) {
+                if bar.hits >= 4 {
+                    if let Some(ph) = bar.phrases.first() {
+                        next_step = Some(NextStep {
+                            text: format!(
+                                "“{}” lands {} times in one paragraph — try trimming it there.",
+                                ph.text, ph.count
+                            ),
+                            block_id: Some(bar.block_id.clone()),
+                            excerpt: bar.excerpt.clone(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    if next_step.is_none() && hedge_sentences >= 3 && hedging.hedge_share >= 0.4 {
+        let which = hedging
+            .top_hedges
+            .first()
+            .map(|h| format!(" (mostly “{}”)", h.word))
+            .unwrap_or_default();
+        let bi = sentences.iter().find(|s| s.hedged).map(|s| s.block);
+        next_step = Some(NextStep {
+            text: format!(
+                "{} of {} sentences hedge{} — try asserting one outright.",
+                hedge_sentences,
+                n,
+                which
+            ),
+            block_id: bi.and_then(block_id),
+            excerpt: bi.map(block_excerpt).unwrap_or_default(),
+        });
+    }
+    if next_step.is_none() && profile.verdict == Verdict::Flat && words_total >= 40 {
+        let bi = blocks.iter().position(|b| !b.text.trim().is_empty());
+        next_step = Some(NextStep {
+            text: "Words stay in the common middle — try naming one concrete thing.".into(),
+            block_id: bi.and_then(block_id),
+            excerpt: bi.map(block_excerpt).unwrap_or_default(),
+        });
+    }
 
     // ----- reading time (about 220 words a minute) -----
     let reading_seconds = ((words_total as f32 / 220.0) * 60.0).round() as u32;
@@ -1143,6 +1734,15 @@ pub fn analyze_voice_blocks(note_id: &str, blocks: &[VoiceBlock]) -> VoiceReport
         lexical,
         sentence_lengths: lengths,
         rhythm,
+        length_bins,
+        longest_sentence,
+        openings,
+        repetition_map,
+        hedging,
+        connectives,
+        structure,
+        density,
+        next_step,
         repeats,
         grammar,
         punctuation,
@@ -1182,6 +1782,7 @@ fn flatten_tree(nodes: &[BlockTreeNode], out: &mut Vec<VoiceBlock>) {
 
 fn fingerprint(blocks: &[VoiceBlock]) -> String {
     let mut h = std::collections::hash_map::DefaultHasher::new();
+    "w76".hash(&mut h);
     for b in blocks {
         b.id.hash(&mut h);
         b.kind.hash(&mut h);
@@ -1230,7 +1831,7 @@ impl Vault {
         let mut passive_total: u32 = 0;
         let mut imperative_total: u32 = 0;
         let mut punctuation = PunctuationMix::default();
-        let mut kind_counts: HashMap<String, u32> = HashMap::new();
+        let mut kind_counts: HashMap<String, (u32, u32)> = HashMap::new();
         let mut quoted_total: u32 = 0;
         // (kind, text) -> the vault-wide repeat and where it first appeared
         let mut repeat_counts: HashMap<(String, String), RepeatAcc> = HashMap::new();
@@ -1238,6 +1839,19 @@ impl Vault {
         let mut stdev_num = 0.0f32;
         let mut mean_sentence_num = 0.0f32;
         let mut sentences_for_means = 0.0f32;
+        let mut bin_totals = [0u32; 8];
+        let mut opening_totals: HashMap<String, (u32, String, Option<String>, String)> = HashMap::new();
+        let mut opening_total = 0u32;
+        let mut opening_repeated = 0u32;
+        let mut hedges_total = 0u32;
+        let mut hedge_sentences_total = 0u32;
+        let mut question_sentences_total = 0u32;
+        let mut assertive_sentences_total = 0u32;
+        let mut intensifiers_total = 0u32;
+        let mut hedge_words: HashMap<String, u32> = HashMap::new();
+        let mut intens_words: HashMap<String, u32> = HashMap::new();
+        let mut connective_totals: HashMap<String, (u32, String)> = HashMap::new();
+        let mut structure_counts: HashMap<String, u32> = HashMap::new();
 
         for n in &notes {
             let report = match self.voice_note(&n.id) {
@@ -1263,7 +1877,9 @@ impl Vault {
             punctuation.parentheses += report.punctuation.parentheses;
             quoted_total += report.thoughts.quoted_words;
             for k in &report.thoughts.kinds {
-                *kind_counts.entry(k.kind.clone()).or_insert(0) += k.count;
+                let e = kind_counts.entry(k.kind.clone()).or_insert((0, 0));
+                e.0 += k.count;
+                e.1 += k.words;
             }
             for r in &report.repeats {
                 let key = (r.kind.clone(), r.text.clone());
@@ -1277,6 +1893,46 @@ impl Vault {
                         excerpt: r.excerpt.clone(),
                     });
             }
+            for (i, b) in report.length_bins.iter().enumerate() {
+                if i < bin_totals.len() {
+                    bin_totals[i] += b.count;
+                }
+            }
+            opening_total += report.openings.total;
+            opening_repeated += report.openings.repeated;
+            for o in &report.openings.top {
+                opening_totals
+                    .entry(o.text.clone())
+                    .and_modify(|(c, _, _, _)| *c += o.count)
+                    .or_insert_with(|| {
+                        (
+                            o.count,
+                            n.id.clone(),
+                            o.block_id.clone(),
+                            o.excerpt.clone(),
+                        )
+                    });
+            }
+            hedges_total += report.hedging.hedges;
+            hedge_sentences_total += report.hedging.hedge_sentences;
+            question_sentences_total += report.hedging.question_sentences;
+            assertive_sentences_total += report.hedging.assertive_sentences;
+            intensifiers_total += report.hedging.intensifiers;
+            for w in &report.hedging.top_hedges {
+                *hedge_words.entry(w.word.clone()).or_insert(0) += w.count;
+            }
+            for w in &report.hedging.top_intensifiers {
+                *intens_words.entry(w.word.clone()).or_insert(0) += w.count;
+            }
+            for c in &report.connectives.used {
+                connective_totals
+                    .entry(c.text.clone())
+                    .and_modify(|(n, _)| *n += c.count)
+                    .or_insert_with(|| (c.count, c.relation.clone()));
+            }
+            *structure_counts
+                .entry(report.structure.dominant.clone())
+                .or_insert(0) += 1;
             let weight = report.sentences as f32;
             if weight > 0.0 {
                 mtld_num += report.lexical.mtld * weight;
@@ -1331,7 +1987,7 @@ impl Vault {
         };
         let mut thoughts_kinds: Vec<KindCount> = kind_counts
             .into_iter()
-            .map(|(kind, count)| KindCount { kind, count })
+            .map(|(kind, (count, words))| KindCount { kind, count, words })
             .collect();
         thoughts_kinds.sort_by(|a, b| b.count.cmp(&a.count).then(a.kind.cmp(&b.kind)));
         let quoted_share = if words_total > 0 {
@@ -1467,6 +2123,106 @@ impl Vault {
             profile,
             punctuation,
             grammar,
+            length_bins: LENGTH_BINS
+                .iter()
+                .enumerate()
+                .map(|(i, (label, lo, hi))| LengthBin {
+                    label: label.to_string(),
+                    lo: *lo,
+                    hi: *hi,
+                    count: bin_totals[i],
+                })
+                .collect(),
+            openings: {
+                let mut top: Vec<Opening> = opening_totals
+                    .into_iter()
+                    .map(|(text, (count, _note, block_id, excerpt))| Opening {
+                        text,
+                        count,
+                        block_id,
+                        excerpt,
+                    })
+                    .collect();
+                top.sort_by(|a, b| b.count.cmp(&a.count).then(a.text.cmp(&b.text)));
+                top.truncate(3);
+                Openings {
+                    total: opening_total,
+                    repeated: opening_repeated,
+                    repeated_share: if opening_total > 0 {
+                        opening_repeated as f32 / opening_total as f32
+                    } else {
+                        0.0
+                    },
+                    top,
+                }
+            },
+            hedging: {
+                let mut th: Vec<WordFreq> = hedge_words
+                    .into_iter()
+                    .map(|(word, count)| WordFreq { word, count })
+                    .collect();
+                th.sort_by(|a, b| b.count.cmp(&a.count).then(a.word.cmp(&b.word)));
+                th.truncate(4);
+                let mut ti: Vec<WordFreq> = intens_words
+                    .into_iter()
+                    .map(|(word, count)| WordFreq { word, count })
+                    .collect();
+                ti.sort_by(|a, b| b.count.cmp(&a.count).then(a.word.cmp(&b.word)));
+                ti.truncate(4);
+                let sden = sentences_total.max(1) as f32;
+                HedgingRead {
+                    hedges: hedges_total,
+                    hedge_sentences: hedge_sentences_total,
+                    hedge_share: hedge_sentences_total as f32 / sden,
+                    question_sentences: question_sentences_total,
+                    assertive_sentences: assertive_sentences_total,
+                    assertive_share: assertive_sentences_total as f32 / sden,
+                    top_hedges: th,
+                    intensifiers: intensifiers_total,
+                    top_intensifiers: ti,
+                }
+            },
+            connectives: {
+                let mut used: Vec<flow::ConnectiveUse> = connective_totals
+                    .into_iter()
+                    .map(|(text, (count, relation))| flow::ConnectiveUse {
+                        text,
+                        relation,
+                        count,
+                    })
+                    .collect();
+                used.sort_by(|a, b| b.count.cmp(&a.count).then(a.text.cmp(&b.text)));
+                ConnectivesRead {
+                    total: used.iter().map(|c| c.count).sum(),
+                    kinds: used.len() as u32,
+                    used,
+                }
+            },
+            structures: {
+                let mut v: Vec<KindCount> = structure_counts
+                    .into_iter()
+                    .map(|(kind, count)| KindCount {
+                        kind,
+                        count,
+                        words: 0,
+                    })
+                    .collect();
+                v.sort_by(|a, b| b.count.cmp(&a.count).then(a.kind.cmp(&b.kind)));
+                v
+            },
+            density: Density {
+                notes: list.len() as u32,
+                avg_words_per_note: if list.is_empty() {
+                    0.0
+                } else {
+                    words_total as f32 / list.len() as f32
+                },
+                sentences_per_100_words: if words_total > 0 {
+                    sentences_total as f32 / words_total as f32 * 100.0
+                } else {
+                    0.0
+                },
+            },
             repeats,
             thoughts,
             works,
