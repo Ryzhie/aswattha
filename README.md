@@ -40,9 +40,9 @@ days in a row — every figure is live, and **Explore →** takes you to the gra
 
 ![The stream editor on the note spec.ma: title, state, tags, the stream in serif type with live links, and the rail showing links in, links out and connections](docs/assets/screens/stream.png)
 
-Every note is a **stream of thought**. A block is usually a sentence — a paragraph, a heading, a code block or an embed is a block too — and each block has a kind — a claim, a
-question, a definition, an evidence quote, a contrast, a step, a branch — and reads in the form that
-kind deserves. Links like [[Rebuilding the planner]] stay live as you type, the header holds the
+Every note is a **stream of thought**. A block is usually a sentence — a paragraph, a heading, a code
+block or an embed is a block too — and each block has a kind: a claim, a question, a definition, an
+evidence quote, a contrast, a step, a branch, each reading in the form it deserves. Links like [[Rebuilding the planner]] stay live as you type, the header holds the
 stream's state (quick note → developing → permanent) and tags, and **Tab** branches a block into the
 deeper thought that follows from it. The rail beside the stream is the rest of its story: links in,
 links out, typed connections, and the local graph of neighbours. **Stream · History · Develop · Read**
@@ -101,7 +101,8 @@ score is invented: every readout points at a line you can go and read.
 
 **Board** is an edgeless canvas that is a vault document like any stream — it stays, it syncs, and it
 opens in a tab. Note cards are live links to the streams themselves; text cards, images, links and
-clips sit beside them; connectors carry a typed relation (supports, expands, contradicts, question, example, implements);
+clips sit beside them; connectors carry a typed relation (supports, expands, contradicts, question,
+example, implements);
 ink has real brushes, a highlighter and an eraser. Frames hold a group, the camera pans and zooms to
 fit, and the whole thing is stored as plain JSON over the same CRDT store as the notes.
 
@@ -135,7 +136,7 @@ Ink charcoal; day is warm paper.
 - **Smart paste** — a pasted passage breaks into its component blocks (sentences, lists, headings,
   quotes) with inferred kinds and flow edges; `Ctrl+Z` restores the paste in one step, and
   *Paste as one note* keeps the blob whole if that is what you wanted.
-- **Versioned writing** — every block keeps its history; whole-note versions, diffs and restores,
+- **Versioned writing** — every block keeps its history; whole-note versions, diffs and restores;
   history records moments (occasions) rather than keystrokes.
 - **Reading** — EPUB/PDF library with covers, metadata, status and progress; book reader with
   highlights and quote-into-stream; source reader with real formats (PDF pages, EPUB, image plates,
