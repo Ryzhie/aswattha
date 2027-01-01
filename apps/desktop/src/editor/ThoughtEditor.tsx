@@ -2133,6 +2133,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const splitBody = kind === "heading" ? parseSigil(block.text).body : block.text;
     const canSplit = splitSentences(splitBody).length > 1;
     const histEntries = historyEntries.get(block.id) ?? [];
+    const threads = links.filter((l) => l.from === block.id || l.to === block.id);
     const draftChild = draft && draft.mode === "child" && draft.anchorId === block.id;
     const draftSibling = draft && draft.mode === "sibling" && draft.anchorId === block.id;
     const inChain = chainIds.has(block.id);
@@ -2279,9 +2280,9 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 </div>
               )}
             </div>
-            {(block.links ?? []).length > 0 && (
+            {threads.length > 0 && (
               <div className="ts-threads" data-testid="block-threads">
-                {(block.links ?? []).map((l) => {
+                {threads.map((l) => {
                   const out = l.from === block.id;
                   const otherId = out ? l.to : l.from;
                   const other = blockIndex.get(otherId);
