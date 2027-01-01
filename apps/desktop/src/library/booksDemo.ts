@@ -12,8 +12,10 @@ import type {
   BookFilter,
   BookFormatFile,
   BookHighlight,
+  BookChapter,
   BookLibraryView,
   BookPatch,
+  BookRead,
   BookProgress,
   BookProgressInput,
   BookReadStatus,
@@ -27,6 +29,7 @@ import type {
   ImportResult,
   LibraryStats,
   NewHighlightInput,
+  PageImage,
   ScanReport,
 } from "../lib/types";
 
@@ -178,6 +181,107 @@ interface SeedInput {
     starred?: boolean;
     daysAgo: number;
   }[];
+}
+
+// W56 — demo reading content: a few books that actually open in the reader
+// (EPUB reflow chapters and a PDF-like page book) so the browser demo shows
+// the real reading surface.
+interface DemoChapterSeed {
+  title: string;
+  html?: string;
+  text?: string;
+}
+
+const DEMO_READ: Record<number, { mode: "reflow" | "pages"; chapters: DemoChapterSeed[] }> = {
+  1: {
+    mode: "reflow",
+    chapters: [
+      {
+        title: "Book 1",
+        html: `<p>Tell me, O muse, of that ingenious hero who travelled far and wide after he had sacked the famous town of Troy. Many cities did he visit, and many were the nations with whose manners and customs he was acquainted; moreover he suffered much by sea while trying to save his own life and bring his men safely home.</p>
+<p>But do what he might he could not save his men, for they perished through their own sheer folly in eating the cattle of the Sun-god Hyperion; so the god prevented them from ever reaching home.</p>
+<p>Tell me, too, about all these things, O daughter of Jove, from whatsoever source you may know them.</p>
+<p>Now all the other heroes who had escaped the perils of war and the sea were safe at home; the battles were over, and the sea had let them go. But Odysseus alone, longing for his wife and his own country, was held back by the goddess Calypso, who kept him in her hollow caves and would have had him marry her.</p>
+<p>When the year came round in which the gods had spun for him the thread of his return to Ithaca, even then his troubles were not over, and he was not yet among his friends. All the gods pitied him but Poseidon, who never ceased to rage against him until he reached his own land.</p>`,
+      },
+      {
+        title: "Book 11",
+        html: `<p>Then the sun went down and darkness came over all the land, and the ship came to the deep stream of Oceanus, where the people and the city of the Cimmerians dwell, wrapped in mist and cloud.</p>
+<p>We drew the ship up on the shore, and took the sheep down to the place that Circe had told us of. There I dug a trench of about a cubit square, and poured round it a drink-offering to all the dead: first of milk and honey, then of sweet wine, and lastly of water, with white barley meal sprinkled over it.</p>
+<p>There is a time for many words, and there is also a time for sleep. But come here, and tell me the story of your wandering, and tell me how you came to this place.</p>
+<p>So she spoke, and I answered her: “You have asked me of my journey, and I will tell it truly. It is a weariness to go over it again, for the tale is long.”</p>`,
+      },
+      {
+        title: "Book 20",
+        html: `<p>Meanwhile Odysseus lay in the outer hall, upon a bed that he had made himself, and over him he spread the hide of an ox. The maids of the house went out as they were bidden, and the night grew still.</p>
+<p>But his heart was troubled, and he turned from side to side, like a sausage that a man turns over a blazing fire when it is full of fat, and he debated in his mind whether he should fall upon the sleeping women, or let them go their way.</p>
+<p>Endure, my heart; you have endured worse than this. You bore the rage of the Cyclops, and you bore the loss of your companions, and still you did not yield.</p>
+<p>So he struggled within himself, and at last his spirit bore it down, and he lay still. Then the goddess came to him, and sleep fell upon his eyes and took away the weariness of his limbs.</p>`,
+      },
+    ],
+  },
+  5: {
+    mode: "reflow",
+    chapters: [
+      {
+        title: "Thinking in writing",
+        html: `<p>The work of thinking is not done in the head. It is done on paper, where it can be pointed at, argued with, and changed. This is why “writing” is not the last step after the thinking is finished: writing is the medium in which the thinking happens.</p>
+<p>If you have the habit of scribbling every idea that crosses your mind on a loose sheet of paper, you have not yet made a note. A note is a settled sentence that another reader — including you next year — can pick up and understand on its own.</p>
+<p>Here is a simple rule: write the note as if it were going to be the only one you will ever write. State the idea in a full sentence, say why it matters, and name the thing it answers.</p>`,
+      },
+      {
+        title: "The slip-box",
+        html: `<p>The slip-box holds only what has been kept. A fleeting note may be dropped into it today and forgotten; a permanent note is one that will not be thrown away, and it is written with the future in mind.</p>
+<p>To put a new note into the slip-box, ask two questions. First: what does this note connect to among the notes I already have? Second: what does it grow out of — which older note gave it its question or its reason?</p>
+<p>Your slip-box is therefore not a filing cabinet. It is the web of connections that makes each thought findable, and the quality of the web is the quality of the work.</p>
+`,
+      },
+      {
+        title: "Writing from the slip-box",
+        html: `<p>When the moment comes to write, you do not start from a blank page. You pull a cluster of connected notes and lay them out on the desk like cards. Shapes appear in the pile, and some of them are already arguments.</p>
+<p>For example, a note on the pleasure of the done thing, next to a note on the shallow satisfaction of a finished task, next to a note on what a person actually wants to remember.</p>
+<p>That is the point of every method here: that the connection between two thoughts is written down, not remembered, so that the argument can be assembled from what is already there.</p>`,
+      },
+    ],
+  },
+  4: {
+    mode: "pages",
+    chapters: [
+      {
+        title: "Page 1",
+        text: "There are two systems of the mind. System 1 operates automatically and quickly, with little or no effort and no sense of voluntary control. System 2 allocates attention to the effortful mental activities that demand it, including complex computations.",
+      },
+      {
+        title: "Page 2",
+        text: "When you drive along an empty road, you can think about something else while noticing the cars ahead. That is System 1 at work. When you multiply 17 by 24 in your head, or park in a narrow space, System 2 takes over.",
+      },
+      {
+        title: "Page 3",
+        text: "The automatic operation of System 1 is what generates the impressions and feelings that are the main sources of explicit beliefs and deliberate choices of System 2. It is a system for making sense of the world, and it is very good at keeping a story coherent.",
+      },
+      {
+        title: "Page 4",
+        text: "A classic experiment: ask people to estimate the share of African countries in the United Nations, after they have been shown a number spun on a wheel of fortune. Those who saw a small number guess a smaller share, and those who saw a large number guess a larger one. The anchor pulled the estimate.",
+      },
+      {
+        title: "Page 5",
+        text: "This is how anchoring works: an estimate sits close to the last number that was seen. Knowing the effect does not make it go away, though it does make it easier to notice.",
+      },
+      {
+        title: "Page 6",
+        text: "The two systems work together: System 1 proposes, System 2 disposes. The trouble is that System 2 is often lazy, and the quick suggestion of System 1 passes through unchecked.",
+      },
+    ],
+  },
+};
+
+function stripDemoHtml(html: string): string {
+  return html
+    .replace(/<\/(p|h[1-6]|li|blockquote|div)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s+/g, "\n")
+    .trim();
 }
 
 const SEEDS: SeedInput[] = [
@@ -712,6 +816,8 @@ export type BookBackendMethods = Pick<
   | "bookRemove"
   | "bookCover"
   | "bookRescan"
+  | "bookRead"
+  | "bookPageImage"
 >;
 
 export function emptyBooksBackend(): BookBackendMethods {
@@ -748,6 +854,8 @@ export function emptyBooksBackend(): BookBackendMethods {
     bookRemove: async () => false,
     bookCover: async () => null,
     bookRescan: async () => ({ adopted: 0, formats_added: 0, marked_missing: 0, restored: 0, folders_scanned: 0 }),
+    bookRead: async () => fail(),
+    bookPageImage: async () => fail(),
   };
 }
 
@@ -1234,6 +1342,41 @@ export function createDemoBooks(): BookBackendMethods {
 
     async bookRescan(): Promise<ScanReport> {
       return { adopted: 0, formats_added: 0, marked_missing: 0, restored: 0, folders_scanned: books.length };
+    },
+
+    async bookRead(id: number): Promise<BookRead> {
+      const b = findBook(id);
+      const demo = DEMO_READ[id];
+      if (!demo) {
+        throw new Error("The browser demo only has reading content for The Odyssey, How to Take Smart Notes and Thinking, Fast and Slow.");
+      }
+      const format = b.formats[0] ?? (demo.mode === "pages" ? "pdf" : "epub");
+      const chapters: BookChapter[] = demo.chapters.map((c, i) => ({
+        index: i,
+        title: c.title,
+        html: demo.mode === "reflow" ? c.html ?? null : null,
+        text: c.html ? stripDemoHtml(c.html) : c.text ?? "",
+        page: demo.mode === "pages" ? i + 1 : null,
+      }));
+      let resume: { chapter: number; percent: number } | null = null;
+      const loc = b.location ?? "";
+      const m = /^(?:c|p)(\d+)/.exec(loc);
+      if (m) resume = { chapter: Math.max(0, Math.min(chapters.length - 1, Number(m[1]) - (loc.startsWith("p") ? 1 : 0))), percent: b.percent };
+      else if (b.percent > 0) resume = { chapter: Math.max(0, Math.min(chapters.length - 1, Math.floor((b.percent / 100) * chapters.length))), percent: b.percent };
+      return {
+        book_id: id,
+        format,
+        mode: demo.mode,
+        title: b.title,
+        authors: b.authors,
+        chapters,
+        total_pages: demo.mode === "pages" ? chapters.length : null,
+        resume,
+      };
+    },
+
+    async bookPageImage(id: number, page: number): Promise<PageImage> {
+      throw new Error(`the browser demo has no page images (asked for ${id}/${page})`);
     },
   };
 

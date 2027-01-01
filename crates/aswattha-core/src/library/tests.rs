@@ -577,3 +577,59 @@ fn cancelled_import_paths_leave_the_library_untouched() {
     assert_eq!(lib.view(&BookFilter::default()).unwrap().total, 0);
     assert!(!dir.path().join("Library").join("metadata.db").exists() || lib.view(&BookFilter::default()).unwrap().books.is_empty());
 }
+
+
+fn reading_epub() -> Vec<u8> {
+    let container = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    let opf = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="uid">urn:uuid:00000000-0000-0000-0000-000000000001</dc:identifier>
+    <dc:title>The Slip-Box</dc:title>
+    <dc:creator>N. Luhmann</dc:creator>
+    <dc:language>en</dc:language>
+  </metadata>
+  <manifest>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="ch1"/><itemref idref="ch2"/></spine>
+</package>"#;
+    let ch1 = r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title><style>p{color:red}</style></head><body><h1>Thinking in writing</h1><p onclick="x()">The work of thinking is done on paper.</p><script>alert(1)</script><p>A note is a settled sentence.</p></body></html>"#;
+    let ch2 = r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Two</title></head><body><h2>The slip-box</h2><p>To put a new note into the slip-box, ask what it connects to.</p></body></html>"#;
+    build_zip(&[
+        ("mimetype", b"application/epub+zip", false),
+        ("META-INF/container.xml", container.as_bytes(), true),
+        ("OEBPS/content.opf", opf.as_bytes(), true),
+        ("OEBPS/ch1.xhtml", ch1.as_bytes(), true),
+        ("OEBPS/ch2.xhtml", ch2.as_bytes(), true),
+    ])
+}
+
+#[test]
+fn read_epub_reflows_chapters_sanitized_with_plain_text() {
+    use crate::library::read::BookRead;
+    let (_dir, lib) = library();
+    let id = lib.import_bytes("slip-box.epub", &reading_epub()).book_id.unwrap();
+    let read: BookRead = lib.read_book(id).unwrap();
+    assert_eq!(read.format, "epub");
+    assert_eq!(read.mode, "reflow");
+    assert_eq!(read.chapters.len(), 2);
+    assert_eq!(read.chapters[0].title, "Thinking in writing");
+    assert_eq!(read.chapters[1].title, "The slip-box");
+    let html = read.chapters[0].html.as_deref().unwrap();
+    assert!(!html.contains("<script"), "scripts are stripped");
+    assert!(!html.contains("onclick"), "event handlers are stripped");
+    assert!(html.contains("The work of thinking is done on paper."));
+    assert!(read.chapters[0].text.contains("A note is a settled sentence."));
+    assert!(read.chapters[0].page.is_none());
+
+    // resume comes from the stored progress location
+    lib.set_progress(id, 50.0, Some("c1".into()), None).unwrap();
+    let again = lib.read_book(id).unwrap();
+    let resume = again.resume.expect("resume point");
+    assert_eq!(resume.chapter, 1);
+
+    // page images are a PDF-only feature
+    assert!(lib.page_image(id, 1, 100).is_err());
+}

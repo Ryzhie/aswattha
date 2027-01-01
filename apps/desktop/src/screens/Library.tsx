@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookDetailView } from "../library/BookDetail";
+import { BookReader } from "./BookReader";
 import { BookCover, StatusChip, fmtPct, statusMeta } from "../library/booksUi";
 import { Icon, type IconName } from "../lib/icons";
 import type { BookCard, BookDetail, BookFilter, BookLibraryView, BookReadStatus, ImportReport, ImportResult } from "../lib/types";
@@ -43,6 +44,10 @@ const SORT_OPTIONS: { value: string; label: string }[] = [
 
 export function Library({ active }: { active: boolean }) {
   const [mode, setMode] = useState<"books" | "sources">("books");
+  const [readingId, setReadingId] = useState<number | null>(null);
+  if (readingId != null) {
+    return <BookReader bookId={readingId} onClose={() => setReadingId(null)} />;
+  }
   return (
     <div className="booklib">
       <div className="bk-modebar">
@@ -66,12 +71,12 @@ export function Library({ active }: { active: boolean }) {
           )}
         </span>
       </div>
-      {mode === "books" ? <BooksView active={active} /> : <SourcesLibrary active={active && mode === "sources"} />}
+      {mode === "books" ? <BooksView active={active} onRead={setReadingId} /> : <SourcesLibrary active={active && mode === "sources"} />}
     </div>
   );
 }
 
-function BooksView({ active }: { active: boolean }) {
+function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) => void }) {
   const app = useApp();
   const [filter, setFilter] = useState<BookFilter>({ sort: "title" });
   const [query, setQuery] = useState("");
@@ -517,6 +522,7 @@ function BooksView({ active }: { active: boolean }) {
             covers={covers}
             allCollections={view?.collections ?? []}
             onBack={backToGrid}
+            onRead={() => onRead(detail.book.id)}
             onChanged={onDetailChanged}
             onFilter={(patch) => {
               patchFilter(patch);

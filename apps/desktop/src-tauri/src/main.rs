@@ -14,6 +14,7 @@ use aswattha_app::books::{
     BookProgressInput, BookStatusInput, CollectionInput, CollectionRefInput, ImportBookInput,
 };
 use aswattha_core::library::read::{BookRead, PageImage};
+use aswattha_core::library::read::{BookRead, PageImage};
 use aswattha_app::capture::{
     CaptureCommitInput, CaptureCommitResult, CaptureOcrInput, CaptureUpdateInput,
 };
@@ -1359,6 +1360,16 @@ async fn book_page_image(state: State<'_, AppState>, id: i64, page: i64, dpi: Op
 }
 
 #[tauri::command]
+async fn book_read(state: State<'_, AppState>, id: i64) -> Result<BookRead, String> {
+    state.book_read(id).map_err(err)
+}
+
+#[tauri::command]
+async fn book_page_image(state: State<'_, AppState>, id: i64, page: i64, dpi: Option<u32>) -> Result<PageImage, String> {
+    state.book_page_image(id, page, dpi).map_err(err)
+}
+
+#[tauri::command]
 async fn book_add_highlight(state: State<'_, AppState>, input: NewHighlightInput) -> Result<BookHighlight, String> {
     state.book_add_highlight(input).map_err(err)
 }
@@ -1932,6 +1943,8 @@ fn main() {
             book_update,
             book_set_status,
             book_set_progress,
+            book_read,
+            book_page_image,
             book_read,
             book_page_image,
             book_add_highlight,

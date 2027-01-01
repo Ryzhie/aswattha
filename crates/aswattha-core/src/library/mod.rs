@@ -13,6 +13,7 @@
 
 pub mod extract;
 pub mod opf;
+pub mod read;
 
 use std::collections::HashMap;
 use std::fs;

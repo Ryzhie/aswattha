@@ -90,6 +90,7 @@ export function BookDetailView({
   onChanged,
   onFilter,
   onRemoved,
+  onRead,
 }: {
   detail: BookDetail;
   covers: Record<number, string>;
@@ -98,6 +99,7 @@ export function BookDetailView({
   onChanged: (d: BookDetail) => void;
   onFilter: (patch: Partial<BookFilter>) => void;
   onRemoved: () => void;
+  onRead?: () => void;
 }) {
   const app = useApp();
   const book = detail.book;
@@ -349,6 +351,12 @@ export function BookDetailView({
             </span>
           ) : (
             <>
+              {onRead && (
+                <button className="pill-ink sm" onClick={onRead} data-testid="book-read" title={`Read ${book.title}`}>
+                  <Icon name="book" size={12} />
+                  Read
+                </button>
+              )}
               <button className={`pill-ghost sm ${editing ? "on" : ""}`} onClick={() => setEditing((v) => !v)} data-testid="edit-metadata-btn">
                 <Icon name="note" size={12} />
                 {editing ? "Close editor" : "Edit metadata"}
