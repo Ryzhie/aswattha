@@ -130,7 +130,7 @@ describe("buildNeighbourhood — direct neighbours", () => {
     const b = nh.neighbours.find((n) => n.id === "B")!;
     expect(b.kinds.sort()).toEqual(["backlink", "link"]);
     expect(b.state).toBe("fleeting");
-    expect(b.stateColor).toBe("#bfa66e");
+    expect(b.stateColor).toBe("#ceb478");
     const c = nh.neighbours.find((n) => n.id === "C")!;
     expect(c.kinds).toEqual(["relation"]);
     expect(c.relationLabels).toEqual(["supports"]);
@@ -331,9 +331,9 @@ describe("buildNeighbourhood — branches, expansion, cycles", () => {
     const s = nh.branches.find((n) => n.id === "S")!;
     const o = nh.branches.find((n) => n.id === "O")!;
     expect(s.role).toBe("source");
-    expect(s.roleColor).toBe("#7ea3b4");
+    expect(s.roleColor).toBe("#87b1c5");
     expect(o.role).toBe("output");
-    expect(o.roleColor).toBe("#89ab92");
+    expect(o.roleColor).toBe("#91bd9c");
     expect(s.stateLabel).toBe("Permanent");
   });
 });

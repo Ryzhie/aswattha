@@ -134,12 +134,12 @@ html[data-theme="day"] kbd, html[data-theme="day"] .kbd { background: var(--pane
   white-space: nowrap;
 }
 .state-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--col, var(--dim)); flex: none; }
-.state-chip[data-s="green"] { --col: var(--green); }
-.state-chip[data-s="amber"] { --col: var(--amber); }
-.state-chip[data-s="sky"] { --col: var(--sky); }
-.state-chip[data-s="violet"] { --col: var(--violet); }
-.state-chip[data-s="rose"] { --col: var(--rose); }
-.state-chip[data-s="accent"] { --col: var(--accent-hi); }
+.state-chip[data-s="green"] { --col: var(--green-mark); }
+.state-chip[data-s="amber"] { --col: var(--amber-mark); }
+.state-chip[data-s="sky"] { --col: var(--sky-mark); }
+.state-chip[data-s="violet"] { --col: var(--violet-mark); }
+.state-chip[data-s="rose"] { --col: var(--rose-mark); }
+.state-chip[data-s="accent"] { --col: var(--accent-mark); }
 
 .tag {
   display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--sq-sm);
@@ -167,10 +167,10 @@ html[data-theme="day"] kbd, html[data-theme="day"] .kbd { background: var(--pane
   transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-.toast i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
-.toast[data-kind="error"] i { background: var(--rose); }
-.toast[data-kind="ok"] i { background: var(--green); }
-.toast[data-kind="violet"] i { background: var(--violet); }
+.toast i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-mark); flex: none; }
+.toast[data-kind="error"] i { background: var(--rose-mark); }
+.toast[data-kind="ok"] i { background: var(--green-mark); }
+.toast[data-kind="violet"] i { background: var(--violet-mark); }
 .toast button { color: var(--accent-hi); font-weight: 600; margin-left: 4px; }
 
 /* ── Motion ─────────────────────────────────────────────────────────────── */

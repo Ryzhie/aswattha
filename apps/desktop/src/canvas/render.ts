@@ -41,8 +41,8 @@ export function readBoardColors(el: HTMLElement): BoardColors {
   const cs = getComputedStyle(el);
   const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
   return {
-    accent: v("--accent", "#868cc4"),
-    accentHi: v("--accent-hi", "#b0b5e0"),
+    accent: v("--accent", "#8087ca"),
+    accentHi: v("--accent-hi", "#acb2e4"),
     accentSoft: v("--accent-soft", "rgba(134,140,196,.15)"),
     dim: v("--dim", "#a6a299"),
     faint: v("--faint", "#8c887f"),
@@ -53,12 +53,12 @@ export function readBoardColors(el: HTMLElement): BoardColors {
     panelSolid: v("--panel-solid", "#141416"),
     day: document.documentElement.dataset.theme === "day",
     relations: {
-      supports: v(RELATION_VAR.supports, "#89ab92"),
-      contradicts: v(RELATION_VAR.contradicts, "#be8c9c"),
-      expands: v(RELATION_VAR.expands, "#7ea3b4"),
-      question: v(RELATION_VAR.question, "#a395bf"),
-      example: v(RELATION_VAR.example, "#bfa66e"),
-      implements: v(RELATION_VAR.implements, "#7faea9"),
+      supports: v(RELATION_VAR.supports, "#82b28f"),
+      contradicts: v(RELATION_VAR.contradicts, "#c4869a"),
+      expands: v(RELATION_VAR.expands, "#77a6bb"),
+      question: v(RELATION_VAR.question, "#a18fc5"),
+      example: v(RELATION_VAR.example, "#c6a967"),
+      implements: v(RELATION_VAR.implements, "#78b5af"),
       link: v(RELATION_VAR.link, "#a6a299"),
     },
   };

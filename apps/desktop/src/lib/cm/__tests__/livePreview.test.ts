@@ -83,7 +83,7 @@ describe("livePreview decorations", () => {
   });
 
   it("renders {colour:text} and <span style=color> spans, revealing delimiters at the caret", () => {
-    const doc = "{sky:blue} and <span style=\"color:#be8c9c\">rose</span>";
+    const doc = "{sky:blue} and <span style=\"color:#c4869a\">rose</span>";
     const away = preview(doc, { anchor: doc.indexOf(" and ") + 1 });
     expect(hiddenText(doc, away.hidden)).toContain("{sky:");
     expect(hiddenText(doc, away.hidden)).toContain("}");

@@ -22,9 +22,9 @@ export type LocalNodeKind = "centre" | "neighbour" | "branch";
 export type LocalEdgeKind = "link" | "backlink" | "relation" | "source" | "branch";
 
 export const ROLE_COLOR: Record<NodeRole, string> = {
-  source: "#7ea3b4",
-  concept: "#868cc4",
-  output: "#89ab92",
+  source: "#87b1c5",
+  concept: "#9197d3",
+  output: "#91bd9c",
 };
 
 export const ROLE_LABEL: Record<NodeRole, string> = {
@@ -33,8 +33,8 @@ export const ROLE_LABEL: Record<NodeRole, string> = {
   output: "Output",
 };
 
-export const RELATION_COLOR = "#bfa66e";
-export const SOURCE_LINK_COLOR = "#7faea9";
+export const RELATION_COLOR = "#ceb478";
+export const SOURCE_LINK_COLOR = "#87bfb9";
 
 /** Same-source siblings shown on the ring before the rest fall to branches. */
 export const SAME_SOURCE_LIMIT = 12;

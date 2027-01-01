@@ -73,12 +73,12 @@ const RELATION_PRESET: Record<Relation, string | undefined> = {
 };
 
 const PRESET_COLOR: Record<string, string> = {
-  "1": "#be8c9c",
-  "2": "#bb8f81",
-  "3": "#bfa66e",
-  "4": "#89ab92",
-  "5": "#7ea3b4",
-  "6": "#a395bf",
+  "1": "#c4869a",
+  "2": "#c28b7a",
+  "3": "#c6a967",
+  "4": "#82b28f",
+  "5": "#77a6bb",
+  "6": "#a18fc5",
 };
 
 function presetToColor(color: string | undefined): string | undefined {

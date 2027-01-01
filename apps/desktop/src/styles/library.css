@@ -3,12 +3,12 @@
    ========================================================================== */
 
 /* ── Hue helpers ───────────────────────────────────────────────────────── */
-.k-accent, .hue-accent { --hue: var(--accent); --hue-hi: var(--accent-hi); --hue-soft: var(--accent-soft); --hue-line: var(--accent-line); }
-.k-amber, .hue-amber { --hue: var(--amber); --hue-hi: var(--amber); --hue-soft: var(--amber-soft); --hue-line: var(--amber-line); }
-.k-sky, .hue-sky { --hue: var(--sky); --hue-hi: var(--sky); --hue-soft: var(--sky-soft); --hue-line: var(--sky-line); }
-.k-green, .hue-green { --hue: var(--green); --hue-hi: var(--green); --hue-soft: var(--green-soft); --hue-line: var(--green-line); }
-.k-violet, .hue-violet { --hue: var(--violet); --hue-hi: var(--violet); --hue-soft: var(--violet-soft); --hue-line: var(--violet-line); }
-.k-rose, .hue-rose { --hue: var(--rose); --hue-hi: var(--rose); --hue-soft: var(--rose-soft); --hue-line: var(--rose-line); }
+.k-accent, .hue-accent { --hue: var(--accent); --hue-mark: var(--accent-mark); --hue-hi: var(--accent-hi); --hue-soft: var(--accent-soft); --hue-line: var(--accent-line); }
+.k-amber, .hue-amber { --hue: var(--amber); --hue-mark: var(--amber-mark); --hue-hi: var(--amber); --hue-soft: var(--amber-soft); --hue-line: var(--amber-line); }
+.k-sky, .hue-sky { --hue: var(--sky); --hue-mark: var(--sky-mark); --hue-hi: var(--sky); --hue-soft: var(--sky-soft); --hue-line: var(--sky-line); }
+.k-green, .hue-green { --hue: var(--green); --hue-mark: var(--green-mark); --hue-hi: var(--green); --hue-soft: var(--green-soft); --hue-line: var(--green-line); }
+.k-violet, .hue-violet { --hue: var(--violet); --hue-mark: var(--violet-mark); --hue-hi: var(--violet); --hue-soft: var(--violet-soft); --hue-line: var(--violet-line); }
+.k-rose, .hue-rose { --hue: var(--rose); --hue-mark: var(--rose-mark); --hue-hi: var(--rose); --hue-soft: var(--rose-soft); --hue-line: var(--rose-line); }
 .k-dim, .hue-dim { --hue: var(--dim); --hue-hi: var(--ink-2); --hue-soft: var(--raise); --hue-line: var(--edge); }
 
 /* ── Shared bits ───────────────────────────────────────────────────────── */
@@ -393,7 +393,7 @@ html[data-theme="night"] .sel-pop { background: rgba(18, 18, 18, .97);   }
 .mirror-metric span { display: block; margin-top: 4px; font: 400 var(--fs-label)/1.3 var(--font-sans); color: var(--dim); }
 .mirror-legend { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 16px; }
 .legend-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-md); border: 1px solid var(--edge); background: transparent; font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }
-.legend-chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue); flex: none; }
+.legend-chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue-mark, var(--hue)); flex: none; }
 .legend-chip b { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
 .legend-chip:hover { background: var(--raise); border-color: var(--edge-strong); color: var(--ink); }
 .legend-chip.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
@@ -409,7 +409,7 @@ html[data-theme="night"] .sel-pop { background: rgba(18, 18, 18, .97);   }
 .mterm.open { border-color: var(--hue-line); }
 .mterm-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 8px; text-align: left; border-radius: 10px; }
 .mterm-head:hover { background: var(--raise); }
-.mterm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hue); flex: none; }
+.mterm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hue-mark, var(--hue)); flex: none; }
 html[data-theme="day"] .mterm-dot { box-shadow: none; }
 .mterm-term { font: 500 var(--fs-meta)/1.25 var(--font-sans); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mterm-kind { flex: none; font: 600 var(--fs-mono)/1 var(--font-mono); color: var(--dim); padding: 2px 4px; border-radius: 4px; background: var(--raise); }
@@ -551,7 +551,7 @@ html[data-theme="day"] .mterm-dot { box-shadow: none; }
 .lex-lemma { font: 500 var(--fs-small)/1.25 var(--font-sans); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lex-gloss { font: 400 var(--fs-label)/1.35 var(--font-sans); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lex-row.on .lex-lemma { color: var(--ink); font-weight: 600; }
-.lex-due { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); flex: none; }
+.lex-due { width: 5px; height: 5px; border-radius: 50%; background: var(--amber-mark); flex: none; }
 .lex-count { flex: none; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
 .lex-more { padding: 8px 4px; font: 400 var(--fs-label)/1.45 var(--font-sans); color: var(--dim); }
 .lex-card-panel { min-width: 0; }

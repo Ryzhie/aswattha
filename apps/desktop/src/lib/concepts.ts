@@ -13,14 +13,14 @@ export interface ConceptColour {
 }
 
 export const CONCEPT_PALETTE: ConceptColour[] = [
-  { id: "indigo", label: "Indigo", css: "var(--accent)", hex: "#868cc4" },
-  { id: "sky", label: "Sky", css: "var(--sky)", hex: "#7ea3b4" },
-  { id: "jade", label: "Jade", css: "var(--green)", hex: "#89ab92" },
-  { id: "amber", label: "Amber", css: "var(--amber)", hex: "#bfa66e" },
-  { id: "rose", label: "Rose", css: "var(--rose)", hex: "#be8c9c" },
-  { id: "violet", label: "Violet", css: "var(--violet)", hex: "#a395bf" },
-  { id: "clay", label: "Clay", css: "var(--charm-coral)", hex: "#bb8f81" },
-  { id: "teal", label: "Teal", css: "var(--teal)", hex: "#7faea9" },
+  { id: "indigo", label: "Indigo", css: "var(--accent-mark)", hex: "#9197d3" },
+  { id: "sky", label: "Sky", css: "var(--sky-mark)", hex: "#87b1c5" },
+  { id: "jade", label: "Jade", css: "var(--green-mark)", hex: "#91bd9c" },
+  { id: "amber", label: "Amber", css: "var(--amber-mark)", hex: "#ceb478" },
+  { id: "rose", label: "Rose", css: "var(--rose-mark)", hex: "#cd96a8" },
+  { id: "violet", label: "Violet", css: "var(--violet-mark)", hex: "#af9fce" },
+  { id: "clay", label: "Clay", css: "var(--charm-coral-mark)", hex: "#cb9a8b" },
+  { id: "teal", label: "Teal", css: "var(--teal-mark)", hex: "#87bfb9" },
 ];
 
 export function conceptColour(id: string): ConceptColour {

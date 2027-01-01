@@ -61,26 +61,26 @@ const FALLBACK_PALETTE: Palette = {
 
 /** Night hex constants map onto the token that carries their hue. */
 const ROLE_TOKEN: Record<string, string> = {
-  [ROLE_COLOR.source]: "--sky",
-  [ROLE_COLOR.concept]: "--accent",
-  [ROLE_COLOR.output]: "--green",
-  [RELATION_COLOR]: "--amber",
-  [SOURCE_LINK_COLOR]: "--teal",
+  [ROLE_COLOR.source]: "--sky-mark",
+  [ROLE_COLOR.concept]: "--accent-mark",
+  [ROLE_COLOR.output]: "--green-mark",
+  [RELATION_COLOR]: "--amber-mark",
+  [SOURCE_LINK_COLOR]: "--teal-mark",
 };
 
 const STATE_TOKEN: Record<NoteState, string> = {
-  fleeting: "--amber",
-  literature: "--sky",
-  developing: "--violet",
-  permanent: "--green",
-  evergreen: "--accent",
+  fleeting: "--amber-mark",
+  literature: "--sky-mark",
+  developing: "--violet-mark",
+  permanent: "--green-mark",
+  evergreen: "--accent-mark",
   archived: "--dim",
 };
 
 const ROLE_VAR: Record<NodeRole, string> = {
-  source: "var(--sky)",
-  concept: "var(--accent)",
-  output: "var(--green)",
+  source: "var(--sky-mark)",
+  concept: "var(--accent-mark)",
+  output: "var(--green-mark)",
 };
 
 function tokenOfHue(hue: string): string | null {

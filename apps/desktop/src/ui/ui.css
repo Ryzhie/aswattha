@@ -118,12 +118,12 @@ button.ui-tag:hover { background: var(--raise-2); border-color: var(--edge); col
   font: 500 var(--fs-small)/1 var(--font-sans); color: var(--ink-2); white-space: nowrap;
 }
 .ui-state-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--col, var(--dim)); flex: none; }
-.ui-state-chip[data-s="violet"] { --col: var(--violet); }
-.ui-state-chip[data-s="amber"] { --col: var(--amber); }
-.ui-state-chip[data-s="green"] { --col: var(--green); }
-.ui-state-chip[data-s="sky"] { --col: var(--sky); }
-.ui-state-chip[data-s="rose"] { --col: var(--rose); }
-.ui-state-chip[data-s="accent"] { --col: var(--accent-hi); }
+.ui-state-chip[data-s="violet"] { --col: var(--violet-mark); }
+.ui-state-chip[data-s="amber"] { --col: var(--amber-mark); }
+.ui-state-chip[data-s="green"] { --col: var(--green-mark); }
+.ui-state-chip[data-s="sky"] { --col: var(--sky-mark); }
+.ui-state-chip[data-s="rose"] { --col: var(--rose-mark); }
+.ui-state-chip[data-s="accent"] { --col: var(--accent-mark); }
 .ui-state-chip-btn { transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease), transform 90ms var(--ease); }
 .ui-state-chip-btn:hover { background: var(--raise-2); border-color: var(--edge-strong); color: var(--ink); }
 .ui-state-chip-btn:active { transform: scale(.97); }
@@ -230,7 +230,7 @@ button.ui-tag:hover { background: var(--raise-2); border-color: var(--edge); col
   transition: opacity var(--t-2) var(--ease), transform var(--t-2) var(--ease);
 }
 .ui-toast.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
-.ui-toast > i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-hi); flex: none; }
+.ui-toast > i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-mark); flex: none; }
 .ui-toast[data-kind="ok"] > i { background: var(--green); }
 .ui-toast[data-kind="error"] > i { background: var(--rose); }
 .ui-toast[data-kind="violet"] > i { background: var(--violet); }

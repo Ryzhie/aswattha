@@ -129,6 +129,6 @@ describe("W68 concept detection", () => {
     for (const c of CONCEPT_PALETTE) {
       expect(conceptCss(c.id)).toBe(`var(${c.css.match(/--[\w-]+/)![0]})`);
     }
-    expect(conceptCss("unknown")).toBe("var(--accent)");
+    expect(conceptCss("unknown")).toBe("var(--accent-mark)");
   });
 });

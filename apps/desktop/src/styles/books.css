@@ -55,7 +55,7 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .bk-rail-row.on { background: var(--accent-soft); color: var(--ink); font-weight: 500; box-shadow: inset 2px 0 0 var(--accent); }
 .bk-rail-row.on em { color: var(--ink-2); }
 .bk-rail-row.on svg { color: var(--accent-hi); }
-.bk-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; background: var(--hue, var(--faint)); }
+.bk-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; background: var(--hue-mark, var(--hue, var(--faint))); }
 .bk-dot-plain { background: var(--faint); }
 .bk-rail-del { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--dim); opacity: 0; transition: opacity var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease); }
 .bk-rail-row-wrap:hover .bk-rail-del, .bk-rail-del:focus-visible { opacity: 1; }
@@ -114,7 +114,7 @@ html[data-theme="day"] .bk-clear-filters { color: var(--ink-2); }
 
 /* ── status chip ──────────────────────────────────────────────────────── */
 .bk-status-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--edge); color: var(--ink-2); font: 600 var(--fs-label)/1 var(--font-sans); white-space: nowrap; flex: none; }
-.bk-status-chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue); flex: none; }
+.bk-status-chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue-mark, var(--hue)); flex: none; }
 .bk-status-chip.sm { height: 28px; padding: 0 8px; font-size: var(--fs-label); }
 
 /* ── empty + loading ──────────────────────────────────────────────────── */
@@ -173,7 +173,7 @@ html[data-theme="day"] .bk-clear-filters { color: var(--ink-2); }
 /* status buttons */
 .bk-status-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .bk-status-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px 0 8px; border-radius: var(--r-md); border: 1px solid var(--edge); background: transparent; color: var(--dim); font: 500 var(--fs-label)/1 var(--font-sans); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
-.bk-status-btn i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue); opacity: .6; flex: none; transition: opacity var(--t-1) var(--ease); }
+.bk-status-btn i { width: 5px; height: 5px; border-radius: 50%; background: var(--hue-mark, var(--hue)); opacity: .6; flex: none; transition: opacity var(--t-1) var(--ease); }
 .bk-status-btn:hover { color: var(--ink); border-color: var(--edge-strong); background: var(--raise); }
 .bk-status-btn.on { background: var(--raise-2); border-color: var(--edge-strong); color: var(--ink); }
 .bk-status-btn.on i { opacity: 1; }

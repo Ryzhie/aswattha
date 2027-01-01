@@ -100,7 +100,7 @@ html[data-theme="day"] .brand-mark { box-shadow: inset 0 1px 0 rgba(255, 253, 24
 .tb-right { flex: none; display: flex; align-items: center; gap: 8px; margin-left: 8px; }
 .sync-pill[data-compact] { gap: 0; }
 .tb-right .sync-pill { margin-right: 4px; }
-.sync-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.sync-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green-mark); }
 .sync-pill[data-state="local"] .dot { background: var(--faint); box-shadow: none; }
 .sync-pill[data-state="syncing"] .dot { background: var(--accent); animation: livePulse 1.6s var(--ease) infinite; }
 .sync-pill[data-state="offline"] .dot { background: var(--amber); }
@@ -295,7 +295,7 @@ html[data-theme="day"] .note-row .ndot { box-shadow: none; }
 .th-item:hover { background: var(--raise); }
 .th-text { font: 400 var(--fs-meta)/1.5 var(--font-serif); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .th-meta { margin-top: 4px; display: flex; align-items: center; gap: 8px; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
-.th-meta i { width: 5px; height: 5px; border-radius: 50%; background: var(--violet); flex: none; }
+.th-meta i { width: 5px; height: 5px; border-radius: 50%; background: var(--violet-mark); flex: none; }
 
 /* Vault pulse */
 .pulse {
@@ -312,7 +312,7 @@ html[data-theme="day"] .pulse { background: linear-gradient(180deg, #fffdf8, #f4
 }
 .pulse-head { position: absolute; top: 8px; left: 11px; right: 7px; display: flex; align-items: center; justify-content: space-between; z-index: 2; pointer-events: none; }
 .pulse-head .pl { display: flex; align-items: center; gap: 8px; font: 600 var(--fs-label)/1 var(--font-sans); color: var(--dim); }
-.pulse-head .live { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.pulse-head .live { width: 5px; height: 5px; border-radius: 50%; background: var(--accent-mark); }
 .pulse-foot { position: absolute; left: 11px; right: 10px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; z-index: 2; pointer-events: none; }
 .pulse-foot .pf-count { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pulse-foot .pf-go { font: 600 var(--fs-label)/1 var(--font-sans); color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
@@ -357,7 +357,7 @@ html[data-theme="day"] .pulse { background: linear-gradient(180deg, #fffdf8, #f4
 }
 button.sitem:hover { background: var(--raise); color: var(--ink-2); }
 .statusbar svg { width: 12px; height: 12px; color: var(--dim); flex: none; }
-.statusbar .sdot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); flex: none; }
+.statusbar .sdot { width: 5px; height: 5px; border-radius: 50%; background: var(--green-mark); flex: none; }
 .statusbar .sdot[data-state="local"] { background: var(--faint); box-shadow: none; }
 html[data-theme="day"] .statusbar .sdot { box-shadow: none; }
 /* W49 — the save-state dot lives here and nowhere else (never the editor

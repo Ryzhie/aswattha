@@ -116,11 +116,11 @@ export const STATE_HUE: Record<NoteState, "amber" | "sky" | "violet" | "green" |
 };
 
 export const STATE_COLOR: Record<NoteState, string> = {
-  fleeting: "#bfa66e",
-  literature: "#7ea3b4",
-  developing: "#a395bf",
-  permanent: "#89ab92",
-  evergreen: "#868cc4",
+  fleeting: "#ceb478",
+  literature: "#87b1c5",
+  developing: "#af9fce",
+  permanent: "#91bd9c",
+  evergreen: "#9197d3",
   archived: "#a6a299",
 };
 

@@ -32,20 +32,20 @@ export function statusMeta(status: string) {
 
 // BookOrbit's annotation highlight palette.
 export const HIGHLIGHT_COLORS: { name: string; label: string; hex: string }[] = [
-  { name: "yellow", label: "Yellow", hex: "#bfa66e" },
-  { name: "green", label: "Green", hex: "#89ab92" },
-  { name: "blue", label: "Blue", hex: "#7ea3b4" },
-  { name: "pink", label: "Pink", hex: "#be8c9c" },
-  { name: "orange", label: "Orange", hex: "#bb8f81" },
-  { name: "red", label: "Red", hex: "#bb8b8b" },
-  { name: "olive", label: "Olive", hex: "#99b587" },
-  { name: "cyan", label: "Cyan", hex: "#7faea9" },
-  { name: "purple", label: "Purple", hex: "#a395bf" },
+  { name: "yellow", label: "Yellow", hex: "#c6a967" },
+  { name: "green", label: "Green", hex: "#82b28f" },
+  { name: "blue", label: "Blue", hex: "#77a6bb" },
+  { name: "pink", label: "Pink", hex: "#c4869a" },
+  { name: "orange", label: "Orange", hex: "#c28b7a" },
+  { name: "red", label: "Red", hex: "#c18585" },
+  { name: "olive", label: "Olive", hex: "#98bc80" },
+  { name: "cyan", label: "Cyan", hex: "#78b5af" },
+  { name: "purple", label: "Purple", hex: "#a18fc5" },
   { name: "gray", label: "Gray", hex: "#a6a299" },
 ];
 
 export function highlightColorHex(name: string): string {
-  return HIGHLIGHT_COLORS.find((c) => c.name === name)?.hex ?? "#bfa66e";
+  return HIGHLIGHT_COLORS.find((c) => c.name === name)?.hex ?? "#c6a967";
 }
 
 export function fmtIndex(index: number | null | undefined): string {

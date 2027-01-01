@@ -25,14 +25,14 @@ const OBSIDIAN_TOKENS = [
 // carrying their own saturated palette. The hexes mirror tokens.css and are
 // only the fallback when no stylesheet is present (tests, SSR).
 const ZF_BASE: Record<string, { token: string; night: string; day: string }> = {
-  "--color-blue": { token: "--charm-indigo", night: "#878dc4", day: "#353a6c" },
-  "--color-green": { token: "--charm-mint", night: "#84b398", day: "#3d644d" },
-  "--color-orange": { token: "--charm-coral", night: "#bb8f81", day: "#684338" },
-  "--color-purple": { token: "--charm-violet", night: "#a394c2", day: "#493b66" },
-  "--color-cyan": { token: "--charm-teal", night: "#7bb2ac", day: "#3b6561" },
-  "--color-pink": { token: "--charm-rose", night: "#c18b9c", day: "#683847" },
-  "--color-yellow": { token: "--charm-amber", night: "#bca471", day: "#6d5b33" },
-  "--color-red": { token: "--charm-hotpink", night: "#bb8b8b", day: "#653b3b" },
+  "--color-blue": { token: "--charm-indigo-mark", night: "#9298d3", day: "#262c6c" },
+  "--color-green": { token: "--charm-mint-mark", night: "#8dc4a4", day: "#2d6544" },
+  "--color-orange": { token: "--charm-coral-mark", night: "#cb9a8b", day: "#683729" },
+  "--color-purple": { token: "--charm-violet-mark", night: "#af9fd1", day: "#3f2b67" },
+  "--color-cyan": { token: "--charm-teal-mark", night: "#84c3bc", day: "#2b6560" },
+  "--color-pink": { token: "--charm-rose-mark", night: "#d096a8", day: "#68293c" },
+  "--color-yellow": { token: "--charm-amber-mark", night: "#ccb27b", day: "#6d5624" },
+  "--color-red": { token: "--charm-hotpink-mark", night: "#cb9595", day: "#652b2b" },
 };
 
 const MIXES: { toward: "text" | "bg" | null; amount: number }[] = [
@@ -123,14 +123,14 @@ const HOST = {
     text: "#f1efea",
     muted: "#a6a299",
     faint: "#8c887f",
-    accent: "#868cc4",
+    accent: "#8087ca",
   },
   day: {
     bg: "#f9f6ef",
     text: "#1c1914",
     muted: "#575043",
     faint: "#665e50",
-    accent: "#565c96",
+    accent: "#4850a4",
   },
 } as const;
 
