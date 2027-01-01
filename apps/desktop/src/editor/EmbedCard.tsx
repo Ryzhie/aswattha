@@ -12,16 +12,16 @@ export function shortBlockId(id: string): string {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  note_not_found: "Note not found",
-  block_not_found: "Block not found",
-  heading_not_found: "Heading not found",
+  note_not_found: "That note no longer exists",
+  block_not_found: "That block no longer exists",
+  heading_not_found: "That section no longer exists",
 };
 
 function embedAnchorLabel(embed: EmbedView): string {
   const a = embed.reference.anchor;
   if (!a) return "whole note";
-  if (a.kind === "heading") return `§ ${a.value}`;
-  return `^${shortBlockId(a.value)}`;
+  if (a.kind === "heading") return `→ ${a.value}`;
+  return "→ one block";
 }
 
 const EMBED_CTX = {

@@ -114,7 +114,7 @@ export const ARROWS: Arrow[] = [
   },
   {
     id: "anchor",
-    label: "Anchor",
+    label: "Something concrete",
     question: "Was there a picture, an example or a number you could rebuild it from?",
   },
   {

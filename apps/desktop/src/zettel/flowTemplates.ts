@@ -159,7 +159,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
       {
         id: "anchor",
         kind: "textarea",
-        label: "Anchor",
+        label: "Concrete example",
         prompt: "An example, a number or a picture that makes it concrete.",
         placeholder: "The tangent is the chord you get when the second point stops moving.",
       },

@@ -893,7 +893,7 @@ function SourceMove({
     <div className="zt-card zt-move-card">
       <div className="zt-section-title">Where did it come from?</div>
       <p className="zt-panel-sub">
-        A literature note requires a source anchor and a gloss in your own words. Recording the source here unlocks that promotion.
+        A literature note needs a source and a gloss in your own words. Recording the source here unlocks that promotion.
       </p>
       <div className="zt-form-row">
         <label htmlFor="source-text">Source</label>
