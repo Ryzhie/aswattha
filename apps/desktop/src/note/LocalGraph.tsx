@@ -22,6 +22,7 @@ import {
   type LocalGraphLayout,
   type LocalGraphNode,
   type Neighbourhood,
+  seededUnit,
   type NodeRole,
 } from "./localGraph";
 
@@ -101,11 +102,6 @@ function truncate(text: string, n: number): string {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-function qbez(a: number, c: number, b: number, t: number): number {
-  const u = 1 - t;
-  return u * u * a + 2 * u * t * c + t * t * b;
-}
-
 const spriteCache = new Map<string, HTMLCanvasElement>();
 
 function glowSprite(color: string, day: boolean): HTMLCanvasElement {
@@ -153,32 +149,179 @@ interface DrawState {
   width: number;
   height: number;
   reduced: boolean;
+  /** 0..1 grow-in of the tree on load (W54); 1 when settled or reduced. */
+  grow: number;
+}
+
+interface Curve {
+  e: LocalGraphEdge;
+  p0: Point;
+  c1: Point;
+  c2: Point;
+  p1: Point;
+  w0: number;
+  w1: number;
+  color: string;
+  alpha: number;
+  phase: number;
+  hot: boolean;
+  /** the tip's tangent angle — used to orient a leaf when the node is an output */
+  tipAngle: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+function cubicAt(p0: Point, c1: Point, c2: Point, p1: Point, t: number): Point {
+  const u = 1 - t;
+  const a = u * u * u;
+  const b = 3 * u * u * t;
+  const c = 3 * u * t * t;
+  const d = t * t * t;
+  return { x: a * p0.x + b * c1.x + c * c2.x + d * p1.x, y: a * p0.y + b * c1.y + c * c2.y + d * p1.y };
+}
+
+function cubicTangent(p0: Point, c1: Point, c2: Point, p1: Point, t: number): Point {
+  const u = 1 - t;
+  const a = 3 * u * u;
+  const b = 6 * u * t;
+  const c = 3 * t * t;
+  return {
+    x: a * (c1.x - p0.x) + b * (c2.x - c1.x) + c * (p1.x - c2.x),
+    y: a * (c1.y - p0.y) + b * (c2.y - c1.y) + c * (p1.y - c2.y),
+  };
+}
+
+/** Fill a tapered ribbon along the cubic from t=0..tEnd: thick at the trunk
+ *  side, hairline at the tip — the branch reads as a limb, not a wire. */
+function taperedStroke(
+  ctx: CanvasRenderingContext2D,
+  p0: Point,
+  c1: Point,
+  c2: Point,
+  p1: Point,
+  w0: number,
+  w1: number,
+  tEnd: number,
+): void {
+  const steps = 22;
+  const left: Point[] = [];
+  const right: Point[] = [];
+  const n = Math.max(1, Math.round(steps * tEnd));
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * tEnd;
+    const p = cubicAt(p0, c1, c2, p1, t);
+    const tg = cubicTangent(p0, c1, c2, p1, t);
+    const len = Math.hypot(tg.x, tg.y) || 1;
+    const nx = -tg.y / len;
+    const ny = tg.x / len;
+    const w = (w0 + (w1 - w0) * Math.pow(t, 0.8)) / 2;
+    left.push({ x: p.x + nx * w, y: p.y + ny * w });
+    right.push({ x: p.x - nx * w, y: p.y - ny * w });
+  }
+  ctx.beginPath();
+  ctx.moveTo(left[0].x, left[0].y);
+  for (let i = 1; i < left.length; i++) ctx.lineTo(left[i].x, left[i].y);
+  for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** The trunk stem: a short taper root under the centre node (wider at the
+ *  base, merging into the trunk ring at the top). */
+function trunkStem(ctx: CanvasRenderingContext2D, c: Point, color: string, alpha: number): void {
+  ctx.save();
+  ctx.fillStyle = rgba(color, alpha);
+  const top = 11;
+  const bot = 24;
+  ctx.beginPath();
+  ctx.moveTo(c.x - 0.7, c.y + top);
+  ctx.quadraticCurveTo(c.x - 1.3, c.y + bot - 5, c.x - 1.9, c.y + bot);
+  ctx.lineTo(c.x + 1.9, c.y + bot);
+  ctx.quadraticCurveTo(c.x + 1.3, c.y + bot - 5, c.x + 0.7, c.y + top);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A leaf at the tip of an output branch: pointed lens along the tangent,
+ *  vein in the state colour — outputs read as leaves, not dots. */
+function leafTip(ctx: CanvasRenderingContext2D, p: Point, angle: number, fill: string, vein: string, hot: boolean): void {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(angle);
+  const len = hot ? 9 : 8;
+  ctx.beginPath();
+  ctx.moveTo(-len, 0);
+  ctx.quadraticCurveTo(0, -5.4, len, 0);
+  ctx.quadraticCurveTo(0, 5.4, -len, 0);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = vein;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-len + 2, 0);
+  ctx.lineTo(len - 1.5, 0);
+  ctx.strokeStyle = vein;
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, now: number): void {
-  const { layout, nh, nodeById, hoverId, width: W, height: H, reduced } = st;
+  const { layout, nh, nodeById, hoverId, width: W, height: H, reduced, grow } = st;
   const day = document.documentElement.dataset.theme === "day";
   const c = layout.centre;
   const pos = layout.positions;
   const isHover = (id: string) => hoverId === id;
+  const g = Math.max(0, Math.min(1, grow));
 
   ctx.clearRect(0, 0, W, H);
+
+  // Which branch path is hovered (W54): the chain from the centre to the
+  // hovered node — those edges and nodes light up, the rest ease back.
+  const chainEdges = new Set<string>();
+  const chainNodes = new Set<string>();
+  if (hoverId) {
+    chainNodes.add(hoverId);
+    const h = nodeById.get(hoverId);
+    if (h && h.kind === "branch") {
+      const parent = h.via[0];
+      if (parent) {
+        chainNodes.add(parent);
+        chainEdges.add(`${nh.centre.id}|${parent}`);
+        chainEdges.add(`${parent}|${hoverId}`);
+      }
+    } else if (h && h.kind === "neighbour") {
+      chainEdges.add(`${nh.centre.id}|${hoverId}`);
+    } else if (h && h.kind === "centre") {
+      for (const n of nh.neighbours) chainNodes.add(n.id);
+    }
+  }
+  const dimFactor = (hot: boolean, base: number) => (hoverId && !hot ? base * 0.3 : base);
 
   // Soft wash behind the centre note.
   {
     const col = dayCol(nh.centre.roleColor, day);
     const R = Math.min(W, H) * 0.46;
-    const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
-    g.addColorStop(0, rgba(col, day ? 0.08 : 0.17));
-    g.addColorStop(0.55, rgba(col, day ? 0.03 : 0.06));
-    g.addColorStop(1, rgba(col, 0));
-    ctx.fillStyle = g;
+    const gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
+    gr.addColorStop(0, rgba(col, (day ? 0.08 : 0.17) * g));
+    gr.addColorStop(0.55, rgba(col, (day ? 0.03 : 0.06) * g));
+    gr.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = gr;
     ctx.beginPath();
     ctx.arc(c.x, c.y, R, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Edges — direct bonds and twigs (quadratic; control at the midpoint is a line).
+  // The trunk stem under the centre node — the current note is the trunk.
+  if (g > 0.05) trunkStem(ctx, c, dayCol(nh.centre.roleColor, day), (day ? 0.32 : 0.5) * Math.min(1, g * 1.4));
+
+  // Curves — organic cubic branches with seeded bend, a tapered limb.
   const pairTotal = new Map<string, number>();
   for (const e of nh.edges) {
     if (e.kind === "branch") continue;
@@ -186,7 +329,8 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     pairTotal.set(k, (pairTotal.get(k) ?? 0) + 1);
   }
   const pairSeen = new Map<string, number>();
-  const curves: { e: LocalGraphEdge; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; color: string }[] = [];
+  const curves: Curve[] = [];
+  let edgeIndex = 0;
 
   for (const e of nh.edges) {
     const a = pos[e.from];
@@ -200,62 +344,106 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     else if (e.kind === "branch") color = dayCol(toNode.roleColor, day);
     else color = dayCol((e.from === nh.centre.id ? toNode : fromNode).roleColor, day);
 
-    let cx = (a.x + b.x) / 2;
-    let cy = (a.y + b.y) / 2;
-    if (e.kind === "branch") {
-      const rm = (Math.hypot(a.x - c.x, a.y - c.y) + Math.hypot(b.x - c.x, b.y - c.y)) / 2;
-      const mAng = Math.atan2((a.y + b.y) / 2 - c.y, (a.x + b.x) / 2 - c.x);
-      cx = c.x + Math.cos(mAng) * rm;
-      cy = c.y + Math.sin(mAng) * rm;
-    } else {
+    const p0: Point = { x: a.x, y: a.y };
+    const p1: Point = { x: b.x, y: b.y };
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    // seeded bend: each branch bows to its own side by its own amount
+    const seed = seededUnit(`${e.from}|${e.to}|${e.kind}|b`);
+    const bend = (seed - 0.5) * 2 * len * (e.kind === "branch" ? 0.28 : 0.21);
+    let c1: Point = { x: p0.x + ux * len * 0.33 + nx * bend, y: p0.y + uy * len * 0.33 + ny * bend };
+    let c2: Point = { x: p0.x + ux * len * 0.67 + nx * bend * 0.55, y: p0.y + uy * len * 0.67 + ny * bend * 0.55 };
+
+    if (e.kind !== "branch") {
       const pairKey = [e.from, e.to].sort().join("|");
       const total = pairTotal.get(pairKey) ?? 1;
       const idx = pairSeen.get(pairKey) ?? 0;
       pairSeen.set(pairKey, idx + 1);
       if (total > 1) {
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const off = (idx - (total - 1) / 2) * 16;
-        cx = (a.x + b.x) / 2 + (-dy / len) * off;
-        cy = (a.y + b.y) / 2 + (dx / len) * off;
+        // parallel bonds fan apart like twin branches
+        const off = (idx - (total - 1) / 2) * 18;
+        c1 = { x: c1.x + nx * off, y: c1.y + ny * off };
+        c2 = { x: c2.x + nx * off, y: c2.y + ny * off };
       }
     }
 
-    const alpha = day
-      ? e.kind === "relation" || e.kind === "source"
-        ? 0.58
-        : e.kind === "branch"
-          ? 0.38
-          : 0.44
-      : e.kind === "relation" || e.kind === "source"
-        ? 0.48
-        : e.kind === "branch"
-          ? 0.26
-          : 0.32;
-    ctx.strokeStyle = rgba(color, alpha);
-    ctx.lineWidth = e.kind === "branch" ? 0.8 : e.kind === "relation" ? 1.15 : 1;
-    if (e.kind === "source") ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.quadraticCurveTo(cx, cy, b.x, b.y);
-    ctx.stroke();
-    if (e.kind === "source") ctx.setLineDash([]);
-    curves.push({ e, ax: a.x, ay: a.y, bx: b.x, by: b.y, cx, cy, color });
+    const key = `${e.from}|${e.to}`;
+    const hot = chainEdges.has(key);
+    const alpha = dimFactor(
+      hot,
+      day
+        ? e.kind === "relation" || e.kind === "source"
+          ? 0.6
+          : e.kind === "branch"
+            ? 0.42
+            : 0.48
+        : e.kind === "relation" || e.kind === "source"
+          ? 0.56
+          : e.kind === "branch"
+            ? 0.36
+            : 0.42,
+    );
+    const w0 = e.kind === "branch" ? 1.5 : e.kind === "relation" ? 2.5 : 2.2;
+    const w1 = e.kind === "branch" ? 0.5 : e.kind === "relation" ? 1 : 0.85;
+    const tg = cubicTangent(p0, c1, c2, p1, 1);
+    curves.push({
+      e,
+      p0,
+      c1,
+      c2,
+      p1,
+      w0: w0 + (hot ? 0.5 : 0),
+      w1: w1 + (hot ? 0.25 : 0),
+      color,
+      alpha,
+      phase: edgeIndex * 0.137,
+      hot,
+      tipAngle: Math.atan2(tg.y, tg.x),
+    });
+    edgeIndex++;
   }
 
-  // Travelling pulses along the bonds (2600 ms, two per bond, direction-aware).
-  if (!reduced) {
+  // Draw the limbs with the grow-in: each branch unfurls slightly after the
+  // one before, so the tree opens like a tree.
+  const totalEdges = Math.max(1, curves.length);
+  curves.forEach((cv, i) => {
+    const delay = (i / totalEdges) * 0.25;
+    const tEnd = Math.max(0, Math.min(1, (g - delay) / 0.75));
+    if (tEnd <= 0) return;
+    ctx.fillStyle = rgba(cv.color, cv.alpha * Math.min(1, tEnd * 3));
+    if (cv.e.kind === "source") {
+      // source links keep their dashed kind: a thin dashed limb
+      ctx.save();
+      ctx.strokeStyle = rgba(cv.color, cv.alpha);
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cv.p0.x, cv.p0.y);
+      ctx.bezierCurveTo(cv.c1.x, cv.c1.y, cv.c2.x, cv.c2.y, cv.p1.x, cv.p1.y);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      taperedStroke(ctx, cv.p0, cv.c1, cv.c2, cv.p1, cv.w0, cv.w1, tEnd);
+    }
+  });
+
+  // Travelling pulses along the bonds (2600 ms, two per limb, direction-aware).
+  if (!reduced && g >= 1) {
     ctx.globalCompositeOperation = day ? "source-over" : "lighter";
-    curves.forEach((cv, idx) => {
-      const t0 = (((now / 2600 + idx * 0.137) % 1) + 1) % 1;
+    curves.forEach((cv) => {
+      const t0 = (((now / 2600 + cv.phase) % 1) + 1) % 1;
       for (let p = 0; p < 2; p++) {
         let u = (t0 + p * 0.5) % 1;
         if (cv.e.direction === "in") u = 1 - u;
-        const x = qbez(cv.ax, cv.cx, cv.bx, u);
-        const y = qbez(cv.ay, cv.cy, cv.by, u);
+        const x = cubicAt(cv.p0, cv.c1, cv.c2, cv.p1, u).x;
+        const y = cubicAt(cv.p0, cv.c1, cv.c2, cv.p1, u).y;
         const R = cv.e.kind === "branch" ? 6 : 9;
-        ctx.globalAlpha = day ? 0.45 : 0.72;
+        ctx.globalAlpha = (day ? 0.45 : 0.72) * (hoverId && !cv.hot ? 0.35 : 1);
         ctx.drawImage(glowSprite(cv.color, day), x - R, y - R, R * 2, R * 2);
       }
     });
@@ -268,24 +456,34 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.globalAlpha = clamp(alpha, 0, 1);
     ctx.drawImage(glowSprite(color, day), x - R, y - R, R * 2, R * 2);
   };
+  const nodeAlpha = (id: string) => {
+    const delay = 0.35 + 0.25 * (seededUnit(`${id}:g`) % 1);
+    return clamp((g - delay) / 0.35, 0, 1);
+  };
   for (const n of nh.branches) {
     const p = pos[n.id];
     if (!p) continue;
-    const hov = isHover(n.id);
-    glow(p.x, p.y, hov ? 26 : 18, dayCol(n.roleColor, day), (day ? 0.16 : 0.26) + (hov ? 0.16 : 0));
-    glow(p.x, p.y, 9, dayCol(n.stateColor, day), day ? 0.12 : 0.2);
+    const na = nodeAlpha(n.id);
+    if (na <= 0) continue;
+    const hov = isHover(n.id) || chainNodes.has(n.id);
+    const dim = hoverId && !chainNodes.has(n.id) ? 0.35 : 1;
+    glow(p.x, p.y, hov ? 26 : 18, dayCol(n.roleColor, day), (day ? 0.16 : 0.26) * na * dim + (hov ? 0.16 : 0));
+    glow(p.x, p.y, 9, dayCol(n.stateColor, day), (day ? 0.12 : 0.2) * na * dim);
   }
   for (const n of nh.neighbours) {
     const p = pos[n.id];
     if (!p) continue;
-    const hov = isHover(n.id);
-    glow(p.x, p.y, hov ? 42 : 30, dayCol(n.roleColor, day), (day ? 0.22 : 0.34) + (hov ? 0.2 : 0));
-    glow(p.x, p.y, 12, dayCol(n.stateColor, day), day ? 0.14 : 0.26);
+    const na = nodeAlpha(n.id);
+    if (na <= 0) continue;
+    const hov = isHover(n.id) || chainNodes.has(n.id);
+    const dim = hoverId && !chainNodes.has(n.id) ? 0.35 : 1;
+    glow(p.x, p.y, hov ? 42 : 30, dayCol(n.roleColor, day), (day ? 0.22 : 0.34) * na * dim + (hov ? 0.2 : 0));
+    glow(p.x, p.y, 12, dayCol(n.stateColor, day), (day ? 0.14 : 0.26) * na * dim);
   }
   {
     const hov = isHover(nh.centre.id);
-    glow(c.x, c.y, hov ? 54 : 46, dayCol(nh.centre.roleColor, day), day ? 0.28 : 0.44);
-    glow(c.x, c.y, 16, dayCol(nh.centre.stateColor, day), day ? 0.2 : 0.36);
+    glow(c.x, c.y, hov ? 54 : 46, dayCol(nh.centre.roleColor, day), (day ? 0.28 : 0.44) * Math.min(1, g * 1.4));
+    glow(c.x, c.y, 16, dayCol(nh.centre.stateColor, day), (day ? 0.2 : 0.36) * Math.min(1, g * 1.4));
   }
   ctx.globalAlpha = 1;
 
@@ -299,11 +497,21 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.arc(c.x, c.y, 14 + u * 13, 0, Math.PI * 2);
     ctx.stroke();
   }
-  for (const n of nh.branches) {
+  a: for (const n of nh.branches) {
     const p = pos[n.id];
     if (!p) continue;
+    const na = nodeAlpha(n.id);
+    if (na <= 0) continue;
     const stateCol = dayCol(n.stateColor, day);
     const roleCol = dayCol(n.roleColor, day);
+    const hov = isHover(n.id) || chainNodes.has(n.id);
+    ctx.globalAlpha = na * (hoverId && !chainNodes.has(n.id) ? 0.35 : 1);
+    if (n.role === "output") {
+      const cv = curves.find((cc) => cc.p1.x === p.x && cc.p1.y === p.y);
+      leafTip(ctx, p, cv ? cv.tipAngle : p.angle, rgba(roleCol, 0.82), stateCol, hov);
+      ctx.globalAlpha = 1;
+      continue a;
+    }
     ctx.fillStyle = day ? stateCol : lighten(stateCol, 0.32);
     ctx.beginPath();
     ctx.arc(p.x, p.y, 4.3, 0, Math.PI * 2);
@@ -313,19 +521,31 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.beginPath();
     ctx.arc(p.x, p.y, 5.6, 0, Math.PI * 2);
     ctx.stroke();
-    if (isHover(n.id)) {
+    if (hov) {
       ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 8.2, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
+  ctx.globalAlpha = 1;
   for (const n of nh.neighbours) {
     const p = pos[n.id];
     if (!p) continue;
+    const na = nodeAlpha(n.id);
+    if (na <= 0) continue;
     const stateCol = dayCol(n.stateColor, day);
     const roleCol = dayCol(n.roleColor, day);
+    const hov = isHover(n.id) || chainNodes.has(n.id);
+    ctx.globalAlpha = na * (hoverId && !chainNodes.has(n.id) ? 0.35 : 1);
+    if (n.role === "output") {
+      const cv = curves.find((cc) => cc.p1.x === p.x && cc.p1.y === p.y);
+      leafTip(ctx, p, cv ? cv.tipAngle : p.angle, rgba(roleCol, 0.82), stateCol, hov);
+      ctx.globalAlpha = 1;
+      continue;
+    }
     ctx.fillStyle = day ? stateCol : lighten(stateCol, 0.36);
     ctx.beginPath();
     ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2);
@@ -335,14 +555,16 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.beginPath();
     ctx.arc(p.x, p.y, 8.4, 0, Math.PI * 2);
     ctx.stroke();
-    if (isHover(n.id)) {
+    if (hov) {
       ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 11.6, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
+  ctx.globalAlpha = 1;
   {
     const stateCol = dayCol(nh.centre.stateColor, day);
     const roleCol = dayCol(nh.centre.roleColor, day);
@@ -378,41 +600,46 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
   // Labels — centre title + short neighbour titles (full titles on hover).
   // Labels that would collide with a node or an earlier label are skipped:
   // the list below the canvas and the hover tooltip still name every node.
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
-  for (const p of layout.nodes) {
-    taken.push({ x0: p.x - p.r - 4, y0: p.y - p.r - 4, x1: p.x + p.r + 4, y1: p.y + p.r + 4 });
-  }
-  taken.push({ x0: c.x - 17, y0: c.y - 17, x1: c.x + 17, y1: c.y + 17 });
-  const fits = (r: { x0: number; y0: number; x1: number; y1: number }) =>
-    !taken.some((t) => !(r.x1 < t.x0 || r.x0 > t.x1 || r.y1 < t.y0 || r.y0 > t.y1));
-  ctx.font = `600 11.5px ${pal.fontSans}`;
-  ctx.fillStyle = pal.ink;
-  {
-    const text = truncate(nh.centre.title, 26);
-    const tw = ctx.measureText(text).width;
-    const lx = clamp(c.x, tw / 2 + 4, W - tw / 2 - 4);
-    const ly = c.y + 23;
-    taken.push({ x0: lx - tw / 2 - 3, y0: ly - 2, x1: lx + tw / 2 + 3, y1: ly + 13 });
-    ctx.fillText(text, lx, ly);
-  }
-  if (nh.neighbours.length > 0) {
-    const maxChars = nh.neighbours.length <= 4 ? 18 : nh.neighbours.length <= 7 ? 13 : 9;
-    ctx.font = `500 9.5px ${pal.fontSans}`;
-    ctx.fillStyle = pal.dim;
-    for (const n of nh.neighbours) {
-      const p = pos[n.id];
-      if (!p) continue;
-      const text = truncate(n.title, maxChars);
+  if (g > 0.6) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (g - 0.6) / 0.4);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    for (const p of layout.nodes) {
+      taken.push({ x0: p.x - p.r - 4, y0: p.y - p.r - 4, x1: p.x + p.r + 4, y1: p.y + p.r + 4 });
+    }
+    taken.push({ x0: c.x - 17, y0: c.y - 17, x1: c.x + 17, y1: c.y + 17 });
+    const fits = (r: { x0: number; y0: number; x1: number; y1: number }) =>
+      !taken.some((t) => !(r.x1 < t.x0 || r.x0 > t.x1 || r.y1 < t.y0 || r.y0 > t.y1));
+    ctx.font = `600 11.5px ${pal.fontSans}`;
+    ctx.fillStyle = pal.ink;
+    {
+      const text = truncate(nh.centre.title, 26);
       const tw = ctx.measureText(text).width;
-      const lx = clamp(p.x, tw / 2 + 3, W - tw / 2 - 3);
-      const ly = Math.min(H - 13, p.y + 17.5);
-      const rect = { x0: lx - tw / 2 - 3, y0: ly - 2, x1: lx + tw / 2 + 3, y1: ly + 12 };
-      if (!fits(rect)) continue;
-      taken.push(rect);
+      const lx = clamp(c.x, tw / 2 + 4, W - tw / 2 - 4);
+      const ly = c.y + 27;
+      taken.push({ x0: lx - tw / 2 - 3, y0: ly - 2, x1: lx + tw / 2 + 3, y1: ly + 13 });
       ctx.fillText(text, lx, ly);
     }
+    if (nh.neighbours.length > 0) {
+      const maxChars = nh.neighbours.length <= 4 ? 18 : nh.neighbours.length <= 7 ? 13 : 9;
+      ctx.font = `500 9.5px ${pal.fontSans}`;
+      ctx.fillStyle = pal.dim;
+      for (const n of nh.neighbours) {
+        const p = pos[n.id];
+        if (!p) continue;
+        const text = truncate(n.title, maxChars);
+        const tw = ctx.measureText(text).width;
+        const lx = clamp(p.x, tw / 2 + 3, W - tw / 2 - 3);
+        const ly = Math.min(H - 13, p.y + 17.5);
+        const rect = { x0: lx - tw / 2 - 3, y0: ly - 2, x1: lx + tw / 2 + 3, y1: ly + 12 };
+        if (!fits(rect)) continue;
+        taken.push(rect);
+        ctx.fillText(text, lx, ly);
+      }
+    }
+    ctx.restore();
   }
 }
 
@@ -489,6 +716,22 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
   );
 
   const active = app.activeTab?.kind === "note" && app.activeTab.noteId === noteId;
+
+  // W54 grow-in: the tree opens once per neighbourhood/size change (ease-out
+  // cubic, 900 ms), then settles. Reduced motion paints the finished tree.
+  const growKey = `${noteId}|${layout.nodes.length}|${nh.edges.length}|${size.w}x${size.h}`;
+  const growKeyRef = useRef("");
+  const growStartRef = useRef(0);
+  if (growKeyRef.current !== growKey) {
+    growKeyRef.current = growKey;
+    growStartRef.current = typeof performance !== "undefined" ? performance.now() : 0;
+  }
+  const growNow = (now: number): number => {
+    if (reduced) return 1;
+    const t = clamp((now - growStartRef.current) / 900, 0, 1);
+    return 1 - Math.pow(1 - t, 3);
+  };
+
   const stateRef = useRef<DrawState>({
     layout,
     nh,
@@ -497,8 +740,9 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
     width: size.w,
     height: size.h,
     reduced,
+    grow: 1,
   });
-  stateRef.current = { layout, nh, nodeById, hoverId, width: size.w, height: size.h, reduced };
+  stateRef.current = { layout, nh, nodeById, hoverId, width: size.w, height: size.h, reduced, grow: stateRef.current.grow };
 
   useEffect(() => {
     if (stageRef.current) paletteRef.current = readPalette(stageRef.current);
@@ -522,7 +766,9 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
       canvas.height = bh;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawFrame(ctx, st, paletteRef.current, performance.now());
+    const now = performance.now();
+    st.grow = growNow(now);
+    drawFrame(ctx, st, paletteRef.current, now);
   }, []);
 
   useEffect(() => {

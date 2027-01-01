@@ -450,6 +450,23 @@ export interface LocalGraphLayout {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/** Deterministic 0..1 pseudo-random seeded by a key (FNV-1a + xorshift).
+ *  Same node id → same jitter, so the tree is organic but never jitters
+ *  between renders (W54). */
+export function seededUnit(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  h ^= h >>> 15;
+  h = Math.imul(h, 2246822507);
+  h ^= h >>> 13;
+  h = Math.imul(h, 3266489909);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 export function layoutLocalGraph(nh: Neighbourhood, width: number, height: number): LocalGraphLayout {
   const w = Math.max(120, width);
   const h = Math.max(120, height);
@@ -487,10 +504,13 @@ export function layoutLocalGraph(nh: Neighbourhood, width: number, height: numbe
     const weight = weights[i];
     const a0 = -Math.PI / 2 + (cum / total) * Math.PI * 2;
     const a1 = -Math.PI / 2 + ((cum + weight) / total) * Math.PI * 2;
-    const theta = (a0 + a1) / 2;
+    // W54 — seeded organic jitter: branches leave the trunk at slightly
+    // uneven angles and lengths (same node → same place every time).
+    const theta = (a0 + a1) / 2 + (seededUnit(`${n.id}:a`) - 0.5) * 0.2;
     cum += weight;
-    const nx = cx + Math.cos(theta) * R1;
-    const ny = cy + Math.sin(theta) * R1;
+    const rad = R1 * (0.86 + seededUnit(`${n.id}:r`) * 0.28);
+    const nx = clamp(cx + Math.cos(theta) * rad, 14, w - 14);
+    const ny = clamp(cy + Math.sin(theta) * rad, 14, h - 14);
     const placed: PlacedNode = { id: n.id, x: nx, y: ny, r: 6.5, kind: "neighbour", angle: theta };
     nodes.push(placed);
     positions[n.id] = placed;
@@ -513,10 +533,10 @@ export function layoutLocalGraph(nh: Neighbourhood, width: number, height: numbe
     const k = kids.length;
     const step = k > 1 ? Math.min((sector * 0.82) / (k - 1), 0.44) : 0;
     kids.forEach((kid, j) => {
-      const phi = k === 1 ? theta : theta + (j - (k - 1) / 2) * step;
-      const rad = k > 6 ? R2 - (j % 2) * 15 : R2;
-      const px = cx + Math.cos(phi) * rad;
-      const py = cy + Math.sin(phi) * rad;
+      const phi = (k === 1 ? theta : theta + (j - (k - 1) / 2) * step) + (seededUnit(`${kid.id}:a`) - 0.5) * 0.12;
+      const rad2 = (k > 6 ? R2 - (j % 2) * 15 : R2) * (0.9 + seededUnit(`${kid.id}:r`) * 0.2);
+      const px = clamp(cx + Math.cos(phi) * rad2, 14, w - 14);
+      const py = clamp(cy + Math.sin(phi) * rad2, 14, h - 14);
       const bp: PlacedNode = { id: kid.id, x: px, y: py, r: 4.3, kind: "branch", angle: phi };
       nodes.push(bp);
       positions[kid.id] = bp;
