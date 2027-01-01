@@ -107,6 +107,25 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const source = detail.data?.source ?? null;
   const blocks = detail.data?.blocks ?? [];
   const annotations = detail.data?.annotations ?? [];
+  const pages = useMemo(() => {
+    const out: { blocks: typeof blocks }[] = [];
+    let cur: typeof blocks = [];
+    let words = 0;
+    for (const b of blocks) {
+      const w = b.text.split(/\s+/).filter(Boolean).length;
+      if (cur.length && words + w > 260) {
+        out.push({ blocks: cur });
+        cur = [];
+        words = 0;
+      }
+      cur.push(b);
+      words += w;
+    }
+    if (cur.length) out.push({ blocks: cur });
+    return out;
+  }, [blocks]);
+
+
   const dna = detail.data?.dna ?? null;
 
   useEffect(() => {
@@ -446,12 +465,18 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
 
       <div className="reader-body">
         <main className="reader-main" ref={mainRef} onMouseUp={onMainMouseUp} onMouseDown={onMainMouseDown}>
-          {blocks.map((b) => {
-            const anns = annsByBlock.get(b.id) ?? [];
-            const segs = segmentsFor(b.text, anns);
-            return (
-              <div key={b.id} className="reader-block" data-block-id={b.id}>
-                <p className="reader-para">
+          {pages.map((pg, pi) => (
+            <article className="src-page" data-testid="source-page" data-page={pi + 1} key={pi}>
+              <header className="src-page-head">
+                <span className="src-page-title">{source.title}</span>
+                {source.author && <span className="src-page-author">{source.author}</span>}
+              </header>
+              {pg.blocks.map((b) => {
+                const anns = annsByBlock.get(b.id) ?? [];
+                const segs = segmentsFor(b.text, anns);
+                return (
+                  <div key={b.id} className="reader-block" data-block-id={b.id}>
+                    <p className="reader-para">
                   {segs.map((seg, i) =>
                     seg.ann ? (
                       <mark
@@ -491,10 +516,13 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                       <span key={i}>{seg.text}</span>
                     ),
                   )}
-                </p>
-              </div>
-            );
-          })}
+                    </p>
+                  </div>
+                );
+              })}
+              <footer className="src-page-num">{pi + 1}</footer>
+            </article>
+          ))}
 
           {sel && (
             <div

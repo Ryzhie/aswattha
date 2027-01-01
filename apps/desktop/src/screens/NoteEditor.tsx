@@ -1005,9 +1005,9 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                   className={mode === "source" ? "on" : ""}
                   data-mode="source"
                   onClick={() => void switchMode("source")}
-                  title="Markdown source (CodeMirror)"
+                  title="Edit as Markdown"
                 >
-                  Source
+                  Markdown
                 </button>
               </span>
               <button
