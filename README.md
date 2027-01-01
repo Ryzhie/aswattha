@@ -4,14 +4,15 @@
   <img src="docs/assets/aswattha-poster.png" alt="Aswattha poster — an etched asvattha tree with its branches above and roots in foliage below, lettered ASWATTHA, ROOTS ABOVE · BRANCHES BELOW, A sacred tool for thinking" width="720">
 </p>
 
-**A local-first thinking system for the long run: write streams of thought as plain Markdown,
-connect them with links, typed relations and concepts, and let the tree grow — reading, quoting
-and analysis included, all on your own machine.**
+**A local-first tree of life for one person's mind — streams of thought as plain Markdown, joined by
+links, typed relations and concepts, and read, quoted and analysed on your own machine.**
 
-Named for the ashvattha of the Bhagavad Gita — the tree rooted above, growing downward — Aswattha
-treats thinking as something that grows. A sentence is a block you can branch from; a note is a
-stream of those blocks; a concept is a cluster of notes that has earned its own branch; and the whole
-vault is a graph you can walk, search, read and publish from.
+Named for the ashvattha of the Bhagavad Gita — the tree rooted above, growing downward — and for
+what the word says of itself: *that which does not last till the next day*. Aswattha treats thinking
+as something that grows and is never hoarded. A sentence is a block you can branch from; a note is a
+stream of those blocks; a concept is a cluster of notes that has earned its own branch; the vault is
+a graph you can walk, search, read and publish from — and the direction it is growing in is the whole
+of a mind.
 
 ## Why
 
@@ -119,7 +120,61 @@ states the rest in the same plain voice: where the vault is, whether GitHub is c
 publish token exists, and *AI is off — every surface works without it*. Night is Onyx true black or
 Ink charcoal; day is warm paper.
 
-## What it does
+## Where it is going
+
+**The direction, not shipped.** Aswattha is becoming the tree of life for one person's mind — not a
+note app, an operating system for a polymath: a system that turns doomscrolling into actual
+intellectual investment. The same tree is meant to hold, as modules each switched on or off in
+Settings:
+
+| Module | What it is for |
+| --- | --- |
+| **Input** | A curated YouTube map (channels → videos → transcripts → what it is about, what you want from it); an essays feed (Medium, Substack) that opens in a Source tab; books with Readwise-style resurfacing of old highlights; Reddit and X connectors; Cosmos and Pinterest for image reference; a lifetime input system; the existing study-site and vault archives connected in. |
+| **Practice** | Exam questions as their own object type — practised, graded against mark schemes, spaced-repetition, and a question generator that makes questions from what is being learned to challenge what is known. |
+| **Life** | Calendar, todos, goals, health stats, gym, water — a Tree of life view. |
+| **Internet** | A built-in, personalised Chromium-based browser with preconfigured extensions — the internet inside the app. |
+
+Community plugins, in the spirit of Obsidian, are planned after these. None of the modules above is
+built yet; what is built is in the tour and the list below.
+
+### The `.asw` format
+
+Today the vault is Markdown + JSON sidecar + Loro documents. The native format being built for the
+thinking system is **`.asw`** — a line-oriented, human-readable stream language where what a line
+*is* is part of the file:
+
+```text
+@id 01KXQ3V8M2
+@title Progressive waves
+@created 2027-01-01
+@tags physics, waves
+
+# one wave, thought out line by line
+claim: A **progressive wave** transfers *energy*, not matter. | a1 -> supports [[Kirchhoff in one page]]
+  question: Does this definition fit a two-mark question? | a2
+    answer: Yes, if it names the medium and the direction. | a3
+  evidence: A rope moves up and down; there is no net drift. | a4
+  contrast(but): Useful in the end? | a5 -> contrasts-with [[Standing waves]]
+definition: A wave is a disturbance that travels through a medium. | a6
+  example: Ripples on a pond. | a7 -> example-of [[Progressive waves]]
+quote: "Energy is transferred without matter being transferred." | a8 -> quotes-from [[A Level Physics, ch. 4]]
+```
+
+One line is one thought. Two spaces of indentation are one level of branch (depth is free). A
+leading keyword is the kind. Inline marks stay inline. A short `| id` names the line so anchors,
+quotes and links can point at it, and a trailing `-> relation [[target]]` says exactly what it
+relates to. The file is the document: deterministic round-trip parse and render, line diffs in git,
+readable in a plain editor, and structured so a model can read the head of a stream, jump to the
+line it needs, and know what each line is.
+
+The crate lives in its own repository: **[Ryzhie/asw](https://github.com/Ryzhie/asw)** (`asw`). The
+full vision, written down by Rishi on 1 January 2027, is in
+[docs/north-star.md](docs/north-star.md) — note that its `.aswa` placeholder extension has since
+settled on `.asw`.
+
+## What it does today
+
+Everything in this list is shipped in v0.3.8 and on `main`.
 
 - **Streams of thought** — sentence blocks with kinds (claim, question, definition, evidence, contrast,
   fleeting, aside, step, branch, heading), inline marks, branch with Tab, transclusion
@@ -220,6 +275,7 @@ other surface works unchanged.
 
 | Document | What it covers |
 | --- | --- |
+| [docs/north-star.md](docs/north-star.md) | The north star: the tree of life for a polymath, the modules, the `.asw` format — direction, not shipped. |
 | [docs/vision.md](docs/vision.md) | The tree, the principles, what Aswattha is for. |
 | [docs/thought-stream.md](docs/thought-stream.md) | The sentence-block tree, kinds, branches, marks, embeds, transclusion. |
 | [docs/concepts.md](docs/concepts.md) | How a concept is detected, scored and made a branch. |
@@ -250,5 +306,6 @@ other surface works unchanged.
 package), built in the open as it grows. Streams, relations, concepts, the Canopy, boards, library and
 reader, How it reads, publishing, sync, the CLI and in-app updates are shipped and exercised. The
 `aswattha-api` and `aswattha-mcp` crates exist but are stubs; the app is Linux-first; and some
-documents under [docs/](docs) were written per wave and lag the code in places. Expect rough edges —
-the README and the app are the current reference.
+documents under [docs/](docs) were written per wave and lag the code in places. The modules and the
+`.asw` format in [Where it is going](#where-it-is-going) are the direction, not shipped. Expect rough
+edges — the README and the app are the current reference.
