@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   FLOW_CONFIDENCE_FLOOR,
   FLOW_KINDS,
-  FLOW_LANES,
   flowKindDef,
   inferFlowKind,
   isFlowKind,
-  layoutFlowLinks,
+  outgoingBlockLinks,
   visibleBlockLinks,
 } from "../flowLinks";
 
@@ -84,44 +83,16 @@ describe("visibleBlockLinks — one connector per block", () => {
   });
 });
 
-describe("layoutFlowLinks — deterministic lanes for the connectors", () => {
-  const anchors = {
-    a: { x: 89, y: 40 },
-    b: { x: 89, y: 140 },
-    c: { x: 111, y: 240 },
-  };
-
-  it("places the first connector in lane 0, and overlapping ones in the next lanes", () => {
+describe("outgoingBlockLinks — a block's chip is the relation it states", () => {
+  const base = { created_at: 1, stale: false } as const;
+  it("keeps only the links the block itself bears, never incoming ones", () => {
     const links = [
-      { id: "e1", from: "a", to: "b" },
-      { id: "e2", from: "a", to: "c" },
-      { id: "e3", from: "b", to: "c" },
-      { id: "e4", from: "b", to: "a" },
+      { ...base, id: "a", from: "b1", to: "b0", type: "questions" as const, origin: "explicit" as const },
+      { ...base, id: "b", from: "b0", to: "b2", type: "supports" as const, origin: "inferred" as const },
+      { ...base, id: "c", from: "b2", to: "b1", type: "opposes" as const, origin: "explicit" as const },
     ];
-    const segs = layoutFlowLinks(anchors, links);
-    expect(segs.map((s) => s.lane)).toEqual([0, 1, 2, 0]);
-    expect(seq(anchors, links)).toEqual(segs);
-    expect(segs[0].d).toBe("M 89 40 C 7 40 7 140 89 140");
-    expect(segs[1].d).toBe("M 89 40 C 15 40 15 240 111 240");
-    expect(segs[0].badge.y).toBe(90);
-  });
-
-  it("skips links whose endpoints are hidden (folded rows have no anchor)", () => {
-    const segs = layoutFlowLinks({ a: anchors.a, b: anchors.b }, [
-      { id: "e1", from: "a", to: "b" },
-      { id: "e2", from: "a", to: "gone" },
-    ]);
-    expect(segs.map((s) => s.id)).toEqual(["e1"]);
-  });
-
-  it("keeps the lane set fixed so the stream's rail never shifts", () => {
-    expect(FLOW_LANES.length).toBe(3);
-    const segs = layoutFlowLinks(anchors, [{ id: "e1", from: "a", to: "b" }]);
-    expect(segs[0].lane).toBe(0);
-    expect(segs[0].end).toEqual(anchors.b);
+    expect(outgoingBlockLinks(links, "b0").map((l) => l.id)).toEqual(["b"]);
+    expect(outgoingBlockLinks(links, "b1").map((l) => l.id)).toEqual(["a"]);
+    expect(outgoingBlockLinks(links, "b9")).toEqual([]);
   });
 });
-
-function seq(anchors: Record<string, { x: number; y: number }>, links: Array<{ id: string; from: string; to: string }>) {
-  return layoutFlowLinks(anchors, links);
-}

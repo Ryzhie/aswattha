@@ -65,9 +65,8 @@ html[data-zoom="125"] .about-name { transform: translateY(.183em); }
 /* Thought rows: the dot attaches to the first line of the thought. */
 .thought .tdot { margin-top: 8px; }
 
-/* Stream rows: lead marker and hover actions share the first line's centre. */
+/* Stream rows: the lead marker shares the first line's centre. */
 .ts-lead { margin-top: 2.5px; }
-.ts-actions { padding-top: 2.5px; }
 
 /* ── 4/6/8 gap rhythm ───────────────────────────────────────────────────── */
 .tab { gap: 8px; flex-shrink: 0; }

@@ -133,99 +133,11 @@ export function visibleBlockLinks(links: BlockLinkView[]): BlockLinkView[] {
   return links.filter((l) => l.origin === "explicit" || !explicitFroms.has(l.from));
 }
 
-export interface FlowAnchor {
-  x: number;
-  y: number;
-}
-
-export interface FlowSegment {
-  id: string;
-  from: string;
-  to: string;
-  lane: number;
-  d: string;
-  badge: { x: number; y: number };
-  end: { x: number; y: number };
-}
-
-/** Vertical lanes inside the stream's left rail (px from the stream's left edge). */
-export const FLOW_LANES = [7, 15, 23];
-
-const rounded = (n: number) => Math.round(n * 10) / 10;
-
 /**
- * Pure lane layout for the connectors: the first lane whose occupied
- * intervals do not overlap `[min(y) − 8, max(y) + 8]`, else the least-loaded.
- * Same anchors + same links → same paths, badge spots and lanes.
+ * The chip a block carries is the relation it states: only its outgoing link.
+ * `visibleBlockLinks` already keeps one connector per source block, so a block
+ * shows at most one chip.
  */
-export function layoutFlowLinks(
-  anchors: Record<string, FlowAnchor>,
-  links: Array<Pick<BlockLinkView, "id" | "from" | "to">>,
-  lanes: number[] = FLOW_LANES,
-): FlowSegment[] {
-  const occupied: Array<Array<[number, number]>> = lanes.map(() => []);
-  const placed: FlowAnchor[] = [];
-  const out: FlowSegment[] = [];
-  for (const link of links) {
-    const a = anchors[link.from];
-    const b = anchors[link.to];
-    if (!a || !b) continue;
-    const top = Math.min(a.y, b.y) - 8;
-    const bottom = Math.max(a.y, b.y) + 8;
-    let laneIdx = -1;
-    for (let i = 0; i < lanes.length; i++) {
-      const clash = occupied[i].some(([t, bt]) => !(bottom <= t || top >= bt));
-      if (!clash) {
-        laneIdx = i;
-        break;
-      }
-    }
-    if (laneIdx < 0) {
-      let least = Infinity;
-      for (let i = 0; i < lanes.length; i++) {
-        if (occupied[i].length < least) {
-          least = occupied[i].length;
-          laneIdx = i;
-        }
-      }
-    }
-    occupied[laneIdx].push([top, bottom]);
-    const lx = lanes[laneIdx];
-    const d = `M ${rounded(a.x)} ${rounded(a.y)} C ${rounded(lx)} ${rounded(a.y)} ${rounded(lx)} ${rounded(b.y)} ${rounded(b.x)} ${rounded(b.y)}`;
-    const badge = badgeSpot(a, b, lx, placed);
-    placed.push(badge);
-    out.push({ id: link.id, from: link.from, to: link.to, lane: laneIdx, d, badge, end: { x: b.x, y: b.y } });
-  }
-  return out;
-}
-
-const BADGE_TRIES = [0.5, 0.36, 0.64, 0.25, 0.75, 0.18, 0.82];
-const BADGE_GAP = 54;
-
-function cubicAt(a: FlowAnchor, b: FlowAnchor, lx: number, t: number): { x: number; y: number } {
-  const mt = 1 - t;
-  const x = mt * mt * mt * a.x + 3 * mt * mt * t * lx + 3 * mt * t * t * lx + t * t * t * b.x;
-  const y = mt * mt * mt * a.y + 3 * mt * mt * t * a.y + 3 * mt * t * t * b.y + t * t * t * b.y;
-  return { x, y };
-}
-
-/**
- * The chip sits on the curve (t = 0.5) unless another chip is already there;
- * then it walks along the curve until it is clear of the placed chips.
- */
-function badgeSpot(a: FlowAnchor, b: FlowAnchor, lx: number, placed: FlowAnchor[]): FlowAnchor {
-  let best = cubicAt(a, b, lx, 0.5);
-  let bestGap = -1;
-  for (const t of BADGE_TRIES) {
-    const pt = cubicAt(a, b, lx, t);
-    const gap = placed.length
-      ? Math.min(...placed.map((p) => Math.hypot(p.x - pt.x, p.y - pt.y)))
-      : BADGE_GAP;
-    if (gap >= BADGE_GAP) return pt;
-    if (gap > bestGap) {
-      bestGap = gap;
-      best = pt;
-    }
-  }
-  return best;
+export function outgoingBlockLinks(links: BlockLinkView[], fromId: string): BlockLinkView[] {
+  return links.filter((l) => l.from === fromId);
 }

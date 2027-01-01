@@ -41,16 +41,6 @@
 .main.split .view-note .prop-right { flex-wrap: wrap; margin-left: 0; row-gap: 8px; }
 /* Stream blocks: slimmer gutter and overlay actions so the text keeps its column. */
 .main.split .view-note .ts-gutter { width: 50px; padding-right: 4px; }
-.main.split .view-note .ts-actions {
-  position: absolute;
-  right: 2px;
-  top: 2px;
-  z-index: 2;
-  padding: 2px 4px;
-  border-radius: 8px;
-  background: var(--panel-solid);
-  border: 1px solid var(--edge);
-}
 /* The note rail (This note / History / Graph) shrinks so the note keeps a readable column. */
 .main.split .rail { width: 196px; }
 .main.split .rail-tabs { position: relative; padding: 12px 32px 0 8px; gap: 4px; }

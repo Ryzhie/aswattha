@@ -36,23 +36,26 @@ html[data-theme="day"] {
   --mk-rose: #7e4a5c;
 }
 
-/* Shell + branch breadcrumb (rev 3: only at depth > 0) */
+/* Shell + branch header (W75: owns a fixed row above the stream, so showing
+   it never moves a line and it never sits on top of the text) */
 .ts-shell { position: relative; }
 .editor-shell.stream-mode { max-width: none; }
-.ts-crumb {
-  position: sticky; top: -1px; z-index: 12; display: none; align-items: center; gap: 8px;
-  margin: 0 0 16px; height: 30px; padding: 0 8px 0 12px; border-radius: 9px; max-width: 100%;
+.ts-branch-head {
+  display: flex; align-items: center; gap: var(--s-2);
+  margin: 0 0 var(--s-2); height: var(--s-8); padding: 0 var(--s-2) 0 var(--s-3); border-radius: 9px; max-width: 100%;
   border: 1px solid var(--accent-line); background: var(--accent-soft);
   font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--accent-hi);
+  visibility: hidden; pointer-events: none;
 }
-.ts-crumb.show { display: flex; animation: ts-rise var(--t-2) var(--ease) both; }
-.ts-crumb .bc-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ts-crumb .bc-txt b { color: var(--ink); font-weight: 600; }
-.ts-crumb .bc-parent {
+.ts-branch-head.empty { border-color: transparent; background: transparent; }
+.ts-branch-head:not(.empty) { visibility: visible; pointer-events: auto; }
+.ts-branch-head .bc-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ts-branch-head .bc-txt b { color: var(--ink); font-weight: 600; }
+.ts-branch-head .bc-parent {
   margin-left: auto; flex: none; height: 22px; padding: 0 8px; border-radius: 6px;
   font: 600 var(--fs-label)/1 var(--font-sans); color: var(--ink-2); background: var(--raise); cursor: pointer;
 }
-.ts-crumb .bc-parent:hover { background: var(--raise-2); color: var(--ink); }
+.ts-branch-head .bc-parent:hover { background: var(--raise-2); color: var(--ink); }
 
 .stream-chip {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--r-md);
@@ -134,21 +137,33 @@ html[data-theme="day"] {
 .ts-row.editing .ts-content { padding-top: 0; }
 .ts-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.ts-actions {
-  flex: none; display: flex; align-items: center; gap: 2px; padding-top: 1px; opacity: 0;
-  transform: translateX(4px);
-  transition: opacity var(--t-1) var(--ease), transform var(--t-1) var(--ease);
-}
-.ts-row:hover .ts-actions, .ts-row:focus-within .ts-actions, .ts-row.focused .ts-actions { opacity: 1; transform: none; }
-.ts-act {
+/* W75 — one quiet actions trigger in a reserved lane: it never covers the
+   relation chip and never moves the line. */
+.ts-more { flex: none; width: var(--s-8); padding-top: var(--s-1); display: flex; justify-content: center; }
+.ts-more-btn {
   width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: var(--r-md); color: var(--dim); background: transparent; cursor: pointer;
-  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+  border-radius: 8px; border: 0; background: transparent; color: var(--dim); cursor: pointer;
+  opacity: 0; transition: opacity var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
-.ts-act:hover { background: var(--raise-2); color: var(--ink); }
-.ts-act[data-action="branch"] { width: 32px; gap: 1px; }
-.ts-act-danger:hover { color: var(--rose); background: var(--rose-soft); }
-.ts-act-glyph { font: 600 var(--fs-mono)/1 var(--font-mono); }
+.ts-row:hover .ts-more-btn, .ts-row:focus-within .ts-more-btn, .ts-row.focused .ts-more-btn, .ts-more-btn[aria-expanded="true"] { opacity: 1; }
+.ts-more-btn:hover, .ts-more-btn[aria-expanded="true"] { background: var(--raise-2); color: var(--ink); }
+@media (max-width: 1180px) { .ts-more-btn { opacity: 1; } }
+
+.ts-row-menu {
+  position: fixed; z-index: 70; width: 224px; padding: 4px;
+  display: flex; flex-direction: column; gap: 1px;
+  background: var(--panel-solid); border: 1px solid var(--edge-strong); border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .42);
+}
+.ts-rm-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 8px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink-2);
+  font: 500 var(--fs-meta)/1.2 var(--font-sans); text-align: left; cursor: pointer;
+}
+.ts-rm-item:hover, .ts-rm-item:focus-visible { background: var(--raise); color: var(--ink); outline: none; }
+.ts-rm-item kbd { margin-left: auto; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
+.ts-rm-danger { color: var(--rose); }
+.ts-rm-danger:hover, .ts-rm-danger:focus-visible { background: var(--rose-soft); color: var(--rose); }
 
 .ts-edit {
   display: block; width: 100%; resize: none; border: 0; outline: 0; background: transparent;
@@ -398,7 +413,6 @@ html[data-theme="night"] .ts-sigil-menu { background: rgba(16, 16, 16, .98); }
 .ts-add-root:hover { color: var(--ink); border-color: var(--accent-line); background: var(--accent-soft); }
 
 @media (max-width: 1180px) {
-  .ts-actions { opacity: 1; transform: none; }
   .ts-gutter { width: 64px; }
 }
 
@@ -508,16 +522,34 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 .ts-row.kind-branch .ts-form .ts-text { color: var(--ink-2); }
 
 /* ══ W52: visible block threads (W34 §4) — margin chips ══════════════════ */
+/* W75 — the relation chip sits on the block's own first line, at the right:
+   glyph (opens the picker) + verb + the target's words (goes there). */
 .ts-threads {
-  flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
-  margin: 4px 2px 0 12px; width: 196px;
+  flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1);
+  margin: 2px 0 0 var(--s-3); width: 288px;
 }
 .ts-thread { display: inline-flex; align-items: center; max-width: 100%; }
-.ts-thread-body { max-width: 100%; }
-.ts-thread-body .ui-chip-label { display: inline-flex; align-items: center; gap: 4px; overflow: hidden; }
-.ts-thread-verb { flex: none; }
+.ts-thread-body { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); max-width: 100%; padding: 0 var(--s-2) 0 0; }
+.ts-thread-body:hover { border-color: var(--edge); color: var(--ink-2); }
+/* a short, straight, aligned stub from the text toward the chip */
+.ts-thread-body::before {
+  content: ""; position: absolute; right: 100%; top: 50%; width: var(--s-3); height: 1px;
+  background: var(--hue, var(--edge-strong)); opacity: .55; transform: translateY(-50%); pointer-events: none;
+}
+.ts-thread-kind {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent;
+  color: inherit; cursor: pointer;
+}
+.ts-thread-kind:hover { background: var(--raise-2); }
+.ts-thread-kind .ui-chip-glyph { font-size: 11px; }
+.ts-thread-open {
+  display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; padding: 0;
+  border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left;
+}
+.ts-thread-verb { flex: none; font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim); }
+.ts-thread-open:hover .ts-thread-target { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .ts-thread-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-weight: 500; }
-.ts-thread-confirm { flex: none; margin-left: 2px; }
 
 /* Form picker (W52): names + plain words, not sigils */
 .ts-sigil-menu { width: 316px; }
@@ -538,49 +570,20 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 .ts-sigil-item .ts-signil-key { flex: none; margin-left: auto; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; background: var(--raise-2); border: 1px solid var(--edge); font: 600 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
 .ts-form-auto { margin-bottom: 4px; border-bottom: 1px solid var(--edge-soft); border-radius: 8px 8px 0 0; padding-bottom: 8px; }
 
-/* ---- W49: note-side flow connectors (W34 §4) ------------------------- */
-
-.ts-stream { position: relative; }
-
-.flow-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.flow-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-
-.flow-layer .hue-rose { --flow-hue: var(--rose); }
-.flow-layer .hue-violet { --flow-hue: var(--violet); }
-.flow-layer .hue-green { --flow-hue: var(--green); }
-.flow-layer .hue-sky { --flow-hue: var(--sky); }
-
-.flow-edge { --flow-hue: var(--dim); }
-.flow-edge .flow-path {
-  fill: none; stroke: var(--flow-hue); stroke-width: 1.4; stroke-linecap: round;
-  opacity: .55; transition: opacity var(--t-1) var(--ease), stroke-width var(--t-1) var(--ease);
-}
-.flow-edge.inferred .flow-path { stroke-dasharray: 3 4; opacity: .6; }
-.flow-edge.active .flow-path { opacity: 1; stroke-width: 2; }
-.flow-edge.drag { --flow-hue: var(--accent-hi); }
-.flow-edge.drag .flow-path { stroke-dasharray: 4 3; opacity: .9; }
-.flow-end { fill: var(--flow-hue); stroke: var(--flow-hue); stroke-width: 1.4; }
-.flow-end.open { fill: none; }
-.flow-end.stroke { fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-
-.flow-chip {
-  position: absolute; transform: translate(-50%, -50%); z-index: 4; pointer-events: auto;
-  padding: 0 6px; gap: 4px;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, .28);
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), transform var(--t-1) var(--ease);
-}
-.flow-chip:hover, .flow-chip.open {
-  background: color-mix(in srgb, var(--hue) 14%, var(--panel-solid));
-  border-color: var(--hue);
-  transform: translate(-50%, -50%) scale(1.05);
-}
+/* ---- W75: relations are chips on the block's own line ------------------- */
+/* No connector curves, no end marks, no floating labels: the block states its
+   relation once — glyph + verb + target title — on its own first line. */
 
 .flow-picker {
-  position: absolute; z-index: 6; width: 248px; pointer-events: auto;
-  display: flex; flex-direction: column; gap: 1px; padding: 8px;
+  position: fixed; z-index: 60; width: 248px; pointer-events: auto;
+  display: flex; flex-direction: column; gap: 1px; padding: var(--s-2);
   background: var(--panel-solid); border: 1px solid var(--edge-strong); border-radius: 12px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, .42);
 }
+.flow-picker.hue-rose { --flow-hue: var(--rose); }
+.flow-picker.hue-violet { --flow-hue: var(--violet); }
+.flow-picker.hue-green { --flow-hue: var(--green); }
+.flow-picker.hue-sky { --flow-hue: var(--sky); }
 .fp-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px; }
 .fp-title { font: 600 var(--fs-meta)/1.2 var(--font-sans); color: var(--flow-hue); }
 .fp-tag {
@@ -593,6 +596,10 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 }
 .fp-row:hover, .fp-row:focus-visible { background: var(--raise); outline: none; }
 .fp-row.cur { background: color-mix(in srgb, var(--flow-hue) 12%, transparent); }
+.fp-row.hue-rose { --flow-hue: var(--rose); }
+.fp-row.hue-violet { --flow-hue: var(--violet); }
+.fp-row.hue-green { --flow-hue: var(--green); }
+.fp-row.hue-sky { --flow-hue: var(--sky); }
 .fp-glyph { color: var(--flow-hue); width: 14px; text-align: center; font-size: 11px; flex: none; }
 .fp-label { font: 600 var(--fs-meta)/1 var(--font-sans); color: var(--ink); flex: none; }
 .fp-row.cur .fp-label { color: var(--flow-hue); }
@@ -607,6 +614,11 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
   background: transparent; color: var(--rose); font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
 }
 .fp-remove:hover { background: var(--rose-soft); }
+
+/* The one line a drag-create draws: straight from the lead to the pointer. */
+.flow-drag-svg { position: fixed; z-index: 55; pointer-events: none; overflow: visible; }
+.flow-drag-svg line { stroke: var(--accent-hi); stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 4 3; opacity: .8; }
+.flow-drag-svg circle { fill: var(--accent-hi); opacity: .9; }
 
 .ts-lead { cursor: grab; }
 body.flow-connecting, body.flow-connecting * { cursor: crosshair !important; user-select: none !important; }

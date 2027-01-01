@@ -31,20 +31,11 @@ import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
 import { formOf, linkDef, parseDefinition, parseEvidence } from "./blockForms";
 import { BlockEditor } from "./BlockEditor";
 import { EmbedCard, shortBlockId } from "./EmbedCard";
-import { FlowLayer } from "./FlowLayer";
-import { FLOW_CONFIDENCE_FLOOR, flowKindDef, inferFlowKind, visibleBlockLinks } from "./flowLinks";
+import { FlowDragLine, FlowPicker, type FlowAnchorRect } from "./FlowPicker";
+import { FLOW_CONFIDENCE_FLOOR, flowKindDef, inferFlowKind, outgoingBlockLinks, visibleBlockLinks } from "./flowLinks";
 import { consumeBlockFocus, requestBlockFocus } from "./focusBus";
 import type { ThoughtRef } from "../lib/types";
-import {
-  BranchGlyph,
-  ChevronGlyph,
-  CopyGlyph,
-  IndentGlyph,
-  OutdentGlyph,
-  PlusGlyph,
-  SplitGlyph,
-  TrashGlyph,
-} from "./glyphs";
+import { ChevronGlyph, CopyGlyph, PlusGlyph } from "./glyphs";
 import { InlineText, type InlineCtx } from "./InlineText";
 import { QuoteThought } from "./QuoteThought";
 import { useLexiconHighlight } from "./lexiconDeco";
@@ -316,8 +307,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [linkPicker, setLinkPicker] = useState<string | null>(null);
-  const [dragFlow, setDragFlow] = useState<{ fromId: string; x: number; y: number } | null>(null);
-  const [measureTick, setMeasureTick] = useState(0);
+  const [linkAnchor, setLinkAnchor] = useState<FlowAnchorRect | null>(null);
+  const [dragFlow, setDragFlow] = useState<{ from: { x: number; y: number }; x: number; y: number } | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ blockId: string; left: number; top: number } | null>(null);
+  const [hoverLinkId, setHoverLinkId] = useState<string | null>(null);
   // W63 — sections, selection and the links that grew from these thoughts.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
@@ -331,7 +324,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
 
   const streamRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const connectRef = useRef<{ fromId: string; startX: number; startY: number; active: boolean } | null>(null);
+  const connectRef = useRef<{ fromId: string; startX: number; startY: number; origin: { x: number; y: number }; active: boolean } | null>(null);
   const createFlowLinkRef = useRef<(fromId: string, toId: string) => void>(() => {});
   const cmViewRef = useRef<EditorView | null>(null);
   const stateCacheRef = useRef<Map<string, EditorState>>(new Map());
@@ -494,6 +487,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     autoKindRef.current.clear();
     cmViewRef.current = null;
     setLinkPicker(null);
+    setLinkAnchor(null);
     setDragFlow(null);
     (async () => {
       try {
@@ -625,23 +619,19 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     [blockIndex],
   );
 
-  const confirmThread = useCallback(
-    async (linkId: string) => {
-      try {
-        await appRef.current.backend.confirmBlockLink(noteIdRef.current, linkId);
-        await refresh();
-        appRef.current.toast("Thread confirmed", "ok");
-      } catch (e) {
-        appRef.current.toast(errText(e), "error");
-      }
-    },
-    [refresh],
-  );
+  // W75 — a block states its relation as a chip on its own line. The glyph
+  // opens the picker anchored to that chip; the target name goes to the block.
+  const openFlowPicker = useCallback((link: BlockLinkView, rect: DOMRect) => {
+    setLinkAnchor({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+    setLinkPicker(link.id);
+  }, []);
+  const closeFlowPicker = useCallback(() => {
+    setLinkPicker(null);
+    setLinkAnchor(null);
+  }, []);
 
-  // W49 — note-side flow connectors (W34 §4). The core's block links become
-  // SVG edges in the stream's rail, each carrying a verb chip: dashed while
-  // inferred, solid once explicit. One tap on the chip opens the 5-kind
-  // picker; a drag from a block's rail pin creates a link whose kind is
+  // W49 — note-side flow connectors (W34 §4). One tap on a relation opens the
+  // 5-kind picker; a drag from a block's lead creates a link whose kind is
   // inferred from the source sentence (`inferFlowKind`), never from a counter.
   const links = useMemo(() => {
     const seen = new Map<string, BlockLinkView>();
@@ -677,7 +667,13 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           confident ? "explicit" : "inferred",
         );
         await refresh();
-        if (!confident) setLinkPicker(link.id);
+        if (!confident) {
+          setLinkPicker(link.id);
+          window.setTimeout(() => {
+            const chip = document.querySelector(`.ts-shell.active [data-link-id="${link.id}"]`);
+            if (chip) setLinkAnchor(chip.getBoundingClientRect());
+          }, 60);
+        }
         appRef.current.toast(`Connector · ${flowKindDef(guess.kind).verb}`, "ok");
       } catch (e) {
         appRef.current.toast(errText(e), "error");
@@ -696,27 +692,27 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           await api.confirmBlockLink(nid, link.id);
           appRef.current.toast(`Confirmed · ${flowKindDef(kind).verb}`, "ok");
         } else if (link.origin === "explicit" && kind === link.type) {
-          setLinkPicker(null);
+          closeFlowPicker();
           return;
         } else {
           if (link.type !== kind) await api.clearBlockLink(nid, link.from, link.type);
           await api.setBlockLink(nid, link.from, link.to, kind, "explicit");
           appRef.current.toast(`Connector · ${flowKindDef(kind).verb}`, "ok");
         }
-        setLinkPicker(null);
+        closeFlowPicker();
         await refresh();
       } catch (e) {
         appRef.current.toast(errText(e), "error");
       }
     },
-    [refresh],
+    [closeFlowPicker, refresh],
   );
 
   const removeFlowLink = useCallback(
     async (link: BlockLinkView) => {
       try {
         await appRef.current.backend.clearBlockLink(noteIdRef.current, link.from, link.type);
-        setLinkPicker(null);
+        closeFlowPicker();
         await refresh();
         appRef.current.toast("Connector removed", "ok");
       } catch (e) {
@@ -733,7 +729,16 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     // still starts a connect when the pointer travels, and stays a fold when
     // it does not (a drag never lands its pointerup on the same button).
     if (t.closest("button") && !t.closest(".ts-fold")) return;
-    connectRef.current = { fromId: blockId, startX: e.clientX, startY: e.clientY, active: false };
+    // No text selection and no native row drag while a relation is drawn.
+    e.preventDefault();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    connectRef.current = {
+      fromId: blockId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origin: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
+      active: false,
+    };
   }, []);
 
   useEffect(() => {
@@ -745,10 +750,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         c.active = true;
         document.body.classList.add("flow-connecting");
       }
-      const stream = streamRef.current;
-      if (!stream) return;
-      const sr = stream.getBoundingClientRect();
-      setDragFlow({ fromId: c.fromId, x: e.clientX - sr.left, y: e.clientY - sr.top });
+      setDragFlow({ from: c.origin, x: e.clientX, y: e.clientY });
     };
     const finish = (e: PointerEvent) => {
       const c = connectRef.current;
@@ -771,10 +773,24 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     };
   }, []);
 
-  // Re-measure the flow layer after the rows, folds, or links change.
   useEffect(() => {
-    setMeasureTick((n) => n + 1);
-  }, [tree, folded, edit?.blockId, links]);
+    if (!rowMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRowMenu(null);
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest(".ts-row-menu") || t.closest(".ts-more-btn"))) return;
+      setRowMenu(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [rowMenu]);
+
   const wasActive = useRef(active);
   useEffect(() => {
     if (!active) {
@@ -2422,10 +2438,19 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const splitBody = kind === "heading" ? parseSigil(block.text).body : block.text;
     const canSplit = splitSentences(splitBody).length > 1;
     const histEntries = historyEntries.get(block.id) ?? [];
-    const threads = links.filter((l) => l.from === block.id || l.to === block.id);
+    // One chip per block: the relation this block bears (its outgoing link).
+    // A contrast already shows its opposite pole inside its own form.
+    const ghostLinkId =
+      kind === "contrast"
+        ? (block.links ?? []).find((l) => l.from === block.id && l.type === "opposes")?.id ?? null
+        : null;
+    const threads = outgoingBlockLinks(links, block.id).filter((l) => l.id !== ghostLinkId);
     const draftChild = draft && draft.mode === "child" && draft.anchorId === block.id;
     const draftSibling = draft && draft.mode === "sibling" && draft.anchorId === block.id;
     const inChain = chainIds.has(block.id);
+    const hovered = hoverLinkId ? links.find((l) => l.id === hoverLinkId) : null;
+    const hlClass =
+      hovered?.from === block.id ? "flow-hl flow-hl-start" : hovered?.to === block.id ? "flow-hl flow-hl-end" : "";
     const hiddenDesc = hasKids ? countDescendants(node) : 0;
     const guard = guardHints[block.id];
     const showGuard = !isEditing && kind !== "quote" && guard && guard.text.trim() === block.text.trim();
@@ -2434,7 +2459,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         <div
           className={`ts-row ${isEditing ? "editing" : ""} ${focusedId === block.id ? "focused" : ""} ${
             flashId === block.id ? "flash" : ""
-          } ${kind !== "plain" ? `kind-${kind}` : ""} ${inChain ? "chain" : ""}`}
+          } ${kind !== "plain" ? `kind-${kind}` : ""} ${inChain ? "chain" : ""} ${hlClass}`}
           data-block-id={block.id}
           data-depth={depth}
           data-kind={kind}
@@ -2557,6 +2582,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             <div
               className="ts-lead"
               data-flow-pin={block.id}
+              draggable={false}
               onPointerDown={(e) => startConnect(e, block.id)}
             >
               {hasKids ? (
@@ -2639,48 +2665,59 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             {threads.length > 0 && (
               <div className="ts-threads" data-testid="block-threads">
                 {threads.map((l) => {
-                  const out = l.from === block.id;
-                  const otherId = out ? l.to : l.from;
-                  const other = blockIndex.get(otherId);
+                  const other = blockIndex.get(l.to);
                   const def = linkDef(l.type);
+                  const hue = def.hue.replace(/^--/, "") as ChipHue;
+                  const open = linkPicker === l.id;
                   return (
                     <span
-                      key={`${l.id}-${out ? "out" : "in"}`}
-                      className={`ts-thread rel-${l.type} ${l.origin === "inferred" ? "inferred" : ""}`}
+                      key={l.id}
+                      className={`ts-thread rel-${l.type} ${l.origin === "inferred" ? "inferred" : ""} ${open ? "open" : ""}`}
                       data-kind={l.type}
                       data-origin={l.origin}
                       data-testid="block-thread"
+                      data-link-id={l.id}
+                      data-link-kind={l.type}
+                      onMouseEnter={() => setHoverLinkId(l.id)}
+                      onMouseLeave={() => setHoverLinkId((cur) => (cur === l.id ? null : cur))}
                     >
-                      <Chip
-                        className="ts-thread-body"
-                        hue={def.hue.replace(/^--/, "") as ChipHue}
-                        glyph={def.glyph}
-                        inferred={l.origin === "inferred"}
-                        title={`${out ? def.verb : def.passive} ${other ? plainPreview(blockBody(other), 80) : "another note"}${l.origin === "inferred" ? " · inferred" : ""}`}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          focusBlock(otherId);
-                        }}
-                      >
-                        <span className="ts-thread-verb">{out ? def.verb : def.passive}</span>
-                        <span className="ts-thread-target">{other ? plainPreview(blockBody(other), 26) : "…"}</span>
-                      </Chip>
-                      {l.origin === "inferred" && (
-                        <Chip
-                          className="ts-thread-confirm"
-                          hue="accent"
-                          glyph="✓"
-                          inferred
-                          title="Confirm this thread — it stays"
-                          aria-label="Confirm thread"
+                      <span className={`ui-chip ts-thread-body ${l.origin === "inferred" ? "inferred" : ""}`} data-hue={hue}>
+                        <button
+                          type="button"
+                          className="ts-thread-kind"
+                          data-testid="flow-kind"
+                          title={`${def.verb} · change or remove this relation`}
+                          aria-label={`${def.verb} — change this relation`}
+                          aria-haspopup="menu"
+                          aria-expanded={open}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void confirmThread(l.id);
+                            if (open) closeFlowPicker();
+                            else {
+                              const el = (e.currentTarget.closest(".ts-thread") as HTMLElement | null) ?? e.currentTarget;
+                              openFlowPicker(l, el.getBoundingClientRect());
+                            }
                           }}
-                        />
-                      )}
+                        >
+                          <span className="ui-chip-glyph" aria-hidden="true">
+                            {def.glyph}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="ts-thread-open"
+                          title={`${def.verb} ${other ? plainPreview(blockBody(other), 80) : "another note"}${l.origin === "inferred" ? " · inferred" : ""} — go there`}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (other) focusBlock(l.to);
+                          }}
+                        >
+                          <span className="ts-thread-verb">{def.verb}</span>
+                          <span className="ts-thread-target">{other ? plainPreview(blockBody(other), 60) : "…"}</span>
+                        </button>
+                      </span>
                     </span>
                   );
                 })}
@@ -2713,123 +2750,134 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 </div>
               );
             })()}
-            <div className="ts-actions">
-              <button
-                type="button"
-                className="ts-act"
-                data-action="branch"
-                title="Branch a child note (Tab)"
-                aria-label="Branch a child note"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void branchFromBlock(block);
-                }}
-              >
-                <PlusGlyph size={12} />
-                <BranchGlyph size={12} />
-              </button>
-              {canIndent && (
-                <button
-                  type="button"
-                  className="ts-act"
-                  data-action="indent"
-                  title="Indent under previous sibling"
-                  aria-label="Indent under previous sibling"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void indentFromBlock(block);
-                  }}
-                >
-                  <IndentGlyph size={12} />
-                </button>
-              )}
-              {depth > 0 && (
-                <button
-                  type="button"
-                  className="ts-act"
-                  data-action="outdent"
-                  title="Outdent (Shift+Tab)"
-                  aria-label="Outdent"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void outdentFromBlock(block);
-                  }}
-                >
-                  <OutdentGlyph size={12} />
-                </button>
-              )}
-              {canSplit && (
-                <button
-                  type="button"
-                  className="ts-act"
-                  data-action="split-sentences"
-                  title="Split into sentence notes"
-                  aria-label="Split into sentence notes"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void splitSentencesOfBlock(block);
-                  }}
-                >
-                  <SplitGlyph size={12} />
-                </button>
-              )}
-              {kind === "plain" && (
-                <button
-                  type="button"
-                  className="ts-act"
-                  data-action="sigil"
-                  title="Note form"
-                  aria-label="Note form"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void openSigilMenuForBlock(block, e);
-                  }}
-                >
-                  <span className="ts-act-glyph">»</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="ts-act ts-act-promote"
-                data-action="promote"
-                data-testid="block-promote"
-                title="This note deserves its own stream"
-                aria-label="Promote this note"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                  setPromoteMenu((cur) =>
-                    cur && cur.blockId === block.id
-                      ? null
-                      : { blockId: block.id, x: r.left, y: r.bottom + 6, step: "root" },
-                  );
-                }}
-              >
-                <span className="ts-act-glyph">⇪</span>
-              </button>
-              <button
-                type="button"
-                className="ts-act ts-act-danger"
-                data-action="delete"
-                title="Delete note"
-                aria-label="Delete note"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void deleteBlock(block);
-                }}
-              >
-                <TrashGlyph size={12} />
-              </button>
-            </div>
+          </div>
+          <div className="ts-more">
+            <button
+              type="button"
+              className="ts-more-btn"
+              data-action="block-menu"
+              title="Note actions"
+              aria-label="Note actions"
+              aria-haspopup="menu"
+              aria-expanded={rowMenu?.blockId === block.id}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                const left = Math.max(8, Math.min(r.right - 224, window.innerWidth - 236));
+                const top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 300));
+                setRowMenu((cur) => (cur && cur.blockId === block.id ? null : { blockId: block.id, left, top }));
+              }}
+            >
+              <span aria-hidden="true">⋯</span>
+            </button>
           </div>
         </div>
+        {rowMenu?.blockId === block.id && (
+          <div
+            className="ts-row-menu"
+            role="menu"
+            data-testid="block-menu"
+            style={{ left: rowMenu.left, top: rowMenu.top }}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="ts-rm-item"
+              data-action="branch"
+              onClick={() => {
+                setRowMenu(null);
+                void branchFromBlock(block);
+              }}
+            >
+              Branch a child note <kbd>Tab</kbd>
+            </button>
+            {canIndent && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-rm-item"
+                data-action="indent"
+                onClick={() => {
+                  setRowMenu(null);
+                  void indentFromBlock(block);
+                }}
+              >
+                Indent under the note above
+              </button>
+            )}
+            {depth > 0 && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-rm-item"
+                data-action="outdent"
+                onClick={() => {
+                  setRowMenu(null);
+                  void outdentFromBlock(block);
+                }}
+              >
+                Outdent <kbd>Shift Tab</kbd>
+              </button>
+            )}
+            {canSplit && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-rm-item"
+                data-action="split-sentences"
+                onClick={() => {
+                  setRowMenu(null);
+                  void splitSentencesOfBlock(block);
+                }}
+              >
+                Split into sentence notes
+              </button>
+            )}
+            {kind === "plain" && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-rm-item"
+                data-action="sigil"
+                onClick={(e) => {
+                  setRowMenu(null);
+                  void openSigilMenuForBlock(block, e);
+                }}
+              >
+                Change the form
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className="ts-rm-item"
+              data-action="promote"
+              data-testid="block-promote"
+              title="This note deserves its own stream"
+              onClick={(e) => {
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                setRowMenu(null);
+                setPromoteMenu({ blockId: block.id, x: r.left, y: r.bottom + 6, step: "root" });
+              }}
+            >
+              Promote to its own stream
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="ts-rm-item ts-rm-danger"
+              data-action="delete"
+              onClick={() => {
+                setRowMenu(null);
+                void deleteBlock(block);
+              }}
+            >
+              Delete note
+            </button>
+          </div>
+        )}
         {draftChild && renderDraftRow(depth + 1)}
         {!isFolded && node.children.map((c) => renderRow(c, depth + 1))}
         {draftSibling && renderDraftRow(depth)}
@@ -2860,7 +2908,6 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       (suggest.mode === "link" && suggest.query.trim().length > 0 && !suggest.query.includes("#")));
 
   const crumbParent = activePath.length > 1 ? activePath[activePath.length - 2].block : null;
-  const crumbDepth = activePath.length - 1;
 
   return (
     <div
@@ -2869,10 +2916,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       data-flow={tree.skeleton?.structure ?? "plain"}
       data-flow-roles={tree.skeleton?.summary ?? ""}
     >
-      {crumbParent && (
-        <div className="ts-crumb show" role="navigation" aria-label="Branch path" data-testid="branch-crumb">
+      {crumbParent ? (
+        <div className="ts-branch-head" role="navigation" aria-label="Branch path" data-testid="branch-crumb">
           <span className="bc-txt">
-            ↳ branch · depth {crumbDepth} · from <b>“{plainPreview(blockBody(crumbParent), 46)}”</b>
+            ↳ Branching from <b>“{plainPreview(blockBody(crumbParent), 46)}”</b>
           </span>
           <button
             type="button"
@@ -2884,6 +2931,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             ↑ parent
           </button>
         </div>
+      ) : (
+        <div className="ts-branch-head empty" aria-hidden="true" />
       )}
 
       {selected.size > 0 && (
@@ -2911,18 +2960,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         </div>
       )}
 
+      {dragFlow && <FlowDragLine from={dragFlow.from} x={dragFlow.x} y={dragFlow.y} />}
       <div className="ts-stream" ref={streamRef}>
-        <FlowLayer
-          links={links}
-          streamRef={streamRef}
-          version={`${noteId}|${measureTick}|${[...folded].join(",")}`}
-          selectedId={linkPicker}
-          pickerId={linkPicker}
-          onTogglePicker={setLinkPicker}
-          onPick={(link, kind) => void pickFlowKind(link, kind)}
-          onRemove={(link) => void removeFlowLink(link)}
-          drag={dragFlow}
-        />
         {tree.roots.length === 0 ? (
           draft && draft.mode === "root" ? (
             renderDraftRow(0)
@@ -3069,6 +3108,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           </>
         )}
       </div>
+
+      <FlowPicker
+        link={links.find((l) => l.id === linkPicker) ?? null}
+        anchor={linkAnchor}
+        onPick={(link, kind) => void pickFlowKind(link, kind)}
+        onRemove={(link) => void removeFlowLink(link)}
+        onClose={closeFlowPicker}
+      />
 
       {selRect && edit && !suggest && (
         <MarkToolbar
