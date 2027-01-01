@@ -110,6 +110,9 @@ pub fn resolve_token(
             candidates.push(PathBuf::from(xdg).join("aswattha/publish-token"));
         }
     }
+    if let Some(appdata) = aswattha_core::paths::roaming_app_data() {
+        candidates.push(appdata.join("aswattha/publish-token"));
+    }
     if let Ok(home) = std::env::var("HOME") {
         if !home.trim().is_empty() {
             let home = PathBuf::from(home);

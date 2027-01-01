@@ -480,6 +480,7 @@ export function createDemoW12Backend(appBackend: Backend): DemoW12Backend {
       can_install: true,
       install_path: "~/Applications/appimage/" + release.appimage!.name,
       note: null,
+      platform: "linux",
     };
   };
 

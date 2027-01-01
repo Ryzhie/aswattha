@@ -7,6 +7,7 @@ import { openExternal } from "../lib/openExternal";
 import {
   isUpdateNoticeVisible,
   notesBlocks,
+  platformLabel,
   progressLabel,
   progressPercent,
   releaseSizeLabel,
@@ -124,7 +125,8 @@ export function UpdateDialog({
             <div className="msub" data-testid="update-sub">
               You are on v{status.current}
               {size ? ` · ${size} download` : ""}
-              {" · "}Linux AppImage
+              {" · "}
+              {platformLabel(status)}
             </div>
           </div>
           <button
@@ -168,9 +170,11 @@ export function UpdateDialog({
           <div className="upd-note" data-testid="update-dev-note">
             <Icon name="shield" size={13} />
             <span>
-              {status.install_path
-                ? "This release has no AppImage asset, so it cannot install itself."
-                : "This is a development run, not the installed AppImage — nothing here can be replaced. Download the release from GitHub instead."}
+              {status.note
+                ? `${status.note} `
+                : status.install_path
+                  ? "This release has no AppImage asset, so it cannot install itself."
+                  : "This is a development run, not the installed AppImage — nothing here can be replaced. Download the release from GitHub instead."}
               {" "}
               <button
                 type="button"

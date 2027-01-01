@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -32,6 +33,17 @@ jobs:
         with:
           workspaces: apps/desktop/src-tauri -> target
 
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -50,22 +62,112 @@ jobs:
         run: pnpm dlx @tauri-apps/cli@2.12.6 build --bundles appimage
 
       - name: Collect artifact
+        shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ steps.version.outputs.version }}"
           mkdir -p dist-release
           cp "apps/desktop/src-tauri/target/release/bundle/appimage/Aswattha_${version}_amd64.AppImage" \
             "dist-release/aswattha-${version}-x86_64.AppImage"
           cd dist-release
           sha256sum "aswattha-${version}-x86_64.AppImage" > "aswattha-${version}-x86_64.AppImage.sha256"
 
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aswattha-linux-${{ steps.version.outputs.version }}
+          path: dist-release/*
+          if-no-files-found: error
+
       - name: Publish GitHub release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ steps.version.outputs.version }}"
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" \
               --title "Aswattha v${version}" \
-              --notes "AppImage for Aswattha v${version}, built on Ubuntu 24.04 (glibc 2.39 baseline). Requires webkit2gtk-4.1 and gtk3 on the system."
+              --notes "AppImage for Aswattha v${version}, built on Ubuntu 24.04 (glibc 2.39 baseline). Requires webkit2gtk-4.1 and gtk3 on the system. Windows installers (NSIS .exe and .msi) are attached by the Windows job."
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist-release/* --clobber
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build Windows installers
+        working-directory: apps/desktop/src-tauri
+        run: pnpm dlx @tauri-apps/cli@2.12.6 build --bundles nsis,msi
+
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          mkdir -p dist-release
+          shopt -s nullglob
+          exe=(apps/desktop/src-tauri/target/release/bundle/nsis/*.exe)
+          msi=(apps/desktop/src-tauri/target/release/bundle/msi/*.msi)
+          if [ ${#exe[@]} -ne 1 ] || [ ${#msi[@]} -ne 1 ]; then
+            echo "expected one NSIS installer and one MSI — found: ${exe[*]:-none} / ${msi[*]:-none}"
+            ls -R apps/desktop/src-tauri/target/release/bundle || true
+            exit 1
+          fi
+          cp "${exe[0]}" "dist-release/aswattha-${version}-x64-setup.exe"
+          cp "${msi[0]}" "dist-release/aswattha-${version}-x64.msi"
+          cd dist-release
+          sha256sum "aswattha-${version}-x64-setup.exe" > "aswattha-${version}-x64-setup.exe.sha256"
+          sha256sum "aswattha-${version}-x64.msi" > "aswattha-${version}-x64.msi.sha256"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aswattha-windows-${{ steps.version.outputs.version }}
+          path: dist-release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" \
+              --title "Aswattha v${version}" \
+              --notes "Aswattha v${version}. Windows installers (NSIS .exe and WiX .msi) and the Linux AppImage are built by this workflow."
           fi
           gh release upload "$GITHUB_REF_NAME" dist-release/* --clobber

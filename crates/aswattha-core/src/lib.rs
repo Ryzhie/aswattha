@@ -39,6 +39,7 @@ pub mod marks;
 pub mod model;
 pub mod morphology;
 pub mod parser;
+pub mod paths;
 pub mod projector;
 pub mod quote;
 pub mod reference;

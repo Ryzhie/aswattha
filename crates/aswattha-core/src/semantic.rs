@@ -38,9 +38,7 @@ pub fn model_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("ASWATTHA_SEMANTIC_DIR") {
         return PathBuf::from(p);
     }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let home = crate::paths::home_dir().unwrap_or_else(|| PathBuf::from("."));
     home.join(".local/share/aswattha/models")
         .join(SEMANTIC_MODEL_ID)
 }

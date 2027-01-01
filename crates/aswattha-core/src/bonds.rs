@@ -399,11 +399,8 @@ impl LocalEmbeddingProvider {
         if let Some(root) = vault_root {
             candidates.push(root.join(".aswattha").join("embeddings.txt"));
         }
-        if let Some(home) = std::env::var_os("HOME") {
-            candidates.push(
-                PathBuf::from(home)
-                    .join(".local/share/aswattha/embeddings.txt"),
-            );
+        if let Some(home) = crate::paths::home_dir() {
+            candidates.push(home.join(".local/share/aswattha/embeddings.txt"));
         }
         for p in candidates {
             if p.is_file() {

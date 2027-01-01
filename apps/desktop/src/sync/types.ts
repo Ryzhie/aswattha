@@ -241,6 +241,8 @@ export interface UpdateStatus {
   can_install: boolean;
   install_path: string | null;
   note: string | null;
+  /** The operating system the build runs on: "linux" | "windows" | "macos". */
+  platform?: string;
 }
 
 export interface UpdateProgress {

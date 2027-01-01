@@ -1521,13 +1521,13 @@ fn expand_home(path: &str) -> AppResult<PathBuf> {
         return Err(AppError::EmptyPath);
     }
     if trimmed == "~" {
-        if let Ok(home) = std::env::var("HOME") {
-            return Ok(PathBuf::from(home));
+        if let Some(home) = aswattha_core::paths::home_dir() {
+            return Ok(home);
         }
     }
     if let Some(rest) = trimmed.strip_prefix("~/") {
-        if let Ok(home) = std::env::var("HOME") {
-            return Ok(PathBuf::from(home).join(rest));
+        if let Some(home) = aswattha_core::paths::home_dir() {
+            return Ok(home.join(rest));
         }
     }
     Ok(PathBuf::from(trimmed))

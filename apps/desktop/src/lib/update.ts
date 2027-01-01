@@ -102,6 +102,18 @@ export function releaseSizeLabel(status: UpdateStatus): string {
   return size > 0 ? formatBytes(size) : "";
 }
 
+/** What the dialog calls the build it is replacing. */
+export function platformLabel(status: UpdateStatus): string {
+  switch (status.platform) {
+    case "windows":
+      return "Windows installer";
+    case "macos":
+      return "macOS build";
+    default:
+      return "Linux AppImage";
+  }
+}
+
 export function releaseTitle(status: UpdateStatus): string {
   return status.latest ? `v${status.latest}` : "an update";
 }

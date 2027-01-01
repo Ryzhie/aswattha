@@ -2193,9 +2193,7 @@ async fn update_install(
     if !status.as_ref().map(|s| s.available).unwrap_or(false) {
         return Err("Aswattha is already on the latest version".into());
     }
-    let current = update::running_appimage().ok_or_else(|| {
-        "This is a development run, not the installed AppImage — nothing was changed".to_string()
-    })?;
+    let current = update::running_appimage().ok_or_else(update::no_install_reason)?;
     let candidates = update::link_candidates(&current);
     let handle = app.clone();
     let plan = tauri::async_runtime::spawn_blocking(move || {

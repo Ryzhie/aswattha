@@ -134,6 +134,23 @@ describe("W88 — update dialog", () => {
     expect(html).toMatch(/data-testid="update-install"[^>]*disabled/);
   });
 
+  it("says updates are manual on Windows instead of offering an install", () => {
+    const html = renderToStaticMarkup(
+      <UpdateDialog
+        {...base}
+        status={checkedStatus({
+          platform: "windows",
+          can_install: false,
+          install_path: null,
+          note: "Updates for Windows are manual for now — download the new installer from the GitHub release page.",
+        })}
+      />,
+    );
+    expect(html).toContain("Windows installer");
+    expect(html).toContain("Updates for Windows are manual for now");
+    expect(html).toMatch(/data-testid="update-install"[^>]*disabled/);
+  });
+
   it("says the restart is a preview after a simulated install", () => {
     const html = renderToStaticMarkup(<UpdateDialog {...base} installed simulated />);
     expect(html).toContain("Installed in preview");

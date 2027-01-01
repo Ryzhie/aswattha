@@ -58,6 +58,7 @@ pub struct CaptureCommitResult {
     pub blocks_added: usize,
 }
 
+#[cfg(unix)]
 fn which(bin: &str) -> bool {
     Command::new("sh")
         .arg("-c")
@@ -65,6 +66,27 @@ fn which(bin: &str) -> bool {
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
+}
+
+/// Windows has no `sh -c`, so the PATH is walked directly:
+/// `<dir>\<bin>` and `<dir>\<bin>.EXE` (and the other `PATHEXT` suffixes).
+#[cfg(windows)]
+fn which(bin: &str) -> bool {
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let exts = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    for dir in std::env::split_paths(&path) {
+        if dir.join(bin).is_file() {
+            return true;
+        }
+        for ext in exts.split(';').filter(|e| !e.is_empty()) {
+            if dir.join(format!("{bin}{ext}")).is_file() {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn image_tool() -> Option<&'static str> {

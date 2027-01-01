@@ -98,14 +98,15 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 /// Default derived-state directory for a vault, keyed by the vault id:
 /// `$ASWATTHA_STATE_DIR/<vault-id>` or
 /// `$XDG_STATE_HOME/aswattha/<vault-id>` or
-/// `~/.local/state/aswattha/<vault-id>`.
+/// `%USERPROFILE%/.local/state/aswattha/<vault-id>` (the same `.local`
+/// layout on every platform).
 pub fn default_state_dir(vault_id: &str) -> PathBuf {
     let base = if let Some(dir) = std::env::var_os("ASWATTHA_STATE_DIR") {
         PathBuf::from(dir)
     } else if let Some(dir) = std::env::var_os("XDG_STATE_HOME") {
         PathBuf::from(dir).join("aswattha")
-    } else if let Some(home) = std::env::var_os("HOME") {
-        PathBuf::from(home).join(".local/state/aswattha")
+    } else if let Some(home) = crate::paths::home_dir() {
+        home.join(".local/state/aswattha")
     } else {
         PathBuf::from(".aswattha/state")
     };

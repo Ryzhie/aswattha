@@ -8,6 +8,10 @@
 //! until the new one has verified, so a failed update leaves the install as it
 //! was. Nothing here depends on Tauri: the command layer passes the running
 //! AppImage path and a callback for progress.
+//!
+//! Only the Linux AppImage can replace itself. Every other platform keeps the
+//! check — it still says a newer release exists — but the status carries the
+//! manual note and `install_release` refuses before touching anything.
 
 use std::cmp::Ordering;
 use std::fs;
@@ -26,6 +30,11 @@ pub const RELEASES_LATEST: &str = "https://api.github.com/repos/Ryzhie/aswattha/
 pub const CHECK_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 const USER_AGENT: &str = "Aswattha-updater";
 const CHUNK: usize = 64 * 1024;
+
+/// What a platform that cannot replace itself in place tells the person.
+pub const WINDOWS_MANUAL_NOTE: &str =
+    "Updates for Windows are manual for now — download the new installer from the GitHub release page.";
+const LINUX_ONLY_NOTE: &str = "In-app updates are wired for the Linux AppImage only";
 
 /// Where the release feed is read from. `ASWATTHA_UPDATE_ENDPOINT` overrides
 /// it so the whole flow can be exercised against a local server.
@@ -164,6 +173,37 @@ pub struct UpdateStatus {
     pub install_path: Option<String>,
     /// Plain sentence for the UI when something needs saying (offline, dev run).
     pub note: Option<String>,
+    /// The operating system this build runs on: `linux`, `windows`, `macos`.
+    #[serde(default)]
+    pub platform: String,
+}
+
+/// The operating system this build runs on, as `UpdateStatus::platform` names it.
+pub fn platform() -> &'static str {
+    std::env::consts::OS
+}
+
+/// Whether this build can install its own updates in place (the Linux AppImage).
+pub fn can_self_install() -> bool {
+    platform() == "linux"
+}
+
+/// The sentence shown instead of an install button on a platform whose app is
+/// replaced by hand, or `None` when the platform can self-install.
+pub fn manual_update_note() -> Option<&'static str> {
+    if platform() == "windows" {
+        Some(WINDOWS_MANUAL_NOTE)
+    } else {
+        None
+    }
+}
+
+/// Why no in-app install can start right now.
+pub fn no_install_reason() -> String {
+    match manual_update_note() {
+        Some(note) => note.to_string(),
+        None => "This is a development run, not the installed AppImage — nothing was changed".to_string(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -321,9 +361,10 @@ pub fn cached_status(current: &str, settings: &AppSettings, appimage: Option<&Pa
         checked_at_ms: settings.update_last_check_ms,
         dismissed_version: settings.update_dismissed_version.clone(),
         auto_check: settings.update_auto_check,
-        can_install: appimage.is_some(),
+        can_install: appimage.is_some() && can_self_install(),
         install_path: appimage.map(|p| p.display().to_string()),
         note: None,
+        platform: platform().to_string(),
     }
 }
 
@@ -335,10 +376,30 @@ pub fn status_from(
     now: i64,
     appimage: Option<&Path>,
 ) -> UpdateStatus {
+    status_on(release, current, settings, now, appimage, platform())
+}
+
+/// `status_from` for a named platform, so the Windows answer can be tested
+/// from every host.
+fn status_on(
+    release: &ReleaseInfo,
+    current: &str,
+    settings: &AppSettings,
+    now: i64,
+    appimage: Option<&Path>,
+    os: &str,
+) -> UpdateStatus {
     let available = is_newer(&release.version, current);
+    let manual = os != "linux";
     let mut note = None;
-    if available && release.appimage.is_none() {
-        note = Some("This release has no Linux AppImage asset".to_string());
+    if available {
+        if os == "windows" {
+            note = Some(WINDOWS_MANUAL_NOTE.to_string());
+        } else if manual {
+            note = Some(LINUX_ONLY_NOTE.to_string());
+        } else if release.appimage.is_none() {
+            note = Some("This release has no Linux AppImage asset".to_string());
+        }
     }
     UpdateStatus {
         current: current.to_string(),
@@ -348,9 +409,10 @@ pub fn status_from(
         checked_at_ms: Some(now),
         dismissed_version: settings.update_dismissed_version.clone(),
         auto_check: settings.update_auto_check,
-        can_install: appimage.is_some() && release.appimage.is_some(),
+        can_install: !manual && appimage.is_some() && release.appimage.is_some(),
         install_path: appimage.map(|p| p.display().to_string()),
         note,
+        platform: os.to_string(),
     }
 }
 
@@ -454,8 +516,8 @@ pub fn link_candidates(current: &Path) -> Vec<PathBuf> {
             out.push(parent.join("Aswattha.AppImage"));
         }
     }
-    if let Ok(home) = std::env::var("HOME") {
-        out.push(PathBuf::from(home).join("Applications/Aswattha.AppImage"));
+    if let Some(home) = aswattha_core::paths::home_dir() {
+        out.push(home.join("Applications/Aswattha.AppImage"));
     }
     out.dedup();
     out
@@ -507,9 +569,10 @@ fn make_executable(path: &Path) -> AppResult<()> {
 
 #[cfg(not(unix))]
 fn make_executable(_path: &Path) -> AppResult<()> {
-    Err(AppError::Invalid(
-        "In-app updates are wired for the Linux AppImage only".into(),
-    ))
+    Err(AppError::Invalid(match manual_update_note() {
+        Some(note) => note.to_string(),
+        None => LINUX_ONLY_NOTE.to_string(),
+    }))
 }
 
 /// Move a verified download into place: make it executable, write the new
@@ -541,9 +604,10 @@ pub fn apply_install(plan: &InstallTarget, payload: &Path) -> AppResult<()> {
         #[cfg(not(unix))]
         {
             let _ = (link, staged);
-            return Err(AppError::Invalid(
-                "In-app updates are wired for the Linux AppImage only".into(),
-            ));
+            return Err(AppError::Invalid(match manual_update_note() {
+                Some(note) => note.to_string(),
+                None => LINUX_ONLY_NOTE.to_string(),
+            }));
         }
     }
     Ok(())
@@ -627,6 +691,12 @@ pub fn install_release(
     candidates: &[PathBuf],
     on_progress: &mut dyn FnMut(UpdateProgress),
 ) -> AppResult<InstallTarget> {
+    if !can_self_install() {
+        return Err(AppError::Invalid(match manual_update_note() {
+            Some(note) => note.to_string(),
+            None => LINUX_ONLY_NOTE.to_string(),
+        }));
+    }
     let asset = release.appimage.as_ref().ok_or_else(|| {
         AppError::Invalid("This release has no Linux AppImage asset to install".into())
     })?;
@@ -1070,5 +1140,35 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("no SHA-256"), "{err}");
+    }
+
+    #[test]
+    fn windows_status_says_updates_are_manual_and_offers_no_install() {
+        let value = release_json("v0.3.9", "aswattha-0.3.9-x86_64.AppImage", "notes");
+        let release = parse_release(&value).unwrap();
+        let settings = AppSettings::default();
+        let status = status_on(&release, "0.3.6", &settings, 1_700_000_000_000, None, "windows");
+        assert!(status.available);
+        assert_eq!(status.platform, "windows");
+        assert!(!status.can_install);
+        assert_eq!(status.note.as_deref(), Some(WINDOWS_MANUAL_NOTE));
+        assert!(WINDOWS_MANUAL_NOTE.contains("Updates for Windows are manual for now"));
+    }
+
+    #[test]
+    fn linux_status_keeps_the_in_app_install_and_other_platforms_do_not() {
+        let value = release_json("v0.3.9", "aswattha-0.3.9-x86_64.AppImage", "notes");
+        let release = parse_release(&value).unwrap();
+        let settings = AppSettings::default();
+        let appimage = Path::new("/tmp/x.AppImage");
+        let linux = status_on(&release, "0.3.6", &settings, 1, Some(appimage), "linux");
+        assert!(linux.can_install);
+        assert_eq!(linux.note, None);
+        assert_eq!(linux.platform, "linux");
+        let mac = status_on(&release, "0.3.6", &settings, 1, None, "macos");
+        assert!(!mac.can_install);
+        assert_eq!(mac.note.as_deref(), Some(LINUX_ONLY_NOTE));
+        assert_eq!(can_self_install(), platform() == "linux");
+        assert_eq!(platform(), std::env::consts::OS);
     }
 }
