@@ -1,7 +1,7 @@
 {
   "name": "aswattha-desktop",
   "private": true,
-  "version": "0.3.5",
+  "version": "0.3.6",
   "type": "module",
   "description": "Aswattha desktop shell — Tauri 2 + React 19 + CodeMirror 6",
   "scripts": {
