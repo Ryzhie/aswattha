@@ -8,7 +8,9 @@
 .view-note .note-wrap.is-voice { max-width: 1120px; }
 .vs { display: flex; flex-direction: column; margin-top: 16px; min-width: 0; container-type: inline-size; }
 .vs-bar {
-  position: sticky; top: -20px; z-index: 3; display: flex; align-items: center; gap: 12px;
+  /* Cancels .note-scroll's top padding exactly — the padding is the token, so
+     the bar can never drift when the breakpoint or the padding changes. */
+  position: sticky; top: calc(-1 * var(--note-pad-top, 20px)); z-index: 3; display: flex; align-items: center; gap: 12px;
   padding: 20px 0 8px; background: var(--bg-0); border-bottom: 1px solid var(--edge);
 }
 .vs-bar-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }

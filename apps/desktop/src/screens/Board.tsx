@@ -85,6 +85,7 @@ import { requestBlockFocus } from "../editor/focusBus";
 import { RELATION_CONFIDENCE_FLOOR, cardInferText, inferRelation } from "../canvas/relationInfer";
 import { useApp } from "../state/store";
 import "../styles/board.css";
+import { openExternal } from "../lib/openExternal";
 
 type Tool = "select" | "note" | "text" | "image" | "link" | "board" | "thought" | "frame" | "connect" | "pen";
 type Corner = "nw" | "ne" | "se" | "sw";
@@ -2057,11 +2058,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       } else if (it.kind === "text" || it.kind === "frame" || it.kind === "stack") {
         enterEdit(it.id);
       } else if (it.kind === "link" && it.payload.url) {
-        try {
-          window.open(it.payload.url, "_blank", "noopener");
-        } catch {
-          /* ignore */
-        }
+        void openExternal(it.payload.url);
       } else if (it.kind === "board") {
         openBoardCard(it.payload.boardId);
       } else if (it.kind === "thought") {

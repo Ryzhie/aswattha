@@ -11,6 +11,7 @@ import {
   clearSplitNav,
   closeTabNav,
   cycleTabNav,
+  dropMissingNoteTabs,
   dropTabOnPaneNav,
   focusPaneNav,
   loadSplitLayout,
@@ -480,5 +481,41 @@ describe("clampSplitRatio", () => {
   it("falls back to an even split when the container is too narrow for two minimum panes", () => {
     expect(clampSplitRatio(0.2, 600)).toBe(0.5);
     expect(clampSplitRatio(0.2, 0)).toBe(0.2);
+  });
+});
+
+describe("dropMissingNoteTabs (a restored or vanished note leaves no dead tab)", () => {
+  it("keeps every note tab whose note is still in the vault", () => {
+    const state = nav();
+    const { nav: next, closed } = dropMissingNoteTabs(state, ["a", "b"]);
+    expect(closed).toEqual([]);
+    expect(next).toBe(state);
+    expect(next.tabs.map((t) => t.key)).toEqual([...BASE.map((t) => t.key), "note:a", "note:b"]);
+  });
+
+  it("closes only the note whose note is gone and lands the active pane on a real tab", () => {
+    const state = nav({ activeKey: "note:b" });
+    const { nav: next, closed } = dropMissingNoteTabs(state, ["a"]);
+    expect(closed.map((t) => t.key)).toEqual(["note:b"]);
+    expect(next.tabs.map((t) => t.key)).toEqual([...BASE.map((t) => t.key), "note:a"]);
+    expect(next.tabs.some((t) => t.key === next.activeKey)).toBe(true);
+    expect(next.activeKey).toBe("note:a");
+  });
+
+  it("falls back to the pinned surfaces when every restored note is missing", () => {
+    const state = nav({ activeKey: "note:a", splitKey: "note:b" });
+    const { nav: next, closed } = dropMissingNoteTabs(state, []);
+    expect(closed.map((t) => t.key)).toEqual(["note:a", "note:b"]);
+    expect(next.tabs.every((t) => t.kind !== "note")).toBe(true);
+    expect(next.splitKey).toBeNull();
+    expect(next.tabs.some((t) => t.key === next.activeKey)).toBe(true);
+  });
+
+  it("never touches boards, sources or surfaces that share the strip", () => {
+    const state = nav({ tabs: [...BASE, SOURCE, NOTE_C], activeKey: "source:s1" });
+    const { nav: next, closed } = dropMissingNoteTabs(state, []);
+    expect(closed.map((t) => t.key)).toEqual(["note:c"]);
+    expect(next.tabs.some((t) => t.key === "source:s1")).toBe(true);
+    expect(next.activeKey).toBe("source:s1");
   });
 });

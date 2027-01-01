@@ -687,7 +687,7 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 .lex-row { cursor: pointer; }
 .lex-row:focus-visible { outline: 1.5px solid var(--accent-line); outline-offset: 1px; }
 .lex-auto-tag { margin-left: 8px; padding: 2px 4px; border: 1px solid var(--edge-soft); border-radius: 4px; font: 600 var(--fs-mono)/1 var(--font-mono); font-style: normal; color: var(--dim); vertical-align: 1px; }
-.lex-ignore { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; color: var(--dim); opacity: 0; transition: opacity var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease); }
+.lex-ignore { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -4px; border-radius: 6px; color: var(--dim); opacity: 0; transition: opacity var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease); }
 .lex-row:hover .lex-ignore, .lex-row:focus-within .lex-ignore { opacity: 1; }
 .lex-ignore:hover { background: var(--raise-2); color: var(--ink); }
 .lex-ignored-note { padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px dashed var(--edge-strong); font: 400 var(--fs-label)/1.5 var(--font-sans); color: var(--dim); }

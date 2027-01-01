@@ -59,7 +59,9 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
   --r-xs: 5px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 20px; --r-pill: 999px;
   --sq-sm: var(--r-sm); --sq-md: var(--r-md); --sq-lg: var(--r-lg);
   --h-sm: 28px; --h-md: 32px; --h-lg: 36px;
-  --z-sidebar: 20; --z-dropdown: 60; --z-scrim: 9000; --z-modal: 9200; --z-toast: 9600;
+  /* The one z scale: the sidebar/rail sit at --z-sidebar, every popover that
+     opens over content reads --z-dropdown, modals and toasts above those. */
+  --z-sidebar: 20; --z-rail: 30; --z-dropdown: 60; --z-scrim: 9000; --z-modal: 9200; --z-toast: 9600;
   --ease: cubic-bezier(.22, 1, .36, 1); --ease-move: cubic-bezier(.45, 0, .15, 1);
   --t-1: 120ms; --t-2: 180ms; --t-3: 240ms; --t-4: 400ms;
   --t-fast: var(--t-1); --t-base: var(--t-2);

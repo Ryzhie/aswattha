@@ -165,6 +165,9 @@ export function HeatStrip({ bars, onJump }: { bars: HeatBar[]; onJump: (blockId:
   const max = Math.max(1, ...bars.map((b) => b.hits));
   const step = (W - padX * 2) / Math.max(1, bars.length);
   const barW = Math.max(4, Math.min(18, step * 0.62));
+  // The bars are 4–18px wide; a transparent 28px target underneath keeps the
+  // 28px floor without widening the drawn bar or letting neighbours overlap.
+  const hitW = Math.max(barW, Math.min(28, step));
   if (!bars.length) return <div className="vp-spark-empty">No paragraphs yet.</div>;
   return (
     <svg
@@ -196,6 +199,7 @@ export function HeatStrip({ bars, onJump }: { bars: HeatBar[]; onJump: (blockId:
             }}
           >
             <title>{`${b.excerpt} — ${b.hits} repeats${phrases && b.hits > 0 ? `: ${phrases}` : ""}`}</title>
+            <rect className="vp-heat-hit" x={cx - hitW / 2} y={0} width={hitW} height={H} fill="transparent" />
             <rect className="vp-heat-track" x={cx - barW / 2} y={padTop} width={barW} height={innerH} rx={3} />
             <rect
               className="vp-heat-fill"

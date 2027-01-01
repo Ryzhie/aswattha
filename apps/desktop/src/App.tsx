@@ -30,7 +30,6 @@ import { useApp, type NoteMode, type Tab } from "./state/store";
 import "./styles/note-modes.css";
 import { SyncProvider } from "./sync/SyncProvider";
 import { Seg } from "./ui";
-import { installRubberBand } from "./lib/rubberBand";
 
 // Heavy surfaces are split into their own chunks and mounted on first visit:
 // the Canopy/WebGL renderer, CodeMirror editors, Library/Lexicon loaders and
@@ -265,8 +264,6 @@ export default function App() {
       for (const name of gestures) window.removeEventListener(name, onGesture, { capture: true });
     };
   }, []);
-
-  useEffect(() => installRubberBand(), []);
 
   // Native-app chrome: no browser context menu outside editable text, and no
   // drag ghost from links, images or buttons (explicitly draggable rows still drag).

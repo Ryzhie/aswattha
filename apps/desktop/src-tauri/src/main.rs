@@ -2077,6 +2077,8 @@ async fn suggest_relation_type(
 
 fn main() {
     tauri::Builder::default()
+        // External links open in the system browser (no in-app webview).
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let config_dir = app
                 .path()

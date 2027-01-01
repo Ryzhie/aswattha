@@ -136,7 +136,7 @@ html[data-theme="day"] .br-text mark.br-hl { background: color-mix(in srgb, var(
 .br-no-text { margin: 16px 0 0; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); font-style: italic; }
 
 /* selection toolbar positioning wrapper */
-.br-toolbar { position: fixed; z-index: 60; transform: translate(-50%, -100%); }
+.br-toolbar { position: fixed; z-index: var(--z-dropdown); transform: translate(-50%, -100%); }
 .br-toolbar.below { transform: translate(-50%, 0); }
 
 /* ── highlights rail ───────────────────────────────────────────────────── */

@@ -322,14 +322,19 @@ html[data-theme="day"] .pulse { background: linear-gradient(180deg, #fffdf8, #f4
 /* App-level content zoom: the shell (titlebar, sidebar, status bar) stays fixed. */
 /* content zoom is applied to the reading/writing surfaces in glass.css (rev 3) */
 .view-explore { zoom: 1; }
+/* A view must NOT create a stacking context: fixed popovers live inside the
+   view (form picker, row menu, link suggest, history reader) and have to stack
+   against the app's z scale (--z-sidebar / --z-dropdown), above the sidebar
+   and the surface rail. With z-index: auto the active view still paints over
+   the others: they are visibility:hidden until they are active. */
 .view {
-  position: absolute; inset: 0; max-width: 100%; z-index: 1;
+  position: absolute; inset: 0; max-width: 100%;
   opacity: 0; pointer-events: none; visibility: hidden;
   transition: opacity 160ms var(--ease), visibility 0s linear 160ms;
   overflow: auto;
 }
 .view.active {
-  z-index: 2; opacity: 1; pointer-events: auto; visibility: visible;
+  opacity: 1; pointer-events: auto; visibility: visible;
   transition: opacity 260ms var(--ease), visibility 0s;
   animation: viewEnter 260ms var(--ease);
 }

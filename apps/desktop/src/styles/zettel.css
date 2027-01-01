@@ -98,7 +98,7 @@ button.zt-spine:hover b { color: var(--ink); }
 .zt-inline-form label { font: 500 var(--fs-label)/1.2 var(--font-sans); color: var(--dim); }
 
 /* Crystallize modal */
-.zt-modal-scrim { position: fixed; inset: 0; z-index: 60; background: var(--scrim);   display: grid; place-items: center; padding: 24px; animation: fadeIn 160ms var(--ease) both; }
+.zt-modal-scrim { position: fixed; inset: 0; z-index: var(--z-scrim); background: var(--scrim);   display: grid; place-items: center; padding: 24px; animation: fadeIn 160ms var(--ease) both; }
 .zt-modal { width: min(820px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; border-radius: var(--r-lg); padding: 20px 24px 16px; background: var(--panel-solid); border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop); animation: riseIn 320ms var(--ease) both; }
 html[data-theme="night"] .zt-modal { background: rgba(17, 17, 17, .98); }
 .zt-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

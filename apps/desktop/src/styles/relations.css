@@ -119,9 +119,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  height: 28px;
   padding: 0 8px 0 8px;
-  margin-left: -8px;
+  margin: -1px 0 -1px -8px;
   border-radius: var(--r-md);
   font: 500 var(--fs-meta)/1 var(--font-sans);
   color: var(--dim);
@@ -444,7 +444,7 @@ html[data-theme="night"] .rel-add {
 /* Hover preview card */
 .rel-preview {
   position: fixed;
-  z-index: 90;
+  z-index: var(--z-dropdown);
   width: 318px;
   pointer-events: none;
   padding: 12px 12px 12px;

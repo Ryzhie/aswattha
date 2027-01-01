@@ -80,6 +80,7 @@ import { streamMarkdown } from "../lib/cm/markdown";
 import { livePreview, livePreviewConfig, livePreviewHandlers, refreshPreview } from "../lib/cm/livePreview";
 import { linkShortcut, redoKeymap } from "../lib/cm/markdownKeys";
 import "./editor.css";
+import { openExternal } from "../lib/openExternal";
 
 export interface ThoughtEditorProps {
   noteId: string;
@@ -1467,11 +1468,9 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       focusBlockRef.current(url.slice(1));
       return;
     }
-    try {
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch {
-      appRef.current.toast(url, "info");
-    }
+    void openExternal(url).then((opened) => {
+      if (!opened) appRef.current.toast(url, "info");
+    });
   }, []);
 
   const openWiki = useCallback(async (target: string, fromNoteId?: string) => {

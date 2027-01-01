@@ -78,6 +78,7 @@ import {
   clampStoredRatio,
   clearSplitNav,
   closeTabNav,
+  dropMissingNoteTabs,
   dropTabOnPaneNav,
   focusPaneNav,
   loadSplitLayout,
@@ -515,6 +516,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [nav.tabs, tabGroups]);
 
   const bootedRef = useRef(false);
+  // The note list has arrived at least once, so a missing note tab is really
+  // missing and not just "the vault has not been read yet".
+  const notesReadyRef = useRef(false);
+  // The boot list has been reconciled: after that a tab closing because its
+  // note vanished gets a quiet notice instead of going silently.
+  const bootPrunedRef = useRef(false);
 
   // Only persist once a vault has loaded: the first render's BASE_TABS must
   // never overwrite what the last session left open.
@@ -687,6 +694,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (backend.snapshot) {
       try {
         const snap = await backend.snapshot();
+        notesReadyRef.current = true;
         setNotes(snap.notes);
         setGraph(snap.graph);
         setHome(snap.home);
@@ -704,7 +712,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       backend.listThoughts(),
       backend.listFolders(),
     ]);
-    if (n.status === "fulfilled") setNotes(n.value);
+    if (n.status === "fulfilled") {
+      notesReadyRef.current = true;
+      setNotes(n.value);
+    }
     if (g.status === "fulfilled") setGraph(g.value);
     if (h.status === "fulfilled") setHome(h.value);
     if (t.status === "fulfilled") setThoughts(t.value);
@@ -764,6 +775,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setHistoryState(freshHistory);
       restoreSeqRef.current += 1;
       setRailRaw(readRailSession() ?? { open: readGraphPanelPref(), tab: "note" });
+      notesReadyRef.current = false;
+      bootPrunedRef.current = false;
       setNotes([]);
       setFolders([]);
       setGraph(null);
@@ -791,6 +804,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (backend.snapshot) {
         try {
           const snap = await backend.snapshot();
+          notesReadyRef.current = true;
           setNotes(snap.notes);
           setGraph(snap.graph);
           setHome(snap.home);
@@ -809,7 +823,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         backend.listThoughts(),
         backend.listFolders(),
       ]);
-      if (n.status === "fulfilled") setNotes(n.value);
+      if (n.status === "fulfilled") {
+        notesReadyRef.current = true;
+        setNotes(n.value);
+      }
       if (g.status === "fulfilled") setGraph(g.value);
       if (h.status === "fulfilled") setHome(h.value);
       if (t.status === "fulfilled") setThoughts(t.value);
@@ -1296,6 +1313,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [recordLocation, tabLocation, updateNav],
   );
+
+  // A tab never outlives its note: once the vault's note list is authoritative,
+  // restore tabs whose note is gone (or close a tab whose note was deleted mid
+  // session) instead of leaving a dead stream with an error notice on it.
+  useEffect(() => {
+    if (!notesReadyRef.current) return;
+    const prev = navRef.current;
+    const { nav: next, closed } = dropMissingNoteTabs(prev, notes.map((n) => n.id));
+    if (closed.length === 0) {
+      bootPrunedRef.current = true;
+      return;
+    }
+    for (const tab of closed) {
+      if (tab.noteId && noteModesRef.current[tab.noteId]) {
+        const rest = { ...noteModesRef.current };
+        delete rest[tab.noteId];
+        noteModesRef.current = rest;
+        setNoteModes(rest);
+      }
+    }
+    updateNav(() => next);
+    updateTabGroups((groups) => reconcileGroups(next.tabs, groups));
+    if (closed.some((t) => t.key === focusedKeyOf(prev))) {
+      const fallback = next.tabs.find((t) => t.key === next.activeKey);
+      if (fallback) recordLocation(tabLocation(fallback));
+    }
+    if (bootPrunedRef.current) {
+      const first = closed[0];
+      toast(
+        closed.length === 1
+          ? `“${first.title}” is no longer in the vault — closed`
+          : `${closed.length} streams are no longer in the vault — closed`,
+        "info",
+      );
+    }
+    bootPrunedRef.current = true;
+  }, [notes, recordLocation, tabLocation, toast, updateNav, updateTabGroups]);
 
   const renameBoard = useCallback(
     async (id: string, title: string): Promise<boolean> => {

@@ -237,7 +237,7 @@
 /* hover card — the thought's neighbours */
 .tp-hover {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-dropdown);
   width: 300px;
   max-width: 44vw;
   padding: 12px 12px 12px;

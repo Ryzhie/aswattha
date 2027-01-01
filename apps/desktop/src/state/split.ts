@@ -225,6 +225,27 @@ export function closeTabNav(nav: NavState, key: string): NavState {
   return { ...nav, tabs, activeKey, splitKey, focusedPane };
 }
 
+// Note tabs whose note is no longer in the vault (deleted on disk, dropped by
+// a reload, or a restored tab from before the note was gone). Only note tabs
+// can go missing: boards, sources and the pinned surfaces keep their own keys.
+export function missingNoteTabs(tabs: Tab[], noteIds: Iterable<string>): Tab[] {
+  const known = new Set(noteIds);
+  return tabs.filter((t) => t.kind === "note" && !!t.noteId && !known.has(t.noteId));
+}
+
+// Closes those tabs and leaves the panes on a tab that is really there, so a
+// missing note never renders as a broken tab or an error notice.
+export function dropMissingNoteTabs(
+  nav: NavState,
+  noteIds: Iterable<string>,
+): { nav: NavState; closed: Tab[] } {
+  const closed = missingNoteTabs(nav.tabs, noteIds);
+  if (closed.length === 0) return { nav, closed };
+  let next = nav;
+  for (const tab of closed) next = closeTabNav(next, tab.key);
+  return { nav: next, closed };
+}
+
 // Ctrl+Tab cycles the tabs of the focused pane.
 export function cycleTabNav(nav: NavState, dir: 1 | -1): NavState {
   if (nav.tabs.length === 0) return nav;

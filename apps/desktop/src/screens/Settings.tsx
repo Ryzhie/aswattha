@@ -9,6 +9,7 @@ import type { AccentName, GlassLevel, LexiconHighlightBand, NightStyle, ThemeMod
 import type { GeminiStatus, SemanticStatus, TagSuggestion } from "../lib/types";
 import { HueBar, StatPlate } from "../components/Undertone";
 import "../styles/settings.css";
+import { openExternal } from "../lib/openExternal";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -1803,12 +1804,12 @@ export function Settings() {
                     <div className="sd">The design system, keyboard map and vault model live in the repository docs.</div>
                   </div>
                   <div className="sc">
-                    <a className="link-ext" href="https://github.com/Ryzhie/aswattha" target="_blank" rel="noreferrer">
+                    <button type="button" className="link-ext" onClick={() => void openExternal("https://github.com/Ryzhie/aswattha")}>
                       Open docs ↗
-                    </a>
-                    <a className="link-ext" href="https://github.com/Ryzhie/aswattha/releases" target="_blank" rel="noreferrer">
+                    </button>
+                    <button type="button" className="link-ext" onClick={() => void openExternal("https://github.com/Ryzhie/aswattha/releases")}>
                       Changelog ↗
-                    </a>
+                    </button>
                   </div>
                 </div>
                 <div className="srow-s">
@@ -1817,9 +1818,9 @@ export function Settings() {
                     <div className="sd">Bugs and rough edges go to the private repository.</div>
                   </div>
                   <div className="sc">
-                    <a className="link-ext" href="https://github.com/Ryzhie/aswattha/issues" target="_blank" rel="noreferrer">
+                    <button type="button" className="link-ext" onClick={() => void openExternal("https://github.com/Ryzhie/aswattha/issues")}>
                       Report an issue ↗
-                    </a>
+                    </button>
                   </div>
                 </div>
               </div>

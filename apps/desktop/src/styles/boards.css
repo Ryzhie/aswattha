@@ -47,7 +47,7 @@
 .bsh-shelf .bsh-open { padding: 8px 8px; gap: 2px; }
 .bsh-shelf .bsh-title { font: 500 var(--fs-meta)/1.2 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .bsh-shelf .bsh-meta { font: 400 var(--fs-label)/1.2 var(--font-sans); }
-.bsh-shelf .bsh-act { width: 24px; height: 24px; opacity: 0; }
+.bsh-shelf .bsh-act { width: 28px; height: 28px; margin: 0 -2px; opacity: 0; }
 .bsh-shelf .bsh-row:hover .bsh-act,
 .bsh-shelf .bsh-row:focus-within .bsh-act { opacity: 1; }
 .bsh-shelf .bsh-rename { height: 28px; }

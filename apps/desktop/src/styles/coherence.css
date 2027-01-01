@@ -104,18 +104,20 @@ html[data-theme] :is(.titlebar, .sidebar, .statusbar)::after {
 
 .tabs .tab .tab-label { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .tabs .tab.active { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+/* Tab actions hold the 28px floor; the negative margin keeps the strip's
+   width and glyph positions identical to the 24px box they replace. */
 .tabs .tab .tx,
 .tabs .tab .tab-split {
-  width: 24px;
-  height: 24px;
-  margin-right: -4px;
+  width: 28px;
+  height: 28px;
+  margin: 0 -2px;
   border-radius: 8px;
   display: grid;
   place-items: center;
   color: var(--dim);
   flex: none;
 }
-.tabs .tab .tab-split { margin-right: 0; }
+.tabs .tab .tx { margin: 0 -4px; }
 .tabs .tab .tx svg,
 .tabs .tab .tab-split svg { width: 12px; height: 12px; color: inherit; }
 .tabs .tab .tx:hover,
@@ -169,7 +171,7 @@ html[data-theme] :is(.titlebar, .sidebar, .statusbar)::after {
 }
 .statusbar .sgroup { gap: 12px; }
 .statusbar .sitem {
-  height: 24px;
+  height: 28px;
   padding: 0 4px;
   border-radius: 8px;
   gap: 8px;
@@ -281,7 +283,7 @@ html[data-theme] :is(.titlebar, .sidebar, .statusbar)::after {
 .sb-pulse .sp-text b { display: block; font: 600 var(--fs-small)/1.2 var(--font-sans); color: var(--ink); }
 .sb-pulse .sp-text span { display: block; margin-top: 4px; font: 400 var(--fs-label)/1.2 var(--font-sans); color: var(--dim); white-space: nowrap; }
 .sb-pulse .sp-arrow { width: 16px; height: 16px; color: var(--dim); }
-.sidebar .sb-resize { right: -12px; width: 24px; }
+.sidebar .sb-resize { right: -14px; width: 28px; }
 .sb-resize:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: -2px; }
 
 /* Shared popover surfaces stay opaque (doubled classes beat the glass :is list) */
@@ -646,7 +648,7 @@ html[data-theme] .home .tend-card::after { content: none; display: none; }
 .week-grid b { display: block; font: 700 var(--fs-title)/1 var(--font-sans); letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .week-grid span { display: block; margin-top: 4px; font: 400 var(--fs-small)/1.3 var(--font-sans); color: var(--dim); }
 .pc-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--edge-soft); font: 400 var(--fs-small)/1.3 var(--font-sans); color: var(--dim); }
-.pc-foot .go { display: inline-flex; align-items: center; gap: 4px; height: 24px; color: var(--accent-hi); font: 600 var(--fs-small)/1 var(--font-sans); }
+.pc-foot .go { display: inline-flex; align-items: center; gap: 4px; height: 28px; margin: -2px 0; color: var(--accent-hi); font: 600 var(--fs-small)/1 var(--font-sans); }
 .pc-foot .go svg { width: 12px; height: 12px; }
 
 /* ── Library ─────────────────────────────────────────────────────────────── */
@@ -980,7 +982,9 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
    the column reserves its width; the sidebar itself is fixed to the window. */
 .view-note .note-layout { position: absolute; inset: 0; display: flex; min-width: 0; margin: 0; max-width: none; gap: 0; }
 .view-note .note-layout[data-rail="true"] { padding-right: var(--rail-w); }
-.view-note .note-scroll { padding: 20px 0 40px; }
+/* The scrollport's top padding is a token so anything sticky inside the note
+   (the "How it reads" bar) cancels exactly the padding, at every breakpoint. */
+.view-note .note-scroll { --note-pad-top: 20px; padding: var(--note-pad-top) 0 40px; }
 .view-note .note-wrap { max-width: 856px; width: 100%; margin: 0 auto; padding: 0 20px; box-sizing: border-box; position: relative; }
 .view-note .note-state-wrap { padding-top: 48px; display: flex; flex-direction: column; align-items: flex-start; }
 .view-note .note-state-wrap .ui-error { width: 100%; max-width: 560px; }
@@ -1587,7 +1591,7 @@ html[data-theme] .view-note .ts-embed-missing { border-radius: 12px; background:
   .ch-body { font-size: var(--fs-body); line-height: 1.55; }
   .ch-body .pr-p { margin-bottom: 8px; }
   .ch-foot { margin-top: 12px; padding-top: 8px; }
-  .view-note .note-scroll { padding: 16px 0 40px; }
+  .view-note .note-scroll { --note-pad-top: 16px; }
   .view-note .note-rail { padding: 12px 12px 20px; }
   .app-welcome .welcome { padding: 16px 24px; }
   .welcome-inner { margin: 0 auto; }
