@@ -20,7 +20,9 @@ import {
   type Relation,
   type Side,
   type SnapGuide,
+  type StrokeItem,
 } from "./model";
+import { brushPreset, strokeBrush, strokeWidth, type InkColor } from "./ink";
 
 export interface BoardColors {
   accent: string;
@@ -35,6 +37,7 @@ export interface BoardColors {
   panelSolid: string;
   day: boolean;
   relations: Record<Relation, string>;
+  inkHues: Record<InkColor, string>;
 }
 
 export function readBoardColors(el: HTMLElement): BoardColors {
@@ -52,6 +55,16 @@ export function readBoardColors(el: HTMLElement): BoardColors {
     edgeStrong: v("--edge-strong", "rgba(255,250,240,.18)"),
     panelSolid: v("--panel-solid", "#141416"),
     day: document.documentElement.dataset.theme === "day",
+    inkHues: {
+      ink: v("--ink-2", "#d2cfc7"),
+      accent: v("--accent-mark", v("--accent", "#8087ca")),
+      green: v("--green-mark", v("--green", "#82b28f")),
+      rose: v("--rose-mark", v("--rose", "#c4869a")),
+      sky: v("--sky-mark", v("--sky", "#77a6bb")),
+      violet: v("--violet-mark", v("--violet", "#a18fc5")),
+      amber: v("--amber-mark", v("--amber", "#c6a967")),
+      teal: v("--teal-mark", v("--teal", "#78b5af")),
+    },
     relations: {
       supports: v(RELATION_VAR.supports, "#82b28f"),
       contradicts: v(RELATION_VAR.contradicts, "#c4869a"),
@@ -87,6 +100,8 @@ export interface DrawState {
   colors: BoardColors;
   pulseMs: number;
   reducedMotion: boolean;
+  /** W86 — the eraser ring follows the pointer at its real size */
+  eraser?: { x: number; y: number; radius: number } | null;
 }
 
 const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
@@ -182,6 +197,121 @@ function isConnectable(item: BoardItem): boolean {
   return item.kind === "note" || item.kind === "text" || item.kind === "image" || item.kind === "link" || item.kind === "swatch";
 }
 
+// ── ink strokes (W86) ─────────────────────────────────────────────────────
+// Every brush has its own hand: pen is a clean line, pencil draws as a few
+// jittered graphite strands, marker lays a soft halo around a wider core,
+// and the highlighter is translucent and wide on the under layer so text
+// cards sit on top of it.
+
+function hashId(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function jitterPoints(pts: Point[], seed: number, amp: number): Point[] {
+  return pts.map((p, i) => {
+    const a = Math.sin(i * 12.9898 + seed * 0.0001) * 43758.5453;
+    const b = Math.sin(i * 78.233 + seed * 0.0002) * 12543.123;
+    return { x: p.x + (a - Math.floor(a) - 0.5) * 2 * amp, y: p.y + (b - Math.floor(b) - 0.5) * 2 * amp };
+  });
+}
+
+function traceSmooth(ctx: CanvasRenderingContext2D, pts: Point[]): void {
+  if (pts.length === 0) return;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  if (pts.length === 1) {
+    ctx.lineTo(pts[0].x + 0.01, pts[0].y);
+    return;
+  }
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i + 1].x) / 2;
+    const my = (pts[i].y + pts[i + 1].y) / 2;
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+  }
+  const last = pts[pts.length - 1];
+  ctx.lineTo(last.x, last.y);
+}
+
+function drawInkStroke(
+  ctx: CanvasRenderingContext2D,
+  it: StrokeItem,
+  colors: BoardColors,
+  selected: boolean,
+  cam: Camera,
+): void {
+  const pts: Point[] = it.payload.points.map(([px, py]) => ({ x: it.x + px, y: it.y + py }));
+  if (!pts.length) return;
+  const brush = strokeBrush(it);
+  const preset = brushPreset(brush, it.payload.size ?? "m");
+  const width = strokeWidth(it);
+  const color = colors.inkHues[it.payload.color ?? "ink"] ?? colors.ink2;
+  const zoom = Math.max(0.1, cam.zoom);
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (selected) {
+    ctx.shadowColor = colors.accent;
+    ctx.shadowBlur = 8 / zoom;
+  }
+  ctx.strokeStyle = color;
+
+  const pass = (points: Point[], w: number, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = w;
+    traceSmooth(ctx, points);
+    ctx.stroke();
+  };
+
+  if (brush === "pencil") {
+    const seed = hashId(it.id);
+    const strands = [
+      { off: 0, w: width, alpha: preset.alpha },
+      { off: 0.9, w: width * 0.78, alpha: preset.alpha * 0.5 },
+      { off: 1.7, w: width * 0.6, alpha: preset.alpha * 0.42 },
+    ];
+    for (const s of strands) {
+      pass(s.off === 0 ? pts : jitterPoints(pts, seed + s.off * 97, width * 0.5), s.w, s.alpha);
+    }
+  } else if (brush === "marker") {
+    pass(pts, width * 1.4, preset.alpha * 0.2);
+    pass(pts, width, preset.alpha);
+  } else {
+    pass(pts, width, preset.alpha);
+  }
+  ctx.restore();
+}
+
+/** The highlighter layer: blended over the cards (multiply by day, screen by
+ *  night) so the text stays on top of the highlight. */
+export function drawInkHighlight(ctx: CanvasRenderingContext2D, state: DrawState): void {
+  const { width, height, dpr, camera: cam, items, colors } = state;
+  if (width <= 0 || height <= 0) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, dpr * cam.x, dpr * cam.y);
+  const margin = 80;
+  for (const it of Object.values(items)) {
+    if (it.kind !== "stroke" || strokeBrush(it) !== "highlighter") continue;
+    const r = itemRect(it);
+    if (
+      r.x > -cam.x / cam.zoom + width / cam.zoom + margin ||
+      r.x + r.w < -cam.x / cam.zoom - margin ||
+      r.y > -cam.y / cam.zoom + height / cam.zoom + margin ||
+      r.y + r.h < -cam.y / cam.zoom - margin
+    ) {
+      continue;
+    }
+    drawInkStroke(ctx, it, colors, false, cam);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
 export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void {
   const { width, height, dpr, camera: cam, items, selected, colors } = state;
   if (width <= 0 || height <= 0) return;
@@ -189,7 +319,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void
   ctx.clearRect(0, 0, width, height);
   const toScreen = (p: Point): Point => worldToScreen(p.x, p.y, cam);
 
-  // ── world-space: freehand strokes ──────────────────────────────────────
+  // ── world-space: freehand strokes (highlighter lives on the under layer) ─
   ctx.save();
   ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, dpr * cam.x, dpr * cam.y);
   const vpMargin = 80;
@@ -201,6 +331,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void
   };
   for (const it of Object.values(items)) {
     if (it.kind !== "stroke") continue;
+    if (strokeBrush(it) === "highlighter") continue;
     const sel = selected.has(it.id);
     if (
       !sel &&
@@ -208,26 +339,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void
     ) {
       continue;
     }
-    ctx.beginPath();
-    const pts = it.payload.points;
-    if (!pts.length) continue;
-    ctx.moveTo(it.x + pts[0][0], it.y + pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(it.x + pts[i][0], it.y + pts[i][1]);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = (it.payload.width ?? 2) + (sel ? 1 : 0);
-    if (sel) {
-      ctx.strokeStyle = colors.accent;
-      ctx.shadowColor = colors.accent;
-      ctx.shadowBlur = 10 / cam.zoom;
-    } else {
-      ctx.strokeStyle = colors.ink2;
-      ctx.globalAlpha = 0.86;
-      ctx.shadowBlur = 0;
-    }
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.shadowBlur = 0;
+    drawInkStroke(ctx, it, colors, sel, cam);
   }
   ctx.restore();
 
@@ -484,6 +596,20 @@ export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void
       ctx.fillText(text, bx + 6, by + bh / 2 + 0.5);
       ctx.restore();
     }
+  }
+
+  // eraser ring: the cursor at the nib's real size
+  if (state.eraser) {
+    const r = Math.max(5, state.eraser.radius * cam.zoom);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(state.eraser.x, state.eraser.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = colors.accentSoft;
+    ctx.fill();
+    ctx.strokeStyle = colors.edgeStrong;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // marquee

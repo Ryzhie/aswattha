@@ -14,6 +14,9 @@
 // Connectors are records too (`kind: "edge"`), matching aswattha-sync's
 // BoardDoc `items` map.
 
+import { isInkBrush, isInkColor, isInkSize } from "./ink";
+import type { InkBrush, InkColor, InkSize } from "./ink";
+
 export type BoardMode = "board" | "moodboard";
 
 export type ItemKind =
@@ -162,7 +165,13 @@ export interface FrameItem extends ItemBase {
 }
 export interface StrokeItem extends ItemBase {
   kind: "stroke";
-  payload: { points: [number, number][]; width?: number };
+  payload: {
+    points: [number, number][];
+    width?: number;
+    brush?: InkBrush;
+    color?: InkColor;
+    size?: InkSize;
+  };
 }
 export interface EdgePayload {
   from: string;
@@ -531,6 +540,9 @@ function normalizeItem(raw: unknown, id: string): BoardItem | null {
         payload: {
           points: pts,
           ...(typeof payload.width === "number" ? { width: payload.width } : {}),
+          ...(isInkBrush(payload.brush) ? { brush: payload.brush } : {}),
+          ...(isInkColor(payload.color) ? { color: payload.color } : {}),
+          ...(isInkSize(payload.size) ? { size: payload.size } : {}),
         },
       };
     }

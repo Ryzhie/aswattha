@@ -46,6 +46,34 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M9.9 4 12 6.1" />
     </>
   ),
+  pencil: (
+    <>
+      <path d="M4.2 11.8 5 9.4l5-5 2.2 2.2-5 5z" />
+      <path d="M9.4 5.2l2.2 2.2" />
+      <path d="M4.2 11.8 3.4 13.6l1.8-.8" />
+    </>
+  ),
+  marker: (
+    <>
+      <path d="M5.2 13h6.4" />
+      <path d="M6.4 10 10.4 3l3 1.8-4 7z" />
+      <path d="M6.4 10l2.6 1.4" />
+    </>
+  ),
+  highlighter: (
+    <>
+      <path d="M3.4 13h9.2" />
+      <path d="M5.6 9.2h6l1.2-3.4-2.8-1.8-3.4 1z" />
+      <path d="M5.6 9.2l2.4.9" />
+    </>
+  ),
+  eraser: (
+    <>
+      <path d="M7 13.2h5.6" />
+      <path d="M3.6 9.6 8.6 5l3.8 3.2-4.6 5H5z" />
+      <path d="M6.2 7.4l3.6 3.6" />
+    </>
+  ),
   minus: <path d="M3.4 8h9.2" />,
   plus: <path d="M8 3.4v9.2M3.4 8h9.2" />,
   fit: <path d="M9.6 2.8H13.2v3.6M6.4 13.2H2.8V9.6M13.2 2.8 8.6 7.4M2.8 13.2l4.6-4.6" />,

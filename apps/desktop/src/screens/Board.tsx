@@ -75,7 +75,24 @@ import { clearBoardFocus, requestBoardFocus, useBoardFocus } from "../canvas/boa
 import { rankNoteChoices } from "../canvas/notePicker";
 import { clearBoardStatus, setBoardStatus } from "../canvas/boardStatus";
 import { BoardIcon, type BoardIconName } from "../canvas/icons";
-import { drawBoard, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
+import { drawBoard, drawInkHighlight, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
+import {
+  INK_BRUSHES,
+  INK_COLORS,
+  INK_SIZES,
+  appendStrokePoint,
+  beginStroke,
+  eraserHits,
+  eraserRadius,
+  hitStrokeAt,
+  inkCssVar,
+  loadInkPrefs,
+  saveInkPrefs,
+  selectionAfterStroke,
+  strokeHasLength,
+  withoutItems,
+  type InkPrefs,
+} from "../canvas/ink";
 import { STATE_COLOR, STATE_LABEL, folderOf, noteState, wordsIn } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { Dither } from "../components/Undertone";
@@ -87,7 +104,7 @@ import { useApp } from "../state/store";
 import "../styles/board.css";
 import { openExternal } from "../lib/openExternal";
 
-type Tool = "select" | "note" | "text" | "image" | "link" | "board" | "thought" | "frame" | "connect" | "pen";
+type Tool = "select" | "note" | "text" | "image" | "link" | "board" | "thought" | "frame" | "connect" | "pen" | "eraser";
 type Corner = "nw" | "ne" | "se" | "sw";
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -101,7 +118,8 @@ const TOOLS: { id: Tool; label: string; key: string; icon: BoardIconName }[] = [
   { id: "thought", label: "Note card", key: "H", icon: "note" },
   { id: "frame", label: "Frame", key: "R", icon: "frame" },
   { id: "connect", label: "Connector", key: "C", icon: "connect" },
-  { id: "pen", label: "Pen", key: "P", icon: "pen" },
+  { id: "pen", label: "Ink", key: "P", icon: "pen" },
+  { id: "eraser", label: "Eraser", key: "E", icon: "eraser" },
 ];
 
 const TOOL_HINTS: Record<Tool, string> = {
@@ -114,7 +132,8 @@ const TOOL_HINTS: Record<Tool, string> = {
   thought: "Note card tool · click the board to place a note",
   frame: "Frame tool · drag to draw a frame",
   connect: "Connector tool · click the source card, then the target",
-  pen: "Pen tool · drag to draw a stroke",
+  pen: "Ink · drag to draw, P for brushes",
+  eraser: "Eraser · drag across a stroke to remove it",
 };
 
 const LAST_BOARD_KEY = "aswattha.board.last";
@@ -165,7 +184,8 @@ type DragState =
     }
   | { type: "frame-draw"; id: string; startWorld: Point; snapshot: string }
   | { type: "connect"; fromId: string; fromSide: Side; target: { id: string; side: Side } | null }
-  | { type: "pen"; id: string; snapshot: string; lastWorld: Point; baseX: number; baseY: number; points: [number, number][] };
+  | { type: "pen"; id: string; snapshot: string; lastWorld: Point; baseX: number; baseY: number; points: [number, number][] }
+  | { type: "erase"; snapshot: string; removed: boolean };
 
 interface PinchState {
   startDist: number;
@@ -329,6 +349,12 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   const noteDataRef = useRef(noteData);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [, setHistoryTick] = useState(0);
+  const [ink, setInk] = useState<InkPrefs>(() => loadInkPrefs(boardId));
+  const [inkOpen, setInkOpen] = useState(false);
+  const [inkPos, setInkPos] = useState<{ left: number; top: number } | null>(null);
+  const [eraserCursor, setEraserCursor] = useState<Point | null>(null);
+  const penBtnRef = useRef<HTMLButtonElement | null>(null);
+  const inkRef = useRef<HTMLCanvasElement | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const spaceRef = useRef(false);
   const [panning, setPanning] = useState(false);
@@ -346,8 +372,11 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     menuOpen,
     popover,
     edgePicker,
+    inkOpen,
+    ink,
+    eraserCursor,
   });
-  live.current = { selected, tool, editingId, hoveredId, hoveredHandle, marquee, guides, liveEdge, connectFrom, menuOpen, popover, edgePicker };
+  live.current = { selected, tool, editingId, hoveredId, hoveredHandle, marquee, guides, liveEdge, connectFrom, menuOpen, popover, edgePicker, inkOpen, ink, eraserCursor };
   toolRef.current = tool;
   editingIdRef.current = editingId;
   noteDataRef.current = noteData;
@@ -531,7 +560,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     const dpr = dprRef.current;
     if (!colorsRef.current) colorsRef.current = readBoardColors(stage);
     const l = live.current;
-    drawBoard(ctx, {
+    const drawState = {
       width: canvas.width / dpr,
       height: canvas.height / dpr,
       dpr,
@@ -547,7 +576,12 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       colors: colorsRef.current,
       pulseMs,
       reducedMotion: prefersReduced(),
-    });
+      eraser: l.eraserCursor && l.tool === "eraser" ? { x: l.eraserCursor.x, y: l.eraserCursor.y, radius: eraserRadius(l.ink.size) } : null,
+    };
+    drawBoard(ctx, drawState);
+    const under = inkRef.current;
+    const uctx = under?.getContext("2d");
+    if (under && uctx) drawInkHighlight(uctx, drawState);
   }, []);
 
   // ── load / session ──────────────────────────────────────────────────────
@@ -574,6 +608,9 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     setLiveEdge(null);
     setMenuOpen(false);
     setPopover(null);
+    setInkOpen(false);
+    setEraserCursor(null);
+    setInk(loadInkPrefs(boardId));
     setMarquee(null);
     setGuides([]);
     historyRef.current = { undo: [], redo: [] };
@@ -633,13 +670,14 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   useEffect(() => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     dprRef.current = dpr;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
     const w = Math.max(1, Math.round(size.w * dpr));
     const h = Math.max(1, Math.round(size.h * dpr));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+    for (const canvas of [canvasRef.current, inkRef.current]) {
+      if (!canvas) continue;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
     }
   }, [size]);
 
@@ -935,10 +973,45 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         setLiveEdge(null);
       }
       if (next !== "select") setPopover(null);
+      if (next !== "pen" && next !== "eraser") setInkOpen(false);
+      if (next !== "eraser") setEraserCursor(null);
       const hint = TOOL_HINTS[next];
       if (hint) toast(hint);
     },
     [toast],
+  );
+
+  // ── ink (W86): the brush, nib and colour persist per board and session ──
+  const updateInk = useCallback(
+    (patch: Partial<InkPrefs>) => {
+      setInk((prev) => {
+        const next = { ...prev, ...patch };
+        saveInkPrefs(boardId, next);
+        return next;
+      });
+    },
+    [boardId],
+  );
+
+  const openInkPopover = useCallback(() => {
+    const stage = stageRef.current;
+    const btn = penBtnRef.current;
+    const W = 300;
+    if (stage && btn) {
+      const sr = stage.getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      const left = clamp(br.right - sr.left - W, 8, Math.max(8, (sr.width || sizeRef.current.w) - W - 8));
+      setInkPos({ left, top: Math.round(br.bottom - sr.top + 8) });
+    }
+    setInkOpen(true);
+  }, []);
+
+  const openInkFor = useCallback(
+    (next: "pen" | "eraser") => {
+      if (toolRef.current !== next) chooseTool(next);
+      openInkPopover();
+    },
+    [chooseTool, openInkPopover],
   );
 
   // ── edit operations ─────────────────────────────────────────────────────
@@ -1447,6 +1520,8 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       const next = { ...cur.items };
       delete next[drag.id];
       applyItems(next);
+    } else if (drag.type === "erase") {
+      if (drag.removed) applyItems(JSON.parse(drag.snapshot) as ItemMap);
     } else if ((drag.type === "move" || drag.type === "resize") && drag.snapshot) {
       applyItems(JSON.parse(drag.snapshot) as ItemMap);
     }
@@ -1490,6 +1565,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     const world = screenToWorld(sx, sy, camNow);
     if (live.current.menuOpen) setMenuOpen(false);
     if (live.current.popover) setPopover(null);
+    if (live.current.inkOpen) setInkOpen(false);
     if (editingIdRef.current) commitEdit();
     if (e.pointerType === "touch") {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1516,19 +1592,26 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
     const curTool = toolRef.current;
     const cur = docRef.current;
-    if (curTool === "pen") {
+    if (curTool === "pen" || curTool === "eraser") {
+      const inkNow = live.current.ink;
       const snapshot = JSON.stringify(cur.items);
+      if (curTool === "eraser" || inkNow.brush === "eraser") {
+        const hits = eraserHits(cur.items, world, eraserRadius(inkNow.size));
+        if (hits.length) applyItems(withoutItems(cur.items, hits));
+        dragRef.current = { type: "erase", snapshot, removed: hits.length > 0 };
+        try {
+          stage.setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
       const id = makeId("str");
-      const stroke: StrokeItem = {
-        id,
-        kind: "stroke",
-        x: Math.round(world.x),
-        y: Math.round(world.y),
-        w: 1,
-        h: 1,
-        z: nextZ(cur.items),
-        payload: { points: [[0, 0]], width: 2 },
-      };
+      const stroke: StrokeItem = beginStroke(id, world, inkNow, nextZ(cur.items));
+      // W86: ink never selects (or shows handles) while it is being drawn.
+      setSelected(selectionAfterStroke());
+      setHoveredId(null);
+      setHoveredHandle(null);
       applyItems({ ...cur.items, [id]: stroke });
       dragRef.current = { type: "pen", id, snapshot, lastWorld: world, baseX: stroke.x, baseY: stroke.y, points: [[0, 0]] };
       try {
@@ -1727,6 +1810,41 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       return;
     }
 
+    // W86: ink selects only on a deliberate click (topmost stroke under the
+    // tip), never on lift and never while drawing.
+    const strokeHit = hitStrokeAt(cur.items, world, camNow.zoom);
+    if (strokeHit) {
+      let nextSel: Set<string>;
+      if (e.shiftKey) {
+        nextSel = new Set(sel);
+        if (nextSel.has(strokeHit)) {
+          nextSel.delete(strokeHit);
+          setSelected(nextSel);
+          return;
+        }
+        nextSel.add(strokeHit);
+      } else {
+        nextSel = new Set([strokeHit]);
+      }
+      setSelected(nextSel);
+      dragRef.current = {
+        type: "move",
+        startWorld: world,
+        startClient: { x: e.clientX, y: e.clientY },
+        baseItems: cur.items,
+        ids: new Set([strokeHit]),
+        snapshot: JSON.stringify(cur.items),
+        pushed: false,
+        moved: false,
+      };
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+
     if (e.pointerType === "touch") {
       // One finger on empty canvas pans (a finger has no shift-drag or space).
       if (sel.size > 0) setSelected(new Set());
@@ -1765,6 +1883,13 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     const drag = dragRef.current;
     const cur = docRef.current;
 
+    if (live.current.tool === "eraser" && !pinchRef.current) {
+      const c = live.current.eraserCursor;
+      if (!c || Math.abs(c.x - sx) > 0.5 || Math.abs(c.y - sy) > 0.5) setEraserCursor({ x: sx, y: sy });
+    } else if (live.current.eraserCursor) {
+      setEraserCursor(null);
+    }
+
     if (!drag) {
       const target = e.target as HTMLElement;
       const hitEl = target.closest<HTMLElement>("[data-item-id]");
@@ -1782,8 +1907,16 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           }
         }
       }
-      if (hoverable !== live.current.hoveredId) setHoveredId(hoverable);
-      if (handle?.id !== live.current.hoveredHandle?.id || handle?.side !== live.current.hoveredHandle?.side) setHoveredHandle(handle);
+      // W86: hover outlines and handles belong to the select tool only —
+      // never to a drawing tool, and never while a stroke is in progress.
+      const hoverAllowed = live.current.tool === "select";
+      if (hoverAllowed) {
+        if (hoverable !== live.current.hoveredId) setHoveredId(hoverable);
+        if (handle?.id !== live.current.hoveredHandle?.id || handle?.side !== live.current.hoveredHandle?.side) setHoveredHandle(handle);
+      } else if (live.current.hoveredId || live.current.hoveredHandle) {
+        setHoveredId(null);
+        setHoveredHandle(null);
+      }
       const cf = live.current.connectFrom;
       if (live.current.tool === "connect" && cf && cur) {
         const from = cur.items[cf];
@@ -1821,7 +1954,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       const next = new Set(drag.additive ? drag.base : []);
       if (rect.w > 2 || rect.h > 2) {
         for (const it of Object.values(cur.items)) {
-          if (it.kind === "edge" || it.kind === "meta" || isContainer(it) || it.kind === "stroke") continue;
+          if (it.kind === "edge" || it.kind === "meta" || isContainer(it)) continue;
           if (rectsIntersect(rect, itemRect(it))) next.add(it.id);
         }
       }
@@ -1929,27 +2062,17 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       if (!stroke || stroke.kind !== "stroke") return;
       if (Math.hypot(world.x - drag.lastWorld.x, world.y - drag.lastWorld.y) * camNow.zoom < 1.5) return;
       drag.lastWorld = world;
-      drag.points.push([world.x - drag.baseX, world.y - drag.baseY]);
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      for (const p of drag.points) {
-        minX = Math.min(minX, p[0]);
-        minY = Math.min(minY, p[1]);
-        maxX = Math.max(maxX, p[0]);
-        maxY = Math.max(maxY, p[1]);
-      }
-      const points = drag.points.map((p) => [p[0] - minX, p[1] - minY] as [number, number]);
-      const nextStroke: StrokeItem = {
-        ...stroke,
-        x: Math.round(drag.baseX + minX),
-        y: Math.round(drag.baseY + minY),
-        w: Math.max(1, Math.round(maxX - minX)),
-        h: Math.max(1, Math.round(maxY - minY)),
-        payload: { ...stroke.payload, points },
-      };
-      applyItems({ ...cur.items, [drag.id]: nextStroke });
+      const grown = appendStrokePoint(stroke, drag.baseX, drag.baseY, drag.points, world);
+      drag.points = grown.points;
+      applyItems({ ...cur.items, [drag.id]: grown.stroke });
+      return;
+    }
+
+    if (drag.type === "erase") {
+      const hits = eraserHits(cur.items, world, eraserRadius(live.current.ink.size));
+      if (!hits.length) return;
+      drag.removed = true;
+      applyItems(withoutItems(cur.items, hits));
     }
   };
 
@@ -2008,17 +2131,21 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       if (target) createEdge(drag.fromId, target.id, drag.fromSide, target.side);
       return;
     }
+    if (drag.type === "erase") {
+      if (drag.removed) pushUndo(drag.snapshot);
+      return;
+    }
     if (drag.type === "pen") {
       const cur = docRef.current;
       const stroke = cur?.items[drag.id];
-      if (!cur || !stroke) return;
-      if (drag.points.length < 2 || (stroke.w < 2 && stroke.h < 2)) {
-        const next = { ...cur.items };
-        delete next[drag.id];
-        applyItems(next);
+      if (!cur || !stroke || stroke.kind !== "stroke") return;
+      if (!strokeHasLength(drag.points, stroke)) {
+        applyItems(withoutItems(cur.items, [drag.id]));
       } else {
         pushUndo(drag.snapshot);
-        setSelected(new Set([drag.id]));
+        // A finished stroke selects nothing: selection comes only from a
+        // deliberate click or marquee once the pen is down.
+        setSelected(selectionAfterStroke());
       }
     }
   };
@@ -2111,6 +2238,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       }
       if (live.current.popover) {
         setPopover(null);
+        return;
+      }
+      if (live.current.inkOpen) {
+        setInkOpen(false);
         return;
       }
       if (live.current.editingId) {
@@ -2215,7 +2346,11 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         break;
       case "p":
       case "P":
-        chooseTool("pen");
+        openInkFor("pen");
+        break;
+      case "e":
+      case "E":
+        openInkFor("eraser");
         break;
       case "f":
       case "F":
@@ -2614,6 +2749,8 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       ref={stageRef}
       className={`board-stage tool-${tool} ${panning ? "panning" : ""} ${spaceHeld ? "space-pan" : ""} ${lodLow ? "lod-low" : ""}`}
       data-testid="board-stage"
+      data-selected-count={selected.size}
+      data-ink-brush={tool === "eraser" ? "eraser" : ink.brush}
       onPointerDown={(e) => {
         if (e.pointerType !== "touch") handlePointerDown(e);
       }}
@@ -2626,6 +2763,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       onPointerCancel={(e) => {
         if (e.pointerType !== "touch") handlePointerUp(e, true);
       }}
+      onPointerLeave={() => setEraserCursor(null)}
       onDoubleClick={handleDoubleClick}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -2689,6 +2827,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         </div>
       )}
 
+      <canvas ref={inkRef} className="board-canvas board-canvas-highlight" aria-hidden="true" />
       <canvas ref={canvasRef} className="board-canvas" aria-hidden="true" />
 
       {doc && visibleEdges.length > 0 && (
@@ -2844,20 +2983,134 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       )}
 
       <div className="board-tools" role="toolbar" aria-label="Board tools" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
-        {TOOLS.map((t) => (
-          <button
-            key={t.id}
-            className={tool === t.id ? "on" : ""}
-            data-tool={t.id}
-            aria-label={`${t.label} (${t.key})`}
-            aria-pressed={tool === t.id}
-            title={`${t.label} (${t.key})`}
-            onClick={() => chooseTool(t.id)}
-          >
-            <BoardIcon name={t.icon} size={16} />
-          </button>
-        ))}
+        {TOOLS.map((t) => {
+          const brushLabel = INK_BRUSHES.find((b) => b.id === ink.brush)?.label ?? "Pen";
+          const label = t.id === "pen" ? `Ink · ${brushLabel}` : t.label;
+          const hasPopover = t.id === "pen" || t.id === "eraser";
+          return (
+            <button
+              key={t.id}
+              ref={t.id === "pen" ? penBtnRef : undefined}
+              className={tool === t.id ? "on" : ""}
+              data-tool={t.id}
+              aria-label={`${label} (${t.key})`}
+              aria-pressed={tool === t.id}
+              aria-haspopup={hasPopover ? "dialog" : undefined}
+              aria-expanded={hasPopover ? inkOpen : undefined}
+              title={hasPopover ? `${label} (${t.key})` : `${t.label} (${t.key})`}
+              onClick={() => {
+                if (t.id !== "pen" && t.id !== "eraser") {
+                  chooseTool(t.id);
+                  return;
+                }
+                if (tool === t.id && inkOpen) {
+                  setInkOpen(false);
+                  return;
+                }
+                openInkFor(t.id);
+              }}
+            >
+              <BoardIcon name={t.icon} size={16} />
+              {t.id === "pen" && (
+                <span
+                  className="ink-dot"
+                  data-testid="ink-dot"
+                  aria-hidden="true"
+                  style={{ background: ink.brush === "eraser" ? "var(--dim)" : `var(${inkCssVar(ink.color)})` }}
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
+
+      {inkOpen && inkPos && (
+        <div
+          className="board-ink"
+          data-testid="ink-pop"
+          data-board-ui
+          role="dialog"
+          aria-label="Ink"
+          style={{ left: inkPos.left, top: inkPos.top }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="bink-head">
+            <span className="bink-title">Ink</span>
+            <span className="bink-cur">{INK_BRUSHES.find((b) => b.id === (tool === "eraser" ? "eraser" : ink.brush))?.label ?? "Pen"}</span>
+          </div>
+          <div className="bink-brushes" role="radiogroup" aria-label="Brush">
+            {INK_BRUSHES.map((b) => {
+              const active = (tool === "eraser" ? "eraser" : ink.brush) === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`bink-brush ${active ? "on" : ""}`}
+                  data-brush={b.id}
+                  onClick={() => {
+                    if (b.id === "eraser") {
+                      if (tool !== "eraser") chooseTool("eraser");
+                      return;
+                    }
+                    updateInk({ brush: b.id });
+                    if (tool !== "pen") chooseTool("pen");
+                  }}
+                >
+                  <span className="bink-glyph">
+                    <BoardIcon name={b.glyph} size={16} />
+                  </span>
+                  <span className="bink-name">{b.label}</span>
+                  <span className="bink-hint">{b.hint}</span>
+                  {active && <span className="bink-tick" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="bink-foot">
+            <div className="bink-row">
+              <span className="bink-label">Size</span>
+              <div className="seg bink-seg" role="radiogroup" aria-label="Nib size">
+                {INK_SIZES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={ink.size === s.id}
+                    className={ink.size === s.id ? "on" : ""}
+                    data-size={s.id}
+                    title={`${s.label} nib`}
+                    onClick={() => updateInk({ size: s.id })}
+                  >
+                    <i style={{ width: s.dot, height: s.dot }} />
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={`bink-row ${tool === "eraser" ? "off" : ""}`}>
+              <span className="bink-label">Colour</span>
+              <div className="bink-swatches" role="radiogroup" aria-label="Ink colour">
+                {INK_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={ink.color === c.id}
+                    aria-label={c.label}
+                    title={c.label}
+                    className={`bink-sw ${ink.color === c.id ? "on" : ""}`}
+                    data-colour={c.id}
+                    style={{ ["--c" as string]: `var(${c.cssVar})` }}
+                    onClick={() => updateInk({ color: c.id })}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showLead && leadAnchor && (
         <div className="tex-leaders board-leader" aria-hidden="true">
