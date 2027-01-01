@@ -93,7 +93,7 @@ button.zt-spine:hover b { color: var(--ink); }
 .zt-thought.is-set_aside .tdot { background: var(--sky); }
 .zt-thought.is-decided_against .tdot { background: var(--faint); box-shadow: none; }
 .zt-thought-extras { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-.zt-challenge { font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--ink-2); padding: 6px 9px; border-radius: 8px; background: var(--rose-soft); border: 1px solid rgba(255, 122, 184, .2); }
+.zt-challenge { font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--ink-2); padding: 6px 9px; border-radius: 8px; background: var(--rose-soft); border: 1px solid rgba(190, 140, 156, .2); }
 .zt-challenge span { font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--rose); margin-right: 6px; }
 .zt-thought-links { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 5px; }
 .zt-link-chip { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--sky); padding: 4px 7px; border-radius: 6px; background: var(--sky-soft); border: 1px solid var(--sky-line); transition: background var(--t-1) var(--ease); }
@@ -330,11 +330,11 @@ html[data-theme="day"] .zt-state-dot { box-shadow: none; }
 .zt-diff-legend { display: inline-flex; align-items: center; gap: 5px; font: 400 var(--fs-label)/1 var(--font-sans); color: var(--faint); }
 .zt-diff-legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-left: 5px; }
 .zt-diff-legend i.same { background: var(--raise-2); }
-.zt-diff-legend i.del { background: rgba(255, 122, 184, .35); }
-.zt-diff-legend i.add { background: rgba(92, 200, 255, .3); }
+.zt-diff-legend i.del { background: rgba(190, 140, 156, .35); }
+.zt-diff-legend i.add { background: rgba(126, 163, 180, .3); }
 .zt-diff { margin: 0; font: 400 var(--fs-small)/1.65 var(--font-serif); color: var(--ink-2); white-space: pre-wrap; }
 .zt-diff-same { color: var(--ink-2); }
-.zt-diff-del { color: var(--rose); background: rgba(255, 122, 184, .14); border-radius: 3px; padding: 1px 0; text-decoration: line-through; text-decoration-color: rgba(255, 122, 184, .5); }
+.zt-diff-del { color: var(--rose); background: rgba(190, 140, 156, .14); border-radius: 3px; padding: 1px 0; text-decoration: line-through; text-decoration-color: rgba(190, 140, 156, .5); }
 .zt-diff-add { color: var(--sky); background: var(--sky-soft); border-radius: 3px; padding: 1px 0; }
 .zt-missed { margin-top: 9px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font: 500 var(--fs-label)/1 var(--font-sans); color: var(--faint); }
 .zt-term { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--amber); padding: 3px 6px; border-radius: 5px; background: var(--amber-soft); border: 1px solid var(--amber-line); }
@@ -345,7 +345,7 @@ html[data-theme="day"] .zt-state-dot { box-shadow: none; }
 .zt-arrow-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .zt-arrow-chip { height: 28px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--panel); font: 500 var(--fs-label)/1 var(--font-sans); color: var(--ink-2); transition: border-color var(--t-1) var(--ease), background var(--t-1) var(--ease); }
 .zt-arrow-chip:hover { border-color: var(--violet-line); }
-.zt-arrow-chip.on { background: var(--violet-soft); border-color: var(--violet-line); color: var(--ink); box-shadow: 0 0 0 2px rgba(183, 140, 255, .16); }
+.zt-arrow-chip.on { background: var(--violet-soft); border-color: var(--violet-line); color: var(--ink); box-shadow: 0 0 0 2px rgba(163, 149, 191, .16); }
 .zt-arrow-question { font: 400 var(--fs-meta)/1.45 var(--font-serif); color: var(--ink-2); }
 
 .zt-collision-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; position: relative; }
@@ -365,7 +365,7 @@ html[data-theme="day"] .zt-state-dot { box-shadow: none; }
 .zt-arrow-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .zt-arrow-card { text-align: left; border-radius: 12px; padding: 11px 11px 10px; background: var(--panel); border: 1px solid var(--edge); display: flex; flex-direction: column; gap: 6px; transition: border-color var(--t-1) var(--ease), transform var(--t-2) var(--ease), background var(--t-1) var(--ease); }
 .zt-arrow-card:hover { transform: translateY(-1px); border-color: var(--violet-line); }
-.zt-arrow-card.on { border-color: var(--violet-line); background: var(--violet-soft); box-shadow: 0 0 0 3px rgba(183, 140, 255, .12); }
+.zt-arrow-card.on { border-color: var(--violet-line); background: var(--violet-soft); box-shadow: 0 0 0 3px rgba(163, 149, 191, .12); }
 .zt-arrow-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .zt-arrow-card b { font: 600 var(--fs-meta)/1.2 var(--font-display); color: var(--ink); }
 .zt-arrow-card p { margin: 0; font: 400 var(--fs-label)/1.45 var(--font-serif); color: var(--dim); }
@@ -402,7 +402,7 @@ html[data-theme="day"] .zt-state-dot { box-shadow: none; }
 .zt-moves { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .zt-move { display: flex; align-items: flex-start; gap: 9px; text-align: left; padding: 10px 10px 9px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge); transition: border-color var(--t-1) var(--ease), background var(--t-1) var(--ease), transform var(--t-2) var(--ease); }
 .zt-move:hover { transform: translateY(-1px); border-color: var(--amber-line); }
-.zt-move.on { border-color: var(--amber-line); background: var(--amber-soft); box-shadow: 0 0 0 3px rgba(255, 200, 87, .1); }
+.zt-move.on { border-color: var(--amber-line); background: var(--amber-soft); box-shadow: 0 0 0 3px rgba(191, 166, 110, .1); }
 .zt-move-glyph { width: 24px; height: 24px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--raise-2); border: 1px solid var(--edge); font: 600 var(--fs-mono)/1 var(--font-mono); color: var(--amber); }
 .zt-move-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .zt-move-body b { font: 600 var(--fs-meta)/1.2 var(--font-display); color: var(--ink); }

@@ -471,7 +471,7 @@ function normalizeItem(raw: unknown, id: string): BoardItem | null {
         ...base,
         kind: "swatch",
         payload: {
-          color: typeof payload.color === "string" ? payload.color : "#7c83ff",
+          color: typeof payload.color === "string" ? payload.color : "#868cc4",
           ...(typeof payload.label === "string" ? { label: payload.label } : {}),
         },
       };

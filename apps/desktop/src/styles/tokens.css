@@ -24,26 +24,26 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
   --fs-small: 14px; --fs-meta: 12px; --fs-label: 11.5px; --fs-mono: 12px;
   --tr-poster: -.012em; --tr-display: -.01em; --tr-heading: 0; --tr-body: 0;
 
-  /* night — Onyx: true black, neutral glass, warm-neutral inks */
-  --bg-0: #050505; --bg-1: #0b0b0b; --bg-2: #121212;
-  --panel: rgba(18, 18, 18, .76); --panel-solid: #121212; --panel-soft: rgba(18, 18, 18, .54);
+  /* night — Onyx (palette B): neutral black, warm-neutral inks, dusty accents */
+  --bg-0: #070707; --bg-1: #0b0b0c; --bg-2: #141416;
+  --panel: rgba(20, 20, 22, .9); --panel-solid: #141416; --panel-soft: rgba(20, 20, 22, .6);
   --raise: rgba(255, 250, 240, .055); --raise-2: rgba(255, 250, 240, .09);
-  --edge: rgba(255, 250, 240, .09); --edge-strong: rgba(255, 250, 240, .16); --edge-soft: rgba(255, 250, 240, .055);
+  --edge: rgba(255, 250, 240, .09); --edge-strong: rgba(255, 250, 240, .18); --edge-soft: rgba(255, 250, 240, .055);
   --edge-hi: rgba(255, 250, 240, .075);
-  --ink: #f4f1eb; --ink-2: #d8d4cb; --dim: #a8a296; --faint: #8f897d; --ghost: #4c483f; --on-ink: #0b0a09;
-  --accent: #7c83ff; --accent-hi: #a9adff; --accent-soft: rgba(124, 131, 255, .15); --accent-line: rgba(124, 131, 255, .42);
-  --accent-glow: rgba(124, 131, 255, .45); --accent-bloom: rgba(124, 131, 255, .22); --on-accent: #050505;
-  --sky: #5cc8ff; --green: #58e08c; --amber: #ffc857; --violet: #b78cff; --rose: #ff7ab8; --emerald: #58e08c;
-  --sky-soft: rgba(92, 200, 255, .13); --green-soft: rgba(88, 224, 140, .13); --amber-soft: rgba(255, 200, 87, .13);
-  --violet-soft: rgba(183, 140, 255, .14); --rose-soft: rgba(255, 122, 184, .13); --emerald-soft: rgba(88, 224, 140, .13);
-  --sky-line: rgba(92, 200, 255, .34); --green-line: rgba(88, 224, 140, .34); --amber-line: rgba(255, 200, 87, .36);
-  --violet-line: rgba(183, 140, 255, .36); --rose-line: rgba(255, 122, 184, .34); --emerald-line: rgba(88, 224, 140, .34);
+  --ink: #f1efea; --ink-2: #d2cfc7; --dim: #a6a299; --faint: #8c887f; --ghost: #4c4942; --on-ink: #0b0b0c;
+  --accent: #868cc4; --accent-hi: #b0b5e0; --accent-soft: rgba(134, 140, 196, .15); --accent-line: rgba(150, 156, 210, .42);
+  --accent-glow: rgba(134, 140, 196, .28); --accent-bloom: rgba(134, 140, 196, .14); --on-accent: #0b0b0c;
+  --sky: #7ea3b4; --green: #89ab92; --amber: #bfa66e; --violet: #a395bf; --rose: #be8c9c; --emerald: #89ab92;
+  --sky-soft: rgba(126, 163, 180, .09); --green-soft: rgba(137, 171, 146, .09); --amber-soft: rgba(191, 166, 110, .09);
+  --violet-soft: rgba(163, 149, 191, .09); --rose-soft: rgba(190, 140, 156, .09); --emerald-soft: rgba(137, 171, 146, .09);
+  --sky-line: rgba(126, 163, 180, .28); --green-line: rgba(137, 171, 146, .28); --amber-line: rgba(191, 166, 110, .28);
+  --violet-line: rgba(163, 149, 191, .28); --rose-line: rgba(190, 140, 156, .28); --emerald-line: rgba(137, 171, 146, .28);
 
-  /* Charm wheel — 12 curated hues (framework §16.1); data only, never chrome */
-  --charm-hotpink: #ff5fa2; --charm-coral: #ff7a5c; --charm-amber: #ffc857; --charm-lime: #9be564;
-  --charm-mint: #58e08c; --charm-teal: #3fd4c4; --charm-sky: #5cc8ff; --charm-electric: #4d9dff;
-  --charm-indigo: #7c83ff; --charm-violet: #b78cff; --charm-magenta: #e06cff; --charm-rose: #ff7ab8;
-  --teal: #3fd4c4; --teal-soft: rgba(63, 212, 196, .13); --teal-line: rgba(63, 212, 196, .36);
+  /* Charm wheel — 12 curated hues (framework §16.1), dusted to the palette-B family; data only */
+  --charm-hotpink: #bb8b8b; --charm-coral: #bb8f81; --charm-amber: #bca471; --charm-lime: #99b587;
+  --charm-mint: #84b398; --charm-teal: #7bb2ac; --charm-sky: #7aa4b8; --charm-electric: #839ab9;
+  --charm-indigo: #878dc4; --charm-violet: #a394c2; --charm-magenta: #b18bbb; --charm-rose: #c18b9c;
+  --teal: #7faea9; --teal-soft: rgba(127, 174, 169, .09); --teal-line: rgba(127, 174, 169, .28);
 
   /* block-kind roles (framework §11.2) */
   --kind-question: var(--violet); --kind-claim: var(--accent-hi); --kind-definition: var(--sky);
@@ -60,12 +60,12 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
   --titlebar-h: 42px; --statusbar-h: 28px; --sidebar-w: 240px; --rail-w: 300px;
   --dot: rgba(255, 250, 240, .07); --grain-op: .038;
   /* canvas: flat neutral base; no washes or blobs behind content */
-  --chrome: rgba(7, 7, 7, .9); --sb-bg: rgba(7, 7, 7, .55); --scrim: rgba(0, 0, 0, .68);
-  --mark-bg: rgba(124, 131, 255, .24);
+  --chrome: rgba(8, 8, 9, .94); --sb-bg: rgba(8, 8, 9, .6); --scrim: rgba(4, 4, 5, .62);
+  --mark-bg: rgba(134, 140, 196, .26);
 
   /* liquid glass material (§A4, rev 3) — night Onyx: neutral black glass */
-  --glass-tint: rgba(18, 18, 18, .58);
-  --glass-tint-strong: rgba(18, 18, 18, .76);
+  --glass-tint: rgba(20, 20, 22, .58);
+  --glass-tint-strong: rgba(20, 20, 22, .76);
   --glass-fill: linear-gradient(180deg, rgba(255, 250, 240, .075) 0%, rgba(255, 250, 240, .024) 34%, rgba(255, 250, 240, 0) 58%);
   --glass-blur: 22px; --glass-sat: 1.25; --glass-bright: 1.04;
   --glass-rim: rgba(255, 250, 240, .15); --glass-rim-2: rgba(255, 250, 240, .05);
@@ -98,26 +98,29 @@ html[data-theme="night"][data-night="ink"] {
 
 /* day — paper: warm off-white stock, brown-grey inks, warm shadows */
 html[data-theme="day"] {
-  --bg-0: #f5f1e8; --bg-1: #f8f5ee; --bg-2: #fffdf8;
-  --panel: rgba(255, 253, 248, .9); --panel-solid: #fffdf8; --panel-soft: rgba(255, 253, 248, .66);
-  --raise: rgba(60, 48, 30, .05); --raise-2: rgba(60, 48, 30, .09);
-  --edge: #e4dccd; --edge-strong: #d6cbb8; --edge-soft: #ede6d9; --edge-hi: rgba(255, 253, 247, .95);
-  --ink: #1a1712; --ink-2: #3a342b; --dim: #5a5246; --faint: #6a6052; --ghost: #b9ad99; --on-ink: #fffdf8;
-  --accent: #4F55E0; --accent-hi: #3D43CC; --accent-soft: rgba(79, 85, 224, .09); --accent-line: rgba(79, 85, 224, .38);
-  --accent-glow: rgba(79, 85, 224, .20); --accent-bloom: rgba(79, 85, 224, .14); --on-accent: #fffdf8;
-  --sky: #096590; --green: #0A6E3E; --amber: #8F5A00; --violet: #5F38B8; --rose: #A82860; --emerald: #0B6E4C;
-  --sky-soft: rgba(9, 101, 144, .10); --green-soft: rgba(10, 110, 62, .10); --amber-soft: rgba(143, 90, 0, .10);
-  --violet-soft: rgba(95, 56, 184, .10); --rose-soft: rgba(168, 40, 96, .10); --emerald-soft: rgba(11, 110, 76, .10);
-  --sky-line: rgba(9, 101, 144, .32); --green-line: rgba(10, 110, 62, .32); --amber-line: rgba(143, 90, 0, .34);
-  --violet-line: rgba(95, 56, 184, .32); --rose-line: rgba(168, 40, 96, .32); --emerald-line: rgba(11, 110, 76, .30);
-  --teal: #0A625D; --teal-soft: rgba(10, 98, 93, .10); --teal-line: rgba(10, 98, 93, .30);
+  --bg-0: #f9f6ef; --bg-1: #f2eee5; --bg-2: #fffdf8;
+  --panel: rgba(255, 253, 248, .94); --panel-solid: #fffdf8; --panel-soft: rgba(255, 253, 248, .66);
+  --raise: rgba(60, 48, 30, .055); --raise-2: rgba(60, 48, 30, .09);
+  --edge: rgba(60, 48, 30, .16); --edge-strong: rgba(60, 48, 30, .3); --edge-soft: rgba(60, 48, 30, .09); --edge-hi: rgba(255, 253, 247, .95);
+  --ink: #1c1914; --ink-2: #38332a; --dim: #575043; --faint: #665e50; --ghost: #a79e8b; --on-ink: #fffdf8;
+  --accent: #565c96; --accent-hi: #444a84; --accent-soft: rgba(86, 92, 150, .10); --accent-line: rgba(86, 92, 150, .42);
+  --accent-glow: rgba(86, 92, 150, .16); --accent-bloom: rgba(86, 92, 150, .10); --on-accent: #fffdf8;
+  --sky: #3d6979; --green: #3f6a4d; --amber: #7a6230; --violet: #5e4f84; --rose: #7e4a5c; --emerald: #3f6a4d;
+  --sky-soft: rgba(61, 105, 121, .09); --green-soft: rgba(63, 106, 77, .09); --amber-soft: rgba(122, 98, 48, .09);
+  --violet-soft: rgba(94, 79, 132, .09); --rose-soft: rgba(126, 74, 92, .09); --emerald-soft: rgba(63, 106, 77, .09);
+  --sky-line: rgba(61, 105, 121, .3); --green-line: rgba(63, 106, 77, .3); --amber-line: rgba(122, 98, 48, .3);
+  --violet-line: rgba(94, 79, 132, .3); --rose-line: rgba(126, 74, 92, .3); --emerald-line: rgba(63, 106, 77, .3);
+  --teal: #35635f; --teal-soft: rgba(53, 99, 95, .09); --teal-line: rgba(53, 99, 95, .3);
+  --charm-hotpink: #653b3b; --charm-coral: #684338; --charm-amber: #6d5b33; --charm-lime: #4c643d;
+  --charm-mint: #3d644d; --charm-teal: #3b6561; --charm-sky: #385968; --charm-electric: #3a4d67;
+  --charm-indigo: #353a6c; --charm-violet: #493b66; --charm-magenta: #5c3b65; --charm-rose: #683847;
   --shadow-pop: 0 28px 70px -28px rgba(70, 55, 35, .26), 0 0 0 1px rgba(70, 55, 35, .05);
   --shadow-card: 0 12px 30px -18px rgba(70, 55, 35, .20);
   --shadow-soft: 0 6px 16px -10px rgba(70, 55, 35, .18);
   --dot: rgba(60, 48, 30, .12); --grain-op: .035;
   /* paper: warm stock, no washes; richness from tone + grain */
-  --chrome: rgba(250, 247, 240, .86); --sb-bg: rgba(250, 247, 240, .58); --scrim: rgba(40, 32, 20, .32);
-  --mark-bg: rgba(79, 85, 224, .14);
+  --chrome: rgba(247, 243, 235, .94); --sb-bg: rgba(247, 243, 235, .68); --scrim: rgba(28, 24, 18, .45);
+  --mark-bg: rgba(86, 92, 150, .16);
   --glass-tint: rgba(252, 248, 240, .62);
   --glass-tint-strong: rgba(253, 250, 243, .82);
   --glass-fill: linear-gradient(180deg, rgba(255, 253, 247, .6) 0%, rgba(255, 252, 244, .22) 34%, rgba(255, 252, 244, 0) 58%);
@@ -128,18 +131,18 @@ html[data-theme="day"] {
   --glass-shadow: 0 22px 50px -28px rgba(70, 55, 35, .30), 0 2px 8px rgba(70, 55, 35, .07);
 }
 
-/* Accent presets (Settings → Appearance). Indigo is the default in :root and day.
-   Night presets carry the hue glow; day keeps the warm paper light field. */
-html[data-theme="night"][data-accent="sky"] { --accent: #5cc8ff; --accent-hi: #9fe0ff; --accent-soft: rgba(92, 200, 255, .14); --accent-line: rgba(92, 200, 255, .42); --accent-glow: rgba(92, 200, 255, .45); --accent-bloom: rgba(92, 200, 255, .2); }
-html[data-theme="night"][data-accent="violet"] { --accent: #b78cff; --accent-hi: #d4bcff; --accent-soft: rgba(183, 140, 255, .15); --accent-line: rgba(183, 140, 255, .44); --accent-glow: rgba(183, 140, 255, .45); --accent-bloom: rgba(183, 140, 255, .2); }
-html[data-theme="night"][data-accent="amber"] { --accent: #ffc857; --accent-hi: #ffdc94; --accent-soft: rgba(255, 200, 87, .14); --accent-line: rgba(255, 200, 87, .44); --accent-glow: rgba(255, 200, 87, .42); --accent-bloom: rgba(255, 200, 87, .2); }
-html[data-theme="night"][data-accent="emerald"] { --accent: #58e08c; --accent-hi: #9af0bd; --accent-soft: rgba(88, 224, 140, .14); --accent-line: rgba(88, 224, 140, .42); --accent-glow: rgba(88, 224, 140, .4); --accent-bloom: rgba(88, 224, 140, .2); }
-html[data-theme="night"][data-accent="rose"] { --accent: #ff7ab8; --accent-hi: #ffa9d0; --accent-soft: rgba(255, 122, 184, .14); --accent-line: rgba(255, 122, 184, .42); --accent-glow: rgba(255, 122, 184, .4); --accent-bloom: rgba(255, 122, 184, .2); }
-html[data-theme="day"][data-accent="sky"] { --accent: #0B74AA; --accent-hi: #096590; --accent-soft: rgba(11, 116, 170, .10); --accent-line: rgba(11, 116, 170, .38); --accent-glow: rgba(11, 116, 170, .2); --accent-bloom: rgba(11, 116, 170, .14); }
-html[data-theme="day"][data-accent="violet"] { --accent: #5F38B8; --accent-hi: #4C2C99; --accent-soft: rgba(95, 56, 184, .10); --accent-line: rgba(95, 56, 184, .38); --accent-glow: rgba(95, 56, 184, .2); --accent-bloom: rgba(95, 56, 184, .14); }
-html[data-theme="day"][data-accent="amber"] { --accent: #8F5A00; --accent-hi: #7A4C00; --accent-soft: rgba(143, 90, 0, .10); --accent-line: rgba(143, 90, 0, .38); --accent-glow: rgba(143, 90, 0, .2); --accent-bloom: rgba(143, 90, 0, .14); }
-html[data-theme="day"][data-accent="emerald"] { --accent: #0B6E4C; --accent-hi: #095A3E; --accent-soft: rgba(11, 110, 76, .1); --accent-line: rgba(11, 110, 76, .36); --accent-glow: rgba(11, 110, 76, .2); --accent-bloom: rgba(11, 110, 76, .14); }
-html[data-theme="day"][data-accent="rose"] { --accent: #A82860; --accent-hi: #8C1F50; --accent-soft: rgba(168, 40, 96, .1); --accent-line: rgba(168, 40, 96, .36); --accent-glow: rgba(168, 40, 96, .2); --accent-bloom: rgba(168, 40, 96, .14); }
+/* Accent presets (Settings → Appearance) — the six muted hues of palette B.
+   Dusty indigo is the house accent (:root and day). Night carries a quiet glow. */
+html[data-theme="night"][data-accent="sky"] { --accent: #7ea3b4; --accent-hi: #a2bcc8; --accent-soft: rgba(126, 163, 180, .14); --accent-line: rgba(126, 163, 180, .4); --accent-glow: rgba(126, 163, 180, .26); --accent-bloom: rgba(126, 163, 180, .13); }
+html[data-theme="night"][data-accent="violet"] { --accent: #a395bf; --accent-hi: #c2b9d3; --accent-soft: rgba(163, 149, 191, .14); --accent-line: rgba(163, 149, 191, .4); --accent-glow: rgba(163, 149, 191, .26); --accent-bloom: rgba(163, 149, 191, .13); }
+html[data-theme="night"][data-accent="amber"] { --accent: #bfa66e; --accent-hi: #cfbd96; --accent-soft: rgba(191, 166, 110, .14); --accent-line: rgba(191, 166, 110, .4); --accent-glow: rgba(191, 166, 110, .26); --accent-bloom: rgba(191, 166, 110, .13); }
+html[data-theme="night"][data-accent="emerald"] { --accent: #89ab92; --accent-hi: #aac2b1; --accent-soft: rgba(137, 171, 146, .14); --accent-line: rgba(137, 171, 146, .4); --accent-glow: rgba(137, 171, 146, .26); --accent-bloom: rgba(137, 171, 146, .13); }
+html[data-theme="night"][data-accent="rose"] { --accent: #be8c9c; --accent-hi: #d1b1bb; --accent-soft: rgba(190, 140, 156, .14); --accent-line: rgba(190, 140, 156, .4); --accent-glow: rgba(190, 140, 156, .26); --accent-bloom: rgba(190, 140, 156, .13); }
+html[data-theme="day"][data-accent="sky"] { --accent: #3d6979; --accent-hi: #325968; --accent-soft: rgba(61, 105, 121, .1); --accent-line: rgba(61, 105, 121, .4); --accent-glow: rgba(61, 105, 121, .16); --accent-bloom: rgba(61, 105, 121, .1); }
+html[data-theme="day"][data-accent="violet"] { --accent: #5e4f84; --accent-hi: #514374; --accent-soft: rgba(94, 79, 132, .1); --accent-line: rgba(94, 79, 132, .4); --accent-glow: rgba(94, 79, 132, .16); --accent-bloom: rgba(94, 79, 132, .1); }
+html[data-theme="day"][data-accent="amber"] { --accent: #7a6230; --accent-hi: #675227; --accent-soft: rgba(122, 98, 48, .1); --accent-line: rgba(122, 98, 48, .4); --accent-glow: rgba(122, 98, 48, .16); --accent-bloom: rgba(122, 98, 48, .1); }
+html[data-theme="day"][data-accent="emerald"] { --accent: #3f6a4d; --accent-hi: #345940; --accent-soft: rgba(63, 106, 77, .1); --accent-line: rgba(63, 106, 77, .4); --accent-glow: rgba(63, 106, 77, .16); --accent-bloom: rgba(63, 106, 77, .1); }
+html[data-theme="day"][data-accent="rose"] { --accent: #7e4a5c; --accent-hi: #6d3f4f; --accent-soft: rgba(126, 74, 92, .1); --accent-line: rgba(126, 74, 92, .4); --accent-glow: rgba(126, 74, 92, .16); --accent-bloom: rgba(126, 74, 92, .1); }
 
 /* Increased contrast: stronger hairlines and lifted muted inks */
 @media (prefers-contrast: more) {

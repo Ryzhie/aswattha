@@ -32,21 +32,21 @@ export const PALETTE = [
 ] as const;
 
 export const PALETTE_HEX: Record<string, string> = {
-  gray: "#a8a296",
-  brown: "#c69062",
-  orange: "#ff9d5c",
-  amber: "#ffc857",
-  yellow: "#f2e36b",
-  green: "#58e08c",
-  teal: "#45d6c4",
-  sky: "#5cc8ff",
-  blue: "#6ea8ff",
-  indigo: "#8a90ff",
-  violet: "#b78cff",
-  purple: "#c98bf5",
-  pink: "#ff93cf",
-  red: "#ff7070",
-  rose: "#ff7ab8",
+  gray: "#a6a299",
+  brown: "#bb8f81",
+  orange: "#bb8f81",
+  amber: "#bfa66e",
+  yellow: "#bca471",
+  green: "#89ab92",
+  teal: "#7faea9",
+  sky: "#7ea3b4",
+  blue: "#839ab9",
+  indigo: "#868cc4",
+  violet: "#a395bf",
+  purple: "#a394c2",
+  pink: "#c18b9c",
+  red: "#bb8b8b",
+  rose: "#be8c9c",
 };
 
 /** The five highlight colours shown in the toolbar (rev-3 design tokens). */

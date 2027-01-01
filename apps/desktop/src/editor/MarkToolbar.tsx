@@ -5,7 +5,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LinkGlyph } from "./glyphs";
-import { HIGHLIGHT_COLORS, PALETTE_HEX, TEXT_COLOR_NAMES, type MarkActive } from "./marks";
+import { HIGHLIGHT_COLORS, TEXT_COLOR_NAMES, type MarkActive } from "./marks";
 import type { MarkKind } from "./types";
 
 export interface MarkToolbarProps {
@@ -223,7 +223,7 @@ export function MarkToolbar({
                 data-hl={name}
                 title={`Highlight ${prettyColor(name)}`}
                 {...stateAttr(on)}
-                style={{ ["--sw" as string]: PALETTE_HEX[name] }}
+                style={{ ["--sw" as string]: `var(--mk-${name})` }}
                 onClick={() => onApply("highlight", name)}
               />
             );
@@ -252,7 +252,7 @@ export function MarkToolbar({
                 data-fg={name}
                 title={`Text ${prettyColor(name)}`}
                 {...stateAttr(on)}
-                style={{ ["--sw" as string]: PALETTE_HEX[name] }}
+                style={{ ["--sw" as string]: `var(--mk-${name})` }}
                 onClick={() => onApply("color", name)}
               />
             );

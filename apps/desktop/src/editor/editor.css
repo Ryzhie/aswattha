@@ -2,38 +2,38 @@
    from styles/tokens.css; night is the default, day overrides the palette. */
 
 :root {
-  --mk-gray: #a8a296;
-  --mk-brown: #c69062;
-  --mk-orange: #ff9d5c;
-  --mk-amber: #ffc857;
-  --mk-yellow: #f2e36b;
-  --mk-green: #58e08c;
-  --mk-teal: #45d6c4;
-  --mk-sky: #5cc8ff;
-  --mk-blue: #6ea8ff;
-  --mk-indigo: #8a90ff;
-  --mk-violet: #b78cff;
-  --mk-purple: #c98bf5;
-  --mk-pink: #ff93cf;
-  --mk-red: #ff7070;
-  --mk-rose: #ff7ab8;
+  --mk-gray: #a6a299;
+  --mk-brown: #bb8f81;
+  --mk-orange: #bb8f81;
+  --mk-amber: #bfa66e;
+  --mk-yellow: #bca471;
+  --mk-green: #89ab92;
+  --mk-teal: #7faea9;
+  --mk-sky: #7ea3b4;
+  --mk-blue: #839ab9;
+  --mk-indigo: #868cc4;
+  --mk-violet: #a395bf;
+  --mk-purple: #a394c2;
+  --mk-pink: #c18b9c;
+  --mk-red: #bb8b8b;
+  --mk-rose: #be8c9c;
 }
 html[data-theme="day"] {
-  --mk-gray: #6b6357;
-  --mk-brown: #8a5a32;
-  --mk-orange: #C25E1F;
-  --mk-amber: #A86A00;
-  --mk-yellow: #8A7A00;
-  --mk-green: #0F7A45;
-  --mk-teal: #0B7C74;
-  --mk-sky: #0E7FBF;
-  --mk-blue: #2B62D9;
-  --mk-indigo: #4F55E0;
-  --mk-violet: #6E3FD0;
-  --mk-purple: #8A3FC7;
-  --mk-pink: #B83B8A;
-  --mk-red: #C43B3B;
-  --mk-rose: #C93B7E;
+  --mk-gray: #665e50;
+  --mk-brown: #684338;
+  --mk-orange: #70472f;
+  --mk-amber: #7a6230;
+  --mk-yellow: #6d5b33;
+  --mk-green: #3f6a4d;
+  --mk-teal: #35635f;
+  --mk-sky: #3d6979;
+  --mk-blue: #3a4d67;
+  --mk-indigo: #4a5086;
+  --mk-violet: #5e4f84;
+  --mk-purple: #5c3b65;
+  --mk-pink: #683847;
+  --mk-red: #6d3b3b;
+  --mk-rose: #7e4a5c;
 }
 
 /* Shell + branch breadcrumb (rev 3: only at depth > 0) */

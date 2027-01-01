@@ -22,30 +22,30 @@ export interface RelationMeta {
 
 /** The one-tap palette, in the order a person scans it. */
 export const RELATION_PALETTE: RelationMeta[] = [
-  { id: "supports", verb: "supports", inverse: "supported by", hue: "var(--green)", hex: "#58e08c", icon: "relSupports" },
-  { id: "contradicts", verb: "contradicts", inverse: "contradicted by", hue: "var(--rose)", hex: "#ff7ab8", icon: "relContradicts" },
-  { id: "expands", verb: "expands", inverse: "expanded by", hue: "var(--sky)", hex: "#5cc8ff", icon: "expand" },
-  { id: "questions", verb: "questions", inverse: "questioned by", hue: "var(--violet)", hex: "#b78cff", icon: "relQuestions" },
-  { id: "exemplifies", verb: "is an example of", inverse: "exemplified by", hue: "var(--amber)", hex: "#ffc857", icon: "relExample" },
-  { id: "inspired-by", verb: "inspired by", inverse: "drew on", hue: "var(--charm-coral)", hex: "#ff7a5c", icon: "spark" },
-  { id: "implements", verb: "implements", inverse: "implemented by", hue: "var(--teal)", hex: "#3fd4c4", icon: "relImplements" },
+  { id: "supports", verb: "supports", inverse: "supported by", hue: "var(--green)", hex: "#89ab92", icon: "relSupports" },
+  { id: "contradicts", verb: "contradicts", inverse: "contradicted by", hue: "var(--rose)", hex: "#be8c9c", icon: "relContradicts" },
+  { id: "expands", verb: "expands", inverse: "expanded by", hue: "var(--sky)", hex: "#7ea3b4", icon: "expand" },
+  { id: "questions", verb: "questions", inverse: "questioned by", hue: "var(--violet)", hex: "#a395bf", icon: "relQuestions" },
+  { id: "exemplifies", verb: "is an example of", inverse: "exemplified by", hue: "var(--amber)", hex: "#bfa66e", icon: "relExample" },
+  { id: "inspired-by", verb: "inspired by", inverse: "drew on", hue: "var(--charm-coral)", hex: "#bb8f81", icon: "spark" },
+  { id: "implements", verb: "implements", inverse: "implemented by", hue: "var(--teal)", hex: "#7faea9", icon: "relImplements" },
 ];
 
 /** Kinds earlier screens and seeds wrote; kept legible rather than hidden. */
 const LEGACY_RELATIONS: RelationMeta[] = [
-  { id: "contrasts", verb: "contrasts with", inverse: "contrasted by", hue: "var(--charm-magenta)", hex: "#e06cff", icon: "relContradicts" },
-  { id: "grounds", verb: "grounds", inverse: "grounded by", hue: "var(--green)", hex: "#58e08c", icon: "relSupports" },
-  { id: "derives", verb: "derives", inverse: "derived from", hue: "var(--sky)", hex: "#5cc8ff", icon: "expand" },
-  { id: "answers", verb: "answers", inverse: "answered by", hue: "var(--violet)", hex: "#b78cff", icon: "relQuestions" },
-  { id: "causes", verb: "causes", inverse: "caused by", hue: "var(--amber)", hex: "#ffc857", icon: "spark" },
-  { id: "prerequisite-of", verb: "is a prerequisite of", inverse: "needs", hue: "var(--teal)", hex: "#3fd4c4", icon: "relImplements" },
-  { id: "used-by", verb: "used by", inverse: "uses", hue: "var(--sky)", hex: "#5cc8ff", icon: "relImplements" },
-  { id: "generalises", verb: "generalises", inverse: "generalised by", hue: "var(--violet)", hex: "#b78cff", icon: "expand" },
-  { id: "special-case-of", verb: "is a special case of", inverse: "has special case", hue: "var(--amber)", hex: "#ffc857", icon: "relExample" },
-  { id: "refines", verb: "refines", inverse: "refined by", hue: "var(--sky)", hex: "#5cc8ff", icon: "expand" },
-  { id: "same", verb: "same as", inverse: "same as", hue: "var(--violet)", hex: "#b78cff", icon: "link" },
-  { id: "cites", verb: "cites", inverse: "cited by", hue: "var(--charm-electric)", hex: "#4d9dff", icon: "quote" },
-  { id: "related", verb: "related to", inverse: "linked from", hue: "var(--dim)", hex: "#9aa0ff", icon: "link" },
+  { id: "contrasts", verb: "contrasts with", inverse: "contrasted by", hue: "var(--charm-magenta)", hex: "#b18bbb", icon: "relContradicts" },
+  { id: "grounds", verb: "grounds", inverse: "grounded by", hue: "var(--green)", hex: "#89ab92", icon: "relSupports" },
+  { id: "derives", verb: "derives", inverse: "derived from", hue: "var(--sky)", hex: "#7ea3b4", icon: "expand" },
+  { id: "answers", verb: "answers", inverse: "answered by", hue: "var(--violet)", hex: "#a395bf", icon: "relQuestions" },
+  { id: "causes", verb: "causes", inverse: "caused by", hue: "var(--amber)", hex: "#bfa66e", icon: "spark" },
+  { id: "prerequisite-of", verb: "is a prerequisite of", inverse: "needs", hue: "var(--teal)", hex: "#7faea9", icon: "relImplements" },
+  { id: "used-by", verb: "used by", inverse: "uses", hue: "var(--sky)", hex: "#7ea3b4", icon: "relImplements" },
+  { id: "generalises", verb: "generalises", inverse: "generalised by", hue: "var(--violet)", hex: "#a395bf", icon: "expand" },
+  { id: "special-case-of", verb: "is a special case of", inverse: "has special case", hue: "var(--amber)", hex: "#bfa66e", icon: "relExample" },
+  { id: "refines", verb: "refines", inverse: "refined by", hue: "var(--sky)", hex: "#7ea3b4", icon: "expand" },
+  { id: "same", verb: "same as", inverse: "same as", hue: "var(--violet)", hex: "#a395bf", icon: "link" },
+  { id: "cites", verb: "cites", inverse: "cited by", hue: "var(--charm-electric)", hex: "#839ab9", icon: "quote" },
+  { id: "related", verb: "related to", inverse: "linked from", hue: "var(--dim)", hex: "#a6a299", icon: "link" },
 ];
 
 const ALIASES: Record<string, string> = {
@@ -90,8 +90,10 @@ const ALIASES: Record<string, string> = {
   "same-as": "same",
 };
 
+export const ALL_RELATIONS: RelationMeta[] = [...RELATION_PALETTE, ...LEGACY_RELATIONS];
+
 const BY_ID = new Map<string, RelationMeta>();
-for (const m of [...RELATION_PALETTE, ...LEGACY_RELATIONS]) BY_ID.set(m.id, m);
+for (const m of ALL_RELATIONS) BY_ID.set(m.id, m);
 
 export function normaliseKind(kind: string): string {
   return kind.trim().toLowerCase().replace(/[\s_]+/g, "-");
@@ -103,7 +105,7 @@ export function relationInfo(kind: string): RelationMeta {
   const hit = BY_ID.get(id);
   if (hit) return hit;
   const label = kind.trim() || "related";
-  return { id: norm || "related", verb: label, inverse: label, hue: "var(--dim)", hex: "#9aa0ff", icon: "link" };
+  return { id: norm || "related", verb: label, inverse: label, hue: "var(--dim)", hex: "#a6a299", icon: "link" };
 }
 
 /** Everything on a graph edge that is not a plain wikilink is a typed relation. */

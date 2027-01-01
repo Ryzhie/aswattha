@@ -130,7 +130,7 @@ html[data-theme="day"] .sync-pill .dot { box-shadow: none; }
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .win-ctrl button:hover { background: var(--raise); color: var(--ink); }
-.win-ctrl button.close:hover { background: rgba(255, 122, 138, .16); color: var(--rose); }
+.win-ctrl button.close:hover { background: var(--rose-soft); color: var(--rose); }
 .win-ctrl svg { width: 11px; height: 11px; }
 
 /* ── Body: sidebar + main ──────────────────────────────────────────────── */

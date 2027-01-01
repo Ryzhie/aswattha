@@ -5,14 +5,17 @@
 // its own module so it never touches the main graph renderer.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { STATE_COLOR } from "../lib/format";
+import type { NoteState } from "../lib/types";
 import { useApp } from "../state/store";
-import { relationInfo } from "../zettel/relationModel";
+import { ALL_RELATIONS, relationInfo } from "../zettel/relationModel";
 import { relationsFromExtra } from "../zettel/states";
 import type { Backlink, LinkRef, NoteView } from "../lib/types";
 import {
   buildNeighbourhood,
   layoutLocalGraph,
   loadExpanded,
+  RELATION_COLOR,
   ROLE_COLOR,
   ROLE_LABEL,
   saveExpanded,
@@ -41,38 +44,47 @@ interface Palette {
   panel: string;
   fontSans: string;
   fontMono: string;
+  /** Night hex → the live token value for the active theme. */
+  byHex: Record<string, string>;
 }
 
 const FALLBACK_PALETTE: Palette = {
-  ink: "#f4f1eb",
-  dim: "#a8a296",
-  faint: "#8f897d",
-  panel: "#121212",
+  ink: "#f1efea",
+  dim: "#a6a299",
+  faint: "#8c887f",
+  panel: "#141416",
   fontSans: '"Archivo", system-ui, sans-serif',
   fontMono: '"JetBrains Mono", ui-monospace, monospace',
+  byHex: {},
 };
 
-const DAY_MAP: Record<string, string> = {
-  "#5cc8ff": "#1492D2",
-  "#58e08c": "#1E9E63",
-  "#ffc857": "#C4840B",
-  "#b78cff": "#7A52D6",
-  "#ff7ab8": "#CF4A8C",
-  "#7c83ff": "#4F55E0",
-  "#6f7489": "#7e786d",
-  "#3fd4c4": "#0E8A80",
-  "#ff7a5c": "#C9502F",
-  "#e06cff": "#A63FC7",
-  "#4d9dff": "#2563EB",
-  "#9aa0ff": "#9a7f4f",
-  "#c9b48f": "#9a7f4f",
-  "#c9c2b4": "#8a8172",
-  "#b9c1e6": "#8a8172",
+/** Night hex constants map onto the token that carries their hue. */
+const ROLE_TOKEN: Record<string, string> = {
+  [ROLE_COLOR.source]: "--sky",
+  [ROLE_COLOR.concept]: "--accent",
+  [ROLE_COLOR.output]: "--green",
+  [RELATION_COLOR]: "--amber",
+  [SOURCE_LINK_COLOR]: "--teal",
 };
 
-function dayCol(hex: string, day: boolean): string {
-  if (!day) return hex;
-  return DAY_MAP[hex.toLowerCase()] ?? hex;
+const STATE_TOKEN: Record<NoteState, string> = {
+  fleeting: "--amber",
+  literature: "--sky",
+  developing: "--violet",
+  permanent: "--green",
+  evergreen: "--accent",
+  archived: "--dim",
+};
+
+const ROLE_VAR: Record<NodeRole, string> = {
+  source: "var(--sky)",
+  concept: "var(--accent)",
+  output: "var(--green)",
+};
+
+function tokenOfHue(hue: string): string | null {
+  const m = /^var\((--[\w-]+)\)$/.exec(hue.trim());
+  return m ? m[1] : null;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -131,6 +143,13 @@ function glowSprite(color: string, day: boolean): HTMLCanvasElement {
 function readPalette(el: HTMLElement): Palette {
   const cs = getComputedStyle(el);
   const pick = (name: string, fallback: string) => (cs.getPropertyValue(name) || "").trim() || fallback;
+  const byHex: Record<string, string> = {};
+  const bind = (hex: string, token: string | null) => {
+    if (token) byHex[hex.toLowerCase()] = pick(token, hex);
+  };
+  for (const [hex, token] of Object.entries(ROLE_TOKEN)) bind(hex, token);
+  for (const [state, hex] of Object.entries(STATE_COLOR) as Array<[NoteState, string]>) bind(hex, STATE_TOKEN[state]);
+  for (const rel of ALL_RELATIONS) bind(rel.hex, tokenOfHue(rel.hue));
   return {
     ink: pick("--ink", FALLBACK_PALETTE.ink),
     dim: pick("--dim", FALLBACK_PALETTE.dim),
@@ -138,6 +157,7 @@ function readPalette(el: HTMLElement): Palette {
     panel: pick("--panel-solid", FALLBACK_PALETTE.panel),
     fontSans: pick("--font-sans", FALLBACK_PALETTE.fontSans),
     fontMono: pick("--font-mono", FALLBACK_PALETTE.fontMono),
+    byHex,
   };
 }
 
@@ -275,6 +295,7 @@ function leafTip(ctx: CanvasRenderingContext2D, p: Point, angle: number, fill: s
 function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, now: number): void {
   const { layout, nh, nodeById, hoverId, width: W, height: H, reduced, grow } = st;
   const day = document.documentElement.dataset.theme === "day";
+  const dayCol = (hex: string, _day?: boolean) => pal.byHex[hex.toLowerCase()] ?? hex;
   const c = layout.centre;
   const pos = layout.positions;
   const isHover = (id: string) => hoverId === id;
@@ -521,8 +542,8 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.beginPath();
     ctx.arc(p.x, p.y, 5.6, 0, Math.PI * 2);
     ctx.stroke();
-    if (hov) {
-      ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
+    if (isHover(n.id)) {
+      ctx.strokeStyle = pal.ink;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 8.2, 0, Math.PI * 2);
@@ -555,8 +576,8 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.beginPath();
     ctx.arc(p.x, p.y, 8.4, 0, Math.PI * 2);
     ctx.stroke();
-    if (hov) {
-      ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
+    if (isHover(n.id)) {
+      ctx.strokeStyle = pal.ink;
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 11.6, 0, Math.PI * 2);
@@ -583,13 +604,13 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     ctx.beginPath();
     ctx.arc(c.x, c.y, 13.5, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = rgba(day ? "#1a1712" : "#f4f1eb", 0.22);
+    ctx.strokeStyle = rgba(pal.ink, 0.22);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(c.x, c.y, 17, 0, Math.PI * 2);
     ctx.stroke();
     if (isHover(nh.centre.id)) {
-      ctx.strokeStyle = day ? "#1a1712" : "#f4f1eb";
+      ctx.strokeStyle = pal.ink;
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(c.x, c.y, 20.5, 0, Math.PI * 2);
@@ -1007,7 +1028,7 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
       <div className="lg-legend" aria-hidden="true">
         {roleKeys.map((r) => (
           <span className="lg-legend-item" key={r}>
-            <i style={{ ["--c" as string]: ROLE_COLOR[r] }} />
+            <i style={{ ["--c" as string]: ROLE_VAR[r] }} />
             {ROLE_LABEL[r]}
           </span>
         ))}

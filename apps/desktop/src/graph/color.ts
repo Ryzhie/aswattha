@@ -18,16 +18,19 @@ const OBSIDIAN_TOKENS = [
   "--color-red",
 ] as const;
 
-// Obsidian default dark values for those tokens (the exact hex ZF reads at runtime).
-const OBSIDIAN_HEX: Record<string, string> = {
-  "--color-blue": "#027aff",
-  "--color-green": "#44cf6e",
-  "--color-orange": "#e9973f",
-  "--color-purple": "#a882ff",
-  "--color-cyan": "#53dfdd",
-  "--color-pink": "#fa99cd",
-  "--color-yellow": "#e0de71",
-  "--color-red": "#fb464c",
+// Palette B muted family: each ZF token is bound to a charm-wheel token so the
+// Canopy, Vault Pulse and mini graphs follow the theme and accent instead of
+// carrying their own saturated palette. The hexes mirror tokens.css and are
+// only the fallback when no stylesheet is present (tests, SSR).
+const ZF_BASE: Record<string, { token: string; night: string; day: string }> = {
+  "--color-blue": { token: "--charm-indigo", night: "#878dc4", day: "#353a6c" },
+  "--color-green": { token: "--charm-mint", night: "#84b398", day: "#3d644d" },
+  "--color-orange": { token: "--charm-coral", night: "#bb8f81", day: "#684338" },
+  "--color-purple": { token: "--charm-violet", night: "#a394c2", day: "#493b66" },
+  "--color-cyan": { token: "--charm-teal", night: "#7bb2ac", day: "#3b6561" },
+  "--color-pink": { token: "--charm-rose", night: "#c18b9c", day: "#683847" },
+  "--color-yellow": { token: "--charm-amber", night: "#bca471", day: "#6d5b33" },
+  "--color-red": { token: "--charm-hotpink", night: "#bb8b8b", day: "#653b3b" },
 };
 
 const MIXES: { toward: "text" | "bg" | null; amount: number }[] = [
@@ -131,68 +134,77 @@ export function luminance(c: RGBA): number {
   return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
 }
 
-/** Aswattha night/day tokens mapped onto the Obsidian tokens ZF reads. */
+/** Aswattha night/day tokens — palette B fallbacks when the DOM is absent. */
 const HOST = {
   night: {
-    bg: "#050505",
-    text: "#f4f1eb",
-    muted: "#a8a296",
-    faint: "#8f897d",
-    accent: "#7c83ff",
-    red: "#fb464c",
-    yellow: "#e0de71",
-    pink: "#fa99cd",
+    bg: "#070707",
+    text: "#f1efea",
+    muted: "#a6a299",
+    faint: "#8c887f",
+    accent: "#868cc4",
   },
   day: {
-    bg: "#f5f1e8",
-    text: "#1a1712",
-    muted: "#5a5246",
-    faint: "#6a6052",
-    accent: "#4f55e0",
-    red: "#fb464c",
-    yellow: "#e0de71",
-    pink: "#fa99cd",
+    bg: "#f9f6ef",
+    text: "#1c1914",
+    muted: "#575043",
+    faint: "#665e50",
+    accent: "#565c96",
   },
 } as const;
 
-function tokenColour(token: string, host: (typeof HOST)["night"] | (typeof HOST)["day"]): RGBA {
-  if (OBSIDIAN_HEX[token]) return hexToRgba(OBSIDIAN_HEX[token]);
-  if (token === "--text-faint") return hexToRgba(host.faint);
-  if (token === "--text-muted") return hexToRgba(host.muted);
-  if (token === "--text-normal") return hexToRgba(host.text);
-  if (token === "--interactive-accent") return hexToRgba(host.accent);
-  return hexToRgba("#8b8b8b");
+function liveToken(name: string): string | null {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return null;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
+}
+
+function baseHex(token: string, day: boolean): string {
+  const spec = ZF_BASE[token];
+  if (!spec) return "#8c8880";
+  return liveToken(spec.token) ?? (day ? spec.day : spec.night);
+}
+
+function hostHex(day: boolean, key: "bg" | "text" | "muted" | "faint" | "accent", token: string): string {
+  return liveToken(token) ?? HOST[day ? "day" : "night"][key];
+}
+
+function tokenColour(token: string, day: boolean): RGBA {
+  if (ZF_BASE[token]) return hexToRgba(baseHex(token, day));
+  if (token === "--text-faint") return hexToRgba(hostHex(day, "faint", "--faint"));
+  if (token === "--text-muted") return hexToRgba(hostHex(day, "muted", "--dim"));
+  if (token === "--text-normal") return hexToRgba(hostHex(day, "text", "--ink"));
+  if (token === "--interactive-accent") return hexToRgba(hostHex(day, "accent", "--accent"));
+  return hexToRgba(hostHex(day, "faint", "--faint"));
 }
 
 export function buildTheme(day: boolean): ZfTheme {
-  const host = day ? HOST.day : HOST.night;
-  const bg = hexToRgba(host.bg);
-  const text = hexToRgba(host.text);
+  const bg = hexToRgba(hostHex(day, "bg", "--bg-0"));
+  const text = hexToRgba(hostHex(day, "text", "--ink"));
   const palette: RGBA[] = [];
   for (const mix of MIXES) {
     for (const token of OBSIDIAN_TOKENS) {
-      const raw = hexToRgba(OBSIDIAN_HEX[token]);
+      const raw = hexToRgba(baseHex(token, day));
       palette.push(mix.toward === null ? raw : mixRgba(raw, mix.toward === "text" ? text : bg, mix.amount));
     }
   }
   const state: Record<string, RGBA> = {};
-  for (const [key, token] of Object.entries(STATE_TOKENS)) state[key] = tokenColour(token, host);
+  for (const [key, token] of Object.entries(STATE_TOKENS)) state[key] = tokenColour(token, day);
   const relation: Record<string, RGBA> = {};
-  for (const [key, token] of Object.entries(RELATION_TOKENS)) relation[key] = tokenColour(token, host);
-  const role: RGBA[] = [tokenColour(ROLE_TOKENS[0], host), tokenColour(ROLE_TOKENS[1], host), tokenColour(ROLE_TOKENS[2], host)];
+  for (const [key, token] of Object.entries(RELATION_TOKENS)) relation[key] = tokenColour(token, day);
+  const role: RGBA[] = [tokenColour(ROLE_TOKENS[0], day), tokenColour(ROLE_TOKENS[1], day), tokenColour(ROLE_TOKENS[2], day)];
   return {
     dark: luminance(bg) < 0.45,
     bg,
     text,
-    muted: hexToRgba(host.muted),
-    faint: hexToRgba(host.faint),
-    accent: hexToRgba(host.accent),
-    red: hexToRgba(host.red),
-    yellow: hexToRgba(host.yellow),
-    pink: hexToRgba(host.pink),
+    muted: hexToRgba(hostHex(day, "muted", "--dim")),
+    faint: hexToRgba(hostHex(day, "faint", "--faint")),
+    accent: hexToRgba(hostHex(day, "accent", "--accent")),
+    red: hexToRgba(baseHex("--color-red", day)),
+    yellow: hexToRgba(baseHex("--color-yellow", day)),
+    pink: hexToRgba(baseHex("--color-pink", day)),
     palette,
     state,
-    stateDefault: hexToRgba(host.muted),
+    stateDefault: hexToRgba(hostHex(day, "muted", "--dim")),
     relation,
     role,
   };

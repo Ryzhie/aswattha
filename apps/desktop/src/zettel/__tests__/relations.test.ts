@@ -366,9 +366,9 @@ describe("grouping helpers", () => {
           (layout.nodes[e.a].id === y && layout.nodes[e.b].id === x),
       );
     expect(edge("n1", "n2")?.relation).toBe("contradicts");
-    expect(edge("n1", "n2")?.color).toBe("#ff7ab8");
+    expect(edge("n1", "n2")?.color).toBe("#be8c9c");
     expect(edge("n1", "n3")?.relation).toBe("supports");
-    expect(edge("n1", "n3")?.color).toBe("#58e08c");
+    expect(edge("n1", "n3")?.color).toBe("#89ab92");
   });
 
   it("reads both directions for a Canopy hover card", () => {

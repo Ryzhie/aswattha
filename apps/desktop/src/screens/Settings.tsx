@@ -30,12 +30,12 @@ const NAV: Array<{ id: SettingsSection; label: string }> = [
 ];
 
 const ACCENT_SWATCHES: Array<{ id: AccentName; color: string; label: string }> = [
-  { id: "indigo", color: "#7c83ff", label: "Indigo" },
-  { id: "sky", color: "#5cc8ff", label: "Sky" },
-  { id: "violet", color: "#b78cff", label: "Violet" },
-  { id: "amber", color: "#ffc857", label: "Amber" },
-  { id: "emerald", color: "#58e08c", label: "Emerald" },
-  { id: "rose", color: "#ff7ab8", label: "Rose" },
+  { id: "indigo", color: "#868cc4", label: "Dusty indigo" },
+  { id: "sky", color: "#7ea3b4", label: "Dusty sky" },
+  { id: "violet", color: "#a395bf", label: "Dusty violet" },
+  { id: "amber", color: "#bfa66e", label: "Dusty amber" },
+  { id: "emerald", color: "#89ab92", label: "Dusty emerald" },
+  { id: "rose", color: "#be8c9c", label: "Dusty rose" },
 ];
 
 const NIGHT_OPTIONS: Array<{ id: NightStyle; label: string }> = [
@@ -1111,7 +1111,7 @@ export function Settings() {
             <>
               <h2>Appearance</h2>
               <p className="sdesc">
-                Night is neutral black — Onyx is true black, Ink a soft charcoal — with one hue accent for selection, focus
+                Night is neutral black — Onyx is true black, Ink a soft charcoal — with one muted accent for selection, focus
                 and links. Day is warm paper, never flat white. Source Serif 4 carries reading and writing, Archivo
                 carries the interface, Basteleur keeps the wordmark and quotes, JetBrains Mono holds the instruments.
               </p>
@@ -1180,7 +1180,7 @@ export function Settings() {
                 <div className="srow-s">
                   <div className="sl">
                     <div className="st">Accent</div>
-                    <div className="sd">One hue accent for selection, focus, links and glow. Indigo is the house colour; the others are real hue choices on the neutral base.</div>
+                    <div className="sd">One muted accent for selection, focus and links. Dusty indigo is the house colour; the other five are the same dusted family on the neutral base.</div>
                   </div>
                   <div className="sc">
                     <div className="swatches" role="group" aria-label="Accent">

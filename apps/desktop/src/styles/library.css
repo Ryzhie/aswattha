@@ -340,11 +340,11 @@ html[data-theme="night"] .capture-modal { background: rgba(15, 15, 15, .97); }
 .reader-para { font: 400 var(--fs-heading)/1.8 var(--font-serif); color: var(--ink); letter-spacing: .001em; }
 .reader-para span { white-space: pre-wrap; }
 .hl { background: var(--accent-soft); color: inherit; border-radius: 2px; padding: 1px 0; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
-.hl-amber { background: rgba(255, 200, 87, .22); box-shadow: inset 0 -1px 0 var(--amber-line); }
-.hl-sky { background: rgba(92, 200, 255, .18); box-shadow: inset 0 -1px 0 var(--sky-line); }
-.hl-green { background: rgba(88, 224, 140, .16); box-shadow: inset 0 -1px 0 var(--green-line); }
-.hl-violet { background: rgba(183, 140, 255, .2); box-shadow: inset 0 -1px 0 var(--violet-line); }
-.hl-rose { background: rgba(255, 122, 184, .18); box-shadow: inset 0 -1px 0 var(--rose-line); }
+.hl-amber { background: rgba(191, 166, 110, .22); box-shadow: inset 0 -1px 0 var(--amber-line); }
+.hl-sky { background: rgba(126, 163, 180, .18); box-shadow: inset 0 -1px 0 var(--sky-line); }
+.hl-green { background: rgba(137, 171, 146, .16); box-shadow: inset 0 -1px 0 var(--green-line); }
+.hl-violet { background: rgba(163, 149, 191, .2); box-shadow: inset 0 -1px 0 var(--violet-line); }
+.hl-rose { background: rgba(190, 140, 156, .18); box-shadow: inset 0 -1px 0 var(--rose-line); }
 .hl-accent { background: var(--accent-soft); box-shadow: inset 0 -1px 0 var(--accent-line); }
 html[data-theme="day"] .hl-amber { background: rgba(184, 117, 0, .16); }
 html[data-theme="day"] .hl-sky { background: rgba(14, 143, 208, .13); }
