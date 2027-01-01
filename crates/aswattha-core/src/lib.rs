@@ -48,6 +48,7 @@ pub mod tokenize;
 pub mod tree;
 pub mod ulid;
 pub mod vault;
+pub mod voice;
 
 pub use bonds::{
     Bond, BondConfig, BondEvidence, BondKind, BondReport, Cluster, EmbeddingProvider,
@@ -110,3 +111,9 @@ pub use tokenize::{Token, TokenKind};
 pub use tree::{BlockMarks, BlockTokens, BlockTreeNode, BlockTreeView, WordUsage};
 pub use semantic::{install_model, model_dir, model_present, SemanticEngine, SemanticIndexReport, SemanticStatus, TagSuggestion};
 pub use vault::{Vault, VaultOptions};
+pub use voice::{
+    analyze_voice_blocks, analyze_voice_text, mtld, mtld_bidirectional, BandBucket,
+    FrequencyProfile, GrammarMix, KindCount, LexicalDiversity, PunctuationMix, Readout, Repeat,
+    SentenceRhythm, Specificity, ThoughtMix, VaultVoice, Verdict, VoiceBlock, VoiceReport,
+    VoiceStreamSummary,
+};

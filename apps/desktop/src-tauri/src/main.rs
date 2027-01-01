@@ -50,6 +50,7 @@ use aswattha_core::sources::{
     QuoteToNoteInput, Shelf, SourceDetail, SourceDNA, SourcePatch, Transcript,
 };
 use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, ResolvedReference};
+use aswattha_core::voice::{VaultVoice, VoiceReport};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
@@ -1575,6 +1576,18 @@ async fn vocabulary_growth(state: State<'_, AppState>) -> Result<Vec<GrowthPoint
     state.vocabulary_growth().map_err(err)
 }
 
+// ----- W65: writing analysis -------------------------------------------------
+
+#[tauri::command]
+async fn voice_note(state: State<'_, AppState>, query: String) -> Result<VoiceReport, String> {
+    state.voice_note(&query).map_err(err)
+}
+
+#[tauri::command]
+async fn voice_vault(state: State<'_, AppState>) -> Result<VaultVoice, String> {
+    state.voice_vault().map_err(err)
+}
+
 // ----- W15: Lexicon ---------------------------------------------------------
 
 #[tauri::command]
@@ -1989,6 +2002,8 @@ fn main() {
             lexicon_set_ignored,
             lexicon_graph,
             lexicon_index,
+            voice_note,
+            voice_vault,
             sheet_template,
             capture_ocr,
             capture_commit,

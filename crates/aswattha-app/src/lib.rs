@@ -32,6 +32,7 @@ pub mod publish;
 pub mod settings;
 pub mod sync;
 pub mod thoughts;
+pub mod voice_api;
 
 pub use boards::{BoardFile, BoardSummary};
 pub use flow::{FlowCommitInput, FlowDraft, FlowRelationInput};

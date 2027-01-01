@@ -167,7 +167,8 @@ fn drop_derived_tables(conn: &Connection) -> Result<()> {
          DROP TABLE IF EXISTS tags;
          DROP TABLE IF EXISTS note_vectors;
          DROP TABLE IF EXISTS ai_cache;
-         DROP TABLE IF EXISTS ai_usage;",
+         DROP TABLE IF EXISTS ai_usage;
+         DROP TABLE IF EXISTS voice_cache;",
     )?;
     Ok(())
 }
@@ -363,6 +364,12 @@ fn create_schema(conn: &Connection) -> Result<()> {
              CREATE TABLE IF NOT EXISTS ai_usage (
                day TEXT PRIMARY KEY,
                calls INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS voice_cache (
+               note_id TEXT PRIMARY KEY,
+               fingerprint TEXT NOT NULL,
+               report TEXT NOT NULL,
+               updated_at INTEGER NOT NULL DEFAULT 0
              );",
     )?;
     Ok(())
@@ -699,6 +706,38 @@ impl Index {
             .conn
             .query_row("SELECT COUNT(*) FROM tokens", [], |row| row.get(0))?;
         Ok(n as usize)
+    }
+
+    /// W65 — cached writing analysis for one stream: `(fingerprint, report json)`.
+    pub fn get_voice_cache(&self, note_id: &str) -> Result<Option<(String, String)>> {
+        use rusqlite::OptionalExtension;
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT fingerprint, report FROM voice_cache WHERE note_id = ?1",
+                params![note_id],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+            .optional()?)
+    }
+
+    pub fn put_voice_cache(
+        &self,
+        note_id: &str,
+        fingerprint: &str,
+        report: &str,
+        updated_at: i64,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO voice_cache (note_id, fingerprint, report, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(note_id) DO UPDATE SET
+               fingerprint = excluded.fingerprint,
+               report = excluded.report,
+               updated_at = excluded.updated_at",
+            params![note_id, fingerprint, report, updated_at],
+        )?;
+        Ok(())
     }
 
     pub fn get_content_hash(&self, id: &str) -> Result<Option<String>> {
