@@ -1,42 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  breadcrumbOf,
-  clockTime,
-  dayLabel,
-  fmt,
-  noteState,
-  STATE_HUE,
-  STATE_LABEL,
-  timeAgo,
-  wordsIn,
-} from "../lib/format";
+import { breadcrumbOf, clockTime, timeAgo, wordsIn } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
 import { StateChipEditor } from "../zettel/NoteStatePanel";
 import { Relations } from "../zettel/Relations";
-import { ConnectionsPanel } from "../zettel/Connections";
 import { NoteTags } from "../components/TagEditor";
+import { resolveInNotes } from "../components/NoteRail";
 import { extractInlineTags } from "../lib/tags";
 import { HoldButton } from "../history/HoldButton";
 import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
-import { LocalGraph } from "../note/LocalGraph";
 import { VoiceSurface } from "../voice/VoiceSurface";
-import { ConceptLine } from "../components/ConceptLine";
-import { useApp } from "../state/store";
+import { useApp, type NoteMode } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
-import { Button, Skeleton } from "../ui";
+import { Button, Seg, Skeleton } from "../ui";
 import { useAfter } from "../lib/loading";
 import { peekNote, prefetchNote } from "../lib/prefetch";
-import type {
-  Backlink,
-  HistoryView,
-  LinkRef,
-  Moment,
-  NoteRead,
-  NoteSummary,
-  NoteView,
-} from "../lib/types";
+import { clearRailNote, setRailNote } from "../state/railFeed";
+import { useScrollFade } from "../lib/scrollFade";
+import { NOTE_MODE_META } from "../state/navigation";
+import type { Backlink, HistoryView, LinkRef, Moment, NoteRead, NoteSummary, NoteView } from "../lib/types";
 
 export { HoldButton };
 
@@ -45,198 +28,6 @@ interface PopoverState {
   moment: Moment;
   x: number;
   y: number;
-}
-
-function resolveInNotes(target: string, notes: NoteSummary[]): NoteSummary | null {
-  const t = target.trim().toLowerCase();
-  if (!t) return null;
-  return (
-    notes.find((n) => n.id === target) ??
-    notes.find((n) => n.title.toLowerCase() === t) ??
-    notes.find((n) => n.aliases.some((a) => a.toLowerCase() === t)) ??
-    notes.find((n) => n.path.toLowerCase() === t || n.path.toLowerCase() === `notes/${t}.md`) ??
-    notes.find((n) => n.path.replace(/\.md$/, "").split("/").pop()?.toLowerCase() === t) ??
-    null
-  );
-}
-
-function NoteRail({
-  noteId,
-  meta,
-  backlinks,
-  links,
-  history,
-  words,
-  body,
-  onClose,
-  onRestoreVersion,
-  onSaveVersion,
-}: {
-  noteId: string;
-  meta: NoteView;
-  backlinks: Backlink[];
-  links: LinkRef[];
-  history: HistoryView | null;
-  words: number;
-  body: string;
-  onClose: () => void;
-  onRestoreVersion: (versionId: string) => Promise<void>;
-  onSaveVersion: () => Promise<void>;
-}) {
-  const app = useApp();
-  const tab = app.rail.tab;
-  const state = noteState(meta);
-  const versions = history?.note_moments ?? [];
-  const [saving, setSaving] = useState(false);
-
-  return (
-    <aside className="note-rail" aria-label="This stream">
-      <div className="rail-tabs">
-        <div className="rail-seg ui-seg" role="tablist" aria-label="Note panel">
-          <button className={`rail-tab ui-seg-item ${tab === "note" ? "active on" : ""}`} role="tab" aria-selected={tab === "note"} onClick={() => app.setRail({ open: true, tab: "note" })}>
-            This stream
-          </button>
-          <button className={`rail-tab ui-seg-item ${tab === "history" ? "active on" : ""}`} role="tab" aria-selected={tab === "history"} onClick={() => app.setRail({ open: true, tab: "history" })}>
-            History
-          </button>
-          <button
-            className={`rail-tab ui-seg-item ${tab === "graph" ? "active on" : ""}`}
-            role="tab"
-            aria-selected={tab === "graph"}
-            data-testid="rail-tab-graph"
-            onClick={() => app.setRail({ open: true, tab: "graph" })}
-          >
-            Graph
-          </button>
-        </div>
-        <button className="ui-icon-btn ui-icon-btn-sm rail-close" onClick={onClose} aria-label="Close rail" title="Close side panel (Ctrl+.)">
-          <Icon name="close" size={12} />
-        </button>
-      </div>
-      <div className={`rail-body ${tab === "graph" ? "rail-body-graph" : ""}`}>
-        {tab === "graph" ? (
-          <LocalGraph noteId={noteId} meta={meta} links={links} backlinks={backlinks} body={body} />
-        ) : tab === "note" ? (
-          <>
-            <div className="rail-section">
-              <ConceptLine noteId={noteId} />
-            </div>
-            <div className="rail-section">
-              <span className="state-chip" data-s={STATE_HUE[state]}>
-                <i />
-                <span>{STATE_LABEL[state]}</span>
-              </span>
-              <div className="rail-counts">
-                <div className="rail-count">
-                  <b>{fmt(backlinks.length)}</b>
-                  <span>links in</span>
-                </div>
-                <div className="rail-count">
-                  <b>{fmt(links.length)}</b>
-                  <span>links out</span>
-                </div>
-                <div className="rail-count">
-                  <b>{fmt(words)}</b>
-                  <span>words</span>
-                </div>
-                <div className="rail-count">
-                  <b>{fmt(versions.length)}</b>
-                  <span>versions</span>
-                </div>
-              </div>
-            </div>
-            <div className="rail-section zt-rail-actions">
-              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("cultivate", meta.id)}>
-                <Icon name="sprout" size={12} />
-                Develop this stream
-              </button>
-              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("reader", meta.id)}>
-                <Icon name="frame" size={12} />
-                Read from here
-              </button>
-            </div>
-            <div className="rail-section">
-              <h4>Links in</h4>
-              {backlinks.length === 0 ? (
-                <div className="rail-empty">Nothing links here yet.</div>
-              ) : (
-                backlinks.map((b) => (
-                  <button key={b.from_id} className="rail-link" onClick={() => app.openNote(b.from_id)}>
-                    <i />
-                    {b.from_title}
-                  </button>
-                ))
-              )}
-            </div>
-            <div className="rail-section">
-              <h4>Links out</h4>
-              {links.length === 0 ? (
-                <div className="rail-empty">No links yet.</div>
-              ) : (
-                links.map((l, i) => {
-                  const target = (l.to_id ? app.notes.find((n) => n.id === l.to_id) : null) ?? resolveInNotes(l.target, app.notes);
-                  if (target) {
-                    return (
-                      <button key={`${l.target}-${i}`} className="rail-link" onClick={() => app.openNote(target.id)}>
-                        <i style={{ ["--c" as string]: "var(--sky)" }} />
-                        {target.title}
-                      </button>
-                    );
-                  }
-                  return (
-                    <button key={`${l.target}-${i}`} className="rail-link" onClick={() => void app.newNote({ title: l.target })} title={`Create “${l.target}”`}>
-                      <i style={{ ["--c" as string]: "var(--faint)" }} />
-                      {l.target} <span className="faint" style={{ marginLeft: "auto", fontSize: "var(--fs-label)" }}>create</span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-            <ConnectionsPanel note={meta} extra={meta.extra} />
-          </>
-        ) : (
-          <div className="rail-section">
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-              <h4 style={{ margin: 0 }}>Versions</h4>
-              <button
-                className="ui-btn ui-btn-primary"
-                style={{ height: 26, padding: "0 11px", fontSize: "var(--fs-label)" }}
-                disabled={saving}
-                onClick={async () => {
-                  setSaving(true);
-                  await onSaveVersion();
-                  setSaving(false);
-                }}
-              >
-                {saving ? "Saving…" : "Save version"}
-              </button>
-            </div>
-            {versions.length === 0 ? (
-              <div className="rail-empty">No earlier versions yet. Save one before your next big edit.</div>
-            ) : (
-              versions.map((v) => (
-                <div className="version-row" key={v.id}>
-                  <span className={`version-dot ${v.kind}`} />
-                  <div className="version-main">
-                    <div className="version-label">
-                      {v.kind === "manual" ? v.label ?? "Saved version" : v.label === "initial" ? "First version" : v.label ? `Quiet · ${v.label}` : "Quiet save"}
-                    </div>
-                    <div className="version-meta">
-                      {dayLabel(v.created_at)} · {clockTime(v.created_at)} · {v.entries.length} notes
-                    </div>
-                  </div>
-                  <HoldButton label="Restore" holdingLabel="Restoring…" onComplete={() => onRestoreVersion(v.id)} />
-                </div>
-              ))
-            )}
-            <div className="rail-empty" style={{ marginTop: 12 }}>
-              Restoring saves now first. History is append-only — nothing is truncated.
-            </div>
-          </div>
-        )}
-      </div>
-    </aside>
-  );
 }
 
 // Under 150 ms this shows nothing; past that it holds the stream's shape and
@@ -295,6 +86,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [editorEpoch, setEditorEpoch] = useState(0);
 
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const saveTimer = useRef<number | null>(null);
   const retryTimer = useRef<number | null>(null);
   const latestBody = useRef("");
@@ -712,6 +504,28 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     };
   }, [railOpen, loaded, noteId]);
 
+  // The right dock is one panel for the whole window: the active note lends
+  // it this stream's meta, links and history while it is on screen.
+  useEffect(() => {
+    if (!active || !loaded || !meta) return;
+    setRailNote({
+      noteId,
+      meta,
+      backlinks,
+      links,
+      history,
+      words,
+      body: markdown,
+      onRestoreVersion: restoreVersion,
+      onSaveVersion: saveVersionNow,
+    });
+  }, [active, loaded, noteId, meta, backlinks, links, history, words, markdown, restoreVersion, saveVersionNow]);
+
+  useEffect(() => {
+    if (!active) clearRailNote(noteId);
+    return () => clearRailNote(noteId);
+  }, [active, noteId]);
+
   // Focus mode (framework §16.2): dim everything outside the active chain.
   useEffect(() => {
     setFocusMode(false);
@@ -798,6 +612,8 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     }
   };
 
+  useScrollFade(scrollRef, noteId + (loaded ? "1" : "0"));
+
   if (error) {
     return (
       <div className={`note-wrap${voiceOpen ? " is-voice" : ""}`}>
@@ -811,24 +627,21 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   }
 
   const crumbs = breadcrumbOf(meta.path);
+  const noteMode = app.noteModes[noteId] ?? "stream";
 
   return (
-    <div className="note-layout" data-rail={app.rail.open ? "true" : undefined}>
-      <div className="note-scroll">
+    <div className="note-layout">
+      <div className="note-scroll" ref={scrollRef}>
         <div className={`note-wrap${voiceOpen ? " is-voice" : ""}`}>
           <div className="note-head">
-            <div className="t-eyebrow note-crumb">
-              <Icon name="note" size={16} />
-              {crumbs.map((c, i) => (
-                <span key={i} className="note-crumb-part">
-                  {i > 0 && (
-                    <span className="note-crumb-sep" aria-hidden="true">
-                      /
-                    </span>
-                  )}
-                  {i < crumbs.length - 1 ? <b>{c}</b> : <span>{c}</span>}
-                </span>
-              ))}
+            <div className="note-head-left">
+              <Seg
+                className="note-mode-seg"
+                ariaLabel="Stream mode"
+                value={noteMode}
+                onChange={(m) => app.setNoteMode(noteId, m as NoteMode)}
+                options={NOTE_MODE_META.map((m) => ({ value: m.mode, label: m.label, testId: `note-mode-${m.mode}` }))}
+              />
             </div>
             <div className="note-head-actions">
               <div className="note-menu" ref={moreRef}>
@@ -946,6 +759,19 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               </Button>
             </div>
           </div>
+          <div className="t-eyebrow note-crumb">
+            <Icon name="note" size={16} />
+            {crumbs.map((c, i) => (
+              <span key={i} className="note-crumb-part">
+                {i > 0 && (
+                  <span className="note-crumb-sep" aria-hidden="true">
+                    /
+                  </span>
+                )}
+                {i < crumbs.length - 1 ? <b>{c}</b> : <span>{c}</span>}
+              </span>
+            ))}
+          </div>
           <div className="note-title-row">
             <textarea
               ref={titleRef}
@@ -981,30 +807,29 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               onFlush={saveNow}
               onRewriteBody={rewriteBody}
             />
-            <span className="note-meta-sep" aria-hidden="true">
-              ·
+            <span className="note-meta-facts">
+              {streamStats && (
+                <>
+                  <span
+                    className="stream-chip"
+                    data-testid="stream-chip"
+                    title="Every sentence is a note; branches are children of a note"
+                  >
+                    {streamStats.blocks} {streamStats.blocks === 1 ? "note" : "notes"}
+                  </span>
+                  <span className="note-meta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="stream-chip">
+                    {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
+                  </span>
+                  <span className="note-meta-sep" aria-hidden="true">
+                    ·
+                  </span>
+                </>
+              )}
+              <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
             </span>
-            {streamStats && (
-              <>
-                <span
-                  className="stream-chip"
-                  data-testid="stream-chip"
-                  title="Every sentence is a note; branches are children of a note"
-                >
-                  {streamStats.blocks} {streamStats.blocks === 1 ? "note" : "notes"}
-                </span>
-                <span className="note-meta-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="stream-chip">
-                  {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
-                </span>
-                <span className="note-meta-sep" aria-hidden="true">
-                  ·
-                </span>
-              </>
-            )}
-            <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
           </div>
           <Relations note={meta} extra={meta.extra} body={markdown} dirty={dirty} onChanged={onMetaChanged} />
 
@@ -1035,21 +860,6 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
           )}
         </div>
       </div>
-
-      {app.rail.open && active && (
-        <NoteRail
-          noteId={noteId}
-          meta={meta}
-          backlinks={backlinks}
-          links={links}
-          history={history}
-          words={words}
-          body={markdown}
-          onClose={() => app.setRail({ open: false, tab: app.rail.tab })}
-          onRestoreVersion={restoreVersion}
-          onSaveVersion={saveVersionNow}
-        />
-      )}
 
       {popover && (
         <div className="moment-pop" style={{ position: "fixed", left: popover.x, top: popover.y }} onClick={(e) => e.stopPropagation()}>

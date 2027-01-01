@@ -25,6 +25,14 @@ export type NoteTool = Exclude<NoteMode, "stream">;
 export const NOTE_MODES: readonly NoteMode[] = ["stream", "history", "cultivate", "reader"];
 export const NOTE_TOOLS: ReadonlySet<string> = new Set<string>(["history", "cultivate", "reader"]);
 
+// The note's mode capsule: one quiet switch on the header of the stream.
+export const NOTE_MODE_META: { mode: NoteMode; label: string; title: string }[] = [
+  { mode: "stream", label: "Stream", title: "Stream — the stream of thought itself" },
+  { mode: "history", label: "History", title: "History — every version of this stream (Ctrl+H)" },
+  { mode: "cultivate", label: "Develop", title: "Develop — work the idea further" },
+  { mode: "reader", label: "Read", title: "Read — ways through this stream" },
+];
+
 export function isNoteTool(kind: string): kind is NoteTool {
   return NOTE_TOOLS.has(kind);
 }

@@ -69,8 +69,8 @@
 .lg-tip {
   position: absolute;
   z-index: 6;
-  transform: translate(-50%, -100%);
-  max-width: 178px;
+  width: max-content;
+  max-width: 188px;
   padding: 8px 8px 8px;
   border-radius: 9px;
   border: 1px solid var(--edge-strong);
@@ -81,7 +81,6 @@
   flex-direction: column;
   gap: 4px;
 }
-.lg-tip.below { transform: translate(-50%, 0); }
 .lg-tip-title { font: 600 var(--fs-label)/1.25 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
 .lg-tip-meta { display: flex; align-items: center; gap: 4px; font: 500 var(--fs-mono)/1.2 var(--font-mono); color: var(--dim); }
 .lg-tip-meta i { width: 7px; height: 7px; border-radius: 50%; background: var(--core, var(--dim)); box-shadow: 0 0 0 1.5px var(--ring, transparent); flex: none; }

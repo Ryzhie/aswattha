@@ -4,13 +4,16 @@
 // shows which marks are active on the current selection.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { placeFloating } from "../lib/place";
 import { LinkGlyph } from "./glyphs";
 import { HIGHLIGHT_COLORS, TEXT_COLOR_NAMES, type MarkActive } from "./marks";
 import type { MarkKind } from "./types";
 
 export interface MarkToolbarProps {
-  /** Viewport rect of the selection (start line). */
+  /** Viewport rect of the selection: centre x, top of the first line, bottom of the last. */
   rect: { left: number; top: number; bottom: number };
+  /** Open on the side the pointer finished on (below after a downward drag, above after an upward one). */
+  preferBelow?: boolean;
   existingLinkUrl: string | null;
   active?: MarkActive;
   onApply: (kind: MarkKind, color?: string | null) => void;
@@ -39,6 +42,7 @@ function prettyColor(name: string): string {
 
 export function MarkToolbar({
   rect,
+  preferBelow = false,
   existingLinkUrl,
   active = EMPTY_ACTIVE,
   onApply,
@@ -61,14 +65,14 @@ export function MarkToolbar({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const w = el.offsetWidth || 320;
-    const h = el.offsetHeight || 150;
-    let left = rect.left - w / 2;
-    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    let top = rect.top - h - 10;
-    if (top < 8) top = Math.min(rect.bottom + 10, window.innerHeight - h - 8);
-    setPos({ left, top });
-  }, [rect.left, rect.top, rect.bottom, linkOpen]);
+    const anchor = { left: rect.left, top: rect.top, right: rect.left, bottom: rect.bottom };
+    const p = placeFloating(anchor, { width: el.offsetWidth || 320, height: el.offsetHeight || 150 }, {
+      prefer: preferBelow ? ["bottom", "top"] : ["top", "bottom"],
+      gap: 10,
+      align: "center",
+    });
+    setPos((prev) => (prev.left === p.left && prev.top === p.top ? prev : { left: p.left, top: p.top }));
+  }, [rect.left, rect.top, rect.bottom, linkOpen, preferBelow]);
 
   useEffect(() => {
     if (linkOpen) inputRef.current?.focus();

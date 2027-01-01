@@ -313,6 +313,10 @@ html[data-theme="day"] .pulse { background: linear-gradient(180deg, #fffdf8, #f4
 
 /* ── Main + views ──────────────────────────────────────────────────────── */
 .main { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+/* The right side panel is one dock for the whole window: when open it takes
+   its 300px from the main column on every page (and from both panes in a
+   split), so nothing is ever covered by it. */
+.main[data-rail="true"] { margin-right: var(--rail-w); }
 /* App-level content zoom: the shell (titlebar, sidebar, status bar) stays fixed. */
 /* content zoom is applied to the reading/writing surfaces in glass.css (rev 3) */
 .view-explore { zoom: 1; }

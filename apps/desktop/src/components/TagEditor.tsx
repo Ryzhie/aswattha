@@ -5,6 +5,7 @@ import { mergeNoteTags, normalizeTag, normalizeTags, rewriteTagInText, suggestTa
 import { useApp } from "../state/store";
 import type { NoteSummary, TagCount } from "../lib/types";
 import "../styles/tags.css";
+import { placeFloating } from "../lib/place";
 
 export interface NoteTagsProps {
   noteId: string;
@@ -264,12 +265,14 @@ export function NoteTags({
   const openChipMenu = (e: React.MouseEvent<HTMLElement>, tag: string, isDerived: boolean) => {
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
-    const width = 238;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-    const top = Math.min(r.bottom + 6, window.innerHeight - 196);
+    const p = placeFloating(
+      { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+      { width: 238, height: 196 },
+      { prefer: ["bottom", "top"], gap: 6, align: "start" },
+    );
     setRenaming(null);
     setAdding(false);
-    setMenu((cur) => (cur && cur.tag === tag && cur.derived === isDerived ? null : { tag, derived: isDerived, left, top }));
+    setMenu((cur) => (cur && cur.tag === tag && cur.derived === isDerived ? null : { tag, derived: isDerived, left: p.left, top: p.top }));
   };
 
   const filterGraph = (tag: string) => {

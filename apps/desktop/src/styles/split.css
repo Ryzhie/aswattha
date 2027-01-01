@@ -5,6 +5,7 @@
 .main.split .view[data-pane="left"] {
   right: auto;
   width: var(--split-left);
+  top: var(--pane-head-h);
 }
 .main.split .view[data-pane="right"] {
   left: calc(var(--split-left) + var(--split-gap));
@@ -39,8 +40,19 @@
 .main.split .view-note .note-title-input { font-size: var(--fs-title); }
 .main.split .view-note .props { row-gap: 8px; }
 .main.split .view-note .prop-right { flex-wrap: wrap; margin-left: 0; row-gap: 8px; }
-/* Stream blocks: slimmer gutter and overlay actions so the text keeps its column. */
-.main.split .view-note .ts-gutter { width: 50px; padding-right: 4px; }
+/* Stream blocks in a split pane: the gutter narrows and the relation chips
+   move to their own line under the text, so the text keeps a real column
+   however narrow the pane gets. */
+.main.split .view-note .ts-gutter { width: 40px; padding-right: 4px; }
+.main.split .view-note .ts-main { flex-wrap: wrap; padding-right: 28px; }
+.main.split .view-note .ts-threads {
+  flex: 1 1 100%; width: auto; max-width: none; margin: 6px 0 4px 30px;
+  flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.main.split .view-note .ts-thread-target { max-width: 168px; }
+.main.split .view-note .ts-more { position: absolute; right: 0; top: 2px; }
+.main.split .view-note .note-head { flex-wrap: wrap; }
+.main.split .view-note .note-crumb { margin-top: 8px; }
 /* The note rail (This note / History / Graph) shrinks so the note keeps a readable column. */
 .main.split .rail { width: 196px; }
 .main.split .rail-tabs { position: relative; padding: 12px 32px 0 8px; gap: 4px; }
@@ -96,12 +108,11 @@
 .main.split .view-explore .ex-tools { flex: none; gap: 4px; }
 .main.split .view-explore .glass-btn { width: 34px; height: 34px; }
 
-/* Right pane header */
+/* Pane headers — both panes carry the same bar, so the two notes start at
+   the same line and read as equal columns. */
 .main.split .pane-head {
   position: absolute;
   z-index: 42;
-  left: calc(var(--split-left) + var(--split-gap));
-  right: 0;
   top: 0;
   height: var(--pane-head-h);
   display: flex;
@@ -115,6 +126,8 @@
   color: var(--dim);
   user-select: none;
 }
+.main.split .pane-head-left { left: 0; width: var(--split-left); }
+.main.split .pane-head-right { left: calc(var(--split-left) + var(--split-gap)); right: 0; }
 .main.split .pane-head svg { flex: none; color: var(--dim); }
 .main.split .pane-head[data-focused="true"] { color: var(--ink); }
 .main.split .pane-head[data-focused="true"] svg { color: var(--accent-hi); }
@@ -150,6 +163,17 @@
   transition: background var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
 }
 .pane-head-dot[data-on="true"] { background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); }
+.pane-head-hint {
+  flex: none;
+  margin-left: 4px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--edge);
+  background: var(--raise);
+  font: 500 10px/1 var(--font-mono);
+  color: var(--dim);
+  letter-spacing: .02em;
+}
 .pane-close {
   flex: none;
   width: 22px;
@@ -208,6 +232,26 @@
 .main.split .split-divider:focus-visible::after {
   background: var(--accent);
 }
+/* A visible way out of split view, right on the divider. */
+.main.split .split-close {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--edge-strong);
+  background: var(--panel-solid);
+  color: var(--dim);
+  box-shadow: var(--shadow-soft);
+  transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.main.split .split-close:hover { color: var(--rose); border-color: var(--rose-line); background: var(--rose-soft); }
+.main.split .split-close svg { width: 12px; height: 12px; color: inherit; }
 body.split-resizing { cursor: col-resize; user-select: none; }
 body.split-resizing .view { transition: none; }
 

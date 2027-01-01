@@ -1,6 +1,7 @@
 // `[[` / `![[` autocomplete popup over all notes, headings and block ids.
 
 import { useLayoutEffect, useRef, useState } from "react";
+import { placeFloating } from "../lib/place";
 import type { LinkSuggestion } from "./types";
 
 export interface LinkSuggestProps {
@@ -8,7 +9,7 @@ export interface LinkSuggestProps {
   query: string;
   items: LinkSuggestion[];
   index: number;
-  rect: { left: number; top: number; bottom: number };
+  rect: { left: number; top: number; bottom: number; right?: number };
   onPick: (item: LinkSuggestion | null) => void;
   onHover: (index: number) => void;
 }
@@ -39,14 +40,14 @@ export function LinkSuggest({ mode, query, items, index, rect, onPick, onHover }
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const w = el.offsetWidth || 320;
-    const h = el.offsetHeight || 220;
-    let left = rect.left;
-    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-    let top = rect.bottom + 6;
-    if (top + h > window.innerHeight - 8) top = Math.max(8, rect.top - h - 6);
-    setPos({ left, top });
-  }, [rect.left, rect.top, rect.bottom, items.length, canCreate]);
+    const anchor = { left: rect.left, top: rect.top, right: rect.right ?? rect.left, bottom: rect.bottom };
+    const p = placeFloating(anchor, { width: el.offsetWidth || 344, height: el.offsetHeight || 220 }, {
+      prefer: ["bottom", "top"],
+      gap: 6,
+      align: "start",
+    });
+    setPos((prev) => (prev.left === p.left && prev.top === p.top ? prev : { left: p.left, top: p.top }));
+  }, [rect.left, rect.top, rect.bottom, rect.right, items.length, canCreate]);
 
   if (total === 0) return null;
 

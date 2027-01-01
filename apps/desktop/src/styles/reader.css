@@ -57,7 +57,10 @@ with a real measure, on a hairline paper sheet that warms in the day theme.
 /* ── selection toolbar ─────────────────────────────────────────────────── */
 .hl-bar {
   display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px 0 12px;
-  border-radius: var(--r-md); background: var(--panel-solid); box-shadow: var(--shadow-pop);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--panel-solid) 74%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: var(--shadow-pop);
   border: 1px solid var(--edge-strong);
 }
 .hl-bar-colors { display: inline-flex; align-items: center; gap: 8px; }

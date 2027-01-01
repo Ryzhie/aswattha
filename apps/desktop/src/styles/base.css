@@ -57,7 +57,10 @@ kbd, label, .titlebar, .sidebar, .statusbar, .palette, .toasts, .toast,
   -webkit-user-select: none;
   user-select: none;
 }
-a, img, svg, button, [role="button"], [role="tab"] { -webkit-user-drag: none; }
+a, img, svg, button:not([draggable="true"]), [role="button"]:not([draggable="true"]), [role="tab"]:not([draggable="true"]) { -webkit-user-drag: none; }
+/* Anything marked draggable (tabs, sidebar notes, stream blocks) must stay
+   draggable: Chromium honours -webkit-user-drag over the draggable attribute. */
+[draggable="true"] { -webkit-user-drag: element; }
 h1, h2, h3, h4, p { margin: 0; }
 a { color: inherit; }
 
@@ -194,3 +197,13 @@ html[data-theme="day"] kbd, html[data-theme="day"] .kbd { background: var(--pane
     scroll-behavior: auto !important;
   }
 }
+
+/* W97 — scroll-edge fade: while more content lies above or below, the
+   scroller's edge dissolves; each edge releases once it reaches the end. */
+[data-fade-top="true"], [data-fade-bottom="true"] {
+  --fade-top: 0px; --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+}
+[data-fade-top="true"] { --fade-top: 24px; }
+[data-fade-bottom="true"] { --fade-bottom: 24px; }

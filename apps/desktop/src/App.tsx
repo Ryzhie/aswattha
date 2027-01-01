@@ -27,6 +27,12 @@ import { prefetchBook, prefetchLexicon, prefetchLibrary, prefetchNote, prefetchV
 import { Icon } from "./lib/icons";
 import { PublishDialog } from "./publish/PublishDialog";
 import { UpdateHost } from "./components/UpdateDialog";
+import { PageRail } from "./components/PageRail";
+
+const NoteRail = lazy(() => import("./components/NoteRail").then((m) => ({ default: m.NoteRail })));
+import { useRailNote } from "./state/railFeed";
+import { NOTE_MODE_META } from "./state/navigation";
+import { bindScrollFade } from "./lib/scrollFade";
 import { Home } from "./screens/Home";
 import { Welcome } from "./screens/Welcome";
 import { clampSplitRatio, SPLIT_MIN_PANE, type Pane } from "./state/split";
@@ -113,7 +119,7 @@ export default function App() {
       }
       if (mod && !e.shiftKey && e.key === ".") {
         e.preventDefault();
-        if (app.focusedTab.kind === "note") app.toggleRail(app.rail.tab);
+        app.toggleRail(app.rail.tab);
         return;
       }
       if (mod && e.key.toLowerCase() === "k") {
@@ -175,6 +181,14 @@ export default function App() {
         if (!isTyping(e.target)) {
           e.preventDefault();
           app.setNoteMode(app.focusedTab.noteId!, "stream");
+          return;
+        }
+      }
+      if (e.key === "Escape" && app.splitKey !== null && !isTyping(e.target)) {
+        // A menu or popup that is open takes the Escape first; split closes next.
+        if (!document.querySelector(".palette, [role='dialog'], [role='menu'], .ts-toolbar, .ts-suggest, .tag-menu, .flow-picker")) {
+          e.preventDefault();
+          app.clearSplit();
           return;
         }
       }
@@ -413,47 +427,40 @@ function focusedNoteMode(modes: Record<string, NoteMode>, tab: Tab): NoteMode {
   return modes[tab.noteId] ?? "stream";
 }
 
-const NOTE_MODES: { mode: NoteMode; label: string; title: string }[] = [
-  { mode: "stream", label: "Stream", title: "Stream — the stream of thought itself" },
-  { mode: "history", label: "History", title: "History — every version of this stream (Ctrl+H)" },
-  { mode: "cultivate", label: "Develop", title: "Develop — work the idea further" },
-  { mode: "reader", label: "Read", title: "Read — ways through this stream" },
-];
-
 // One note tab, every note sub-feature inside it. The capsule switches which
 // face of the note is showing; the tab strip never grows a second tab.
 function NoteTab({ noteId, active }: { noteId: string; active: boolean }) {
   const app = useApp();
   const mode = app.noteModes[noteId] ?? "stream";
-  // The capsule keeps one place in the note column: when the rail is open the
-  // bar reserves its width in every mode, so switching modes never shifts it.
-  const railOpen = app.rail.open;
+  // The capsule lives in the note's own header when the stream is showing; the
+  // History / Develop / Read faces keep the same capsule at the same top-left
+  // so switching never shifts it.
   return (
     <div className="note-tab" data-note-mode={mode} data-testid="note-tab">
-      <div className="note-modebar" data-rail={railOpen ? "true" : undefined}>
-        <div className="note-modebar-inner">
-        <Seg
-          className="note-mode-seg"
-          ariaLabel="Stream mode"
-          value={mode}
-          onChange={(m) => app.setNoteMode(noteId, m as NoteMode)}
-          options={NOTE_MODES.map((m) => ({ value: m.mode, label: m.label, testId: `note-mode-${m.mode}` }))}
-        />
-        {mode !== "stream" && (
-          <button
-            type="button"
-            className="note-mode-back"
-            data-testid="note-mode-back"
-            onClick={() => app.setNoteMode(noteId, "stream")}
-            title="Back to the stream (Esc)"
-          >
-            <Icon name="arrowLeft" size={12} />
-            Stream
-            <kbd>Esc</kbd>
-          </button>
-        )}
+      {mode !== "stream" && (
+        <div className="note-modebar">
+          <div className="note-modebar-inner">
+            <Seg
+              className="note-mode-seg"
+              ariaLabel="Stream mode"
+              value={mode}
+              onChange={(m) => app.setNoteMode(noteId, m as NoteMode)}
+              options={NOTE_MODE_META.map((m) => ({ value: m.mode, label: m.label, testId: `note-mode-${m.mode}` }))}
+            />
+            <button
+              type="button"
+              className="note-mode-back"
+              data-testid="note-mode-back"
+              onClick={() => app.setNoteMode(noteId, "stream")}
+              title="Back to the stream (Esc)"
+            >
+              <Icon name="arrowLeft" size={12} />
+              Stream
+              <kbd>Esc</kbd>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
       <div className="note-tab-stage" hidden={mode !== "stream"}>
         <NoteEditor noteId={noteId} active={active && mode === "stream"} />
       </div>
@@ -525,6 +532,7 @@ function readRailPref(): "open" | "closed" | null {
 
 function Workspace() {
   const app = useApp();
+  const railNote = useRailNote();
   const { tabs, activeKey, splitKey, splitTab, focusedPane, splitRatio, sidebarCollapsed, focusedTab, activeTab } = app;
   const [railPref, setRailPref] = useState<"open" | "closed" | null>(readRailPref);
   const [narrow, setNarrow] = useState(() => window.innerWidth < RAIL_NARROW);
@@ -578,6 +586,16 @@ function Workspace() {
       delete document.documentElement.dataset.view;
     };
   }, [focusedTab.kind]);
+
+  // Every page scroller fades its own top and bottom edges while more content
+  // lies beyond them (the stylesheet turns data-fade-* into a mask).
+  useEffect(() => {
+    const root = mainRef.current;
+    if (!root) return;
+    const cleanups: (() => void)[] = [];
+    root.querySelectorAll<HTMLElement>(".view").forEach((el) => cleanups.push(bindScrollFade(el)));
+    return () => cleanups.forEach((c) => c());
+  }, [tabs.length]);
 
   // W55 — incremental background vectorisation: while a vault is open and the
   // semantic model is installed, embed whatever is stale a few notes at a time
@@ -724,6 +742,7 @@ function Workspace() {
           className={`main ${splitKey !== null ? "split" : ""}`}
           data-testid="main"
           data-focus={focusedPane}
+          data-rail={app.rail.open ? "true" : undefined}
           style={
             {
               "--split-left": `${leftWidth}px`,
@@ -777,7 +796,35 @@ function Workspace() {
                 aria-hidden="true"
               />
               <div
-                className="pane-head"
+                className="pane-head pane-head-left"
+                data-testid="pane-head-left"
+                data-focused={focusedPane === "left"}
+                onMouseDown={focusPaneOnDown("left")}
+              >
+                <span className="pane-head-chip" aria-hidden="true">
+                  L
+                </span>
+                <Icon name={TAB_ICON[activeTab.kind]} size={12} />
+                <span className="pane-head-title" title={activeTab.title}>
+                  {activeTab.title}
+                </span>
+                <span className="pane-head-dot" data-on={focusedPane === "left"} aria-hidden="true" />
+                <button
+                  type="button"
+                  className="pane-close"
+                  data-testid="pane-close-left"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    app.clearSplit();
+                  }}
+                  title="Close split (Esc)"
+                  aria-label="Close split"
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+              <div
+                className="pane-head pane-head-right"
                 data-testid="pane-head"
                 data-focused={focusedPane === "right"}
                 onMouseDown={focusPaneOnDown("right")}
@@ -790,6 +837,9 @@ function Workspace() {
                   {splitTab.title}
                 </span>
                 <span className="pane-head-dot" data-on={focusedPane === "right"} aria-hidden="true" />
+                <span className="pane-head-hint" title="Close split (Esc)">
+                  Esc
+                </span>
                 <button
                   type="button"
                   className="pane-close"
@@ -798,8 +848,8 @@ function Workspace() {
                     e.stopPropagation();
                     app.clearSplit();
                   }}
-                  title="Close right pane"
-                  aria-label="Close right pane"
+                  title="Close split (Esc)"
+                  aria-label="Close split"
                 >
                   <Icon name="close" size={12} />
                 </button>
@@ -821,8 +871,24 @@ function Workspace() {
                 onLostPointerCapture={endDividerDrag}
                 onDoubleClick={() => app.setSplitRatio(0.5)}
                 onKeyDown={onDividerKey}
-                title="Drag to resize · double-click to reset"
-              />
+                title="Drag to resize · double-click to reset · Esc closes split"
+              >
+                <button
+                  type="button"
+                  className="split-close"
+                  data-testid="split-close"
+                  title="Close split (Esc)"
+                  aria-label="Close split (Esc)"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    app.clearSplit();
+                  }}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
             </>
           )}
           {dropPane !== null && (
@@ -831,6 +897,25 @@ function Workspace() {
             </div>
           )}
         </main>
+        {app.rail.open &&
+          (focusedTab.kind === "note" && railNote && railNote.noteId === focusedTab.noteId ? (
+            <Suspense fallback={null}>
+              <NoteRail
+                noteId={railNote.noteId}
+                meta={railNote.meta}
+                backlinks={railNote.backlinks}
+                links={railNote.links}
+                history={railNote.history}
+                words={railNote.words}
+                body={railNote.body}
+                onClose={() => app.setRail({ open: false, tab: app.rail.tab })}
+                onRestoreVersion={railNote.onRestoreVersion}
+                onSaveVersion={railNote.onSaveVersion}
+              />
+            </Suspense>
+          ) : focusedTab.kind !== "note" ? (
+            <PageRail tab={focusedTab} onClose={() => app.setRail({ open: false, tab: app.rail.tab })} />
+          ) : null)}
       </div>
       <StatusBar />
       <Palette />

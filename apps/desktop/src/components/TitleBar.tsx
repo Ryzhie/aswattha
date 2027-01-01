@@ -713,6 +713,16 @@ function TitleBarImpl({
           <kbd>K</kbd>
         </Button>
         <button
+          className={`icon-btn panel-btn${app.rail.open ? " on" : ""}`}
+          data-testid="panel-toggle"
+          aria-pressed={app.rail.open}
+          onClick={() => app.toggleRail(app.rail.tab)}
+          title={app.rail.open ? "Hide side panel (Ctrl+.)" : "Show side panel (Ctrl+.)"}
+          aria-label="Side panel"
+        >
+          <Icon name="rail" />
+        </button>
+        <button
           className="icon-btn"
           data-testid="settings-btn"
           onClick={() => app.openSurface("settings")}

@@ -308,14 +308,18 @@ html[data-theme="day"] .ts-fence { background: #f6f1e6; }
 .ts-embed-nested-cycle { margin-top: 4px; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
 .ts-embed-slot { display: inline; }
 
-/* Selection toolbar */
+/* Selection toolbar — Linear-style glass: it floats clear of the selected
+   text over a blurred backdrop so nothing behind it bleeds through. */
 .ts-toolbar {
   position: fixed; z-index: var(--z-dropdown); width: max-content; max-width: min(380px, calc(100vw - 16px));
   padding: 8px; border-radius: 14px; display: flex; flex-direction: column; gap: 8px;
-  background: var(--panel-solid); border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop);
+  background: color-mix(in srgb, var(--panel-solid) 74%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+  border: 1px solid var(--edge-strong);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .85), 0 0 0 1px rgba(255, 250, 240, .05), inset 0 1px 0 rgba(255, 250, 240, .07);
   animation: ts-rise var(--t-2) var(--ease) both;
 }
-html[data-theme="night"] .ts-toolbar { background: rgba(16, 16, 16, .97); }
+html[data-theme="night"] .ts-toolbar { background: rgba(18, 18, 18, .72); }
 @keyframes ts-rise { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
 .ts-toolbar-row { display: flex; align-items: center; gap: 4px; }
 .ts-tb-btn {
@@ -359,10 +363,12 @@ html[data-theme="night"] .ts-toolbar { background: rgba(16, 16, 16, .97); }
 /* [[ / ![[ autocomplete */
 .ts-suggest {
   position: fixed; z-index: var(--z-dropdown); width: 344px; max-width: calc(100vw - 16px); padding: 8px; border-radius: 14px;
-  background: var(--panel-solid); border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop);
+  background: color-mix(in srgb, var(--panel-solid) 78%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+  border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop);
   animation: ts-rise var(--t-2) var(--ease) both;
 }
-html[data-theme="night"] .ts-suggest { background: rgba(16, 16, 16, .98); }
+html[data-theme="night"] .ts-suggest { background: rgba(18, 18, 18, .78); }
 .ts-suggest-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px; border-bottom: 1px solid var(--edge-soft); font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
 .ts-suggest-mode { color: var(--sky);  font-size: var(--fs-label); }
 .ts-suggest-query { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }

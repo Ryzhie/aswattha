@@ -275,8 +275,8 @@ html[data-theme="night"] .rel-add {
   transition: border-color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
 }
 .rel-add-head:focus-within {
-  border-color: var(--accent-line);
-  box-shadow: 0 0 0 3px var(--accent-bloom);
+  border-color: var(--edge-strong);
+  background: var(--raise-2);
 }
 .rel-add-head > svg {
   color: var(--dim);
@@ -291,6 +291,9 @@ html[data-theme="night"] .rel-add {
   font: 500 var(--fs-small)/1 var(--font-sans);
   color: var(--ink);
 }
+.rel-add-input:focus,
+.rel-add-input:focus-visible,
+html[data-theme] .rel-add-input:focus-visible { outline: none !important; box-shadow: none !important; }
 .rel-add-input::placeholder {
   color: var(--dim);
   font-weight: 400;

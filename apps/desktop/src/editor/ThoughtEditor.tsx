@@ -25,6 +25,8 @@ import { defaultKeymap, history as cmHistory, historyKeymap, redo as cmRedo, und
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import type { BlockLinkKind, BlockLinkView, HistoryView, Moment, QuoteMatch, SourceRef } from "../lib/types";
+import { createPortal } from "react-dom";
+import { placeFloating } from "../lib/place";
 import { useApp } from "../state/store";
 import { Chip, type ChipHue } from "../ui";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
@@ -142,6 +144,7 @@ interface SelRect {
   left: number;
   top: number;
   bottom: number;
+  preferBelow: boolean;
 }
 
 interface CmHandlers {
@@ -1469,7 +1472,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       return;
     }
     const left = a.top === b.top ? (a.left + b.right) / 2 : a.left + 24;
-    setSelRect({ left, top: a.top, bottom: Math.max(a.bottom, b.bottom) });
+    setSelRect((prev) => {
+      const next = { left, top: a.top, bottom: Math.max(a.bottom, b.bottom), preferBelow: sel.head > sel.anchor };
+      return prev && prev.left === next.left && prev.top === next.top && prev.bottom === next.bottom && prev.preferBelow === next.preferBelow ? prev : next;
+    });
     setMarkActive(activeMarksAt(view.state.doc.toString(), sel.from, sel.to));
   }, []);
 
@@ -3080,12 +3086,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                       onClick={(e) => {
                         e.stopPropagation();
                         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                        onShowMoment?.(
-                          block.id,
-                          entry.moment,
-                          Math.min(rect.right + 10, Math.max(12, window.innerWidth - 356)),
-                          Math.max(64, Math.min(rect.top - 8, window.innerHeight - 280)),
+                        const p = placeFloating(
+                          { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+                          { width: 344, height: 260 },
+                          { prefer: ["right", "left", "bottom", "top"], gap: 10, valign: "start" },
                         );
+                        onShowMoment?.(block.id, entry.moment, p.left, Math.max(56, p.top));
                       }}
                     >
                       {entry.kind === "fold" ? <span>{entry.count}</span> : <i />}
@@ -3300,9 +3306,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               onClick={(e) => {
                 e.stopPropagation();
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                const left = Math.max(8, Math.min(r.right - 224, window.innerWidth - 236));
-                const top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 300));
-                setRowMenu((cur) => (cur && cur.blockId === block.id ? null : { blockId: block.id, left, top }));
+                const p = placeFloating(
+                  { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+                  { width: 224, height: 300 },
+                  { prefer: ["bottom", "top"], gap: 6, align: "end" },
+                );
+                setRowMenu((cur) => (cur && cur.blockId === block.id ? null : { blockId: block.id, left: p.left, top: p.top }));
               }}
             >
               <span aria-hidden="true">⋯</span>
@@ -3669,9 +3678,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         onClose={closeFlowPicker}
       />
 
-      {selRect && edit && !suggest && (
+      {selRect && edit && !suggest && createPortal(
         <MarkToolbar
           rect={selRect}
+          preferBelow={selRect.preferBelow}
           existingLinkUrl={markActive.linkUrl}
           active={markActive}
           onApply={(kind, color) => applyMarkToActive(kind, color)}
@@ -3685,10 +3695,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             cmViewRef.current?.focus();
           }}
           linkSignal={linkSignal}
-        />
+        />,
+        document.body,
       )}
 
-      {showSuggest && suggest && (
+      {showSuggest && suggest && createPortal(
         <LinkSuggest
           mode={suggest.mode}
           query={suggest.query}
@@ -3697,7 +3708,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           rect={suggest.rect}
           onHover={(i) => setSuggest((s) => (s ? { ...s, index: i } : s))}
           onPick={(item) => applySuggestion(suggest, item)}
-        />
+        />,
+        document.body,
       )}
 
       {promoteMenu && (

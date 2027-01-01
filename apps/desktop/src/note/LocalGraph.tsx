@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { STATE_COLOR } from "../lib/format";
+import { placeFloating } from "../lib/place";
 import type { NoteState } from "../lib/types";
 import { useApp } from "../state/store";
 import { ConceptLine } from "../components/ConceptLine";
@@ -900,7 +901,24 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
   const countsText = `${nh.counts.neighbours} ${nh.counts.neighbours === 1 ? "neighbour" : "neighbours"} · ${nh.counts.further} further`;
   const hoveredNode = hoverId ? nodeById.get(hoverId) ?? null : null;
   const hoveredPos = hoverId ? layout.positions[hoverId] ?? null : null;
-  const tipBelow = hoveredPos ? hoveredPos.y < 84 : false;
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!hoveredNode || !hoveredPos) {
+      setTipPos((prev) => (prev ? null : prev));
+      return;
+    }
+    const el = tipRef.current;
+    const w = el?.offsetWidth || 196;
+    const h = el?.offsetHeight || 92;
+    const r = hoveredNode.kind === "neighbour" ? 14 : 12;
+    const p = placeFloating(
+      { left: hoveredPos.x - r, right: hoveredPos.x + r, top: hoveredPos.y - r, bottom: hoveredPos.y + r },
+      { width: w, height: h },
+      { prefer: ["right", "left", "bottom", "top"], gap: 10, pad: 6, viewport: { width: layout.width, height: layout.height } },
+    );
+    setTipPos((prev) => (prev && prev.left === p.left && prev.top === p.top ? prev : { left: p.left, top: p.top }));
+  }, [hoveredNode, hoveredPos, layout.width, layout.height]);
   const roleKeys = Object.keys(ROLE_COLOR) as NodeRole[];
 
   return (
@@ -996,12 +1014,10 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
 
         {hoveredNode && hoveredPos && (
           <div
-            className={`lg-tip ${tipBelow ? "below" : ""}`}
+            ref={tipRef}
+            className="lg-tip"
             data-testid="lg-tip"
-            style={{
-              left: clamp(hoveredPos.x, 88, Math.max(88, layout.width - 88)),
-              top: tipBelow ? hoveredPos.y + 20 : hoveredPos.y - 16,
-            }}
+            style={tipPos ? { left: tipPos.left, top: tipPos.top } : undefined}
             role="tooltip"
           >
             <div className="lg-tip-title">{hoveredNode.title}</div>

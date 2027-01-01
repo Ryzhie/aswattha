@@ -4,6 +4,7 @@
 // straight preview line to the pointer.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { placeFloating } from "../lib/place";
 import type { BlockLinkKind, BlockLinkView } from "../lib/types";
 import { FLOW_KINDS, flowKindDef } from "./flowLinks";
 
@@ -36,12 +37,13 @@ export function FlowPicker({ link, anchor, onPick, onRemove, onClose }: FlowPick
       return;
     }
     const el = ref.current;
-    const w = el?.offsetWidth || PICKER_W;
-    const h = el?.offsetHeight || 268;
-    const left = Math.max(EDGE, Math.min(anchor.right - w, window.innerWidth - w - EDGE));
-    let top = anchor.bottom + GAP;
-    if (top + h > window.innerHeight - EDGE) top = Math.max(EDGE, anchor.top - h - GAP);
-    setPos((prev) => (prev && prev.left === left && prev.top === top ? prev : { left, top }));
+    const p = placeFloating(anchor, { width: el?.offsetWidth || PICKER_W, height: el?.offsetHeight || 268 }, {
+      prefer: ["bottom", "top"],
+      gap: GAP,
+      pad: EDGE,
+      align: "end",
+    });
+    setPos((prev) => (prev && prev.left === p.left && prev.top === p.top ? prev : { left: p.left, top: p.top }));
   }, [link, anchor]);
 
   useEffect(() => {

@@ -315,20 +315,24 @@ function StatusBarImpl() {
         </span>
         {syncItem}
         {branchItem}
-        <button
-          type="button"
-          className="sitem sitem-rail"
-          aria-pressed={app.rail.open}
-          onClick={() => app.toggleRail(app.rail.tab)}
-          title="Toggle side panel (Ctrl+.)"
-          data-testid="statusbar-rail-toggle"
-        >
-          <Icon name="rail" size={12} />
-          Panel
-        </button>
       </>
     );
   }
+
+  // The side panel's toggle lives here on every page, not only on a note.
+  const panelToggle = (
+    <button
+      type="button"
+      className="sitem sitem-rail"
+      aria-pressed={app.rail.open}
+      onClick={() => app.toggleRail(app.rail.tab)}
+      title="Toggle side panel (Ctrl+.)"
+      data-testid="statusbar-rail-toggle"
+    >
+      <Icon name="rail" size={12} />
+      Panel
+    </button>
+  );
 
   return (
     <footer className="statusbar">
@@ -337,6 +341,7 @@ function StatusBarImpl() {
         <GlyphMatrix syncState={syncLabel} />
         <UpdateNotice status={w12.update} onOpen={w12.openUpdateDialog} />
         {right}
+        {panelToggle}
       </div>
     </footer>
   );
