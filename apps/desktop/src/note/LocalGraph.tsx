@@ -47,7 +47,7 @@ const FALLBACK_PALETTE: Palette = {
   dim: "#a8a296",
   faint: "#8f897d",
   panel: "#121212",
-  fontSans: '"Figtree", system-ui, sans-serif',
+  fontSans: '"Archivo", system-ui, sans-serif',
   fontMono: '"JetBrains Mono", ui-monospace, monospace',
 };
 

@@ -183,26 +183,27 @@ html[data-theme][data-glass="off"] * {
   -webkit-backdrop-filter: none !important;
 }
 
-/* ── Display typography — Figtree Black carries working titles; Source Serif 4
-     carries note text and document headings; Basteleur stays the wordmark,
-     quote voice and poster moments (.brand-name, .welcome h1, .about-name) ── */
+/* ── Display typography — Archivo semibold carries working titles; Source
+     Serif 4 carries note text and document headings; Basteleur stays the
+     wordmark, quote voice and poster moments (.brand-name, .welcome h1,
+     .about-name) ── */
 .brand-name { font: 700 var(--fs-heading)/1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.greet h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
-.think h1 { font: 900 var(--fs-display)/1.06 var(--font-display); letter-spacing: -.035em; }
-.settings-head h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
+.greet h1 { font: 600 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.01em; }
+.think h1 { font: 600 var(--fs-display)/1.06 var(--font-display); letter-spacing: -.01em; }
+.settings-head h1 { font: 600 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.01em; }
 .welcome h1 { font: 700 var(--fs-display)/1.04 var(--font-poster); letter-spacing: var(--tr-poster); }
-.note-title-input { font: 900 var(--fs-display)/1.12 var(--font-display); letter-spacing: -.032em; }
+.note-title-input { font: 600 var(--fs-display)/1.12 var(--font-display); letter-spacing: -.01em; }
 .about-name { font: 700 var(--fs-display)/1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.stat b { font: 900 var(--fs-title)/1 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.modal-head h2 { font: 900 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.025em; }
-.pd-preview h1 { font: 900 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.025em; }
-.cult-timer, .cultivate-timer { font-family: var(--font-display); font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.hist-head h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
-.zt-h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
-.zt-cultivate-title h1 { font: 900 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.025em; }
-.zt-chapter-title { font: 900 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.025em; }
-.lib-head h1, .lex-head h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
-.zt-modal-head h2 { font: 900 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.025em; }
+.stat b { font: 600 var(--fs-title)/1 var(--font-display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.modal-head h2 { font: 600 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.01em; }
+.pd-preview h1 { font: 600 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.01em; }
+.cult-timer, .cultivate-timer { font-family: var(--font-display); font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.hist-head h1 { font: 600 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.01em; }
+.zt-h1 { font: 600 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.01em; }
+.zt-cultivate-title h1 { font: 600 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.01em; }
+.zt-chapter-title { font: 600 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.01em; }
+.lib-head h1, .lex-head h1 { font: 600 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.01em; }
+.zt-modal-head h2 { font: 600 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.01em; }
 .cmp-cell.then .cmp-text { font: 400 var(--fs-heading)/1.55 var(--font-serif); letter-spacing: 0; color: var(--ink); }
 .mread-text { font: 400 var(--fs-heading)/1.55 var(--font-serif); }
 .ts-quote { margin: 6px 0 2px; padding: 2px 0 2px 18px; border-left: 2px solid var(--accent-line); font: 400 var(--fs-heading)/1.48 var(--font-poster); letter-spacing: 0; color: var(--ink); }

@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import sansUrl from "./assets/fonts/figtree-roman.woff2?url";
+import sansUrl from "./assets/fonts/archivo-roman.woff2?url";
 import serifUrl from "./assets/fonts/sourceserif4-roman.woff2?url";
 import basteleurUrl from "./assets/fonts/basteleur-bold.woff2?url";
 import monoUrl from "./assets/fonts/jbmono-500.woff2?url";

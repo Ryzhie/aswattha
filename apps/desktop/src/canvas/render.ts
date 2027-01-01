@@ -90,7 +90,7 @@ export interface DrawState {
   reducedMotion: boolean;
 }
 
-const FONT_SANS = '"Figtree", -apple-system, "Segoe UI", sans-serif';
+const FONT_SANS = '"Archivo", -apple-system, "Segoe UI", sans-serif';
 const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

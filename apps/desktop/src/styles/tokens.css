@@ -6,22 +6,23 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
 12-hue Charm wheel is data colour: Canopy regions, block kinds, marks.
 ========================================================================== */
 :root {
-  /* Figtree (heavy grotesque) carries the interface and display headings:
-     greeting, titles, buttons, labels. --font-sans and --font-display stay as
-     aliases so every existing rule resolves to it. Source Serif 4 (a Tiempos-
-     like text serif) carries reading and writing text: note body, reader,
-     essays, document headings. Basteleur is the wordmark and quote voice
-     (--font-poster); JetBrains Mono the instrument face. */
+  /* Archivo (neutral neo-grotesque, Helvetica-Neue-like) carries the interface
+     and display headings at medium/semibold weights: greeting, titles, buttons,
+     labels. --font-sans and --font-display stay as aliases so every existing
+     rule resolves to it. Source Serif 4 (a Tiempos-like text serif) carries
+     reading and writing text: note body, reader, essays, document headings.
+     Basteleur is the wordmark and quote voice (--font-poster); JetBrains Mono
+     the instrument face. */
   --font-poster: "Basteleur", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --font-serif: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Noto Serif", Georgia, serif;
-  --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", "JetBrainsMono Nerd Font Mono", "SF Mono", "Cascadia Code", ui-monospace, "Noto Sans Mono", Menlo, Consolas, monospace;
 
   /* one type scale — 7 text roles + mono; every font-size in the app maps here */
   --fs-display: 40px; --fs-title: 28px; --fs-heading: 20px; --fs-body: 16px;
   --fs-small: 14px; --fs-meta: 12px; --fs-label: 11.5px; --fs-mono: 12px;
-  --tr-poster: -.012em; --tr-display: -.03em; --tr-heading: -.015em; --tr-body: 0;
+  --tr-poster: -.012em; --tr-display: -.01em; --tr-heading: 0; --tr-body: 0;
 
   /* night — Onyx: true black, neutral glass, warm-neutral inks */
   --bg-0: #050505; --bg-1: #0b0b0b; --bg-2: #121212;

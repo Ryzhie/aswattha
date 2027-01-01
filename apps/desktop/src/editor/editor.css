@@ -90,7 +90,7 @@ html[data-theme="day"] {
   transition: opacity var(--t-1) var(--ease), transform var(--t-1) var(--ease), color var(--t-1) var(--ease),
     border-color var(--t-1) var(--ease), background var(--t-1) var(--ease);
 }
-.ts-id-caret { color: var(--accent-hi); font-weight: 700; margin-right: 1px; }
+.ts-id-caret { color: var(--accent-hi); font-weight: 600; margin-right: 1px; }
 .ts-row:hover .ts-id, .ts-row.focused .ts-id, .ts-row.editing .ts-id, .ts-id:focus-visible {
   opacity: 1; transform: none; pointer-events: auto;
 }
@@ -188,7 +188,7 @@ html[data-theme="day"] {
 .ts-row.ts-draft:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
 /* Inline marks */
-.ts-strong { font-weight: 700; color: var(--ink); }
+.ts-strong { font-weight: 600; color: var(--ink); }
 .ts-em { font-style: italic; }
 .ts-strike { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--faint); }
 .ts-underline { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
@@ -412,7 +412,7 @@ html[data-theme="night"] .ts-sigil-menu { background: rgba(16, 16, 16, .98); }
   padding: 26px 18px; border-radius: 16px; border: 1px dashed var(--edge-strong); background: var(--panel-soft);
   display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
 }
-.ts-empty-title { font: 700 var(--fs-heading)/1.2 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
+.ts-empty-title { font: 600 var(--fs-heading)/1.2 var(--font-display); letter-spacing: 0; color: var(--ink); }
 .ts-empty p { margin: 0; max-width: 44ch; font: 400 var(--fs-small)/1.6 var(--font-sans); color: var(--dim); }
 .ts-empty kbd { font: 600 var(--fs-mono)/1 var(--font-mono); padding: 2px 5px; border-radius: 4px; background: var(--raise-2); border: 1px solid var(--edge); color: var(--ink-2); }
 .ts-add-root {

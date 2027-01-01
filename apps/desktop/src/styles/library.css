@@ -62,14 +62,14 @@ html[data-theme="day"] .chip.subtle.on { color: var(--ink); }
 .library, .lexicon { max-width: 1180px; margin: 0 auto; padding: 26px 40px 64px; }
 .view-library.active .library, .view-lexicon.active .lexicon { animation: viewIn 420ms var(--ease) both; }
 .lib-head, .lex-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
-.lib-head h1, .lex-head h1 { margin: 10px 0 0; font: 900 var(--fs-title)/1.06 var(--font-display); letter-spacing: -.032em; color: var(--ink); }
+.lib-head h1, .lex-head h1 { margin: 10px 0 0; font: 600 var(--fs-title)/1.06 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .lib-sub, .lex-sub { margin: 10px 0 0; max-width: 640px; font: 400 var(--fs-small)/1.6 var(--font-sans); color: var(--dim); }
 .lib-actions, .lex-actions { display: flex; align-items: center; gap: 8px; flex: none; padding-top: 4px; }
 
 .lib-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 22px; padding: 15px 0; border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
 .lib-stat { padding-left: 16px; border-left: 1px solid var(--edge-soft); }
 .lib-stat:first-child { padding-left: 0; border-left: 0; }
-.lib-stat b { display: block; font: 700 var(--fs-heading)/1 var(--font-display); letter-spacing: -.015em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lib-stat b { display: block; font: 600 var(--fs-heading)/1 var(--font-display); letter-spacing: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
 .lib-stat b.due { color: var(--amber); }
 .lib-stat span { display: block; margin-top: 5px; font: 400 var(--fs-label)/1.3 var(--font-sans); color: var(--dim); }
 
@@ -182,7 +182,7 @@ html[data-theme="day"] .tag-chip { color: var(--ink-2); }
 }
 html[data-theme="night"] .add-source { background: rgba(16, 16, 16, .96); }
 .add-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.add-head h2, .capture-modal h2 { margin: 8px 0 0; font: 700 var(--fs-heading)/1.2 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
+.add-head h2, .capture-modal h2 { margin: 8px 0 0; font: 600 var(--fs-heading)/1.2 var(--font-display); letter-spacing: 0; color: var(--ink); }
 .add-tabs { margin: 16px 0 14px; }
 .add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-bottom: 12px; }
 .add-grid .span-2 { grid-column: span 2; }
@@ -257,7 +257,7 @@ html[data-theme="night"] .capture-modal { background: rgba(15, 15, 15, .97); }
 .cap-preview { display: flex; flex-direction: column; gap: 10px; }
 .cap-verdict { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--edge); background: var(--raise); }
 .cap-conf { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 54px; height: 50px; flex: none; border-radius: 10px; background: var(--hue-soft); border: 1px solid var(--hue-line); color: var(--hue-hi); }
-.cap-conf-num { font: 700 var(--fs-heading)/1 var(--font-display); letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.cap-conf-num { font: 600 var(--fs-heading)/1 var(--font-display); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .cap-conf-label { font: 600 var(--fs-mono)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; opacity: .8; margin-top: 3px; }
 .cap-verdict-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .cap-verdict-line { font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--ink-2); }
@@ -309,7 +309,7 @@ html[data-theme="night"] .capture-modal { background: rgba(15, 15, 15, .97); }
 .cap-footnote code { font-family: var(--font-mono); font-size: var(--fs-mono); color: var(--dim); }
 .cap-committed { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; border-radius: 14px; border: 1px solid var(--green-line); background: var(--green-soft); }
 .cap-ok { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--green); background: var(--panel-solid); border: 1px solid var(--green-line); }
-.cap-committed-title { font: 700 var(--fs-heading)/1.25 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
+.cap-committed-title { font: 600 var(--fs-heading)/1.25 var(--font-display); letter-spacing: 0; color: var(--ink); }
 .cap-committed-sub { font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--dim); }
 .cap-committed-actions { display: flex; gap: 8px; margin-top: 8px; }
 
@@ -324,7 +324,7 @@ html[data-theme="night"] .capture-modal { background: rgba(15, 15, 15, .97); }
 .crumb-sep { color: var(--ghost); }
 .crumb-kind { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
 .reader-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-top: 8px; }
-.reader-title-row h1 { font: 900 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.032em; color: var(--ink); }
+.reader-title-row h1 { font: 600 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .reader-byline { margin-top: 5px; font: 400 var(--fs-meta)/1.45 var(--font-sans); color: var(--dim); }
 .reader-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .reader-progress { display: flex; align-items: center; gap: 12px; padding: 10px 0 12px; }
@@ -569,7 +569,7 @@ html[data-theme="day"] .mterm-dot { box-shadow: none; }
 .wcard { padding: 16px 18px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi); }
 .wcard-head { display: flex; align-items: center; gap: 14px; }
 .wcard-title { min-width: 0; flex: 1; }
-.wcard-lemma { font: 900 var(--fs-title)/1.05 var(--font-display); letter-spacing: -.032em; color: var(--ink); }
+.wcard-lemma { font: 600 var(--fs-title)/1.05 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .wcard-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 6px; }
 .mastery-chip { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--edge); background: var(--raise); font: 500 var(--fs-label)/1 var(--font-sans); color: var(--ink-2); white-space: nowrap; }
 .mastery-chip i { width: 5px; height: 5px; border-radius: 50%; flex: none; }
@@ -629,7 +629,7 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 .review-card { padding: 26px 26px 22px; border-radius: 20px; background: var(--panel); border: 1px solid var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi), 0 24px 60px -40px rgba(0, 0, 0, .8); }
 .review-card-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .review-meta { font: 500 var(--fs-mono)/1.4 var(--font-mono); color: var(--faint); }
-.review-lemma { margin-top: 18px; font: 900 var(--fs-display)/1.02 var(--font-display); letter-spacing: -.035em; color: var(--ink); }
+.review-lemma { margin-top: 18px; font: 600 var(--fs-display)/1.02 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .review-forms { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
 .review-answer { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--edge); display: flex; flex-direction: column; gap: 10px; animation: riseIn 260ms var(--ease) both; }
 .review-gloss { font: 400 var(--fs-body)/1.6 var(--font-serif); color: var(--ink-2); }
@@ -690,7 +690,7 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 .lex-found-eyebrow { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--fs-mono)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-hi); }
 .lex-found-eyebrow svg { width: 12px; height: 12px; }
 .lex-found-num { font: 400 var(--fs-small)/1.35 var(--font-sans); color: var(--ink-2); }
-.lex-found-num b { margin-right: 3px; font: 700 var(--fs-heading)/1 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
+.lex-found-num b { margin-right: 3px; font: 600 var(--fs-heading)/1 var(--font-display); letter-spacing: 0; color: var(--ink); }
 .lex-found-meta { font: 500 var(--fs-mono)/1.4 var(--font-mono); color: var(--faint); }
 .lex-found .chip.subtle b { font-family: var(--font-mono); }
 
@@ -772,7 +772,7 @@ html[data-theme="day"] .fam-chip em { color: var(--ink-2); }
 .lx-map-word { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .lx-map-word .pill-ghost.sm { flex: none; white-space: nowrap; }
 .lx-map-word-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.lx-map-lemma { font: 700 var(--fs-heading)/1.1 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
+.lx-map-lemma { font: 600 var(--fs-heading)/1.1 var(--font-display); letter-spacing: 0; color: var(--ink); }
 .lx-map-sub2 { font: 400 var(--fs-label)/1.4 var(--font-sans); color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* guide */

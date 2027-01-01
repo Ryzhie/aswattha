@@ -21,7 +21,7 @@
 .cm-h4 { font: 600 var(--fs-body)/1.4 var(--font-serif); letter-spacing: 0; color: var(--ink); padding-top: 6px !important; }
 .cm-h5, .cm-h6 { font: 600 var(--fs-body)/1.45 var(--font-serif); letter-spacing: 0; color: var(--ink); }
 
-.cm-strong { font-weight: 700; color: var(--ink); }
+.cm-strong { font-weight: 600; color: var(--ink); }
 .cm-em { font-style: italic; }
 .cm-strike { text-decoration: line-through; color: var(--faint); }
 .cm-md-mark { color: var(--faint); font-weight: 400; }
@@ -135,7 +135,7 @@ html[data-theme="day"] .cm-code-line { background: #f6f1e6; }
   color: var(--ink-2); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .fmt-bubble .fb-btn:hover { background: var(--raise-2); color: var(--ink); }
-.fmt-bubble .fb-btn b { font-weight: 700; font-size: var(--fs-small); }
+.fmt-bubble .fb-btn b { font-weight: 600; font-size: var(--fs-small); }
 .fmt-bubble .fb-btn i { font-style: italic; font-family: var(--font-sans); font-size: var(--fs-small); }
 .fmt-bubble .fb-sep { width: 1px; height: 18px; background: var(--edge); margin: 0 3px; }
 .fmt-bubble .fb-sw {

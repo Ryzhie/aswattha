@@ -156,7 +156,7 @@ html[data-theme="day"] .bk-clear-filters { color: var(--ink-2); }
 .bk-detail-main { min-width: 0; }
 .bk-detail-eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .bk-auto-hint { font: 400 var(--fs-label)/1.3 var(--font-sans); color: var(--faint); }
-.bk-detail-title { margin: 10px 0 0; font: 900 var(--fs-title)/1.08 var(--font-display); letter-spacing: -.032em; color: var(--ink); overflow-wrap: anywhere; }
+.bk-detail-title { margin: 10px 0 0; font: 600 var(--fs-title)/1.08 var(--font-display); letter-spacing: -.01em; color: var(--ink); overflow-wrap: anywhere; }
 .bk-detail-sub { margin-top: 6px; font: 400 var(--fs-body)/1.35 var(--font-display); letter-spacing: 0; color: var(--dim); }
 .bk-detail-authors { margin-top: 8px; font: 400 var(--fs-small)/1.4 var(--font-sans); color: var(--ink-2); }
 .bk-link { display: inline; padding: 0; border: 0; background: transparent; color: var(--accent-hi); font: inherit; text-align: left; cursor: pointer; border-bottom: 1px dotted transparent; transition: border-color var(--t-1) var(--ease), color var(--t-1) var(--ease); }

@@ -63,11 +63,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ── Type scale (plans/aswattha-ui.md §A2) ─────────────────────────────── */
-.t-display-xl { font: 800 var(--fs-display)/1.04 var(--font-display); letter-spacing: -.03em; color: var(--ink); }
-.t-display-l { font: 700 var(--fs-title)/1.08 var(--font-display); letter-spacing: -.022em; color: var(--ink); }
-.t-display-m { font: 700 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.022em; color: var(--ink); }
-.t-display-s { font: 700 var(--fs-heading)/1.1 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
-.t-title { font: 700 var(--fs-body)/1.25 var(--font-display); letter-spacing: 0; color: var(--ink); }
+.t-display-xl { font: 600 var(--fs-display)/1.04 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
+.t-display-l { font: 600 var(--fs-title)/1.08 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
+.t-display-m { font: 600 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
+.t-display-s { font: 600 var(--fs-heading)/1.1 var(--font-display); letter-spacing: 0; color: var(--ink); }
+.t-title { font: 600 var(--fs-body)/1.25 var(--font-display); letter-spacing: 0; color: var(--ink); }
 .t-body-lg { font: 400 var(--fs-heading)/1.55 var(--font-serif); letter-spacing: 0; color: var(--ink); }
 .t-body { font: 400 var(--fs-body)/1.6 var(--font-serif); letter-spacing: 0; color: var(--ink-2); }
 .t-body-sm { font: 400 var(--fs-small)/1.55 var(--font-serif); color: var(--ink-2); }

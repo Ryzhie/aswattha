@@ -118,7 +118,7 @@ html[data-theme="day"] .mread-toggle button.on, html[data-theme="day"] .hp-toggl
 .hist-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .hist-back { background: none; margin-bottom: 2px; }
 .hist-micro { color: var(--accent-hi); margin-top: 10px; }
-.hist-head h1 { margin: 8px 0 4px; font: 900 var(--fs-title)/1.1 var(--font-display); letter-spacing: -.032em; color: var(--ink); }
+.hist-head h1 { margin: 8px 0 4px; font: 600 var(--fs-title)/1.1 var(--font-display); letter-spacing: -.01em; color: var(--ink); }
 .hist-sub { font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
 .hist-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .hist-error {
