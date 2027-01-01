@@ -213,7 +213,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
           <div className="cv-eyebrow">Branch</div>
           <h2>This branch has dissolved.</h2>
           <p>Its notes are still in the vault — dissolve never touches a note.</p>
-          <button className="pill-ink" onClick={() => app.openSurface("explore")}>
+          <button className="ui-btn ui-btn-primary" onClick={() => app.openSurface("explore")}>
             Back to the Canopy
           </button>
         </div>
@@ -459,7 +459,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
                 autoFocus
                 compact
               />
-              <button className="pill-ghost" onClick={() => setPicking(false)}>
+              <button className="ui-btn ui-btn-secondary" onClick={() => setPicking(false)}>
                 Done
               </button>
             </div>
@@ -490,7 +490,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
                 </option>
               ))}
             </select>
-            <button className="pill-ghost" disabled={!mergeWith} onClick={() => void merge()}>
+            <button className="ui-btn ui-btn-secondary" disabled={!mergeWith} onClick={() => void merge()}>
               Merge
             </button>
           </div>

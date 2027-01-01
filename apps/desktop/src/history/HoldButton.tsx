@@ -40,7 +40,7 @@ export function HoldButton({
   return (
     <button
       type="button"
-      className={`hold-btn ${holding ? "holding" : ""} ${className ?? ""}`}
+      className={`ui-btn ui-btn-primary hold-btn ${holding ? "holding" : ""} ${className ?? ""}`}
       onPointerDown={start}
       onPointerUp={cancel}
       onPointerLeave={cancel}

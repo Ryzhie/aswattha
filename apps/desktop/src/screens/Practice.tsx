@@ -396,10 +396,10 @@ function ReturnsTab({
           </p>
         </div>
         <div className="zt-panel-actions">
-          <button className="pill-ghost" onClick={() => setShowHighlightForm((v) => !v)}>
+          <button className="ui-btn ui-btn-secondary" onClick={() => setShowHighlightForm((v) => !v)}>
             + Highlight
           </button>
-          <button className="pill-ink" onClick={() => setShowClaimForm((v) => !v)}>
+          <button className="ui-btn ui-btn-primary" onClick={() => setShowClaimForm((v) => !v)}>
             + Claim / wager
           </button>
         </div>
@@ -463,10 +463,10 @@ function ReturnsTab({
             </div>
           )}
           <div className="zt-inline-actions">
-            <button className="pill-ghost" onClick={() => setShowClaimForm(false)}>
+            <button className="ui-btn ui-btn-secondary" onClick={() => setShowClaimForm(false)}>
               Cancel
             </button>
-            <button className="pill-ink" onClick={() => void saveClaim()}>
+            <button className="ui-btn ui-btn-primary" onClick={() => void saveClaim()}>
               Save claim
             </button>
           </div>
@@ -523,10 +523,10 @@ function ReturnsTab({
             />
           </div>
           <div className="zt-inline-actions">
-            <button className="pill-ghost" onClick={() => setShowHighlightForm(false)}>
+            <button className="ui-btn ui-btn-secondary" onClick={() => setShowHighlightForm(false)}>
               Cancel
             </button>
-            <button className="pill-ink" onClick={() => void saveHighlight()}>
+            <button className="ui-btn ui-btn-primary" onClick={() => void saveHighlight()}>
               Mark passage
             </button>
           </div>
@@ -566,7 +566,7 @@ function ReturnsTab({
                       Not now
                     </button>
                     {!isOpen && (
-                      <button className="pill-ink" onClick={() => start(item)}>
+                      <button className="ui-btn ui-btn-primary" onClick={() => start(item)}>
                         {item.due ? "Answer" : "Again"}
                       </button>
                     )}
@@ -600,10 +600,10 @@ function ReturnsTab({
                           onChange={(e) => setAnswer(e.target.value)}
                         />
                         <div className="zt-inline-actions">
-                          <button className="pill-ghost" onClick={() => setOpenKey(null)}>
+                          <button className="ui-btn ui-btn-secondary" onClick={() => setOpenKey(null)}>
                             Close
                           </button>
-                          <button className="pill-ink" disabled={!answer.trim()} onClick={() => setRevealed(true)}>
+                          <button className="ui-btn ui-btn-primary" disabled={!answer.trim()} onClick={() => setRevealed(true)}>
                             Reveal
                           </button>
                         </div>
@@ -837,7 +837,7 @@ function RecallTab({
           </div>
           <div className="zt-inline-actions">
             <button
-              className="pill-ghost"
+              className="ui-btn ui-btn-secondary"
               onClick={async () => {
                 setSuggestionSkipped(true);
                 await recordJudgement("blind_recall", `Blind recall “${suggested.title}”`, "not_now", suggested.id);
@@ -846,7 +846,7 @@ function RecallTab({
               Not now
             </button>
             <button
-              className="pill-ink"
+              className="ui-btn ui-btn-primary"
               onClick={() => {
                 setNoteId(suggested.id);
                 setHidden(true);
@@ -876,7 +876,7 @@ function RecallTab({
               ))}
             </select>
           </div>
-          <button className="pill-ink" disabled={!note} onClick={() => void begin()}>
+          <button className="ui-btn ui-btn-primary" disabled={!note} onClick={() => void begin()}>
             Hide it &amp; start recall
           </button>
         </div>
@@ -910,10 +910,10 @@ function RecallTab({
                 onChange={(e) => setAnswer(e.target.value)}
               />
               <div className="zt-inline-actions">
-                <button className="pill-ghost" onClick={() => setHidden(false)}>
+                <button className="ui-btn ui-btn-secondary" onClick={() => setHidden(false)}>
                   Put it back
                 </button>
-                <button className="pill-ink" disabled={!answer.trim()} onClick={() => setRevealed(true)}>
+                <button className="ui-btn ui-btn-primary" disabled={!answer.trim()} onClick={() => setRevealed(true)}>
                   Reveal &amp; compare
                 </button>
               </div>
@@ -1010,7 +1010,7 @@ function RecallTab({
                             value={arrowNote}
                             onChange={(e) => setArrowNote(e.target.value)}
                           />
-                          <button className="pill-ink" onClick={() => void recordArrow()}>
+                          <button className="ui-btn ui-btn-primary" onClick={() => void recordArrow()}>
                             Record arrow
                           </button>
                         </>
@@ -1018,10 +1018,10 @@ function RecallTab({
                     </div>
                   )}
                   <div className="zt-inline-actions">
-                    <button className="pill-ghost" onClick={reset}>
+                    <button className="ui-btn ui-btn-secondary" onClick={reset}>
                       Recall another
                     </button>
-                    <button className="pill-ink" onClick={reset}>
+                    <button className="ui-btn ui-btn-primary" onClick={reset}>
                       Done
                     </button>
                   </div>
@@ -1165,7 +1165,7 @@ function CollisionsTab({
           </p>
         </div>
         <div className="zt-panel-actions">
-          <button className="pill-ghost" onClick={nextPair}>
+          <button className="ui-btn ui-btn-secondary" onClick={nextPair}>
             Another pair
           </button>
         </div>
@@ -1208,10 +1208,10 @@ function CollisionsTab({
           <>
             <div className="zt-ok">{recorded}</div>
             <div className="zt-inline-actions">
-              <button className="pill-ghost" onClick={nextPair}>
+              <button className="ui-btn ui-btn-secondary" onClick={nextPair}>
                 Another pair
               </button>
-              <button className="pill-ink" onClick={nextPair}>
+              <button className="ui-btn ui-btn-primary" onClick={nextPair}>
                 Done with this pair
               </button>
             </div>
@@ -1233,10 +1233,10 @@ function CollisionsTab({
                 Dismiss this pair forever
               </button>
               <span className="zt-spacer" />
-              <button className="pill-ghost" onClick={() => void nothingYet()}>
+              <button className="ui-btn ui-btn-secondary" onClick={() => void nothingYet()}>
                 Nothing yet
               </button>
-              <button className="pill-ink" disabled={busy || !answer.trim()} onClick={() => void recordBridge()}>
+              <button className="ui-btn ui-btn-primary" disabled={busy || !answer.trim()} onClick={() => void recordBridge()}>
                 Record bridge &amp; link
               </button>
             </div>
@@ -1342,7 +1342,7 @@ function ArrowsTab({
         </div>
         <div className="zt-inline-actions">
           <span className="zt-spacer" />
-          <button className="pill-ink" disabled={!arrow || busy} onClick={() => void record()}>
+          <button className="ui-btn ui-btn-primary" disabled={!arrow || busy} onClick={() => void record()}>
             Record mistake
           </button>
         </div>

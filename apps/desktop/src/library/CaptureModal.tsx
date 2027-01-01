@@ -297,7 +297,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
               <span className="tpl-size">
                 {paper.toUpperCase()} · {PAPER[paper].w} × {PAPER[paper].h} mm
               </span>
-              <button className="pill-ghost sm" onClick={downloadTemplate} disabled={!svg}>
+              <button className="ui-btn ui-btn-secondary" onClick={downloadTemplate} disabled={!svg}>
                 <Icon name="download" size={12} />
                 Template SVG
               </button>
@@ -342,11 +342,11 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                   {committed.target_kind === "note" ? " — existing block ids preserved" : committed.target_kind === "think" ? " — sigils kept as Markdown" : " — new quick note"}
                 </div>
                 <div className="cap-committed-actions">
-                  <button className="pill-ink" onClick={finishOpen}>
+                  <button className="ui-btn ui-btn-primary" onClick={finishOpen}>
                     {committed.target_kind === "think" ? "Open Think" : "Open note"}
                     <Icon name="arrowRight" size={12} />
                   </button>
-                  <button className="pill-ghost" onClick={onClose}>
+                  <button className="ui-btn ui-btn-secondary" onClick={onClose}>
                     Done
                   </button>
                 </div>
@@ -374,7 +374,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                       onChange={(e) => setPasteText(e.target.value)}
                       rows={7}
                     />
-                    <button className="pill-ink" disabled={busy || !pasteText.trim()} onClick={() => void runOcr({ text: pasteText })}>
+                    <button className="ui-btn ui-btn-primary" disabled={busy || !pasteText.trim()} onClick={() => void runOcr({ text: pasteText })}>
                       {busy ? "Parsing…" : "Parse into blocks"}
                       <Icon name="arrowRight" size={12} />
                     </button>
@@ -405,7 +405,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                         e.target.value = "";
                       }}
                     />
-                    <button className="pill-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+                    <button className="ui-btn ui-btn-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
                       <Icon name="upload" size={12} />
                       {busy ? "Reading…" : "Choose a file"}
                     </button>
@@ -419,7 +419,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                       a definition, and a low-confidence line the demo marks as a facsimile so you can see the correction flow.
                     </div>
                     <button
-                      className="pill-ink"
+                      className="ui-btn ui-btn-primary"
                       disabled={busy}
                       onClick={() =>
                         void runOcr(
@@ -632,10 +632,10 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                 {error && <div className="cap-error">{error}</div>}
 
                 <div className="cap-actions">
-                  <button className="pill-ghost" onClick={() => void discard()} disabled={busy}>
+                  <button className="ui-btn ui-btn-secondary" onClick={() => void discard()} disabled={busy}>
                     Discard
                   </button>
-                  <button className="pill-ink" onClick={() => void commit()} disabled={busy || blocks.length === 0}>
+                  <button className="ui-btn ui-btn-primary" onClick={() => void commit()} disabled={busy || blocks.length === 0}>
                     {busy ? "Committing…" : `Commit ${blocks.length} blocks`}
                     <Icon name="check" size={12} />
                   </button>

@@ -347,7 +347,7 @@ export function RelationsEditor({
           </div>
           <div className="zt-inline-actions">
             <button
-              className="pill-ghost zt-mini"
+              className="ui-btn ui-btn-secondary zt-mini"
               onClick={() => {
                 setAdding(false);
                 setTarget("");
@@ -357,7 +357,7 @@ export function RelationsEditor({
             >
               Cancel
             </button>
-            <button className="pill-ink zt-mini" data-testid="rel-add-btn" disabled={busy || !target.trim()} onClick={() => void addRelation()}>
+            <button className="ui-btn ui-btn-primary zt-mini" data-testid="rel-add-btn" disabled={busy || !target.trim()} onClick={() => void addRelation()}>
               Add relation
             </button>
           </div>

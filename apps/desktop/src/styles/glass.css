@@ -207,7 +207,7 @@ html[data-theme][data-glass="off"] * {
 .ts-cite { display: block; margin-top: 8px; font: 500 var(--fs-mono)/1.4 var(--font-mono); font-style: normal; color: var(--dim); }
 html[data-theme] .ts-embed-card { border-left: 2px solid var(--accent-line); }
 html[data-theme] .ts-embed-card.nested { border-left-color: var(--edge-strong); }
-html[data-theme] .pill-ghost.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-hi); }
+html[data-theme] .ui-btn.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
 
 /* Basteleur reading face (Settings → Appearance → Basteleur reading face) */
 html[data-serif="1"] .ts-content,

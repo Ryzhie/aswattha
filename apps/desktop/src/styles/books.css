@@ -64,13 +64,6 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .bk-rail-add { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; margin-top: 2px; border-radius: 8px; font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease); align-self: flex-start; }
 .bk-rail-add:hover { background: var(--raise); color: var(--ink); }
 .bk-tag-cloud { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; }
-.bk-tag { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-sm); border: 1px solid var(--edge); background: transparent; font: 500 var(--fs-small)/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
-.bk-tag em { font: 500 var(--fs-mono)/1 var(--font-mono); font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
-.bk-tag:hover { color: var(--ink); border-color: var(--edge-strong); background: var(--raise); }
-.bk-tag.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
-.bk-tag.on em { color: var(--ink-2); }
-html[data-theme="day"] .bk-tag, html[data-theme="day"] .bk-tag em { color: var(--ink-2); }
-html[data-theme="day"] .bk-tag.on { color: var(--ink); }
 .bk-rail-note { padding: 12px 8px 0; border-top: 1px solid var(--edge-soft); font: 400 var(--fs-label)/1.55 var(--font-sans); color: var(--dim); }
 .bk-rail-note code { font-size: .94em; color: var(--dim); }
 
@@ -134,7 +127,6 @@ html[data-theme="day"] .bk-clear-filters { color: var(--ink-2); }
 .bk-back { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 8px; border-radius: 9px; font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease); }
 .bk-back:hover { background: var(--raise); color: var(--ink); }
 .bk-detail-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pill-ghost.danger:hover, .pill-ink.danger:hover { background: var(--rose-soft); border-color: var(--rose-line); color: var(--rose); }
 .bk-confirm { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; border-radius: var(--r-md); background: var(--rose-soft); border: 1px solid var(--rose-line); color: var(--rose); font: 500 var(--fs-label)/1.3 var(--font-sans); }
 .bk-detail-grid { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 36px; align-items: start; }
 .bk-detail-left { position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }

@@ -113,7 +113,6 @@
   border: 1px solid var(--accent-line); background: var(--raise); color: var(--ink);
   font: 500 var(--fs-meta)/1 var(--font-sans); outline: none;
 }
-.tag-menu-rename .pill-ink { height: 28px; padding: 0 12px; font-size: var(--fs-label); }
 
 /* ── Sidebar Tags panel ──────────────────────────────────────────────────── */
 .tags-panel { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 8px; }

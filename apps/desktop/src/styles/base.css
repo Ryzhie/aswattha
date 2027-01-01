@@ -45,7 +45,7 @@ input, textarea, select,
   user-select: text;
 }
 button, [role="tab"], [role="button"], [role="option"], [role="menuitem"],
-.pill-ink, .pill-ghost, .icon-btn, .chip, .state-chip, .tag, .stream-chip,
+.icon-btn, .chip, .state-chip, .tag, .stream-chip,
 .ui-btn, .ui-icon-btn, .ui-chip, .ui-tag, .ui-state-chip,
 kbd, label, .titlebar, .sidebar, .statusbar, .palette, .toasts, .toast,
 .zt-eyebrow, .t-eyebrow, .snav, .snav *, .tabs, .tab, .crumb, .props {
@@ -108,28 +108,6 @@ kbd, .kbd {
 html[data-theme="day"] kbd, html[data-theme="day"] .kbd { background: var(--panel-solid); }
 
 /* ── Shared legacy buttons (other screens consume these until Pass 2) ────── */
-.pill-ink {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: var(--h-sm); padding: 0 12px; border-radius: var(--r-md);
-  background: var(--ink); color: var(--on-ink);
-  font: 600 var(--fs-small)/1 var(--font-sans); letter-spacing: 0; white-space: nowrap;
-  transition: opacity var(--t-fast) var(--ease), background var(--t-fast) var(--ease), transform 120ms var(--ease);
-}
-.pill-ink:hover { opacity: .9; }
-.pill-ink:active { transform: scale(.97); }
-.pill-ink:disabled { opacity: .45; cursor: default; transform: none; }
-
-.pill-ghost {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: var(--h-sm); padding: 0 12px; border-radius: var(--r-md);
-  border: 1px solid var(--edge); background: var(--raise);
-  font: 500 var(--fs-small)/1 var(--font-sans); color: var(--ink-2);
-  transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform 120ms var(--ease);
-}
-.pill-ghost:hover { border-color: var(--edge-strong); background: var(--raise-2); color: var(--ink); }
-.pill-ghost:active { transform: scale(.97); }
-.pill-ghost:disabled { opacity: .45; cursor: default; }
-
 .icon-btn {
   width: 28px; height: 28px; border-radius: var(--sq-md); display: grid; place-items: center; color: var(--dim);
   transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);

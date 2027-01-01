@@ -143,11 +143,11 @@ function NoteRail({
               </div>
             </div>
             <div className="rail-section zt-rail-actions">
-              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", meta.id)}>
+              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("cultivate", meta.id)}>
                 <Icon name="sprout" size={12} />
                 Develop this stream
               </button>
-              <button className="pill-ghost" onClick={() => app.openSurface("reader", meta.id)}>
+              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("reader", meta.id)}>
                 <Icon name="frame" size={12} />
                 Read from here
               </button>
@@ -196,7 +196,7 @@ function NoteRail({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
               <h4 style={{ margin: 0 }}>Versions</h4>
               <button
-                className="pill-ink"
+                className="ui-btn ui-btn-primary"
                 style={{ height: 26, padding: "0 11px", fontSize: "var(--fs-label)" }}
                 disabled={saving}
                 onClick={async () => {
@@ -802,7 +802,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
             <span className="prop-right">
               <button
-                className="pill-ghost"
+                className="ui-btn ui-btn-secondary"
                 data-testid="note-edgeless"
                 onClick={() => void openNoteOnBoard(app, noteId)}
                 title="Open this stream on an edgeless board"
@@ -811,7 +811,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 Edgeless
               </button>
               <button
-                className={`pill-ghost ${app.rail.open && app.rail.tab === "graph" ? "on" : ""}`}
+                className={`ui-btn ui-btn-secondary ${app.rail.open && app.rail.tab === "graph" ? "on" : ""}`}
                 data-testid="note-graph-btn"
                 aria-pressed={app.rail.open && app.rail.tab === "graph"}
                 onClick={() => app.toggleRail("graph")}
@@ -820,16 +820,16 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 <Icon name="explore" size={16} />
                 Graph
               </button>
-              <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over streams from here">
+              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("reader", noteId)} title="Read over streams from here">
                 <Icon name="frame" size={16} />
                 Read
               </button>
-              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", noteId)} title="Develop this stream">
+              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("cultivate", noteId)} title="Develop this stream">
                 <Icon name="sprout" size={16} />
                 Develop
               </button>
               <button
-                className="pill-ghost"
+                className="ui-btn ui-btn-secondary"
                 data-testid="note-canopy-btn"
                 onClick={() => app.showInCanopy(noteId)}
                 title="Show in Canopy — focus this stream's neighbourhood"
@@ -838,7 +838,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 Canopy
               </button>
               <button
-                className={`pill-ghost ${voiceOpen ? "on" : ""}`}
+                className={`ui-btn ui-btn-secondary ${voiceOpen ? "on" : ""}`}
                 data-testid="note-voice-btn"
                 aria-pressed={voiceOpen}
                 onClick={() => setVoiceOpen((v) => !v)}
@@ -848,7 +848,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 How it reads
               </button>
               <button
-                className={`pill-ghost ${focusMode ? "on" : ""}`}
+                className={`ui-btn ui-btn-secondary ${focusMode ? "on" : ""}`}
                 data-testid="note-focus-btn"
                 aria-pressed={focusMode}
                 onClick={toggleFocusMode}
@@ -857,12 +857,12 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 <Icon name="spark" size={16} />
                 Focus
               </button>
-              <button className="pill-ghost" data-testid="open-history" onClick={() => app.openHistory(noteId)} title="History (Ctrl+H)">
+              <button className="ui-btn ui-btn-secondary" data-testid="open-history" onClick={() => app.openHistory(noteId)} title="History (Ctrl+H)">
                 <Icon name="history" size={16} />
                 History
               </button>
               <button
-                className="pill-ink"
+                className="ui-btn ui-btn-primary"
                 data-testid="note-publish-btn"
                 onClick={() => w12.openPublish(noteId)}
               >
@@ -871,7 +871,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               </button>
               <button
                 type="button"
-                className={`pill-ghost note-rail-toggle ${app.rail.open ? "on" : ""}`}
+                className={`ui-btn ui-btn-secondary note-rail-toggle ${app.rail.open ? "on" : ""}`}
                 aria-pressed={app.rail.open}
                 aria-label="Side panel"
                 title="Toggle side panel (Ctrl+.)"

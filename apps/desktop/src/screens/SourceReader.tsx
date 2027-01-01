@@ -324,7 +324,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
     return (
       <div className="reader-loading">
         <div>{detail.error ?? "Source not found."}</div>
-        <button className="pill-ghost" onClick={() => app.openSurface("library")}>
+        <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("library")}>
           Back to Library
         </button>
       </div>
@@ -817,7 +817,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                     {t.kind} · ×{t.source_count}
                                   </em>
                                 </div>
-                                <button className="pill-ghost sm" onClick={() => useTerm(t)}>
+                                <button className="ui-btn ui-btn-secondary" onClick={() => useTerm(t)}>
                                   Use it
                                   <Icon name="arrowRight" size={12} />
                                 </button>
@@ -881,10 +881,10 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                               <div className="ann-edit">
                                 <textarea autoFocus rows={3} value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Your comment…" />
                                 <div className="ann-edit-actions">
-                                  <button className="pill-ghost sm" onClick={() => { setEditingAnn(null); setEditNote(""); }}>
+                                  <button className="ui-btn ui-btn-secondary" onClick={() => { setEditingAnn(null); setEditNote(""); }}>
                                     Cancel
                                   </button>
-                                  <button className="pill-ink sm" onClick={() => void saveEditedNote(ann.id)}>
+                                  <button className="ui-btn ui-btn-primary" onClick={() => void saveEditedNote(ann.id)}>
                                     Save
                                   </button>
                                 </div>

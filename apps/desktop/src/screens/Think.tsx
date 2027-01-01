@@ -182,7 +182,7 @@ export function Think() {
               testId="think-about-picker"
               className="zt-think-picker"
             />
-            <button className="pill-ink" onClick={() => void keep()}>
+            <button className="ui-btn ui-btn-primary" onClick={() => void keep()}>
               Keep it
             </button>
             <span className="keys">
@@ -197,7 +197,7 @@ export function Think() {
         <div className="think-trash" role="status">
           <span>Thrown away “{lastDeleted.text.slice(0, 64)}{lastDeleted.text.length > 64 ? "…" : ""}”</span>
           <button
-            className="pill-ghost"
+            className="ui-btn ui-btn-secondary"
             onClick={async () => {
               await app.restoreThought(lastDeleted);
               setLastDeleted(null);
@@ -339,10 +339,10 @@ export function Think() {
                         </>
                       )}
                       <div className="zt-inline-actions">
-                        <button className="pill-ghost" onClick={() => setExpanded(null)}>
+                        <button className="ui-btn ui-btn-secondary" onClick={() => setExpanded(null)}>
                           Cancel
                         </button>
-                        <button className="pill-ink" onClick={() => void submitExpand(t)}>
+                        <button className="ui-btn ui-btn-primary" onClick={() => void submitExpand(t)}>
                           {expanded.mode === "challenge" ? "Keep challenge" : expanded.mode === "fork" ? "Keep fork" : "Connect"}
                         </button>
                       </div>
@@ -559,10 +559,10 @@ function CrystallizeSheet({
         )}
 
         <div className="zt-modal-foot">
-          <button className="pill-ghost" onClick={onClose}>
+          <button className="ui-btn ui-btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button className="pill-ink" disabled={!preview || busy} onClick={() => void confirm()}>
+          <button className="ui-btn ui-btn-primary" disabled={!preview || busy} onClick={() => void confirm()}>
             {busy ? "Writing…" : "Crystallize into a stream"}
           </button>
         </div>

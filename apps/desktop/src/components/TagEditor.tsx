@@ -514,7 +514,7 @@ export function NoteTags({
                     }
                   }}
                 />
-                <button type="submit" className="pill-ink" data-testid="tag-rename-submit" disabled={busy}>
+                <button type="submit" className="ui-btn ui-btn-primary" data-testid="tag-rename-submit" disabled={busy}>
                   Rename
                 </button>
               </form>

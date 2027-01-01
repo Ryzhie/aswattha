@@ -30,7 +30,7 @@ html[data-zoom="125"] .about-name { transform: translateY(.183em); }
 /* Text at line-height:1 sits 0.5–0.75px high in a flex-centred row because
    Chromium rounds the negative half-leading; line-height:normal makes the
    line box equal the font box, so the glyph box centres exactly on the icon. */
-.note-row, .folder-row, .ol-row, .state-chip, .pill-ink, .pill-ghost,
+.note-row, .folder-row, .ol-row, .state-chip, .ui-btn,
 .chip, .tag, .region, .shelf-row, .shelf-add, .zt-eyebrow, .think-eyebrow,
 .zt-step-dot, .zt-filter, .crumb-back, .crumb-kind, .ts-add-root, .lens-save,
 .take-branch, .board-card .bc-top, .toast, .sr-title, .zt-marked-item,

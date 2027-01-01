@@ -194,7 +194,7 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
           </span>
           <h1>{note.title}</h1>
         </div>
-        <button className="pill-ghost" onClick={() => app.setNoteMode(note.id, "stream")}>
+        <button className="ui-btn ui-btn-secondary" onClick={() => app.setNoteMode(note.id, "stream")}>
           Open stream →
         </button>
       </div>
@@ -552,7 +552,7 @@ function ChallengeMove({
         />
         <div className="zt-inline-actions">
           <span className="zt-spacer" />
-          <button className="pill-ink" disabled={!mine.trim()} onClick={() => setRevealed(true)}>
+          <button className="ui-btn ui-btn-primary" disabled={!mine.trim()} onClick={() => setRevealed(true)}>
             I've written mine — show me the vault's
           </button>
         </div>
@@ -659,7 +659,7 @@ function ChallengeMove({
       )}
       <div className="zt-inline-actions">
         <button
-          className="pill-ghost"
+          className="ui-btn ui-btn-secondary"
           onClick={async () => {
             await onKeepThought(mine.trim());
             setRevealed(false);
@@ -752,7 +752,7 @@ function ConnectMove({
               </div>
               <div className="zt-connect-actions">
                 <button
-                  className="pill-ink zt-mini"
+                  className="ui-btn ui-btn-primary zt-mini"
                   data-testid={`connect-accept-${p.note.id}`}
                   disabled={busy === p.note.id}
                   onClick={async () => {
@@ -765,7 +765,7 @@ function ConnectMove({
                   Accept
                 </button>
                 <button
-                  className="pill-ghost zt-mini"
+                  className="ui-btn ui-btn-secondary zt-mini"
                   onClick={async () => {
                     await onNotNow(p.note.title);
                     setHidden((h) => new Set(h).add(p.note.id));
@@ -774,7 +774,7 @@ function ConnectMove({
                   Not now
                 </button>
                 <button
-                  className="pill-ghost zt-mini"
+                  className="ui-btn ui-btn-secondary zt-mini"
                   onClick={async () => {
                     await onReject(p.note.title);
                     setHidden((h) => new Set(h).add(p.note.id));
@@ -837,7 +837,7 @@ function QuestionMove({
       <div className="zt-inline-actions">
         <span className="zt-spacer" />
         <button
-          className="pill-ink"
+          className="ui-btn ui-btn-primary"
           disabled={!text.trim() || busy}
           onClick={async () => {
             setBusy(true);
@@ -918,7 +918,7 @@ function SourceMove({
       <div className="zt-inline-actions">
         <span className="zt-spacer" />
         <button
-          className="pill-ink"
+          className="ui-btn ui-btn-primary"
           data-testid="source-accept"
           disabled={!source.trim() || busy}
           onClick={async () => {

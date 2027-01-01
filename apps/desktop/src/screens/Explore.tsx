@@ -12,7 +12,7 @@ import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
 import { displayMeta, isInferred, relationSentence } from "../zettel/relationModel";
 import { conceptCss } from "../lib/concepts";
-import { Button, IconButton, Seg } from "../ui";
+import { Button, Chip, IconButton, Seg } from "../ui";
 import { Dither, StatLine } from "../components/Undertone";
 
 interface Answer {
@@ -1130,7 +1130,7 @@ export function Explore({ active }: { active: boolean }) {
         <div className="explore-empty">
           <div className="explore-empty-card">
             <p>Nothing to map yet. Write two streams and link them.</p>
-            <button className="pill-ink" onClick={() => void app.newNote()}>
+            <button className="ui-btn ui-btn-primary" onClick={() => void app.newNote()}>
              New stream
             </button>
           </div>
@@ -1284,15 +1284,15 @@ export function Explore({ active }: { active: boolean }) {
           )}
 
           <div className="chips">
-            <button className={`chip ${mode === "ask" && askKind === "bridge" ? "on" : ""}`} onClick={() => runAskKind("bridge")}>
-              What joins my regions? <b>{fmt(stats.bridge)}</b>
-            </button>
-            <button className={`chip ${mode === "ask" && askKind === "orphans" ? "on" : ""}`} onClick={() => runAskKind("orphans")}>
-              Streams nothing links to <b>{fmt(stats.orphans)}</b>
-            </button>
-            <button className={`chip ${mode === "ask" && askKind === "alone" ? "on" : ""}`} onClick={() => runAskKind("alone")}>
-              Streams on their own <b>{fmt(stats.alone)}</b>
-            </button>
+            <Chip active={mode === "ask" && askKind === "bridge"} count={fmt(stats.bridge)} onClick={() => runAskKind("bridge")}>
+              What joins my regions?
+            </Chip>
+            <Chip active={mode === "ask" && askKind === "orphans"} count={fmt(stats.orphans)} onClick={() => runAskKind("orphans")}>
+              Streams nothing links to
+            </Chip>
+            <Chip active={mode === "ask" && askKind === "alone"} count={fmt(stats.alone)} onClick={() => runAskKind("alone")}>
+              Streams on their own
+            </Chip>
           </div>
 
           <div className="regions">
@@ -1375,9 +1375,9 @@ export function Explore({ active }: { active: boolean }) {
                 );
               })}
               <div className="ex-branch-tools">
-                <button data-testid="concept-new" onClick={() => setPromoting((v) => !v)}>
+                <Button variant="secondary" size="sm" data-testid="concept-new" onClick={() => setPromoting((v) => !v)}>
                   {promoting ? "Close" : "New branch from notes"}
-                </button>
+                </Button>
               </div>
               {promoting && (
                 <div className="ex-promoter" data-testid="concept-promoter">
@@ -1567,7 +1567,7 @@ export function Explore({ active }: { active: boolean }) {
               )}
               <div className="hc-foot">
                 <button
-                  className="pill-ink"
+                  className="ui-btn ui-btn-primary"
                   data-testid="hover-open"
                   onClick={() => {
                     const n = hoverNode;
@@ -1578,7 +1578,7 @@ export function Explore({ active }: { active: boolean }) {
                   {hoverNode.id.startsWith("concept:") ? "Open branch ↵" : "Open ↵"}
                 </button>
                 <button
-                  className="pill-ghost"
+                  className="ui-btn ui-btn-secondary"
                   data-testid="hover-focus"
                   onClick={() => {
                     const n = hoverNode;
@@ -1597,9 +1597,13 @@ export function Explore({ active }: { active: boolean }) {
           )}
 
           <div className="scrub">
-            <button className="play" title="Play time (Space)" aria-label={playing ? "Pause time" : "Play time"} onClick={() => setPlaying((p) => !p)}>
-              <Icon name={playing ? "pause" : "play"} size={12} />
-            </button>
+            <IconButton
+              icon={playing ? "pause" : "play"}
+              label={playing ? "Pause time" : "Play time"}
+              size="sm"
+              tooltip="Play time (Space)"
+              onClick={() => setPlaying((p) => !p)}
+            />
             <div
               className="track"
               ref={trackRef}

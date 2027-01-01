@@ -17,7 +17,7 @@
 /* ── Button ──────────────────────────────────────────────────────────────── */
 .ui-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
-  height: var(--h-sm); padding: 0 var(--s-4); border-radius: var(--r-md);
+  height: var(--h-sm); padding: 0 var(--s-3); border-radius: var(--r-md);
   font: 600 var(--fs-small)/1 var(--font-sans); white-space: nowrap;
   border: 1px solid transparent;
   transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease), opacity var(--t-1) var(--ease), transform 90ms var(--ease);
@@ -27,6 +27,7 @@
 .ui-btn:disabled { opacity: .45; cursor: default; transform: none; }
 .ui-btn-sm { height: var(--h-sm); padding: 0 var(--s-3); font-size: var(--fs-small); }
 .ui-btn-lg { height: var(--h-lg); padding: 0 var(--s-5); font-size: var(--fs-body); }
+.ui-btn-ghost { border-color: transparent; }
 .ui-btn-primary { background: var(--ink); color: var(--on-ink); }
 .ui-btn-primary:hover { opacity: .9; }
 .ui-btn-secondary { background: var(--raise); border-color: var(--edge); color: var(--ink-2); font-weight: 500; }
@@ -56,7 +57,7 @@
 }
 .ui-seg-item {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); height: var(--h-sm);
-  padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent;
+  min-width: 28px; padding: 0 2px; border: 0; border-radius: var(--r-sm); background: transparent;
   font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim); white-space: nowrap;
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
 }
@@ -83,6 +84,22 @@
 .ui-chip.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
 .ui-chip.on b { color: var(--accent-hi); }
 .ui-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+
+/* The chip shell's two slots: a glyph and its hue. The surface stays neutral. */
+.ui-chip-glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 12px; font-size: 12px; line-height: 1; color: var(--hue, var(--dim)); }
+.ui-chip-label { min-width: 0; }
+.ui-chip[data-hue="accent"] { --hue: var(--accent-hi); }
+.ui-chip[data-hue="rose"] { --hue: var(--rose); }
+.ui-chip[data-hue="violet"] { --hue: var(--violet); }
+.ui-chip[data-hue="sky"] { --hue: var(--sky); }
+.ui-chip[data-hue="green"] { --hue: var(--green); }
+.ui-chip[data-hue="amber"] { --hue: var(--amber); }
+.ui-chip[data-hue="teal"] { --hue: var(--teal); }
+.ui-chip[data-hue="dim"] { --hue: var(--dim); }
+.ui-chip.inferred { border-style: dashed; }
+.ui-chip-static { cursor: default; }
+.ui-chip-static:hover { border-color: var(--edge); color: var(--ink-2); }
+.ui-chip-static:active { transform: none; }
 
 .ui-tag {
   display: inline-flex; align-items: center; gap: var(--s-1); height: 28px;

@@ -26,6 +26,7 @@ import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import type { BlockLinkKind, BlockLinkView, HistoryView, Moment, QuoteMatch, SourceRef } from "../lib/types";
 import { useApp } from "../state/store";
+import { Chip, type ChipHue } from "../ui";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
 import { formOf, linkDef, parseDefinition, parseEvidence } from "./blockForms";
 import { BlockEditor } from "./BlockEditor";
@@ -2044,9 +2045,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     // a body whose shape says what the block is doing. No sigil prefixes.
     const marker =
       kind !== "plain" ? (
-        <button
-          type="button"
-          className={`ts-marker ts-marker-${kind}`}
+        <Chip
+          className="ts-marker"
+          hue={formOf(kind).hue}
+          glyph={kind === "step" ? (block.step ?? 1) : formOf(kind).glyph}
           data-action="kind"
           data-kind={kind}
           title={`${formOf(kind).label} — ${formOf(kind).hint} · click to change the form`}
@@ -2056,9 +2058,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             e.stopPropagation();
             void openSigilMenuForBlock(block, e);
           }}
-        >
-          {kind === "step" ? (block.step ?? 1) : formOf(kind).glyph}
-        </button>
+        />
       ) : null;
 
     if (kind === "definition") {
@@ -2115,10 +2115,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               const title = sourceTitles[r.source_id] ?? "";
               const loc = citeLabel(r);
               return (
-                <button
+                <Chip
                   key={i}
-                  type="button"
                   className="ts-xq-src"
+                  hue="green"
+                  glyph="⑂"
                   data-testid="block-source"
                   title="Branch of this source — open it at the passage"
                   onMouseDown={(e) => e.preventDefault()}
@@ -2127,15 +2128,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                     appRef.current.openSource(r.source_id, title || undefined);
                   }}
                 >
-                  <span className="ts-xq-glyph" aria-hidden>
-                    ⑂
-                  </span>
                   <span className="ts-xq-title">{title || "Source"}</span>
                   {loc && <span className="ts-xq-loc">{loc}</span>}
                   <span className="ts-xq-go" aria-hidden>
                     ↗
                   </span>
-                </button>
+                </Chip>
               );
             })}
             <span className="ts-xq-body">
@@ -2210,14 +2208,15 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     return (
       <div className="ts-edit-wrap">
         {liveKind !== "plain" && (
-          <span
-            className={`ts-live-kind ts-kind-chip ts-kind-${liveKind}`}
+          <Chip
+            as="span"
+            className="ts-live-kind"
+            hue={formOf(liveKind).hue}
+            glyph={sigilOf(liveKind, liveKind === "step" ? parseSigil(edit.text).step ?? 1 : null)}
             data-live-kind={liveKind}
             title={`${sigilDef(liveKind)?.label ?? liveKind} — inferred as you type`}
             aria-hidden
-          >
-            {sigilOf(liveKind, liveKind === "step" ? parseSigil(edit.text).step ?? 1 : null)}
-          </span>
+          />
         )}
         <BlockEditor
           key={edit.sessionKey}
@@ -2262,14 +2261,15 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           <div className="ts-content">
             <div className="ts-edit-wrap">
               {liveKind !== "plain" && (
-                <span
-                  className={`ts-live-kind ts-kind-chip ts-kind-${liveKind}`}
+                <Chip
+                  as="span"
+                  className="ts-live-kind"
+                  hue={formOf(liveKind).hue}
+                  glyph={sigilOf(liveKind, liveKind === "step" ? parseSigil(d.text).step ?? 1 : null)}
                   data-live-kind={liveKind}
                   title="Inferred as you type"
                   aria-hidden
-                >
-                  {sigilOf(liveKind, liveKind === "step" ? parseSigil(d.text).step ?? 1 : null)}
-                </span>
+                />
               )}
               <BlockEditor
                 key={d.key}
@@ -2560,9 +2560,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               onPointerDown={(e) => startConnect(e, block.id)}
             >
               {hasKids ? (
-                <button
-                  type="button"
+                <Chip
                   className={`ts-fold ${isFolded ? "folded" : ""}`}
+                  glyph={<ChevronGlyph dir={isFolded ? "right" : "down"} size={12} />}
+                  count={node.children.length}
                   data-action="fold"
                   aria-expanded={!isFolded}
                   aria-label={isFolded ? `Unfold ${node.children.length} branches` : `Fold ${node.children.length} branches`}
@@ -2572,10 +2573,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                     e.stopPropagation();
                     void toggleFold(block.id);
                   }}
-                >
-                  <ChevronGlyph dir={isFolded ? "right" : "down"} size={12} />
-                  <span className="ts-fold-count">{node.children.length}</span>
-                </button>
+                />
               ) : depth > 0 ? (
                 <ElbowGlyph />
               ) : (
@@ -2621,9 +2619,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               )}
               {isFolded && hasKids && (
                 <div className="ts-fold-wrap">
-                  <button
-                    type="button"
+                  <Chip
                     className="fold-chip"
+                    glyph={<ChevronGlyph dir="down" size={12} />}
+                    hue="accent"
                     data-action="unfold"
                     title="Unfold this branch"
                     onMouseDown={(e) => e.preventDefault()}
@@ -2632,11 +2631,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                       void toggleFold(block.id);
                     }}
                   >
-                    <ChevronGlyph dir="down" size={12} />
-                    <span>
-                      {hiddenDesc} deeper · folded
-                    </span>
-                  </button>
+                    {hiddenDesc} deeper · folded
+                  </Chip>
                 </div>
               )}
             </div>
@@ -2654,11 +2650,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                       data-kind={l.type}
                       data-origin={l.origin}
                       data-testid="block-thread"
-                      style={{ ["--c" as string]: `var(${def.hue})` }}
                     >
-                      <button
-                        type="button"
+                      <Chip
                         className="ts-thread-body"
+                        hue={def.hue.replace(/^--/, "") as ChipHue}
+                        glyph={def.glyph}
+                        inferred={l.origin === "inferred"}
                         title={`${out ? def.verb : def.passive} ${other ? plainPreview(blockBody(other), 80) : "another note"}${l.origin === "inferred" ? " · inferred" : ""}`}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={(e) => {
@@ -2666,16 +2663,15 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                           focusBlock(otherId);
                         }}
                       >
-                        <span className="ts-thread-glyph" aria-hidden>
-                          {def.glyph}
-                        </span>
                         <span className="ts-thread-verb">{out ? def.verb : def.passive}</span>
                         <span className="ts-thread-target">{other ? plainPreview(blockBody(other), 26) : "…"}</span>
-                      </button>
+                      </Chip>
                       {l.origin === "inferred" && (
-                        <button
-                          type="button"
+                        <Chip
                           className="ts-thread-confirm"
+                          hue="accent"
+                          glyph="✓"
+                          inferred
                           title="Confirm this thread — it stays"
                           aria-label="Confirm thread"
                           onMouseDown={(e) => e.preventDefault()}
@@ -2683,9 +2679,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                             e.stopPropagation();
                             void confirmThread(l.id);
                           }}
-                        >
-                          ✓
-                        </button>
+                        />
                       )}
                     </span>
                   );
@@ -2699,10 +2693,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 <div className="ts-refs" data-testid="block-refs">
                   <span className="ts-refs-label">grew into</span>
                   {mine.map((r, i) => (
-                    <button
+                    <Chip
                       key={`${r.from_note_id}-${r.from_block_id}-${i}`}
-                      type="button"
                       className="ts-ref-chip"
+                      hue="sky"
+                      glyph="⑂"
                       data-testid="block-ref"
                       title={`${r.from_note_title} — opens there`}
                       onMouseDown={(e) => e.preventDefault()}
@@ -2713,7 +2708,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                       }}
                     >
                       {r.from_note_title}
-                    </button>
+                    </Chip>
                   ))}
                 </div>
               );
@@ -2938,7 +2933,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 Every note can branch into the thought that follows from it. Write the first one — <kbd>Tab</kbd> branches
                 deeper, <kbd>Shift</kbd>+<kbd>Tab</kbd> climbs back up.
               </p>
-              <button type="button" className="pill-ink" data-action="start-writing" onClick={() => void openDraft("root", null)}>
+              <button type="button" className="ui-btn ui-btn-primary" data-action="start-writing" onClick={() => void openDraft("root", null)}>
                 Start writing
               </button>
             </div>

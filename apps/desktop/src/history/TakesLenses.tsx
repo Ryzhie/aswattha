@@ -3,6 +3,7 @@ import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
 import type { HistoryView, Lens, NoteRead } from "../lib/types";
 import { HoldButton } from "./HoldButton";
+import { Button, Chip } from "../ui";
 import {
   clockOf,
   isBracketMoment,
@@ -65,30 +66,30 @@ export function TakesLenses({
           </p>
         </div>
         <div className="lens-row" data-testid="lens-row">
-          <button
-            type="button"
-            className={`lens-chip ${activeLens === "default" ? "on" : ""}`}
+          <Chip
+            active={activeLens === "default"}
+            hue="accent"
+            glyph={<span className="lens-dot" />}
             data-testid="lens-chip"
             data-lens="default"
             onClick={() => onApplyLens("default")}
             title="Reset every note to its default take"
           >
-            <span className="lens-dot" />
             Default
-          </button>
+          </Chip>
           {lenses.map((l) => (
-            <button
-              type="button"
+            <Chip
               key={l.id}
-              className={`lens-chip ${activeLens === l.id ? "on" : ""}`}
+              active={activeLens === l.id}
+              hue="accent"
+              glyph={<span className="lens-dot" />}
               data-testid="lens-chip"
               data-lens={l.id}
               onClick={() => onApplyLens(l.id)}
               title={`Apply lens “${l.name}”`}
             >
-              <span className="lens-dot" />
               {l.name}
-            </button>
+            </Chip>
           ))}
           {naming ? (
             <form
@@ -112,33 +113,33 @@ export function TakesLenses({
                   }
                 }}
               />
-              <button type="submit" className="pill-ink small" data-testid="lens-save-submit" disabled={saving}>
+              <Button type="submit" variant="primary" size="sm" data-testid="lens-save-submit" disabled={saving}>
                 {saving ? "Saving…" : "Save"}
-              </button>
-              <button
-                type="button"
-                className="lens-cancel"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setNaming(false);
                   setLensName("");
                 }}
               >
                 Cancel
-              </button>
+              </Button>
             </form>
           ) : (
-            <button
-              type="button"
-              className="lens-save"
+            <Chip
+              inferred
+              hue="accent"
+              glyph={<Icon name="plus" size={12} />}
               data-testid="save-lens"
               onClick={() => {
                 setNaming(true);
                 setLensName(`Lens ${lenses.length + 1}`);
               }}
             >
-              <Icon name="plus" size={12} />
               Save lens
-            </button>
+            </Chip>
           )}
         </div>
       </div>
@@ -156,16 +157,17 @@ export function TakesLenses({
             <div className="take-block-head">
               <span className="tb-index">Block {bi + 1}</span>
               <span className="tb-snippet">{snippet || "Empty paragraph"}</span>
-              <button
-                type="button"
+              <Chip
                 className="new-blank"
+                inferred
+                hue="accent"
+                glyph={<Icon name="plus" size={12} />}
                 data-testid="new-blank-take"
                 onClick={() => onNewBlankTake(block.id)}
                 title="Start a new blank take for this note"
               >
-                <Icon name="plus" size={12} />
                 New blank take
-              </button>
+              </Chip>
             </div>
             <div className="take-grid">
               {bh.takes.map((th, ti) => {

@@ -141,7 +141,7 @@ html[data-theme="day"] .pd-preview { background: #fffdf8; }
 .pd-banner.warn { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
 .pd-banner.info { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink-2); }
 .pd-banner code { font: 500 var(--fs-mono)/1.4 var(--font-mono); color: var(--ink); word-break: break-all; }
-.pd-banner .pill-ghost { flex: none; }
+.pd-banner .ui-btn { flex: none; }
 
 .modal-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
@@ -176,7 +176,7 @@ html[data-theme="night"] .pd-menu { background: rgba(18, 18, 18, .98); }
   font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--ink); outline: none;
 }
 .pd-menu-row .s-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-bloom); }
-.pd-menu-row .pill-ghost { flex: none; }
+.pd-menu-row .ui-btn { flex: none; }
 .pd-menu-hint { font: 400 var(--fs-label)/1.45 var(--font-sans); color: var(--dim); }
 
 .hold-btn.rose {

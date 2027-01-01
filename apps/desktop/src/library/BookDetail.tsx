@@ -342,26 +342,26 @@ export function BookDetailView({
           {confirmRemove ? (
             <span className="bk-confirm" role="alertdialog" aria-label="Confirm remove">
               <span>Remove book and delete its folder?</span>
-              <button className="pill-ghost sm danger" onClick={removeBook} disabled={busy === "remove"} data-testid="confirm-remove">
+              <button className="ui-btn ui-btn-danger" onClick={removeBook} disabled={busy === "remove"} data-testid="confirm-remove">
                 {busy === "remove" ? "Removing…" : "Remove"}
               </button>
-              <button className="pill-ghost sm" onClick={() => setConfirmRemove(false)}>
+              <button className="ui-btn ui-btn-secondary" onClick={() => setConfirmRemove(false)}>
                 Cancel
               </button>
             </span>
           ) : (
             <>
               {onRead && (
-                <button className="pill-ink sm" onClick={onRead} data-testid="book-read" title={`Read ${book.title}`}>
+                <button className="ui-btn ui-btn-primary" onClick={onRead} data-testid="book-read" title={`Read ${book.title}`}>
                   <Icon name="book" size={12} />
                   Read
                 </button>
               )}
-              <button className={`pill-ghost sm ${editing ? "on" : ""}`} onClick={() => setEditing((v) => !v)} data-testid="edit-metadata-btn">
+              <button className={`ui-btn ui-btn-secondary ${editing ? "on" : ""}`} onClick={() => setEditing((v) => !v)} data-testid="edit-metadata-btn">
                 <Icon name="note" size={12} />
                 {editing ? "Close editor" : "Edit metadata"}
               </button>
-              <button className="pill-ghost sm danger" onClick={() => setConfirmRemove(true)} data-testid="remove-book-btn">
+              <button className="ui-btn ui-btn-danger" onClick={() => setConfirmRemove(true)} data-testid="remove-book-btn">
                 <Icon name="trash" size={12} />
                 Remove
               </button>
@@ -668,7 +668,7 @@ export function BookDetailView({
                     ★ Starred only
                   </button>
                 )}
-                <button className="pill-ghost sm" onClick={() => setHlOpen((v) => !v)} data-testid="add-highlight-toggle">
+                <button className="ui-btn ui-btn-secondary" onClick={() => setHlOpen((v) => !v)} data-testid="add-highlight-toggle">
                   <Icon name="plus" size={12} />
                   {hlOpen ? "Close" : "Add highlight"}
                 </button>
@@ -727,7 +727,7 @@ export function BookDetailView({
                       />
                     ))}
                   </div>
-                  <button className="pill-ink sm" onClick={addHighlight} disabled={busy === "highlight"} data-testid="save-highlight">
+                  <button className="ui-btn ui-btn-primary" onClick={addHighlight} disabled={busy === "highlight"} data-testid="save-highlight">
                     {busy === "highlight" ? "Saving…" : "Save highlight"}
                   </button>
                 </div>
@@ -839,10 +839,10 @@ export function BookDetailView({
                 </label>
               </div>
               <div className="bk-edit-foot">
-                <button className="pill-ghost" onClick={() => { setDraft(draftFrom(detail)); setEditing(false); }} disabled={busy === "save"}>
+                <button className="ui-btn ui-btn-secondary" onClick={() => { setDraft(draftFrom(detail)); setEditing(false); }} disabled={busy === "save"}>
                   Cancel
                 </button>
-                <button className="pill-ink" onClick={saveMetadata} disabled={busy === "save"} data-testid="save-metadata">
+                <button className="ui-btn ui-btn-primary" onClick={saveMetadata} disabled={busy === "save"} data-testid="save-metadata">
                   {busy === "save" ? "Saving…" : "Save metadata"}
                 </button>
               </div>

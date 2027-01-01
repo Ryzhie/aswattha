@@ -3,6 +3,7 @@
 // boardId) and the sidebar's Boards tab. Nothing here creates a default board
 // until the person asks for one.
 import { useEffect, useMemo, useState } from "react";
+import { Chip } from "../ui";
 import { timeAgo } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
@@ -149,9 +150,14 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
               }}
             />
           </div>
-          <button className="sb-new" onClick={() => void newBoard()} title="New board" aria-label="New board" data-testid="boards-shelf-new">
-            <Icon name="plus" size={12} />
-          </button>
+          <Chip
+            className="sb-new"
+            glyph={<Icon name="plus" size={12} />}
+            onClick={() => void newBoard()}
+            title="New board"
+            aria-label="New board"
+            data-testid="boards-shelf-new"
+          />
         </div>
         {list.length === 0 ? (
           <p className="bsh-empty">{query ? "No board matches that." : "No boards yet — make one."}</p>
@@ -190,7 +196,7 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
               }}
             />
           </div>
-          <button className="pill-ink" onClick={() => void newBoard()} data-testid="boards-shelf-new">
+          <button className="ui-btn ui-btn-primary" onClick={() => void newBoard()} data-testid="boards-shelf-new">
             <Icon name="plus" size={12} />
             New board
           </button>
@@ -201,7 +207,7 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
         <div className="bsh-empty-page">
           <p>{query ? "No board matches that." : "No boards yet. Make the first one and start dropping cards."}</p>
           {!query && (
-            <button className="pill-ink" onClick={() => void newBoard()}>
+            <button className="ui-btn ui-btn-primary" onClick={() => void newBoard()}>
               <Icon name="plus" size={12} />
               New board
             </button>

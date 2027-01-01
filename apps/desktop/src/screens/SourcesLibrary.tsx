@@ -716,10 +716,10 @@ function AddSourceModal({
             Phrases, key passages and links are indexed on import.
           </span>
           <div className="add-foot-actions">
-            <button className="pill-ghost" onClick={onClose} disabled={busy}>
+            <button className="ui-btn ui-btn-secondary" onClick={onClose} disabled={busy}>
               Cancel
             </button>
-            <button className="pill-ink" onClick={() => void submit()} disabled={busy}>
+            <button className="ui-btn ui-btn-primary" onClick={() => void submit()} disabled={busy}>
               {busy ? "Reading…" : "Add to library"}
               <Icon name="arrowRight" size={12} />
             </button>

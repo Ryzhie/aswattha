@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SourceRef } from "../lib/types";
 import { useApp } from "../state/store";
+import { Chip } from "../ui";
 import { InlineText, type InlineCtx } from "./InlineText";
 import type { ThoughtBlockView } from "./types";
 
@@ -190,10 +191,11 @@ export function QuoteThought({ noteId, block, body, marker, ctx, sourceTitles, o
             refs.map((r, i) => {
               const title = r.book_id != null ? null : sourceTitles[r.source_id] ?? null;
               return (
-                <button
+                <Chip
                   key={i}
-                  type="button"
                   className="ts-qchip"
+                  hue="green"
+                  glyph="❝"
                   data-testid="quote-locator"
                   data-locator={locatorLabel(r)}
                   title="Open the source at this passage"
@@ -207,7 +209,7 @@ export function QuoteThought({ noteId, block, body, marker, ctx, sourceTitles, o
                   <span className="ts-qchip-go" aria-hidden>
                     ↗
                   </span>
-                </button>
+                </Chip>
               );
             })
           )}

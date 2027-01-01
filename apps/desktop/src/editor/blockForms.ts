@@ -5,11 +5,15 @@
 import type { BlockLinkKind } from "../lib/types";
 import type { BlockKind } from "./sigils";
 
+export type FormHue = "accent" | "rose" | "violet" | "sky" | "green" | "amber" | "teal" | "dim";
+
 export interface FormDef {
   kind: BlockKind;
   label: string;
   /** Marker glyph — the always-visible shape handle on the block. */
   glyph: string;
+  /** The hue the marker glyph carries (one neutral chip shell). */
+  hue: FormHue;
   /** Plain words: what the form means. */
   hint: string;
   /** When the sentence itself implies this form (picker cue). */
@@ -17,18 +21,18 @@ export interface FormDef {
 }
 
 export const FORMS: FormDef[] = [
-  { kind: "claim", label: "Claim", glyph: "■", hint: "something you're willing to defend", cue: "a declarative sentence" },
-  { kind: "question", label: "Question", glyph: "?", hint: "open, waiting on an answer", cue: "ends with “?”" },
-  { kind: "definition", label: "Definition", glyph: "≡", hint: "term : what it means", cue: "term : definition" },
-  { kind: "evidence", label: "Evidence", glyph: "❝", hint: "a quote that backs something", cue: "“quote” — source" },
-  { kind: "quote", label: "Quote", glyph: "“", hint: "someone else's words, kept as borrowed", cue: "a passage from a source" },
-  { kind: "contrast", label: "Contrast", glyph: "◆", hint: "pushes against another note", cue: "on the other hand · but · yet · not · instead" },
-  { kind: "fleeting", label: "Fleeting", glyph: "~", hint: "half-formed, maybe", cue: "maybe · perhaps · ~" },
-  { kind: "aside", label: "Aside", glyph: "↳", hint: "a parked tangent", cue: "(parenthetical)" },
-  { kind: "step", label: "Step", glyph: "1", hint: "one step in an ordered chain", cue: "1. · first · then" },
-  { kind: "branch", label: "Branch", glyph: "⑂", hint: "a child off the note above", cue: "indented · Tab" },
-  { kind: "heading", label: "Heading", glyph: "#", hint: "a section title", cue: "# · a section title" },
-  { kind: "plain", label: "Plain", glyph: "·", hint: "just a sentence", cue: "everything else" },
+  { kind: "claim", label: "Claim", hue: "accent", glyph: "■", hint: "something you're willing to defend", cue: "a declarative sentence" },
+  { kind: "question", label: "Question", hue: "violet", glyph: "?", hint: "open, waiting on an answer", cue: "ends with “?”" },
+  { kind: "definition", label: "Definition", hue: "sky", glyph: "≡", hint: "term : what it means", cue: "term : definition" },
+  { kind: "evidence", label: "Evidence", hue: "green", glyph: "❝", hint: "a quote that backs something", cue: "“quote” — source" },
+  { kind: "quote", label: "Quote", hue: "accent", glyph: "“", hint: "someone else's words, kept as borrowed", cue: "a passage from a source" },
+  { kind: "contrast", label: "Contrast", hue: "rose", glyph: "◆", hint: "pushes against another note", cue: "on the other hand · but · yet · not · instead" },
+  { kind: "fleeting", label: "Fleeting", hue: "amber", glyph: "~", hint: "half-formed, maybe", cue: "maybe · perhaps · ~" },
+  { kind: "aside", label: "Aside", hue: "dim", glyph: "↳", hint: "a parked tangent", cue: "(parenthetical)" },
+  { kind: "step", label: "Step", hue: "teal", glyph: "1", hint: "one step in an ordered chain", cue: "1. · first · then" },
+  { kind: "branch", label: "Branch", hue: "sky", glyph: "⑂", hint: "a child off the note above", cue: "indented · Tab" },
+  { kind: "heading", label: "Heading", hue: "sky", glyph: "#", hint: "a section title", cue: "# · a section title" },
+  { kind: "plain", label: "Plain", hue: "dim", glyph: "·", hint: "just a sentence", cue: "everything else" },
 ];
 
 const FORM_BY_KIND = new Map<BlockKind, FormDef>(FORMS.map((f) => [f.kind, f]));

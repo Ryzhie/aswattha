@@ -2932,7 +2932,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       {isEmpty && (
         <div className="board-empty" data-board-ui>
           <p>An empty board. Drop a stream here, or start with a frame.</p>
-          <button className="pill-ink" onClick={() => chooseTool("note")}>
+          <button className="ui-btn ui-btn-primary" onClick={() => chooseTool("note")}>
             Add stream
           </button>
         </div>
@@ -2996,7 +2996,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 ))}
               </div>
               <div className="bp-actions">
-                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                <button type="button" className="ui-btn ui-btn-secondary" onClick={() => setPopover(null)}>
                   Cancel
                 </button>
               </div>
@@ -3029,7 +3029,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                   ))}
               </div>
               <div className="bp-actions">
-                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                <button type="button" className="ui-btn ui-btn-secondary" onClick={() => setPopover(null)}>
                   Cancel
                 </button>
               </div>
@@ -3075,12 +3075,12 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 ))}
               </div>
               <div className="bp-actions">
-                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                <button type="button" className="ui-btn ui-btn-secondary" onClick={() => setPopover(null)}>
                   Cancel
                 </button>
                 <button
                   type="button"
-                  className="pill-ink"
+                  className="ui-btn ui-btn-primary"
                   data-testid="note-picker-new"
                   onClick={() => {
                     const world = popover.world;
@@ -3134,10 +3134,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 />
               </label>
               <div className="bp-actions">
-                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                <button type="button" className="ui-btn ui-btn-secondary" onClick={() => setPopover(null)}>
                   Cancel
                 </button>
-                <button type="submit" className="pill-ink">
+                <button type="submit" className="ui-btn ui-btn-primary">
                   Add image
                 </button>
               </div>
@@ -3168,10 +3168,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 />
               </label>
               <div className="bp-actions">
-                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                <button type="button" className="ui-btn ui-btn-secondary" onClick={() => setPopover(null)}>
                   Cancel
                 </button>
-                <button type="submit" className="pill-ink">
+                <button type="submit" className="ui-btn ui-btn-primary">
                   Add link
                 </button>
               </div>

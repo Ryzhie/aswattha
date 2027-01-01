@@ -33,6 +33,7 @@ import { VaultPulse } from "./VaultPulse";
 import { TagsPanel } from "./TagsPanel";
 import { BoardsShelf } from "../screens/BoardsShelf";
 import { ThoughtsPanel } from "./ThoughtsPanel";
+import { Chip } from "../ui";
 
 function highlight(text: string, query: string): string {
   const safe = escapeHtml(text);
@@ -817,17 +818,16 @@ function SidebarImpl() {
             />
             <kbd>/</kbd>
           </div>
-          <button
+          <Chip
             ref={plusRef}
             className="sb-new"
+            glyph={<Icon name="plus" size={12} />}
             onClick={openNewMenu}
             title="New stream or folder"
             aria-label="New stream or folder"
             aria-haspopup="menu"
             aria-expanded={menu?.kind === "root"}
-          >
-            <Icon name="plus" size={12} />
-          </button>
+          />
         </div>
       )}
       {sidebarMode === "search" && (

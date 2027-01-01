@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, memo } from "react";
 import { shortAgo } from "../lib/format";
 import { useApp } from "../state/store";
 import { useW12 } from "./SyncProvider";
+import { Chip } from "../ui";
 
 function useTicker(ms: number) {
   const [now, setNow] = useState(Date.now());
@@ -95,9 +96,10 @@ function SyncPillImpl() {
 
   return (
     <>
-      <button
+      <Chip
         ref={pillRef}
         className="sync-pill"
+        glyph={<span className="dot" />}
         data-state={dataState}
         data-compact={steady || undefined}
         data-testid="sync-pill"
@@ -107,9 +109,8 @@ function SyncPillImpl() {
         aria-expanded={open}
         onClick={toggle}
       >
-        <span className="dot" />
         {!steady && <span>{label}</span>}
-      </button>
+      </Chip>
       {open && (
         <div
           ref={popRef}
@@ -164,7 +165,7 @@ function SyncPillImpl() {
           )}
           <div className="sp-foot">
             <button
-              className="pill-ink"
+              className="ui-btn ui-btn-primary"
               disabled={syncing}
               onClick={() => {
                 void syncNow();
@@ -173,7 +174,7 @@ function SyncPillImpl() {
               {syncing ? "Syncing…" : "Sync now"}
             </button>
             <button
-              className="pill-ghost"
+              className="ui-btn ui-btn-secondary"
               onClick={() => {
                 setOpen(false);
                 openSettings("sync");

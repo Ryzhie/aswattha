@@ -275,7 +275,7 @@ export function Compare({
         </span>
         <button
           type="button"
-          className="pill-ghost cmp-add"
+          className="ui-btn ui-btn-secondary cmp-add"
           data-testid="add-column"
           disabled={aims.length >= 3}
           onClick={addColumn}
@@ -523,7 +523,7 @@ export function Compare({
         </span>
         <div className="hf-actions">
           {savedDiffNote && onOpenDiffNote && (
-            <button type="button" className="pill-ghost" data-testid="open-diff-note" onClick={onOpenDiffNote}>
+            <button type="button" className="ui-btn ui-btn-secondary" data-testid="open-diff-note" onClick={onOpenDiffNote}>
               Open diff note
             </button>
           )}
@@ -536,7 +536,7 @@ export function Compare({
           />
           <button
             type="button"
-            className="pill-ghost"
+            className="ui-btn ui-btn-secondary"
             data-testid="save-diff"
             disabled={!!savingDiff || !hasNoteAim}
             title={hasNoteAim ? "Save this diff as a new stream" : "Aim a column at a whole-stream version to save its diff"}
@@ -544,7 +544,7 @@ export function Compare({
           >
             {savingDiff ? "Saving…" : "Save diff as stream"}
           </button>
-          <button type="button" className="pill-ghost" onClick={onOpenNote}>
+          <button type="button" className="ui-btn ui-btn-secondary" onClick={onOpenNote}>
             Open note
           </button>
         </div>

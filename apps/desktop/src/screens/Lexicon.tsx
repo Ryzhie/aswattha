@@ -404,15 +404,16 @@ export function Lexicon({ active }: { active: boolean }) {
             {Math.round((stats?.etymology_coverage ?? 0) * 100)}% etymology coverage)
           </span>
         </div>
-        <button
-          className={`chip subtle ${showIgnored ? "on" : ""}`}
+        <Chip
+          active={showIgnored}
+          count={fmtNum(stats?.ignored_count ?? 0)}
           onClick={() => {
             setShowIgnored((v) => !v);
             setMasteryFilter("all");
           }}
         >
-          Ignored <b>{fmtNum(stats?.ignored_count ?? 0)}</b>
-        </button>
+          Ignored
+        </Chip>
       </div>
 
       {overview.error && (
@@ -684,7 +685,7 @@ export function Lexicon({ active }: { active: boolean }) {
                       </div>
                     </>
                   ) : (
-                    <button className="pill-ink review-reveal" onClick={() => setRevealed(true)}>
+                    <button className="ui-btn ui-btn-primary review-reveal" onClick={() => setRevealed(true)}>
                       Reveal answer
                       <Icon name="arrowRight" size={12} />
                     </button>
@@ -822,15 +823,15 @@ function WordCardView({
           </div>
         </div>
         <div className="wcard-actions">
-          <button className="pill-ghost sm" onClick={onUseInNote} title="Drop a prompt into Think">
+          <button className="ui-btn ui-btn-secondary" onClick={onUseInNote} title="Drop a prompt into Think">
             <Icon name="think" size={12} />
            Use in a stream
           </button>
-          <button className="pill-ghost sm" onClick={onStartGloss}>
+          <button className="ui-btn ui-btn-secondary" onClick={onStartGloss}>
             <Icon name="marker" size={12} />
             {w.gloss ? "Edit gloss" : "Add gloss"}
           </button>
-          <button className="pill-ghost sm" onClick={onToggleIgnored} title={w.ignored ? "Bring it back into the lexicon" : "Hide it from the lexicon, review and links"}>
+          <button className="ui-btn ui-btn-secondary" onClick={onToggleIgnored} title={w.ignored ? "Bring it back into the lexicon" : "Hide it from the lexicon, review and links"}>
             <Icon name={w.ignored ? "refresh" : "close"} size={12} />
             {w.ignored ? "Restore" : "Ignore"}
           </button>
@@ -850,10 +851,10 @@ function WordCardView({
               if (e.key === "Escape") onCancelGloss();
             }}
           />
-          <button className="pill-ghost sm" onClick={onCancelGloss}>
+          <button className="ui-btn ui-btn-secondary" onClick={onCancelGloss}>
             Cancel
           </button>
-          <button className="pill-ink sm" onClick={onSaveGloss}>
+          <button className="ui-btn ui-btn-primary" onClick={onSaveGloss}>
             Save
           </button>
         </div>
@@ -865,7 +866,7 @@ function WordCardView({
         <span className="wcard-next-label">Next step</span>
         <span className="wcard-next-text">{nextStep(w)}</span>
         {w.mastery !== "owned" && (
-          <button className="pill-ink sm" onClick={onUseInNote}>
+          <button className="ui-btn ui-btn-primary" onClick={onUseInNote}>
             Use it
             <Icon name="arrowRight" size={12} />
           </button>
@@ -1052,13 +1053,8 @@ function WordCardView({
           <div className="occ-list">
             {card.occurrences.slice(0, 12).map((o, i) => {
               const clickable = o.note_kind !== "source";
-              return (
-                <button
-                  key={`${o.note_id}:${o.block_id}:${i}`}
-                  className={`occ-row kind-${o.note_kind} ${clickable ? "" : "static"}`}
-                  onClick={() => clickable && onOpenNote(o.note_id)}
-                  title={clickable ? `Open ${o.note_title}` : o.note_title}
-                >
+              const inner = (
+                <>
                   <span className="occ-top">
                     <span className="occ-kind">{o.note_kind === "own" ? "your stream" : o.note_kind === "literature" ? "literature" : "source"}</span>
                     <span className="occ-title">{o.note_title}</span>
@@ -1066,7 +1062,22 @@ function WordCardView({
                     {clickable && <Icon name="arrowRight" size={12} />}
                   </span>
                   <span className="occ-snippet">{o.snippet}</span>
+                </>
+              );
+              const key = `${o.note_id}:${o.block_id}:${i}`;
+              return clickable ? (
+                <button
+                  key={key}
+                  className={`occ-row kind-${o.note_kind}`}
+                  onClick={() => onOpenNote(o.note_id)}
+                  title={`Open ${o.note_title}`}
+                >
+                  {inner}
                 </button>
+              ) : (
+                <div key={key} className={`occ-row kind-${o.note_kind} static`} title={o.note_title}>
+                  {inner}
+                </div>
               );
             })}
           </div>
@@ -1225,7 +1236,7 @@ function LinksView({
                   <span className="lx-map-lemma">{card.word.lemma}</span>
                   <span className="lx-map-sub2">{card.word.gloss ?? card.word.origin_hint ?? `family · ${card.word.family_root}`}</span>
                 </div>
-                <button className="pill-ghost sm" onClick={() => onOpenCard(card.word.id)}>
+                <button className="ui-btn ui-btn-secondary" onClick={() => onOpenCard(card.word.id)}>
                   Open card
                   <Icon name="arrowRight" size={12} />
                 </button>
@@ -1446,11 +1457,11 @@ function GuideView({
             <p className="lx-guide-ex-sub">Real lines you wrote, with the words the Lexicon picked up from them.</p>
           </div>
           <div className="lx-guide-actions">
-            <button className="pill-ghost sm" onClick={onGoLinks}>
+            <button className="ui-btn ui-btn-secondary" onClick={onGoLinks}>
               <Icon name="link" size={12} />
               See the link map
             </button>
-            <button className="pill-ghost sm" onClick={onGoReview}>
+            <button className="ui-btn ui-btn-secondary" onClick={onGoReview}>
               <Icon name="refresh" size={12} />
               Open review
             </button>

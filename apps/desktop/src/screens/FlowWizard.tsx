@@ -406,7 +406,7 @@ export function FlowWizard() {
                   ? `${chosenTemplate!.steps.length} prompt${chosenTemplate!.steps.length === 1 ? "" : "s"}, prefilled from your words.`
                   : "One box to start — no type to choose."}
               </span>
-              <button className="pill-ink" data-testid="flow-continue" disabled={!chosenTemplate || !seed.trim()} onClick={startFlow}>
+              <button className="ui-btn ui-btn-primary" data-testid="flow-continue" disabled={!chosenTemplate || !seed.trim()} onClick={startFlow}>
                 Shape this stream →
               </button>
             </div>
@@ -445,10 +445,10 @@ export function FlowWizard() {
                       </div>
                     </div>
                     <div className="zt-draft-actions">
-                      <button className="pill-ghost" onClick={() => void discardDraft(d.id)}>
+                      <button className="ui-btn ui-btn-secondary" onClick={() => void discardDraft(d.id)}>
                         Discard
                       </button>
-                      <button className="pill-ink" onClick={() => resumeDraft(d)}>
+                      <button className="ui-btn ui-btn-primary" onClick={() => resumeDraft(d)}>
                         Resume
                       </button>
                     </div>
@@ -547,7 +547,7 @@ export function FlowWizard() {
           </div>
 
           <div className="zt-wizard-foot">
-            <button className="pill-ghost" disabled={stepIndex === 0} onClick={() => goStep(stepIndex - 1)}>
+            <button className="ui-btn ui-btn-secondary" disabled={stepIndex === 0} onClick={() => goStep(stepIndex - 1)}>
               Back
             </button>
             {!isLast && (
@@ -557,11 +557,11 @@ export function FlowWizard() {
             )}
             <span className="zt-spacer" />
             {isLast ? (
-              <button className="pill-ink" data-testid="flow-write" disabled={busy || !preview.title} onClick={() => void commit()}>
+              <button className="ui-btn ui-btn-primary" data-testid="flow-write" disabled={busy || !preview.title} onClick={() => void commit()}>
                 {busy ? "Writing…" : "Write stream"}
               </button>
             ) : (
-              <button className="pill-ink" data-testid="flow-next" onClick={next}>
+              <button className="ui-btn ui-btn-primary" data-testid="flow-next" onClick={next}>
                 Next →
               </button>
             )}

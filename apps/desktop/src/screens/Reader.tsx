@@ -159,7 +159,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
             ← All streams
           </button>
           <span className="zt-draft-state">Reading is read-only · resume kept locally</span>
-          <button className="pill-ghost" onClick={exitReading}>
+          <button className="ui-btn ui-btn-secondary" onClick={exitReading}>
             Exit reading
           </button>
         </div>
@@ -238,7 +238,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
             Chapter {idx + 1} of {way.chapters.length}
           </span>
         </div>
-        <button className="pill-ghost" onClick={exitReading}>
+        <button className="ui-btn ui-btn-secondary" onClick={exitReading}>
           Exit reading
         </button>
       </div>
@@ -280,7 +280,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
       </article>
 
       <div className="zt-reader-foot">
-        <button className="pill-ghost" disabled={idx === 0} onClick={() => setChapterIndex(idx - 1)}>
+        <button className="ui-btn ui-btn-secondary" disabled={idx === 0} onClick={() => setChapterIndex(idx - 1)}>
           ← Previous
         </button>
         <span className="zt-reader-progress">
@@ -288,7 +288,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
         </span>
         {finished ? (
           <button
-            className="pill-ink"
+            className="ui-btn ui-btn-primary"
             onClick={() => {
               setWayId(null);
               setChapterIndex(0);
@@ -297,7 +297,7 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
             Finish · another way through
           </button>
         ) : (
-          <button className="pill-ink" onClick={() => setChapterIndex(idx + 1)}>
+          <button className="ui-btn ui-btn-primary" onClick={() => setChapterIndex(idx + 1)}>
             Next chapter →
           </button>
         )}

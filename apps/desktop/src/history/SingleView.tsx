@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { wordsIn } from "../lib/format";
-import { InlineProse, Prose } from "../ui";
+import { InlineProse, Prose, Seg } from "../ui";
 import { stripMarkdown } from "../lib/markdown";
 import type { DiffResult, HistoryView, NoteAtView, NoteRead } from "../lib/types";
 import { aimKey, type Aim } from "./aim";
@@ -149,28 +149,16 @@ export function SingleView({
                 {diffLoading ? "comparing…" : `${changeCount} change${changeCount === 1 ? "" : "s"} since`}
                 {when ? ` · ${when}` : ""}
               </span>
-              <div className="hp-toggle" role="tablist" aria-label="Pane reading">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={paneMode === "read"}
-                  data-testid="pane-read"
-                  className={paneMode === "read" ? "on" : ""}
-                  onClick={() => onPaneMode("read")}
-                >
-                  Read
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={paneMode === "diff"}
-                  data-testid="pane-diff"
-                  className={paneMode === "diff" ? "on" : ""}
-                  onClick={() => onPaneMode("diff")}
-                >
-                  Diff
-                </button>
-              </div>
+              <Seg
+                className="hp-toggle"
+                ariaLabel="Pane reading"
+                value={paneMode}
+                onChange={onPaneMode}
+                options={[
+                  { value: "read", label: "Read", testId: "pane-read" },
+                  { value: "diff", label: "Diff", testId: "pane-diff" },
+                ]}
+              />
             </>
           )}
         </div>

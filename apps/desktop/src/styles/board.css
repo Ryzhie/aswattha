@@ -417,7 +417,7 @@ html[data-theme="day"] .board-frame { background: rgba(60, 48, 30, .03); }
   text-align: center;
 }
 .board-empty p { font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
-.board-empty .pill-ink { pointer-events: auto; }
+.board-empty .ui-btn { pointer-events: auto; }
 
 .board-loading {
   position: absolute;

@@ -859,23 +859,7 @@ html[data-theme="night"] .rel-preview {
   border-radius: 9px;
   padding: 4px 4px;
 }
-.conn-kind {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--edge);
-  background: var(--raise);
-  font: 500 var(--fs-mono)/1 var(--font-mono);
-  color: var(--c);
-  flex: none;
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.conn-kind:hover {
-  background: color-mix(in srgb, var(--c) 20%, transparent);
-  border-color: color-mix(in srgb, var(--c) 65%, transparent);
-}
+.conn-kind { flex: none; min-width: 28px; }
 .conn-main {
   display: flex;
   align-items: baseline;
@@ -904,20 +888,7 @@ html[data-theme="night"] .rel-preview {
   text-decoration-color: color-mix(in srgb, var(--c) 55%, transparent);
   text-underline-offset: 3px;
 }
-.conn-confirm {
-  flex: none;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--r-md);
-  border: 1px dashed var(--edge-strong);
-  font: 600 var(--fs-label)/1 var(--font-sans);
-  color: var(--dim);
-}
-.conn-confirm:hover {
-  border-color: var(--accent-line);
-  color: var(--ink);
-  background: var(--raise);
-}
+.conn-confirm { flex: none; }
 .conn-sentence {
   flex-basis: 100%;
   max-height: 0;

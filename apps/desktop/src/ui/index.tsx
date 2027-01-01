@@ -9,6 +9,7 @@ import {
   type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../lib/icons";
@@ -206,23 +207,58 @@ export function Seg<T extends string = string>({
 
 // ── Chip / Tag / StateChip ──────────────────────────────────────────────────
 
+export type ChipHue = "accent" | "rose" | "violet" | "sky" | "green" | "amber" | "teal" | "dim";
+
 export interface ChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
   count?: ReactNode;
   dot?: string;
+  hue?: ChipHue;
+  glyph?: ReactNode;
+  inferred?: boolean;
+  as?: "button" | "span";
+  ref?: Ref<HTMLButtonElement>;
 }
 
-export function Chip({ active, count, dot, children, className, type = "button", ...rest }: ChipProps) {
-  return (
-    <button
-      type={type}
-      className={cx("ui-chip", active && "on", className)}
-      aria-pressed={active}
-      {...rest}
-    >
-      {dot && <i className="ui-dot" style={{ background: dot }} aria-hidden="true" />}
-      <span>{children}</span>
+// One chip shell for every chip in the app: a neutral surface with the hue and
+// glyph in the slot. A chip is a button unless it only shows state.
+export function Chip({
+  active,
+  count,
+  dot,
+  hue,
+  glyph,
+  inferred,
+  as = "button",
+  children,
+  className,
+  type = "button",
+  ...rest
+}: ChipProps) {
+  const cls = cx("ui-chip", active && "on", inferred && "inferred", as === "span" && "ui-chip-static", className);
+  const inner = (
+    <>
+      {glyph !== undefined && glyph !== null ? (
+        <span className="ui-chip-glyph" aria-hidden="true">
+          {glyph}
+        </span>
+      ) : (
+        dot && <i className="ui-dot" style={{ background: dot }} aria-hidden="true" />
+      )}
+      {children !== undefined && children !== null && children !== false && <span className="ui-chip-label">{children}</span>}
       {count !== undefined && count !== null && <b>{count}</b>}
+    </>
+  );
+  if (as === "span") {
+    return (
+      <span className={cls} data-hue={hue} {...(rest as HTMLAttributes<HTMLSpanElement>)}>
+        {inner}
+      </span>
+    );
+  }
+  return (
+    <button type={type} className={cls} aria-pressed={active} data-hue={hue} {...rest}>
+      {inner}
     </button>
   );
 }

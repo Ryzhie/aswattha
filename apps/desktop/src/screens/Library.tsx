@@ -13,7 +13,7 @@ import { Icon, type IconName } from "../lib/icons";
 import type { BookCard, BookDetail, BookFilter, BookLibraryView, BookReadStatus, ImportReport, ImportResult } from "../lib/types";
 import { useApp } from "../state/store";
 import { SourcesLibrary } from "./SourcesLibrary";
-import { Button, EmptyState, Seg } from "../ui";
+import { Button, Chip, EmptyState, Seg } from "../ui";
 import { BookSketch, StatLine } from "../components/Undertone";
 import { fmt } from "../lib/format";
 import "../styles/books.css";
@@ -409,16 +409,16 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
           </p>
         </div>
         <div className="lib-actions">
-          <button className="pill-ghost" onClick={() => void rescan()} disabled={rescanning} data-testid="rescan-books" title="Adopt folders dropped into Library/ and flag missing files">
+          <button className="ui-btn ui-btn-secondary" onClick={() => void rescan()} disabled={rescanning} data-testid="rescan-books" title="Adopt folders dropped into Library/ and flag missing files">
             <Icon name="refresh" size={16} />
             {rescanning ? "Scanning…" : "Rescan"}
           </button>
           {busyImport && (
-            <button className="pill-ghost" onClick={() => void cancelImport()} disabled={cancelling} data-testid="cancel-import">
+            <button className="ui-btn ui-btn-secondary" onClick={() => void cancelImport()} disabled={cancelling} data-testid="cancel-import">
               {cancelling ? "Cancelling…" : "Cancel"}
             </button>
           )}
-          <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport} data-testid="add-books">
+          <button className="ui-btn ui-btn-primary" onClick={() => void addBooks()} disabled={busyImport} data-testid="add-books">
             <Icon name="upload" size={16} />
             {busyImport ? "Importing…" : "Add books"}
           </button>
@@ -470,7 +470,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
         <div className="bk-error" role="alert" data-testid="import-error">
           <Icon name="spark" size={16} />
           <span style={{ flex: 1 }}>{addError}</span>
-          <button className="pill-ghost" onClick={() => void addBooks()} data-testid="import-retry">
+          <button className="ui-btn ui-btn-secondary" onClick={() => void addBooks()} data-testid="import-retry">
             Try again
           </button>
           <button className="icon-btn sm" onClick={() => setAddError(null)} aria-label="Dismiss import error">
@@ -492,7 +492,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
             </div>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
               {(report.errors > 0 || report.cancelled > 0) && (
-                <button className="pill-ghost" onClick={() => void addBooks()} data-testid="import-report-retry">
+                <button className="ui-btn ui-btn-secondary" onClick={() => void addBooks()} data-testid="import-report-retry">
                   Try again
                 </button>
               )}
@@ -625,15 +625,15 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                   <div className="t-eyebrow">Tags</div>
                   <div className="bk-tag-cloud">
                     {view!.tags.map((t) => (
-                      <button
+                      <Chip
                         key={t.name}
-                        className={`bk-tag ${(filter.tag ?? "").toLowerCase() === t.name.toLowerCase() ? "on" : ""}`}
+                        active={(filter.tag ?? "").toLowerCase() === t.name.toLowerCase()}
+                        count={t.count}
                         onClick={() => toggleFilter("tag", t.name)}
                         title={`${t.name} · ${t.count} book${t.count === 1 ? "" : "s"}`}
                       >
                         {t.name}
-                        <em>{t.count}</em>
-                      </button>
+                      </Chip>
                     ))}
                   </div>
                 </div>
@@ -644,13 +644,14 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                   <div className="t-eyebrow">Formats</div>
                   <div className="chip-row">
                     {view!.formats.map((f) => (
-                      <button
+                      <Chip
                         key={f.name}
-                        className={`chip subtle ${(filter.format ?? "").toLowerCase() === f.name.toLowerCase() ? "on" : ""}`}
+                        active={(filter.format ?? "").toLowerCase() === f.name.toLowerCase()}
+                        count={f.count}
                         onClick={() => toggleFilter("format", f.name)}
                       >
-                        {f.name} <b>{f.count}</b>
-                      </button>
+                        {f.name}
+                      </Chip>
                     ))}
                   </div>
                 </div>

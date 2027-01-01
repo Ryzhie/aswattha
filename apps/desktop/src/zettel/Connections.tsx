@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Icon } from "../lib/icons";
 import type { NoteSummary, RelationInput } from "../lib/types";
 import { useApp } from "../state/store";
+import { Chip } from "../ui";
 import { RelationKindPicker } from "./RelationKindPicker";
 import {
   NEUTRAL_RELATION,
@@ -256,17 +257,15 @@ export function ConnectionsPanel({
                 data-testid="conn-row"
                 data-sentence={sentence}
               >
-                <button
-                  type="button"
+                <Chip
                   className="conn-kind"
-                  style={{ ["--c" as string]: r.meta.hue }}
+                  glyph={r.meta.glyph}
+                  style={{ ["--hue" as string]: r.meta.hue }}
                   data-testid="conn-kind"
                   aria-label={`Change type of ${r.title}`}
                   title="Change this connection's type"
                   onClick={() => setEditing((k) => (k === r.key ? null : r.key))}
-                >
-                  <span aria-hidden="true">{r.meta.glyph}</span>
-                </button>
+                />
                 <button
                   type="button"
                   className="conn-main"
@@ -280,15 +279,17 @@ export function ConnectionsPanel({
                   <span className="conn-title">{r.title}</span>
                 </button>
                 {r.inferred && (
-                  <button
-                    type="button"
+                  <Chip
                     className="conn-confirm"
+                    hue="accent"
+                    glyph="✓"
+                    inferred
                     data-testid="conn-confirm"
                     onClick={() => setEditing(r.key)}
                     title="Confirm this suggestion as a typed relation"
                   >
                     Confirm
-                  </button>
+                  </Chip>
                 )}
                 <span className="conn-sentence" aria-live="off">
                   {sentence}

@@ -58,5 +58,5 @@
    to one mode control instead of two. */
 .note-tab .props .editor-mode,
 .note-tab .props [data-testid="open-history"],
-.note-tab .props .pill-ghost[title="Cultivate this note"],
-.note-tab .props .pill-ghost[title="Read over notes from here"] { display: none; }
+.note-tab .props .ui-btn[title="Cultivate this note"],
+.note-tab .props .ui-btn[title="Read over notes from here"] { display: none; }

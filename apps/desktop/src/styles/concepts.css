@@ -20,21 +20,8 @@
 .ex-suggest-title i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
 .ex-suggest-members { margin: 4px 0 8px; font: 400 var(--fs-meta)/1.35 var(--font-sans); color: var(--dim); }
 .ex-suggest-btns { display: flex; gap: 8px; }
-.ex-suggest-btns button {
-  height: 28px; padding: 0 12px; border-radius: var(--r-sm); font: 500 var(--fs-label)/1 var(--font-sans);
-  color: var(--ink-2); background: var(--raise); border: 1px solid var(--edge);
-  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.ex-suggest-btns button:hover { color: var(--ink); border-color: var(--accent-line); }
-.ex-suggest-btns button.pick { color: var(--on-ink); background: var(--accent); border-color: transparent; }
 
 .ex-branch-tools { display: flex; gap: 8px; margin-top: 8px; }
-.ex-branch-tools button {
-  flex: 1; height: 28px; border-radius: var(--r-sm); font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim);
-  border: 1px solid var(--edge-soft); background: var(--raise);
-  transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.ex-branch-tools button:hover { color: var(--ink); border-color: var(--accent-line); }
 
 .ex-promoter { margin-top: 8px; padding: 8px 8px 8px; border-radius: 10px; border: 1px solid var(--edge); background: var(--panel-solid); }
 .ex-promoter .ex-pr-title { font: 600 var(--fs-label)/1 var(--font-sans); color: var(--dim); margin-bottom: 8px; }

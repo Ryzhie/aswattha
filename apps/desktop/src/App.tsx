@@ -323,12 +323,14 @@ export default function App() {
 
   if (!vault) {
     return (
-      <div className="app app-welcome">
-        <TitleBar />
-        <Welcome />
-        <Toasts />
-        <Grain />
-      </div>
+      <SyncProvider>
+        <div className="app app-welcome">
+          <TitleBar />
+          <Welcome />
+          <Toasts />
+          <Grain />
+        </div>
+      </SyncProvider>
     );
   }
 

@@ -272,15 +272,6 @@ html[data-theme="day"] .cm-code-line { background: #f6f1e6; }
   font: 500 var(--fs-mono)/1 var(--font-mono);
 }
 .ts-refs-label { color: var(--dim); }
-.ts-ref-chip {
-  padding: 4px 8px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--sky-line);
-  background: var(--sky-soft);
-  color: var(--sky);
-  font: 500 var(--fs-mono)/1 var(--font-mono);
-}
-.ts-ref-chip:hover { background: var(--sky); color: var(--bg-0); }
 
 .ts-promote-menu {
   position: fixed;

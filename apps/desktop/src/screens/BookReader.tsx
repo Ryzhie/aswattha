@@ -376,7 +376,7 @@ export function BookReader({
           <Icon name="book" size={20} />
           <b>This book can’t open in the reader yet</b>
           <p>{error ?? "The file could not be read."}</p>
-          <button className="pill-ghost" onClick={onClose}>
+          <button className="ui-btn ui-btn-secondary" onClick={onClose}>
             Back to the library
           </button>
         </div>

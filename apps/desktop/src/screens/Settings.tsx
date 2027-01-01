@@ -658,7 +658,7 @@ export function Settings() {
                     )}
                   </div>
                   <div className="sc">
-                    <button className="pill-ghost" data-testid="rebuild-btn" disabled={rebuilding} onClick={() => void rebuild()}>
+                    <button className="ui-btn ui-btn-secondary" data-testid="rebuild-btn" disabled={rebuilding} onClick={() => void rebuild()}>
                       {rebuilding ? "Rebuilding…" : "Rebuild index"}
                     </button>
                   </div>
@@ -691,7 +691,7 @@ export function Settings() {
                     <span data-testid="sync-state-label">{syncStateLabel}</span>
                   </span>
                   <span className="mono sync-transport">{sync?.transport ?? "iroh · ALPN aswattha/sync/1"}</span>
-                  <button className="pill-ink" data-testid="sync-now-btn" disabled={syncBusy === "sync" || sync?.state === "syncing"} onClick={() => void syncNow()}>
+                  <button className="ui-btn ui-btn-primary" data-testid="sync-now-btn" disabled={syncBusy === "sync" || sync?.state === "syncing"} onClick={() => void syncNow()}>
                     {syncBusy === "sync" || sync?.state === "syncing" ? "Syncing…" : "Sync now"}
                   </button>
                 </div>
@@ -738,7 +738,7 @@ export function Settings() {
                   </div>
                   <div className="sc">
                     <button
-                      className="pill-ink"
+                      className="ui-btn ui-btn-primary"
                       data-testid="pair-btn"
                       onClick={() => {
                         if (pairOpen && pairing?.active) {
@@ -794,7 +794,7 @@ export function Settings() {
                           the new device. No third party ever sees it.
                         </div>
                         <div className="ps-actions" style={{ flexWrap: "wrap", alignItems: "center" }}>
-                          <button className="pill-ink" data-testid="pair-host" onClick={() => void startPairHost()}>
+                          <button className="ui-btn ui-btn-primary" data-testid="pair-host" onClick={() => void startPairHost()}>
                             Host this vault
                           </button>
                           <span className="ps-or">or</span>
@@ -807,10 +807,10 @@ export function Settings() {
                             spellCheck={false}
                             onChange={(e) => setPairTicket(e.target.value)}
                           />
-                          <button className="pill-ghost" data-testid="pair-join" onClick={() => void joinPair()}>
+                          <button className="ui-btn ui-btn-secondary" data-testid="pair-join" onClick={() => void joinPair()}>
                             Join a vault
                           </button>
-                          <button className="pill-ghost" onClick={() => setPairOpen(false)}>
+                          <button className="ui-btn ui-btn-secondary" onClick={() => setPairOpen(false)}>
                             Close
                           </button>
                         </div>
@@ -823,10 +823,10 @@ export function Settings() {
                         <div className="ps-label">Pairing failed</div>
                         <div className="ps-error" data-testid="pair-error">{pairing.error ?? "Pairing failed"}</div>
                         <div className="ps-actions">
-                          <button className="pill-ink" onClick={() => void startPairHost()}>
+                          <button className="ui-btn ui-btn-primary" onClick={() => void startPairHost()}>
                             Try again
                           </button>
-                          <button className="pill-ghost" onClick={closePair}>
+                          <button className="ui-btn ui-btn-secondary" onClick={closePair}>
                             Close
                           </button>
                         </div>
@@ -839,7 +839,7 @@ export function Settings() {
                           the vault key for epoch {keys?.epoch ?? 1}.
                         </div>
                         <div className="ps-actions">
-                          <button className="pill-ink" data-testid="pair-done" onClick={closePair}>
+                          <button className="ui-btn ui-btn-primary" data-testid="pair-done" onClick={closePair}>
                             Done
                           </button>
                         </div>
@@ -853,10 +853,10 @@ export function Settings() {
                           different code means the connection is being intercepted.
                         </div>
                         <div className="ps-actions">
-                          <button className="pill-ink" data-testid="pair-confirm" onClick={() => void pairConfirm(true)}>
+                          <button className="ui-btn ui-btn-primary" data-testid="pair-confirm" onClick={() => void pairConfirm(true)}>
                             Codes match · Pair
                           </button>
-                          <button className="pill-ghost" data-testid="pair-reject" onClick={() => void pairConfirm(false)}>
+                          <button className="ui-btn ui-btn-secondary" data-testid="pair-reject" onClick={() => void pairConfirm(false)}>
                             Reject
                           </button>
                         </div>
@@ -872,7 +872,7 @@ export function Settings() {
                               vault. The pairing code appears here as soon as it connects.
                             </div>
                             <div className="ps-actions" style={{ marginBottom: 10 }}>
-                              <button className="pill-ghost" onClick={() => copy(pairing.ticket ?? "", "pairing ticket")}>
+                              <button className="ui-btn ui-btn-secondary" onClick={() => copy(pairing.ticket ?? "", "pairing ticket")}>
                                 Copy ticket
                               </button>
                             </div>
@@ -882,7 +882,7 @@ export function Settings() {
                           <div className="ps-hint">Waiting for the host to reply with the pairing code…</div>
                         )}
                         <div className="ps-actions">
-                          <button className="pill-ghost" data-testid="pair-cancel" onClick={closePair}>
+                          <button className="ui-btn ui-btn-secondary" data-testid="pair-cancel" onClick={closePair}>
                             Cancel
                           </button>
                         </div>
@@ -972,12 +972,12 @@ export function Settings() {
                   </div>
                   <div className="sc">
                     {gh?.connected ? (
-                      <button className="pill-ghost" data-testid="gh-disconnect" disabled={syncBusy !== null} onClick={() => void githubDisconnect()}>
+                      <button className="ui-btn ui-btn-secondary" data-testid="gh-disconnect" disabled={syncBusy !== null} onClick={() => void githubDisconnect()}>
                         Disconnect
                       </button>
                     ) : (
                       <button
-                        className="pill-ink"
+                        className="ui-btn ui-btn-primary"
                         data-testid="gh-connect"
                         disabled={syncBusy === "github-connect"}
                         onClick={() => void githubConnect(ghRepo, ghBranch)}
@@ -997,13 +997,13 @@ export function Settings() {
                         </div>
                       </div>
                       <div className="sc">
-                        <button className="pill-ghost" data-testid="gh-pull" disabled={syncBusy !== null} onClick={() => void githubPull()}>
+                        <button className="ui-btn ui-btn-secondary" data-testid="gh-pull" disabled={syncBusy !== null} onClick={() => void githubPull()}>
                           {syncBusy === "github-pull" ? "Pulling…" : "Pull"}
                         </button>
-                        <button className="pill-ghost" data-testid="gh-push" disabled={syncBusy !== null} onClick={() => void githubPush()}>
+                        <button className="ui-btn ui-btn-secondary" data-testid="gh-push" disabled={syncBusy !== null} onClick={() => void githubPush()}>
                           {syncBusy === "github-push" ? "Pushing…" : "Push"}
                         </button>
-                        <button className="pill-ghost" data-testid="gh-sync" disabled={syncBusy !== null} onClick={() => void githubSync()}>
+                        <button className="ui-btn ui-btn-secondary" data-testid="gh-sync" disabled={syncBusy !== null} onClick={() => void githubSync()}>
                           {syncBusy === "github-sync" ? "Syncing…" : "Sync"}
                         </button>
                       </div>
@@ -1069,7 +1069,7 @@ export function Settings() {
                         }}
                       />
                       <button
-                        className="pill-ink"
+                        className="ui-btn ui-btn-primary"
                         data-testid="keys-save"
                         disabled={!passphraseReady || syncBusy === "keys"}
                         onClick={() => void initKeys(vaultPassphrase)}
@@ -1088,7 +1088,7 @@ export function Settings() {
                     </div>
                   </div>
                   <div className="sc">
-                    <button className="pill-ghost" data-testid="export-recovery" disabled={!keys?.has_keys} onClick={() => void exportRecovery()}>
+                    <button className="ui-btn ui-btn-secondary" data-testid="export-recovery" disabled={!keys?.has_keys} onClick={() => void exportRecovery()}>
                       Export bundle
                     </button>
                   </div>
@@ -1452,7 +1452,7 @@ export function Settings() {
                   </div>
                   <div className="sc">
                     <button
-                      className="pill-ghost"
+                      className="ui-btn ui-btn-secondary"
                       onClick={() => {
                         if (app.activeTab.kind === "note" && app.activeTab.noteId) {
                           w12.openPublish(app.activeTab.noteId);
@@ -1580,7 +1580,7 @@ export function Settings() {
                         ) : (
                           <button
                             type="button"
-                            className="pill-ink"
+                            className="ui-btn ui-btn-primary"
                             data-testid="semantic-install"
                             disabled={semBusy !== ""}
                             onClick={() => void installSemantic()}

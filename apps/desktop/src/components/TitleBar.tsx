@@ -4,6 +4,7 @@ import { useApp, type SurfaceKind, type Tab, type TabKind } from "../state/store
 import { stripRuns } from "../state/tabs";
 import { SyncPill } from "../sync/SyncPill";
 import { useW12 } from "../sync/SyncProvider";
+import { Button } from "../ui";
 
 export const TAB_ICON: Record<TabKind, IconName> = {
   home: "home",
@@ -701,11 +702,17 @@ function TitleBarImpl() {
       </div>
       <div className="tb-right">
         <SyncPill />
-        <button className="palette-btn" onClick={() => app.setPaletteOpen(true)} title="Command palette (Ctrl+K)">
-          <Icon name="search" size={12} />
+        <Button
+          variant="secondary"
+          size="sm"
+          className="palette-btn"
+          icon="search"
+          onClick={() => app.setPaletteOpen(true)}
+          title="Command palette (Ctrl+K)"
+        >
           <kbd>Ctrl</kbd>
           <kbd>K</kbd>
-        </button>
+        </Button>
         <button
           className="icon-btn"
           data-testid="settings-btn"

@@ -122,16 +122,8 @@ html[data-theme="day"] {
 }
 .ts-elbow { position: relative; z-index: 1; color: var(--dim); transition: color var(--t-1) var(--ease); }
 .ts-row:hover .ts-elbow, .ts-row.focused .ts-elbow, .ts-row.editing .ts-elbow { color: var(--accent-hi); }
-.ts-fold {
-  position: relative; z-index: 1;
-  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 var(--s-2); border-radius: var(--r-sm);
-  background: var(--raise); border: 1px solid var(--edge); color: var(--ink-2);
-  font: 500 var(--fs-meta)/1 var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
-  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.ts-fold:hover { color: var(--ink); border-color: var(--accent-line); background: var(--accent-soft); }
-.ts-fold.folded { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-soft); }
-.ts-fold-count { font-variant-numeric: tabular-nums; }
+.ts-fold { position: relative; z-index: 1; font-variant-numeric: tabular-nums; }
+.ts-fold.folded { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
 .ts-branch-glyph { color: var(--dim); font-size: var(--fs-small); line-height: 1; }
 .ts-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--ghost); }
 
@@ -250,16 +242,6 @@ html[data-theme="day"] {
 html[data-theme="day"] .ts-fence { background: #f6f1e6; }
 .ts-hr { border: 0; border-top: 1px solid var(--edge-strong); margin: 12px 0; }
 
-/* Sigil kind chips (framework §11) */
-.ts-kind-chip {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px;
-  padding: 0 4px; margin-right: 8px; vertical-align: 1px; border-radius: 5px;
-  font: 600 var(--fs-mono)/1 var(--font-mono); border: 1px solid var(--edge); background: var(--raise-2); color: var(--dim);
-  cursor: pointer; transition: transform var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
-}
-.ts-kind-chip:hover { transform: translateY(-1px); box-shadow: 0 0 0 3px var(--accent-bloom); }
-.ts-kind-question { color: var(--violet); border-color: var(--violet-line); background: var(--violet-soft); }
-.ts-kind-claim { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-soft); }
 .ts-kind-definition, .ts-kind-branch, .ts-kind-branch_span { color: var(--sky); border-color: var(--sky-line); background: var(--sky-soft); }
 .ts-kind-evidence { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
 .ts-kind-contrast { color: var(--rose); border-color: var(--rose-line); background: var(--rose-soft); }
@@ -284,13 +266,6 @@ html[data-theme="day"] .ts-fence { background: #f6f1e6; }
 }
 .ts-embed-card.nested { margin: 8px 0 0 12px; padding: 8px 12px 8px; border-left-color: var(--edge-strong); background: var(--panel-soft); }
 .ts-embed-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.ts-embed-chip {
-  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
-  font: 600 var(--fs-mono)/1 var(--font-mono); letter-spacing: .01em; color: var(--sky);
-  background: var(--sky-soft); border: 1px solid var(--sky-line); border-radius: var(--r-md); padding: 4px 8px 4px 8px;
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.ts-embed-chip:hover { background: color-mix(in srgb, var(--sky) 20%, transparent); border-color: var(--sky); }
 .ts-embed-title { color: var(--ink); }
 .ts-embed-anchor { color: var(--dim); font-weight: 500; }
 .ts-embed-live { display: inline-flex; align-items: center; gap: 4px; font: 600 var(--fs-mono)/1 var(--font-mono);  color: var(--dim); }
@@ -304,7 +279,6 @@ html[data-theme="day"] .ts-fence { background: #f6f1e6; }
 .ts-embed-quote-gap { display: inline-block; height: .95em; }
 .ts-embed-empty { color: var(--dim); font-size: var(--fs-meta); }
 .ts-embed-missing { padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--rose-line); background: var(--rose-soft); }
-.ts-embed-missing .ts-embed-chip { color: var(--rose); background: transparent; border-color: var(--rose-line); cursor: default; }
 .ts-embed-badge { font: 600 var(--fs-mono)/1 var(--font-mono);  color: var(--rose); }
 .ts-embed-missing-raw { font: 500 var(--fs-mono)/1.3 var(--font-mono); color: var(--dim); }
 .ts-embed-cycle { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: var(--r-md); border: 1px dashed var(--edge-strong); font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); background: var(--raise); }
@@ -443,14 +417,6 @@ html[data-theme="night"] .ts-sigil-menu { background: rgba(16, 16, 16, .98); }
 
 /* ── rev 3: fold chip, focus mode, quote/cite ───────────────────────────── */
 .ts-fold-wrap { margin: 8px 0 12px; }
-.fold-chip {
-  display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px 0 8px;
-  border-radius: var(--r-md); border: 1px solid var(--edge); background: var(--raise);
-  font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); cursor: pointer;
-  transition: border-color var(--t-1) var(--ease), color var(--t-1) var(--ease), background var(--t-1) var(--ease);
-}
-.fold-chip:hover { border-color: var(--accent-line); color: var(--ink); background: var(--raise-2); }
-.fold-chip svg { width: 10px; height: 10px; color: var(--accent-hi); }
 
 .ts-row { transition: opacity var(--t-3) var(--ease), background var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease); }
 html[data-focus="on"] .note-wrap .ts-row:not(.chain) { opacity: .2; }
@@ -469,22 +435,8 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 }
 
 /* ══ W52: block forms (W34 §3) — the shape carries the kind ══════════════ */
-.ts-marker {
-  flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; margin-right: 8px; border-radius: var(--r-sm); cursor: pointer;
-  border: 1px solid var(--edge); background: var(--raise); color: var(--dim);
-  font: 500 var(--fs-small)/1 var(--font-sans);
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
-}
-.ts-marker:hover { background: var(--raise-2); border-color: var(--edge-strong); }
-.ts-marker-claim { color: var(--accent-hi); }
-.ts-marker-question { color: var(--violet); }
-.ts-marker-definition, .ts-marker-branch, .ts-marker-branch_span, .ts-marker-heading { color: var(--sky); }
-.ts-marker-evidence { color: var(--green); }
-.ts-marker-contrast { color: var(--rose); }
-.ts-marker-fleeting { color: var(--amber); }
-.ts-marker-aside { color: var(--dim); }
-.ts-marker-step { color: var(--teal); font-variant-numeric: tabular-nums; }
+.ts-marker { flex: none; margin-right: 8px; }
+.ts-marker .ui-chip-glyph { font-variant-numeric: tabular-nums; }
 
 .ts-form { display: inline; }
 .ts-form .ts-text { display: inline; }
@@ -561,29 +513,11 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
   margin: 4px 2px 0 12px; width: 196px;
 }
 .ts-thread { display: inline-flex; align-items: center; max-width: 100%; }
-.ts-thread-body {
-  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 var(--s-2) 0 8px;
-  max-width: 100%; border-radius: var(--r-sm); cursor: pointer;
-  border: 1px solid var(--edge); background: var(--raise);
-  color: var(--ink-2); font: 500 var(--fs-meta)/1 var(--font-sans);
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.ts-thread-body:hover { border-color: var(--accent-line); background: var(--raise-2); }
-.ts-thread-glyph { color: var(--c); }
-.ts-thread.inferred .ts-thread-body,
-.ts-thread.inferred .ts-thread-confirm { border-style: dashed; background: transparent; }
-.ts-thread-glyph { flex: none; font-size: 10px; line-height: 1; }
+.ts-thread-body { max-width: 100%; }
+.ts-thread-body .ui-chip-label { display: inline-flex; align-items: center; gap: 4px; overflow: hidden; }
 .ts-thread-verb { flex: none; }
 .ts-thread-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-weight: 500; }
-.ts-thread-confirm {
-  flex: none; min-width: 28px; height: 28px; margin-left: 2px; display: inline-flex; align-items: center; justify-content: center;
-  padding: 0 var(--s-2) 0 8px;
-  border-radius: var(--r-sm); border: 1px solid var(--edge);
-  background: var(--raise); color: var(--dim); cursor: pointer;
-  font: 500 var(--fs-meta)/1 var(--font-sans);
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.ts-thread-confirm:hover { background: var(--raise-2); color: var(--ink); }
+.ts-thread-confirm { flex: none; margin-left: 2px; }
 
 /* Form picker (W52): names + plain words, not sigils */
 .ts-sigil-menu { width: 316px; }
@@ -630,26 +564,15 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 .flow-end.stroke { fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 .flow-chip {
-  position: absolute; transform: translate(-50%, -50%); z-index: 4;
-  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--edge);
-  background: var(--raise);
-  color: var(--ink-2);
-  font: 500 var(--fs-meta)/1 var(--font-sans); letter-spacing: .01em; white-space: nowrap;
-  cursor: pointer; pointer-events: auto;
+  position: absolute; transform: translate(-50%, -50%); z-index: 4; pointer-events: auto;
   box-shadow: 0 1px 5px rgba(0, 0, 0, .28);
   transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), transform var(--t-1) var(--ease);
 }
-.flow-chip.inferred { border-style: dashed; }
 .flow-chip:hover, .flow-chip.open {
-  background: color-mix(in srgb, var(--flow-hue) 14%, var(--panel-solid));
-  border-color: var(--flow-hue);
+  background: color-mix(in srgb, var(--hue) 14%, var(--panel-solid));
+  border-color: var(--hue);
   transform: translate(-50%, -50%) scale(1.05);
 }
-.flow-chip:focus-visible { outline: 1px solid var(--flow-hue); outline-offset: 2px; }
-.fc-glyph { font-size: 10px; line-height: 1; color: var(--flow-hue); }
-.fc-verb { line-height: 1; }
 
 .flow-picker {
   position: absolute; z-index: 6; width: 248px; pointer-events: auto;
@@ -692,12 +615,7 @@ body.flow-connecting .ts-lead { cursor: crosshair !important; }
 /* W52 — an excerpt is a branch of its source: the source heads the thread
    and the quoted words hang off it on a green hairline */
 .ts-xq { display: block; }
-.ts-xq-src {
-  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 0; border: 0;
-  background: transparent; cursor: pointer;
-  font: 600 var(--fs-label)/1 var(--font-sans); color: var(--green);
-}
-.ts-xq-glyph { flex: none; font-size: 13px; line-height: 1; }
+.ts-xq-src { max-width: 100%; color: var(--ink-2); }
 .ts-xq-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ts-xq-loc { flex: none; font: 500 var(--fs-mono)/1 var(--font-mono); letter-spacing: .04em; color: var(--dim); }
 .ts-xq-go { flex: none; font-size: 11px; opacity: .72; }
@@ -713,13 +631,6 @@ body.flow-connecting .ts-lead { cursor: crosshair !important; }
 }
 
 /* W52 — source chips on evidence blocks: open the source at the cited passage */
-.ts-ev-src {
-  display: inline-flex; align-items: center; margin: 8px 8px 0 0; padding: 0 8px; height: 20px;
-  border-radius: var(--r-md); border: 1px solid var(--green-line); background: var(--green-soft);
-  font: 600 var(--fs-label)/1 var(--font-sans); color: var(--green); cursor: pointer;
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
-}
-.ts-ev-src:hover { background: color-mix(in srgb, var(--green) 20%, transparent); border-color: var(--green); }
 
 /* W64 — the Quote thought form: borrowed passage, source chip, synthesis */
 .ts-quoteform { display: block; margin: 8px 0 4px; }
@@ -730,13 +641,6 @@ body.flow-connecting .ts-lead { cursor: crosshair !important; }
 .ts-quoteform-quote::before { content: "“"; }
 .ts-quoteform-quote::after { content: "”"; }
 .ts-quoteform-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.ts-qchip {
-  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
-  border-radius: var(--r-md); border: 1px solid var(--edge); background: var(--raise);
-  color: var(--dim); font: 500 var(--fs-label)/1 var(--font-sans); cursor: pointer;
-  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
-}
-.ts-qchip:hover { color: var(--ink); border-color: var(--accent-line); background: var(--accent-soft); }
 .ts-qchip-src { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ts-qchip-loc { font-family: var(--font-mono); font-size: var(--fs-mono); color: var(--accent-hi); }
 .ts-qchip-go { font-size: 11px; opacity: .7; }

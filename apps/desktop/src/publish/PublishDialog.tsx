@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../lib/icons";
-import { Prose } from "../ui";
+import { Prose, Seg } from "../ui";
 import { useApp } from "../state/store";
 import { toError } from "../sync/client";
 import { siteDisplay } from "../sync/defaults";
@@ -375,19 +375,16 @@ export function PublishDialog() {
             </div>
           </div>
           <div className="mright">
-            <div className="seg" role="group" aria-label="Visibility">
-              {(Object.keys(VIS_LABEL) as Visibility[]).map((v) => (
-                <button
-                  key={v}
-                  className={visibility === v ? "on" : ""}
-                  data-vis={v}
-                  onClick={() => setVisibility(v)}
-                  disabled={busy !== null}
-                >
-                  {VIS_LABEL[v]}
-                </button>
-              ))}
-            </div>
+            <Seg
+              ariaLabel="Visibility"
+              value={visibility}
+              onChange={(v) => setVisibility(v)}
+              options={(Object.keys(VIS_LABEL) as Visibility[]).map((v) => ({
+                value: v,
+                label: VIS_LABEL[v],
+                testId: `vis-${v}`,
+              }))}
+            />
             <button className="icon-btn" aria-label="Close publish dialog" onClick={() => !busy && closePublish()}>
               <Icon name="close" size={12} />
             </button>
@@ -402,7 +399,7 @@ export function PublishDialog() {
               <div style={{ marginBottom: 10 }}>{loadError}</div>
               {/token/i.test(loadError) && (
                 <button
-                  className="pill-ghost"
+                  className="ui-btn ui-btn-secondary"
                   onClick={() => {
                     closePublish();
                     openSettings("publish");
@@ -456,7 +453,7 @@ export function PublishDialog() {
                 <span>{actionError}</span>
                 {conflictRev !== null && (
                   <button
-                    className="pill-ghost"
+                    className="ui-btn ui-btn-secondary"
                     onClick={() => {
                       setActionError(null);
                       setConflictRev(null);
@@ -474,10 +471,10 @@ export function PublishDialog() {
                   Draft preview · <code>{previewLink}</code>
                 </span>
                 <span style={{ display: "flex", gap: 6 }}>
-                  <button className="pill-ghost" onClick={() => copy(previewLink, "preview link")}>
+                  <button className="ui-btn ui-btn-secondary" onClick={() => copy(previewLink, "preview link")}>
                     Copy
                   </button>
-                  <button className="pill-ghost" onClick={() => setPreviewLink(null)}>
+                  <button className="ui-btn ui-btn-secondary" onClick={() => setPreviewLink(null)}>
                     Dismiss
                   </button>
                 </span>
@@ -572,7 +569,7 @@ export function PublishDialog() {
                               data-testid="rollback-rev"
                               onChange={(e) => setRollbackRev(e.target.value)}
                             />
-                            <button className="pill-ghost" data-testid="rollback-go" disabled={busy !== null} onClick={() => void rollback()}>
+                            <button className="ui-btn ui-btn-secondary" data-testid="rollback-go" disabled={busy !== null} onClick={() => void rollback()}>
                               {busy === "rollback" ? "Rolling back…" : "Roll back"}
                             </button>
                           </div>
@@ -594,11 +591,11 @@ export function PublishDialog() {
                     )}
                   </div>
                 )}
-                <button className="pill-ghost" onClick={() => !busy && closePublish()} disabled={busy !== null}>
+                <button className="ui-btn ui-btn-secondary" onClick={() => !busy && closePublish()} disabled={busy !== null}>
                   Cancel
                 </button>
                 <button
-                  className="pill-ink"
+                  className="ui-btn ui-btn-primary"
                   data-testid="publish-go"
                   disabled={publishDisabled}
                   onClick={() => void publish()}

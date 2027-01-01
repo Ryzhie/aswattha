@@ -5,6 +5,7 @@ import type { EmbedView } from "./types";
 import { EmbedGlyph } from "./glyphs";
 import { InlineText } from "./InlineText";
 import { parseSigil } from "./sigils";
+import { Chip } from "../ui";
 
 export function shortBlockId(id: string): string {
   const core = id.startsWith("blk_") ? id.slice(4) : id;
@@ -92,11 +93,10 @@ export function EmbedCard({ embed, onOpen, onWikiClick, onLinkClick, depth = 0 }
     return (
       <div className="ts-embed ts-embed-missing" data-status={embed.status} data-raw={embed.raw}>
         <div className="ts-embed-head">
-          <span className="ts-embed-chip">
-            <EmbedGlyph />
+          <Chip as="span" className="ts-embed-chip" hue="sky" glyph={<EmbedGlyph />}>
             <span className="ts-embed-title">{embed.reference.target || "this stream"}</span>
             {embed.reference.anchor && <span className="ts-embed-anchor">{embedAnchorLabel(embed)}</span>}
-          </span>
+          </Chip>
           <span className="ts-embed-badge">{label}</span>
         </div>
         <div className="ts-embed-missing-raw">{embed.raw}</div>
@@ -121,17 +121,17 @@ export function EmbedCard({ embed, onOpen, onWikiClick, onLinkClick, depth = 0 }
       aria-label={`Embedded from ${embed.source_note_title ?? "stream"}`}
     >
       <div className="ts-embed-head">
-        <button
+        <Chip
           className="ts-embed-chip"
-          type="button"
+          hue="sky"
+          glyph={<EmbedGlyph />}
           data-embed-open
           title={`Open ${embed.source_note_title ?? "source"}`}
           onClick={open}
         >
-          <EmbedGlyph />
           <span className="ts-embed-title">{embed.source_note_title ?? "note"}</span>
           <span className="ts-embed-anchor">{embedAnchorLabel(embed)}</span>
-        </button>
+        </Chip>
         <span className="ts-embed-live" title="Live transclusion — updates when the source changes">
           <i />
           Live

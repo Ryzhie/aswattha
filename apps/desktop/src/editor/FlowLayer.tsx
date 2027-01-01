@@ -8,6 +8,7 @@
 
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import type { BlockLinkKind, BlockLinkView } from "../lib/types";
+import { Chip, cx } from "../ui";
 import { FLOW_CONFIDENCE_FLOOR, FLOW_KINDS, flowKindDef, layoutFlowLinks, type FlowAnchor, type FlowSegment } from "./flowLinks";
 
 export interface FlowDragLine {
@@ -208,12 +209,12 @@ export function FlowLayer({
         const isOpen = pickerId === s.id;
         const low = link.origin === "inferred" && (link.confidence ?? 1) < FLOW_CONFIDENCE_FLOOR;
         return (
-          <button
+          <Chip
             key={s.id}
-            type="button"
-            className={`flow-chip hue-${def.hue} kind-${link.type} ${link.origin === "inferred" ? "inferred" : "explicit"} ${
-              isOpen ? "open" : ""
-            } ${low ? "unsure" : ""}`}
+            className={cx("flow-chip", `kind-${link.type}`, isOpen && "open", low && "unsure")}
+            hue={def.hue}
+            glyph={def.glyph}
+            inferred={link.origin === "inferred"}
             style={{ left: s.badge.x, top: s.badge.y }}
             data-testid="flow-chip"
             data-link-id={link.id}
@@ -230,11 +231,8 @@ export function FlowLayer({
               onTogglePicker(pickerId === s.id ? null : s.id);
             }}
           >
-            <span className="fc-glyph" aria-hidden="true">
-              {def.glyph}
-            </span>
-            <span className="fc-verb">{def.verb}</span>
-          </button>
+            {def.verb}
+          </Chip>
         );
       })}
       {active && activeLink && (

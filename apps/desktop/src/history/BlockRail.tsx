@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Seg } from "../ui";
 import type { EditorView } from "@codemirror/view";
 import { clockTime, dayLabel, timeAgo } from "../lib/format";
 import { Icon } from "../lib/icons";
@@ -333,28 +334,16 @@ export function BlockRail({
           <div className="mread-sub">
             {dayLabel(activeMoment.created_at)} · {clockTime(activeMoment.created_at)}
           </div>
-          <div className="mread-toggle" role="tablist" aria-label="Moment reading">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "plain"}
-              data-testid="pop-plain"
-              className={mode === "plain" ? "on" : ""}
-              onClick={() => setMode("plain")}
-            >
-              Plain
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "diff"}
-              data-testid="pop-diff"
-              className={mode === "diff" ? "on" : ""}
-              onClick={() => setMode("diff")}
-            >
-              Against now
-            </button>
-          </div>
+          <Seg
+            className="mread-toggle"
+            ariaLabel="Moment reading"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "plain", label: "Plain", testId: "pop-plain" },
+              { value: "diff", label: "Against now", testId: "pop-diff" },
+            ]}
+          />
           {mode === "plain" ? (
             <div className="mread-text" data-testid="pop-text">
               {activeMoment.text || <span className="faint">— empty take —</span>}
