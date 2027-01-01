@@ -1,5 +1,9 @@
 # Aswattha
 
+<p align="center">
+  <img src="docs/assets/aswattha-poster.png" alt="Aswattha poster — an etched asvattha tree with its branches above and roots in foliage below, lettered ASWATTHA, ROOTS ABOVE · BRANCHES BELOW, A sacred tool for thinking" width="720">
+</p>
+
 A local-first personal thinking system, written in Rust.
 
 Named for the ashvattha of the Bhagavad Gita — the tree rooted above, growing
