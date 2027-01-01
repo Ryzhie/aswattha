@@ -10,7 +10,7 @@ import { ReaderShell } from "../components/reader/ReaderShell";
 import { findQuoteOffsets, formatHighlightLocation, offsetsOfRange, paintMarks, parseHighlightLocation, type MarkRange } from "../components/reader/highlightMarks";
 import { Icon } from "../lib/icons";
 import { errorText as errText } from "../library/ui";
-import type { BookHighlight, BookRead } from "../lib/types";
+import type { BookChapter, BookHighlight, BookRead } from "../lib/types";
 import { useApp } from "../state/store";
 
 const COLOR_HUE: Record<string, string> = {
@@ -114,6 +114,26 @@ export function BookReader({
     [app.backend, bookId, index, read],
   );
 
+  // Where a highlight lives: an exact locator first, then the chapter it names
+  // (older and seeded highlights only carry the chapter title) or its page.
+  const chapterIndexOf = useCallback(
+    (h: BookHighlight | null, location: string | null, chapters: BookChapter[]): number | null => {
+      const parsed = parseHighlightLocation(location);
+      if (parsed && parsed.index >= 0 && parsed.index < chapters.length) return parsed.index;
+      const title = (h?.chapter ?? "").trim().toLowerCase();
+      if (title) {
+        const byTitle = chapters.findIndex((c) => (c.title ?? "").trim().toLowerCase() === title);
+        if (byTitle >= 0) return byTitle;
+      }
+      if (h?.page != null) {
+        const byPage = chapters.findIndex((c) => c.page === h.page);
+        if (byPage >= 0) return byPage;
+      }
+      return null;
+    },
+    [],
+  );
+
   // W64 — opened from a quote's locator chip: land on the highlight itself.
   const focusNonceRef = useRef<number | null>(null);
   useEffect(() => {
@@ -123,17 +143,17 @@ export function BookReader({
     const hl =
       focus.highlightId != null ? highlights.find((h) => h.id === focus.highlightId) ?? null : null;
     const loc = hl?.location ?? focus.location ?? null;
-    const parsed = parseHighlightLocation(loc);
-    if (parsed && parsed.index >= 0 && parsed.index < read.chapters.length) {
+    const at = chapterIndexOf(hl, loc, read.chapters);
+    if (at != null) {
       focusNonceRef.current = nonce;
-      setIndex(parsed.index);
+      setIndex(at);
       setDraft(null);
     }
     if (hl) {
       focusNonceRef.current = nonce;
       setActiveHl(hl.id);
     }
-  }, [focus, loading, read, highlights]);
+  }, [focus, loading, read, highlights, chapterIndexOf]);
 
   // bring the highlighted passage into view once it is painted
   useEffect(() => {
@@ -307,14 +327,14 @@ export function BookReader({
 
   const jumpToHighlight = useCallback(
     (h: BookHighlight) => {
-      const p = parseHighlightLocation(h.location);
-      if (p && p.index !== index && p.index >= 0 && p.index < total) {
-        setIndex(Math.max(0, Math.min(total - 1, p.index)));
+      const at = chapterIndexOf(h, h.location, chapters);
+      if (at != null && at !== index) {
+        setIndex(Math.max(0, Math.min(total - 1, at)));
         setDraft(null);
       }
       setActiveHl(h.id);
     },
-    [index, total],
+    [chapterIndexOf, chapters, index, total],
   );
 
   const rail = read ? (

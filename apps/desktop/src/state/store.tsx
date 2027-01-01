@@ -871,7 +871,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const next = { ...noteModesRef.current, [noteId]: mode };
     noteModesRef.current = next;
     setNoteModes(next);
-  }, []);
+    // The open tab carries the mode so a reload lands on the same surface.
+    updateNav((prev) => {
+      const i = prev.tabs.findIndex((t) => t.kind === "note" && t.noteId === noteId);
+      if (i === -1 || prev.tabs[i].noteMode === mode) return prev;
+      const tabs = prev.tabs.slice();
+      tabs[i] = { ...tabs[i], noteMode: mode };
+      return { ...prev, tabs };
+    });
+  }, [updateNav]);
 
   const applyLocation = useCallback(
     (loc: NavLocation, opts?: { fromHistory?: boolean; titleUpdate?: string | null }) => {

@@ -32,11 +32,11 @@ html[data-grain="on"] .tex { display: none; }
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 18px;
+  gap: 4px 16px;
   font: 500 var(--fs-label)/1.4 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
 }
-.tex-stat-item { display: inline-flex; align-items: baseline; gap: 6px; }
+.tex-stat-item { display: inline-flex; align-items: baseline; gap: 8px; }
 .tex-stat b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* ── hairline sketches ────────────────────────────────────────────────── */
@@ -133,9 +133,9 @@ html[data-grain="on"] .tex { display: none; }
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   margin: 0 0 8px;
-  padding-top: 7px;
+  padding-top: 8px;
   border-top: 1px solid var(--tex-hairline-soft);
 }
-.explore-stage .regions .role-legend { border-bottom: 0; margin-bottom: 2px; padding-bottom: 6px; }
+.explore-stage .regions .role-legend { border-bottom: 0; margin-bottom: 2px; padding-bottom: 8px; }

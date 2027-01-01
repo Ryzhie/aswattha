@@ -673,7 +673,21 @@ export function rollupVaultVoice(entries: { noteId: string; title: string; updat
   const questions = kindCounts.get("question") ?? 0;
   const evidence = kindCounts.get("evidence") ?? 0;
   if (claims || questions || evidence) {
-    works.push({ title: "Claims, questions and evidence all appear", detail: `${claims} claims · ${questions} questions · ${evidence} evidence blocks across your streams.`, excerpt: "" });
+    const forms: [string, number][] = [
+      ["claims", claims],
+      ["questions", questions],
+      ["evidence", evidence],
+    ];
+    const shown = forms.filter(([, n]) => n > 0).map(([label]) => label);
+    const title =
+      shown.length === 3
+        ? "Claims, questions and evidence all appear"
+        : `${shown.join(shown.length === 2 ? " and " : "")} ${shown.length === 1 && shown[0] === "evidence" ? "appears" : "appear"} in your streams`;
+    works.push({
+      title: title.charAt(0).toUpperCase() + title.slice(1),
+      detail: `${claims} ${claims === 1 ? "claim" : "claims"} · ${questions} ${questions === 1 ? "question" : "questions"} · ${evidence} ${evidence === 1 ? "evidence block" : "evidence blocks"} across your streams.`,
+      excerpt: "",
+    });
   }
   works.splice(3);
   const filler = repeats.find((r) => r.kind === "filler" && r.count >= 3);

@@ -1030,10 +1030,10 @@ export function createDemoBackend(): Backend {
     const noteId = (title: string) => notes.find((n) => n.title === title)?.id;
     const items: BoardDoc["items"] = {
       frm_1: { id: "frm_1", kind: "frame", x: 96, y: 70, w: 792, h: 498, z: "A", payload: { label: "Argument map" } },
-      crd_1: { id: "crd_1", kind: "note", x: 150, y: 132, w: 290, h: 158, z: "B", payload: { noteId: noteId("spec.ma") ?? "" } },
-      crd_2: { id: "crd_2", kind: "note", x: 548, y: 104, w: 290, h: 150, z: "C", payload: { noteId: noteId("Rebuilding the planner") ?? "" } },
-      crd_3: { id: "crd_3", kind: "note", x: 536, y: 356, w: 290, h: 146, z: "D", payload: { noteId: noteId("Permanent streams without a source") ?? "" } },
-      crd_4: { id: "crd_4", kind: "note", x: 150, y: 396, w: 276, h: 132, z: "E", payload: { noteId: noteId("Why streams die in folders") ?? "" } },
+      crd_1: { id: "crd_1", kind: "note", x: 150, y: 132, w: 290, h: 160, z: "B", payload: { noteId: noteId("spec.ma") ?? "" } },
+      crd_2: { id: "crd_2", kind: "note", x: 548, y: 104, w: 290, h: 160, z: "C", payload: { noteId: noteId("Rebuilding the planner") ?? "" } },
+      crd_3: { id: "crd_3", kind: "note", x: 536, y: 356, w: 290, h: 160, z: "D", payload: { noteId: noteId("Permanent streams without a source") ?? "" } },
+      crd_4: { id: "crd_4", kind: "note", x: 150, y: 396, w: 276, h: 160, z: "E", payload: { noteId: noteId("Why streams die in folders") ?? "" } },
       txt_1: { id: "txt_1", kind: "text", x: 936, y: 236, w: 238, h: 112, z: "F", payload: { text: "Does the spec earn its keep? Check it against the build." } },
       edg_1: { id: "edg_1", kind: "edge", x: 0, y: 0, w: 0, h: 0, z: "G", payload: { from: "crd_1", to: "crd_2", fromSide: "right", toSide: "left", label: "supports", relation: "supports" } },
       edg_2: { id: "edg_2", kind: "edge", x: 0, y: 0, w: 0, h: 0, z: "H", payload: { from: "crd_1", to: "crd_3", fromSide: "right", toSide: "left", label: "expands", relation: "expands" } },

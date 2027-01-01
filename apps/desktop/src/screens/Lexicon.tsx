@@ -532,7 +532,7 @@ export function Lexicon({ active }: { active: boolean }) {
                       <span className="lex-gloss">
                         {w.gloss ??
                           w.origin_hint ??
-                          (w.use_count > 0 ? `${w.use_count} uses · ${w.source_count} in sources` : `${w.source_count} in sources`)}
+                          (w.use_count > 0 ? `${w.use_count} ${w.use_count === 1 ? "use" : "uses"} · ${w.source_count} in sources` : `${w.source_count} in sources`)}
                       </span>
                     </span>
                     {w.due && <span className="lex-due" title={`Next review: ${fmtDue(w.due_at)}`} />}

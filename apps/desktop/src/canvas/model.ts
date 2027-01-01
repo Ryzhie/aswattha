@@ -334,7 +334,7 @@ export function itemIdPrefix(kind: ItemKind): string {
 }
 
 export const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
-  note: { w: 284, h: 150 },
+  note: { w: 284, h: 160 },
   text: { w: 232, h: 104 },
   image: { w: 240, h: 190 },
   link: { w: 260, h: 96 },

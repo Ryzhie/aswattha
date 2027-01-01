@@ -86,7 +86,7 @@ describe("note cards on the board", () => {
       x: 96,
       y: 96,
       w: 284,
-      h: 150,
+      h: 160,
       payload: { noteId: "n_spec" },
     });
     expect(findNoteCard(first.doc.items, "n_spec")?.id).toBe(first.itemId);

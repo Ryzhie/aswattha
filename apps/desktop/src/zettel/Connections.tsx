@@ -81,6 +81,21 @@ export function ConnectionsPanel({
       });
     }
 
+    // A typed relation already answers for the plain link to the same note:
+    // once the link is given a kind, its "relates to" row must not linger.
+    const typedOut = new Set<string>();
+    for (const rel of relations) {
+      const meta = displayMeta(rel.kind);
+      if (meta.id === NEUTRAL_RELATION.id) continue;
+      const resolved = resolveNote(rel.target, app.notes);
+      typedOut.add(resolved ? resolved.id : rel.target.trim().toLowerCase());
+    }
+    for (const e of app.graph?.edges ?? []) {
+      if (e.from !== note.id || e.to === note.id) continue;
+      if (isUntyped(e.kind) || isInferred(e.kind, e.origin)) continue;
+      typedOut.add(e.to);
+    }
+
     // 2. Graph edges: untyped links, incoming relations, inferred suggestions.
     for (const e of app.graph?.edges ?? []) {
       const outgoing = e.from === note.id && e.to !== note.id;
@@ -105,6 +120,7 @@ export function ConnectionsPanel({
         continue;
       }
       if (isUntyped(e.kind)) {
+        if (outgoing && (typedOut.has(otherId) || typedOut.has(other.title.trim().toLowerCase()))) continue;
         // A plain [[link]] reads as relates to — never a bare line.
         const meta = NEUTRAL_RELATION;
         push({

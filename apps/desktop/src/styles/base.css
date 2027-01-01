@@ -39,7 +39,7 @@ input, textarea, select,
 .view-source .reader-title-row h1, .view-source .reader-byline, .view-source .reader-block, .view-source .rail-body > *,
 .view-source .src-page, .view-source .pdf-w, .view-source .rdr-title, .view-source .rdr-byline,
 .view-history .mread, .view-history .cmp-text,
-.view-library .lib-main, .view-lexicon .lex-grid,
+.view-library .lib-main, .view-library .br-text, .view-lexicon .lex-grid,
 .pd-preview, .ui-prose {
   -webkit-user-select: text;
   user-select: text;
