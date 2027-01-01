@@ -13,6 +13,7 @@ import type {
   BookFormatFile,
   BookHighlight,
   BookChapter,
+  BookFile,
   BookLibraryView,
   BookPatch,
   BookRead,
@@ -246,32 +247,9 @@ const DEMO_READ: Record<number, { mode: "reflow" | "pages"; chapters: DemoChapte
   },
   4: {
     mode: "pages",
-    chapters: [
-      {
-        title: "Page 1",
-        text: "There are two systems of the mind. System 1 operates automatically and quickly, with little or no effort and no sense of voluntary control. System 2 allocates attention to the effortful mental activities that demand it, including complex computations.",
-      },
-      {
-        title: "Page 2",
-        text: "When you drive along an empty road, you can think about something else while noticing the cars ahead. That is System 1 at work. When you multiply 17 by 24 in your head, or park in a narrow space, System 2 takes over.",
-      },
-      {
-        title: "Page 3",
-        text: "The automatic operation of System 1 is what generates the impressions and feelings that are the main sources of explicit beliefs and deliberate choices of System 2. It is a system for making sense of the world, and it is very good at keeping a story coherent.",
-      },
-      {
-        title: "Page 4",
-        text: "A classic experiment: ask people to estimate the share of African countries in the United Nations, after they have been shown a number spun on a wheel of fortune. Those who saw a small number guess a smaller share, and those who saw a large number guess a larger one. The anchor pulled the estimate.",
-      },
-      {
-        title: "Page 5",
-        text: "This is how anchoring works: an estimate sits close to the last number that was seen. Knowing the effect does not make it go away, though it does make it easier to notice.",
-      },
-      {
-        title: "Page 6",
-        text: "The two systems work together: System 1 proposes, System 2 disposes. The trouble is that System 2 is often lazy, and the quick suggestion of System 1 passes through unchecked.",
-      },
-    ],
+    // W96 — a real PDF (public/demo/thinking-fast-and-slow.pdf): 9 typeset
+    // pages, rendered by the page viewer, text layer and all.
+    chapters: Array.from({ length: 9 }, (_, i) => ({ title: `Page ${i + 1}`, text: "" })),
   },
 };
 
@@ -432,10 +410,10 @@ const SEEDS: SeedInput[] = [
     collections: [1],
     highlights: [
       {
-        text: "Nothing in life is as important as you think it is when you are thinking about it.",
-        color: "pink",
+        text: "Nothing in life is as important as you think it is when you are thinking about it",
+        color: "yellow",
         chapter: "Part I · Two Systems",
-        page: 164,
+        page: 3,
         starred: true,
         daysAgo: 15,
       },
@@ -818,6 +796,7 @@ export type BookBackendMethods = Pick<
   | "bookRescan"
   | "bookRead"
   | "bookPageImage"
+  | "bookFile"
 >;
 
 export function emptyBooksBackend(): BookBackendMethods {
@@ -856,6 +835,7 @@ export function emptyBooksBackend(): BookBackendMethods {
     bookRescan: async () => ({ adopted: 0, formats_added: 0, marked_missing: 0, restored: 0, folders_scanned: 0 }),
     bookRead: async () => fail(),
     bookPageImage: async () => fail(),
+    bookFile: async () => fail(),
   };
 }
 
@@ -1241,9 +1221,9 @@ export function createDemoBooks(): BookBackendMethods {
     async bookAddHighlight(input: NewHighlightInput): Promise<BookHighlight> {
       const b = findBook(input.book_id);
       const text = input.text.trim();
-      if (!text) throw new Error("a highlight needs some text");
       const style = (input.style ?? "highlight").trim().toLowerCase();
-      if (!["highlight", "underline", "strikethrough", "squiggly"].includes(style)) throw new Error(`unknown highlight style: ${style}`);
+      if (!["highlight", "underline", "strikethrough", "squiggly", "ink", "note", "snapshot"].includes(style)) throw new Error(`unknown highlight style: ${style}`);
+      if (!text && !["ink", "snapshot"].includes(style)) throw new Error("a highlight needs some text");
       const at = Date.now();
       const h: BookHighlight = {
         id: nextHighlightId++,
@@ -1377,6 +1357,22 @@ export function createDemoBooks(): BookBackendMethods {
 
     async bookPageImage(id: number, page: number): Promise<PageImage> {
       throw new Error(`the browser demo has no page images (asked for ${id}/${page})`);
+    },
+
+    // W96 — the demo book's real PDF, read by the page viewer.
+    async bookFile(id: number): Promise<BookFile> {
+      const b = findBook(id);
+      if (b.formats[0] !== "pdf" || id !== 4) {
+        throw new Error("The browser demo only opens its PDF book as pages.");
+      }
+      const res = await fetch("/demo/thinking-fast-and-slow.pdf");
+      if (!res.ok) throw new Error("The demo PDF is missing.");
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return { mime: "application/pdf", data_base64: btoa(bin), size_bytes: bytes.length };
     },
   };
 

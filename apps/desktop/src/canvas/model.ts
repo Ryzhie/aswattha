@@ -141,9 +141,15 @@ export interface TextItem extends ItemBase {
   kind: "text";
   payload: { text: string };
 }
+export interface ImageSourceRef {
+  bookId: number;
+  page: number;
+  bookTitle: string;
+}
 export interface ImageItem extends ItemBase {
   kind: "image";
-  payload: { src: string; caption: string };
+  /** W96 — a snapshot taken from a book page links back to the page it came from. */
+  payload: { src: string; caption: string; source?: ImageSourceRef };
 }
 export interface LinkItem extends ItemBase {
   kind: "link";
@@ -449,15 +455,22 @@ function normalizeItem(raw: unknown, id: string): BoardItem | null {
       return { ...base, kind: "note", payload: { noteId: payload.noteId } };
     case "text":
       return { ...base, kind: "text", payload: { text: typeof payload.text === "string" ? payload.text : "" } };
-    case "image":
+    case "image": {
+      const src = (payload.source && typeof payload.source === "object" ? payload.source : null) as Record<string, unknown> | null;
+      const source =
+        src && typeof src.bookId === "number" && typeof src.page === "number"
+          ? { bookId: src.bookId, page: src.page, bookTitle: typeof src.bookTitle === "string" ? src.bookTitle : "" }
+          : undefined;
       return {
         ...base,
         kind: "image",
         payload: {
           src: typeof payload.src === "string" ? payload.src : "",
           caption: typeof payload.caption === "string" ? payload.caption : "",
+          ...(source ? { source } : {}),
         },
       };
+    }
     case "link":
       return {
         ...base,

@@ -1,7 +1,7 @@
 //! Book-library app-service methods: the BookOrbit + Calibre model backed by
 //! `<vault>/Library/` and its SQLite `metadata.db`.
 
-use aswattha_core::library::read::{BookRead, PageImage};
+use aswattha_core::library::read::{BookFile, BookRead, PageImage};
 use aswattha_core::library::{
     BookCollection, BookDetail, BookFilter, BookHighlight, BookLibrary, BookPatch, CoverData, HighlightPatch, ImportReport, ImportResult,
     LibraryView, NewHighlightInput, ScanReport,
@@ -134,6 +134,10 @@ impl AppState {
 
     pub fn book_read(&self, id: i64) -> AppResult<BookRead> {
         Ok(self.book_library()?.read_book(id)?)
+    }
+
+    pub fn book_file(&self, id: i64) -> AppResult<BookFile> {
+        Ok(self.book_library()?.book_file(id)?)
     }
 
     pub fn book_page_image(&self, id: i64, page: i64, dpi: Option<u32>) -> AppResult<PageImage> {

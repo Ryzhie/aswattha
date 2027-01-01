@@ -50,6 +50,8 @@ with a real measure, on a hairline paper sheet that warms in the day theme.
 
 .rdr-body { flex: 1; min-height: 0; display: flex; align-items: stretch; }
 .rdr-stage-wrap { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 32px 28px 64px; }
+.rdr-stage-wrap.rdr-stage-bare { padding: 0; overflow: hidden; display: flex; }
+.rdr-stage-wrap.rdr-stage-bare > .pdf { flex: 1; min-width: 0; height: 100%; }
 .rdr-rail {
   flex: none; width: 300px; border-left: 1px solid var(--edge); background: var(--panel-soft); overflow: auto; padding: 16px 16px 40px;
 }

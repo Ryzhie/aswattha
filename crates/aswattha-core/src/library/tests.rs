@@ -363,6 +363,34 @@ fn highlights_crud_and_counts() {
     assert!(lib
         .add_highlight(&NewHighlightInput { book_id: id, text: "ok".into(), style: Some("wavy".into()), ..Default::default() })
         .is_err());
+
+    // W96 — page annotations: ink and snapshots carry their geometry in the
+    // locator and no quoted text of their own.
+    let ink = lib
+        .add_highlight(&NewHighlightInput {
+            book_id: id,
+            text: String::new(),
+            style: Some("ink".into()),
+            color: Some("amber".into()),
+            location: Some("p3:ink:pen:amber:m:0.1,0.2 0.3,0.4".into()),
+            page: Some(3),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(ink.style, "ink");
+    let snap = lib
+        .add_highlight(&NewHighlightInput {
+            book_id: id,
+            text: String::new(),
+            style: Some("snapshot".into()),
+            location: Some("p3:snap:0.1,0.2,0.4,0.3".into()),
+            page: Some(3),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(snap.style, "snapshot");
+    // a text highlight still needs its text
+    assert!(lib.add_highlight(&NewHighlightInput { book_id: id, text: String::new(), style: Some("note".into()), ..Default::default() }).is_err());
 }
 
 #[test]
@@ -632,4 +660,19 @@ fn read_epub_reflows_chapters_sanitized_with_plain_text() {
 
     // page images are a PDF-only feature
     assert!(lib.page_image(id, 1, 100).is_err());
+}
+
+#[test]
+fn book_file_returns_the_books_own_bytes() {
+    let (_dir, lib) = library();
+    let bytes = sample_pdf("Deep Work", "Cal Newport");
+    let id = lib.import_bytes("deep-work.pdf", &bytes).book_id.unwrap();
+    let file = lib.book_file(id).unwrap();
+    assert_eq!(file.mime, "application/pdf");
+    assert_eq!(file.size_bytes, bytes.len());
+    assert_eq!(file.data_base64, super::base64_encode(&bytes));
+
+    let epub = lib.import_bytes("slip-box.epub", &reading_epub()).book_id.unwrap();
+    let file = lib.book_file(epub).unwrap();
+    assert_eq!(file.mime, "application/epub+zip");
 }

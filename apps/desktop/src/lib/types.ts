@@ -930,6 +930,7 @@ export interface Backend {
   bookRescan(): Promise<ScanReport>;
   bookRead(id: number): Promise<BookRead>;
   bookPageImage(id: number, page: number, dpi?: number): Promise<PageImage>;
+  bookFile(id: number): Promise<BookFile>;
 }
 
 // W56 — reading a book: EPUB spine chapters (reflow) or PDF pages.
@@ -960,6 +961,13 @@ export interface BookRead {
 export interface PageImage {
   mime: string;
   data_base64: string;
+}
+
+// W96 — the book's own file, so the reader shows the real PDF pages.
+export interface BookFile {
+  mime: string;
+  data_base64: string;
+  size_bytes: number;
 }
 
 // ----- W15: Library, linguistic mirror, lexicon, field sheets --------------

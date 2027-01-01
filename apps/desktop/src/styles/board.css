@@ -819,3 +819,12 @@ html[data-theme="night"] .board-edge-picker { background: rgba(16, 16, 16, .97);
   height: 6px;
   border-radius: 50%;
 }
+/* W96 — a snapshot card keeps a thread back to the book page it came from */
+.board-card .bc-source {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0 8px 8px; padding: 2px 6px;
+  border: 1px solid var(--edge); border-radius: 6px; background: transparent;
+  font: 500 10.5px/1.2 var(--font-sans); color: var(--dim); cursor: pointer;
+  max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.board-card .bc-source:hover { color: var(--ink); border-color: var(--edge-strong); background: var(--raise); }

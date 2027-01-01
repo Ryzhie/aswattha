@@ -74,15 +74,19 @@ are an index of a region, not the organisation of the vault — the graph does t
 
 ### 5. The library and the reader — books as real pages
 
-![The book reader on Meditations: the chapter strip, the page with a highlighted passage, and the highlights rail on the right](docs/assets/screens/reader.png)
+![The PDF page viewer on Thinking, Fast and Slow: real pages with a thumbnail rail, page and zoom controls, a pen stroke, a highlighter wash, a highlighted sentence and a pinned note, with every annotation listed in the rail](docs/assets/screens/reader.png)
 
 **Library** holds books and papers as they come — EPUB and PDF, with covers, metadata, status,
-progress, sets and highlights. Opening a book gives the **reader**: chapters across the top, the text
-reflowed as a real page, and every highlight kept both painted in the page and listed in the rail
-beside it. Selecting a sentence offers highlight colours; the rail stars it, deletes it, or **quotes
-it into a stream**. A quote keeps the borrowed passage and your own synthesis apart — the quote is
-the quote, with its source locator, and the thought you take from it is yours. The same reader
-surface renders PDF pages, comic/image plates and audio transcripts as formats rather than dumps.
+progress, sets and highlights. Opening a book gives the **reader**. An EPUB reflows chapter by
+chapter as a real page; a PDF is shown as its own pages — rasterised page by page, one continuous
+scroll, a thumbnail rail, a page number and total, and fit-width / 100% / zoom in-out. The page's
+text layer stays selectable, so a selection still maps to the quoted source. Select a sentence for a
+highlight colour, draw with the pen or the highlighter, pin a note to the page, or drag a
+**snapshot** rectangle to crop part of a page, copy it, or send it to a board as an image card that
+links back to the page it came from. Every annotation persists per book page in page coordinates, is
+listed in the rail beside the page, and can be starred, deleted or **quoted into a stream**. A
+quote keeps the borrowed passage and your own synthesis apart — the quote is the quote, with its
+source locator, and the thought you take from it is yours.
 
 ### 6. How it reads — writing analysis, local and ungraded
 

@@ -370,6 +370,43 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M12.8 9.6A4.8 4.8 0 0 1 8 12.8H4.6M6.2 14.4 4.4 12.8l1.8-1.6" />
     </>
   ),
+  cursor: P("M4 2.6 12 7.8l-3.4.9-1.7 3.4z"),
+  highlighter: (
+    <>
+      <path d="M9.4 2.8 13.2 6.6 7.4 12.4 3.6 8.6z" />
+      <path d="M3.6 8.6 2.4 13.6l5-1.2" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M8 13.8V9.2" />
+      <path d="M5.4 2.6h5.2l-.8 3.6 1.6 2.8H4.6l1.6-2.8z" />
+    </>
+  ),
+  crop: (
+    <>
+      <path d="M4.6 2.4v9h9" />
+      <path d="M2.4 4.6h9v9" />
+    </>
+  ),
+  zoomIn: (
+    <>
+      <circle cx="7.2" cy="7.2" r="4.2" />
+      <path d="M10.4 10.4 13.6 13.6M5.4 7.2h3.6M7.2 5.4v3.6" />
+    </>
+  ),
+  zoomOut: (
+    <>
+      <circle cx="7.2" cy="7.2" r="4.2" />
+      <path d="M10.4 10.4 13.6 13.6M5.4 7.2h3.6" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="5.4" y="5.4" width="8.2" height="8.2" rx="1.4" />
+      <path d="M10.6 5.4V3.8a1.4 1.4 0 0 0-1.4-1.4H3.8a1.4 1.4 0 0 0-1.4 1.4v5.4a1.4 1.4 0 0 0 1.4 1.4h1.6" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof GLYPHS;

@@ -20,6 +20,7 @@ import type {
   BookHighlight,
   BookLibraryView,
   BookRead,
+  BookFile,
   PageImage,
   CoverData,
   ImportReport,
@@ -364,6 +365,7 @@ function createTauriBackend(): Backend {
     bookRescan: () => call<ScanReport>("book_rescan"),
     bookRead: (id) => call<BookRead>("book_read", { id }),
     bookPageImage: (id, page, dpi) => call<PageImage>("book_page_image", { id, page, dpi: dpi ?? null }),
+    bookFile: (id) => call<BookFile>("book_file", { id }),
     thought: createTauriThought(call),
   };
 }

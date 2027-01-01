@@ -36,6 +36,8 @@ export interface ReaderShellProps {
   actions?: ReactNode;
   /** The reading surface. */
   children: ReactNode;
+  /** Extra class on the stage wrapper (PDF pages fill the stage edge to edge). */
+  stageClassName?: string;
   /** Optional right column (highlight / annotation rail). */
   rail?: ReactNode;
   testId?: string;
@@ -60,6 +62,7 @@ export function ReaderShell({
   actions,
   children,
   rail,
+  stageClassName,
   testId = "reader-shell",
 }: ReaderShellProps) {
   const pct = Math.max(0, Math.min(100, Math.round(percent)));
@@ -117,7 +120,7 @@ export function ReaderShell({
         ) : null}
       </header>
       <div className="rdr-body">
-        <div className="rdr-stage-wrap">{children}</div>
+        <div className={`rdr-stage-wrap ${stageClassName ?? ""}`}>{children}</div>
         {rail && (
           <aside className="rdr-rail" aria-label="Annotations" data-testid="reader-rail">
             {rail}

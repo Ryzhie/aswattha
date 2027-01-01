@@ -157,9 +157,30 @@ export function findQuoteOffsets(text: string, quote: string): { start: number; 
   }
   const hay = norm.join("");
   const idx = hay.indexOf(q);
-  if (idx < 0) return null;
-  const start = map[idx];
-  const last = map[idx + q.length - 1];
+  if (idx >= 0) {
+    const start = map[idx];
+    const last = map[idx + q.length - 1];
+    if (start !== undefined && last !== undefined) return { start, end: last + 1 };
+  }
+  // W96 — a PDF's text items break lines without a space ("thinking" +
+  // "about"), so a second pass matches with all whitespace removed.
+  const compact = (src: string) => {
+    let chars = "";
+    const pos: number[] = [];
+    for (let i = 0; i < src.length; i++) {
+      if (/\s/.test(src[i])) continue;
+      chars += src[i];
+      pos.push(i);
+    }
+    return { chars, pos };
+  };
+  const tight = q.replace(/\s+/g, "");
+  if (!tight) return null;
+  const { chars, pos } = compact(text);
+  const at = chars.indexOf(tight);
+  if (at < 0) return null;
+  const start = pos[at];
+  const last = pos[at + tight.length - 1];
   if (start === undefined || last === undefined) return null;
   return { start, end: last + 1 };
 }

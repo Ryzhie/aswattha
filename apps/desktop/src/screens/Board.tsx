@@ -2683,6 +2683,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       );
     }
     if (item.kind === "image") {
+      const from = item.payload.source;
       return (
         <div key={item.id} {...common}>
           {item.payload.src ? (
@@ -2691,6 +2692,22 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
             <div className="bc-img-empty">Image</div>
           )}
           {item.payload.caption ? <div className="bc-caption">{item.payload.caption}</div> : null}
+          {from ? (
+            <button
+              className="bc-source"
+              data-no-drag
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                app.openBookAt(from.bookId, { location: `p${from.page + 1}` });
+              }}
+              title="Open the page this snapshot came from"
+              data-testid="bc-source"
+            >
+              <BoardIcon name="open" size={11} />
+              <span>{from.bookTitle || "Book"} · p. {from.page + 1}</span>
+            </button>
+          ) : null}
         </div>
       );
     }

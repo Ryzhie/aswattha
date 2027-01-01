@@ -1,5 +1,6 @@
-// The book reader (W56) — open a library book and read its own file: EPUB
-// chapters reflowed in book typography, PDF pages laid out page by page.
+// The book reader — open a library book and read its own file: EPUB chapters
+// reflowed in book typography, PDF pages shown as their real pages (W96: the
+// page viewer — zoom, text layer, ink, notes, snapshots).
 // Selecting text in the reading surface offers five highlight colours; each
 // highlight is stored on the book (chapter/page + character offsets) and
 // painted back into the page. Moving chapters/pages writes reading progress.
@@ -7,10 +8,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HighlightToolbar, BOOK_HIGHLIGHT_COLORS } from "../components/reader/HighlightToolbar";
 import { ReaderShell } from "../components/reader/ReaderShell";
+import { PdfViewer, type PdfCrop } from "../components/reader/PdfViewer";
+import { pageOfLocation, snapshotLocation } from "../components/reader/pdfAnnotations";
 import { findQuoteOffsets, formatHighlightLocation, offsetsOfRange, paintMarks, parseHighlightLocation, type MarkRange } from "../components/reader/highlightMarks";
+import { deserializeBoard, nextZ, serializeBoard, type BoardFile, type ImageItem } from "../canvas/model";
 import { Icon } from "../lib/icons";
 import { errorText as errText } from "../library/ui";
-import type { BookChapter, BookHighlight, BookRead } from "../lib/types";
+import type { BookChapter, BookHighlight, BookRead, BookFile } from "../lib/types";
 import { useApp } from "../state/store";
 import { Skeleton } from "../ui";
 import { useAfter } from "../lib/loading";
@@ -25,6 +29,9 @@ const COLOR_HUE: Record<string, string> = {
   sky: "var(--sky)",
   red: "var(--rose)",
   purple: "var(--violet)",
+  ink: "var(--ink-2)",
+  accent: "var(--accent-mark)",
+  teal: "var(--teal-mark)",
 };
 
 function hueOf(color: string): string {
@@ -87,15 +94,18 @@ export function BookReader({
   const [draft, setDraft] = useState<SelectionDraft | null>(null);
   const [activeHl, setActiveHl] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pdfFile, setPdfFile] = useState<BookFile | null>(null);
+  const [jump, setJump] = useState<{ page: number; nonce: number } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
 
-  // load the book + its highlights
+  // load the book + its highlights (and the PDF itself for page books)
   useEffect(() => {
     const seq = ++seqRef.current;
     setLoading(true);
     setError(null);
     setRead(null);
+    setPdfFile(null);
     void (async () => {
       try {
         const [content, detail] = await Promise.all([app.backend.bookRead(bookId), app.backend.bookDetail(bookId)]);
@@ -103,6 +113,11 @@ export function BookReader({
         setRead(content);
         setHighlights(detail.highlights);
         setIndex(content.resume?.chapter ?? 0);
+        if (content.mode === "pages") {
+          const file = await app.backend.bookFile(bookId);
+          if (seqRef.current !== seq) return;
+          setPdfFile(file);
+        }
         setLoading(false);
       } catch (e) {
         if (seqRef.current !== seq) return;
@@ -127,6 +142,7 @@ export function BookReader({
       setIndex(clamped);
       setDraft(null);
       setActiveHl(null);
+      if (read.mode === "pages") setJump({ page: clamped, nonce: Date.now() });
       const ch = read.chapters[clamped];
       const pct = Math.round(((clamped + 1) / read.chapters.length) * 100);
       const location = read.mode === "pages" ? `p${ch.page ?? clamped + 1}` : `c${clamped}`;
@@ -145,6 +161,8 @@ export function BookReader({
     (h: BookHighlight | null, location: string | null, chapters: BookChapter[]): number | null => {
       const parsed = parseHighlightLocation(location);
       if (parsed && parsed.index >= 0 && parsed.index < chapters.length) return parsed.index;
+      const page = pageOfLocation(location);
+      if (page != null && page >= 0 && page < chapters.length) return page;
       const title = (h?.chapter ?? "").trim().toLowerCase();
       if (title) {
         const byTitle = chapters.findIndex((c) => (c.title ?? "").trim().toLowerCase() === title);
@@ -173,6 +191,7 @@ export function BookReader({
       focusNonceRef.current = nonce;
       setIndex(at);
       setDraft(null);
+      if (read.mode === "pages") setJump({ page: at, nonce: Date.now() });
     }
     if (hl) {
       focusNonceRef.current = nonce;
@@ -182,10 +201,10 @@ export function BookReader({
 
   // bring the highlighted passage into view once it is painted
   useEffect(() => {
-    if (activeHl == null) return;
+    if (activeHl == null || mode === "pages") return;
     const el = stageRef.current?.querySelector(`mark.br-hl[data-hid="${activeHl}"]`) as HTMLElement | null;
     if (el) el.scrollIntoView({ block: "center", behavior: "auto" });
-  }, [activeHl, index, highlights]);
+  }, [activeHl, index, highlights, mode]);
 
   // W64 — quote a highlight into the stream as a Quote thought.
   const quoteHighlight = useCallback(
@@ -207,13 +226,12 @@ export function BookReader({
     [app, bookId, mode, read?.title],
   );
 
-  // paint stored highlights into the rendered chapter: exact locators first,
+  // paint stored highlights into the reflowed chapter: exact locators first,
   // older/seeded highlights fall back to finding their quote in the text
   useLayoutEffect(() => {
     const el = stageRef.current;
-    if (!el || !chapter) return;
-    if (mode === "reflow") el.innerHTML = chapter.html ?? "";
-    else el.textContent = chapter.text ?? "";
+    if (!el || !chapter || mode === "pages") return;
+    el.innerHTML = chapter.html ?? "";
     const plain = el.textContent ?? "";
     const marks: MarkRange[] = [];
     for (const h of highlights) {
@@ -313,6 +331,128 @@ export function BookReader({
     [app],
   );
 
+  // ── W96 — annotations on the real PDF page ──────────────────────────────
+  const createPageAnnotation = useCallback(
+    async (input: { style: "highlight" | "ink" | "note"; text: string; color: string; location: string; page: number }): Promise<BookHighlight | null> => {
+      try {
+        const created = await app.backend.bookAddHighlight({
+          book_id: bookId,
+          text: input.text,
+          color: input.color,
+          style: input.style,
+          chapter: chapters[input.page]?.title ?? null,
+          location: input.location,
+          page: input.page + 1,
+        });
+        setHighlights((prev) => [...prev, created]);
+        return created;
+      } catch (e) {
+        app.toast(errText(e), "error");
+        return null;
+      }
+    },
+    [app, bookId, chapters],
+  );
+
+  const updatePageNote = useCallback(
+    async (id: number, text: string) => {
+      try {
+        const updated = await app.backend.bookUpdateHighlight(id, { text });
+        setHighlights((prev) => prev.map((x) => (x.id === id ? updated : x)));
+      } catch (e) {
+        app.toast(errText(e), "error");
+      }
+    },
+    [app],
+  );
+
+  const onPdfPage = useCallback(
+    (page: number) => {
+      if (!read) return;
+      setIndex(page);
+      setDraft(null);
+      const pct = Math.round(((page + 1) / Math.max(1, read.chapters.length)) * 100);
+      void app.backend
+        .bookSetProgress({ id: bookId, percent: pct, location: `p${page + 1}`, page: page + 1 })
+        .catch(() => {
+          /* progress is best-effort */
+        });
+    },
+    [app.backend, bookId, read],
+  );
+
+  // snapshot → a real image card on the book's board, linked back to the page
+  const sendToBoard = useCallback(
+    async (crop: PdfCrop): Promise<boolean> => {
+      try {
+        const title = (read?.title ?? "Board").trim();
+        const boards = await app.backend.listBoards();
+        let board = boards.find((b) => b.title.trim().toLowerCase() === title.toLowerCase()) ?? null;
+        let file: BoardFile;
+        if (board) {
+          file = await app.backend.readBoard(board.id);
+        } else {
+          file = await app.backend.createBoard(title);
+          board = { id: file.id, title: file.title, mode: "board", created_at_ms: Date.now(), updated_at_ms: Date.now(), item_count: 0 };
+        }
+        const doc = deserializeBoard(file);
+        const count = Object.values(doc.items).filter((i) => i.kind !== "meta").length;
+        const id = `img_${Date.now().toString(36)}`;
+        const ratio = crop.height / crop.width;
+        const w = 300;
+        const h = Math.max(120, Math.min(420, Math.round(w * ratio))) + 22;
+        const card: ImageItem = {
+          id,
+          kind: "image",
+          x: 120 + (count % 3) * 340,
+          y: 120 + Math.floor(count / 3) * 300,
+          w,
+          h,
+          z: nextZ(doc.items),
+          payload: { src: crop.dataUrl, caption: `p. ${crop.page + 1} · ${title}`, source: { bookId, page: crop.page, bookTitle: title } },
+        };
+        await app.backend.saveBoard(serializeBoard({ ...doc, items: { ...doc.items, [id]: card } }));
+        try {
+          const created = await app.backend.bookAddHighlight({
+            book_id: bookId,
+            text: `Snapshot · p. ${crop.page + 1}`,
+            color: "violet",
+            style: "snapshot",
+            chapter: read?.chapters[crop.page]?.title ?? null,
+            location: snapshotLocation(crop.page + 1, crop.rect),
+            page: crop.page + 1,
+          });
+          setHighlights((prev) => [...prev, created]);
+        } catch {
+          /* the card is on the board either way */
+        }
+        const boardId = board.id;
+        app.toast(`Snapshot sent to “${title}”`, "ok", { label: "Open board", run: () => void app.openBoard(boardId, title) });
+        return true;
+      } catch (e) {
+        app.toast(errText(e), "error");
+        return false;
+      }
+    },
+    [app, bookId, read],
+  );
+
+  const copyCrop = useCallback(
+    async (crop: PdfCrop): Promise<boolean> => {
+      try {
+        const blob = await (await fetch(crop.dataUrl)).blob();
+        if (!navigator.clipboard || typeof ClipboardItem === "undefined") throw new Error("This window cannot copy images — the snapshot is still on screen.");
+        await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+        app.toast("Snapshot copied", "ok");
+        return true;
+      } catch (e) {
+        app.toast(errText(e), "error");
+        return false;
+      }
+    },
+    [app],
+  );
+
   // clicking a painted highlight selects it in the rail; clicking elsewhere in
   // the stage clears the selection menu
   const onStageMouseUp = useCallback(() => {
@@ -354,13 +494,20 @@ export function BookReader({
     (h: BookHighlight) => {
       const at = chapterIndexOf(h, h.location, chapters);
       if (at != null && at !== index) {
-        setIndex(Math.max(0, Math.min(total - 1, at)));
+        if (mode === "pages") {
+          setIndex(Math.max(0, Math.min(total - 1, at)));
+          setJump({ page: Math.max(0, Math.min(total - 1, at)), nonce: Date.now() });
+        } else {
+          setIndex(Math.max(0, Math.min(total - 1, at)));
+        }
         setDraft(null);
       }
       setActiveHl(h.id);
     },
-    [chapterIndexOf, chapters, index, total],
+    [chapterIndexOf, chapters, index, mode, total],
   );
+
+  const styleOf = (h: BookHighlight) => h.style || "highlight";
 
   const rail = read ? (
     <div className="br-rail" data-testid="br-rail">
@@ -373,26 +520,45 @@ export function BookReader({
       )}
       {orderedHighlights.map((h) => {
         const p = parseHighlightLocation(h.location);
-        const where = mode === "pages" ? `p. ${h.page ?? (p ? p.index + 1 : "?")}` : h.chapter ?? (p ? `Chapter ${p.index + 1}` : "Chapter");
-        const isHere = p ? p.index === index : h.chapter === chapter?.title;
+        const style = styleOf(h);
+        const pageIndex = pageOfLocation(h.location);
+        const where = mode === "pages" ? `p. ${h.page ?? (pageIndex != null ? pageIndex + 1 : p ? p.index + 1 : "?")}` : h.chapter ?? (p ? `Chapter ${p.index + 1}` : "Chapter");
+        const isHere = mode === "pages" ? (pageIndex ?? (h.page != null ? h.page - 1 : null)) === index : p ? p.index === index : h.chapter === chapter?.title;
         return (
           <div
             key={h.id}
             className={`br-hl-item ${activeHl === h.id ? "on" : ""} ${isHere ? "" : "far"}`}
             data-testid="br-hl-item"
             data-hl-id={h.id}
+            data-style={style}
           >
             <button className="br-hl-main" onClick={() => jumpToHighlight(h)} title={isHere ? "Look at this highlight" : `Go to ${where}`}>
-              <span className="br-hl-quote" style={{ ["--c" as string]: hueOf(h.color) }}>
-                {h.text}
-              </span>
-              {h.note && <span className="br-hl-note">{h.note}</span>}
+              {style === "ink" ? (
+                <span className="br-hl-quote br-hl-ink" style={{ ["--c" as string]: hueOf(h.color) }}>
+                  <Icon name="pen" size={12} /> Ink stroke
+                </span>
+              ) : style === "snapshot" ? (
+                <span className="br-hl-quote br-hl-ink" style={{ ["--c" as string]: hueOf(h.color) }}>
+                  <Icon name="crop" size={12} /> {h.text || "Snapshot"}
+                </span>
+              ) : style === "note" ? (
+                <span className="br-hl-quote br-hl-noteq" style={{ ["--c" as string]: hueOf(h.color) }}>
+                  <Icon name="pin" size={12} /> {h.text}
+                </span>
+              ) : (
+                <span className="br-hl-quote" style={{ ["--c" as string]: hueOf(h.color) }}>
+                  {h.text}
+                </span>
+              )}
+              {h.note && style === "highlight" && <span className="br-hl-note">{h.note}</span>}
               <span className="br-hl-meta">{where}</span>
             </button>
             <div className="br-hl-tools">
-              <button className="br-hl-tool" data-testid="br-hl-quote" onClick={() => void quoteHighlight(h)} aria-label="Quote this passage" title="Quote this — into your stream">
-                <Icon name="quote" size={12} />
-              </button>
+              {h.text && style !== "ink" && style !== "snapshot" && (
+                <button className="br-hl-tool" data-testid="br-hl-quote" onClick={() => void quoteHighlight(h)} aria-label="Quote this passage" title="Quote this — into your stream">
+                  <Icon name="quote" size={12} />
+                </button>
+              )}
               <button className={`br-hl-tool ${h.starred ? "on" : ""}`} onClick={() => void toggleStar(h)} aria-label={h.starred ? "Unstar highlight" : "Star highlight"} title="Star">
                 <Icon name="spark" size={12} />
               </button>
@@ -445,21 +611,48 @@ export function BookReader({
         percent={percent}
         onClose={onClose}
         rail={rail}
+        stageClassName={mode === "pages" ? "rdr-stage-bare" : undefined}
         testId="book-reader-shell"
       >
-        <div className={`br-sheet ${mode === "pages" ? "br-sheet-page" : "br-sheet-reflow"}`} data-testid="br-sheet">
-          <div className="br-sheet-eyebrow">
-            {mode === "pages" ? `Page ${chapter?.page ?? index + 1} of ${total}` : chapter?.title}
+        {mode === "pages" ? (
+          pdfFile ? (
+            <PdfViewer
+              key={bookId}
+              bookId={bookId}
+              file={pdfFile}
+              initialPage={index}
+              jump={jump}
+              annotations={highlights}
+              activeId={activeHl}
+              hueOf={hueOf}
+              onActivate={(id) => setActiveHl(id)}
+              onPageChange={onPdfPage}
+              onCreate={createPageAnnotation}
+              onUpdateNote={updatePageNote}
+              onDelete={async (id) => {
+                const h = highlights.find((x) => x.id === id);
+                if (h) await deleteHighlight(h);
+              }}
+              onSendToBoard={sendToBoard}
+              onCopy={copyCrop}
+            />
+          ) : (
+            <div className="br-note" style={{ padding: 48 }}>
+              Opening the pages…
+            </div>
+          )
+        ) : (
+          <div className={`br-sheet br-sheet-${mode}`} data-testid="br-sheet">
+            <div className="br-sheet-eyebrow">{chapter?.title}</div>
+            <div
+              ref={stageRef}
+              className={`br-text br-text-${mode}`}
+              data-testid="br-stage"
+              onMouseUp={onStageMouseUp}
+              onClick={onStageClick}
+            />
           </div>
-          <div
-            ref={stageRef}
-            className={`br-text br-text-${mode}`}
-            data-testid="br-stage"
-            onMouseUp={onStageMouseUp}
-            onClick={onStageClick}
-          />
-          {mode === "pages" && !chapter?.text?.trim() && <p className="br-no-text">No text was found on this page — it may be a scan.</p>}
-        </div>
+        )}
       </ReaderShell>
 
       {draft && (

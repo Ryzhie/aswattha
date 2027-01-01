@@ -59,6 +59,14 @@ pub struct PageImage {
     pub data_base64: String,
 }
 
+/// The book's own file, so the reader can render its real pages (W96).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BookFile {
+    pub mime: String,
+    pub data_base64: String,
+    pub size_bytes: usize,
+}
+
 const ALLOWED_TAGS: &[&str] = &[
     "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "em", "i", "b", "strong", "blockquote", "ul", "ol", "li", "img", "a", "sup", "sub",
     "span", "div", "section", "small", "figure", "figcaption", "table", "thead", "tbody", "tr", "td", "th", "caption", "cite", "q",
@@ -361,6 +369,18 @@ impl BookLibrary {
             chapters,
             total_pages,
             resume,
+        })
+    }
+
+    /// The book's original file bytes (base64) — PDF pages render in the reader.
+    pub fn book_file(&self, book_id: i64) -> Result<BookFile> {
+        let (path, format) = self.readable_file(book_id)?;
+        let bytes = fs::read(&path)?;
+        let mime = if format == "pdf" { "application/pdf" } else { "application/epub+zip" };
+        Ok(BookFile {
+            mime: mime.into(),
+            size_bytes: bytes.len(),
+            data_base64: base64_encode(&bytes),
         })
     }
 

@@ -31,12 +31,15 @@ use opf::{render_opf, OpfRecord};
 
 pub const LIBRARY_DIR: &str = "Library";
 pub const LIBRARY_DB: &str = "metadata.db";
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 pub const READ_STATUSES: &[&str] = &["unread", "want_to_read", "reading", "on_hold", "rereading", "read", "skimmed", "abandoned"];
 pub const READING_THRESHOLD: f64 = 0.25;
 pub const FINISH_THRESHOLD: f64 = 98.0;
-pub const HIGHLIGHT_STYLES: &[&str] = &["highlight", "underline", "strikethrough", "squiggly"];
+/// Highlight styles. W96 adds the page-annotation kinds: ink strokes, sticky
+/// notes and the snapshot crops sent to a board (their geometry rides in the
+/// locator, so they carry no quoted text of their own).
+pub const HIGHLIGHT_STYLES: &[&str] = &["highlight", "underline", "strikethrough", "squiggly", "ink", "note", "snapshot"];
 pub const FORMAT_PRIORITY: &[&str] = &["epub", "pdf", "mobi", "azw3", "azw", "fb2", "cbz", "cbr", "cb7"];
 
 const SCHEMA_SQL: &str = r#"
@@ -145,7 +148,7 @@ CREATE TABLE IF NOT EXISTS highlights (
   text TEXT NOT NULL,
   note TEXT,
   color TEXT NOT NULL DEFAULT 'yellow',
-  style TEXT NOT NULL DEFAULT 'highlight' CHECK (style IN ('highlight','underline','strikethrough','squiggly')),
+  style TEXT NOT NULL DEFAULT 'highlight' CHECK (style IN ('highlight','underline','strikethrough','squiggly','ink','note','snapshot')),
   chapter TEXT,
   location TEXT,
   page INTEGER,
@@ -470,6 +473,37 @@ pub struct ScanReport {
     pub folders_scanned: i64,
 }
 
+/// v2 — the highlights table's CHECK learns the page-annotation styles (ink,
+/// note, snapshot). SQLite cannot drop a constraint, so the table is rebuilt
+/// with every row carried over.
+fn migrate_highlights_v2(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "BEGIN;
+         DROP TABLE IF EXISTS highlights_v2;
+         CREATE TABLE highlights_v2 (
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+           text TEXT NOT NULL,
+           note TEXT,
+           color TEXT NOT NULL DEFAULT 'yellow',
+           style TEXT NOT NULL DEFAULT 'highlight' CHECK (style IN ('highlight','underline','strikethrough','squiggly','ink','note','snapshot')),
+           chapter TEXT,
+           location TEXT,
+           page INTEGER,
+           starred INTEGER NOT NULL DEFAULT 0,
+           created_at INTEGER NOT NULL,
+           updated_at INTEGER NOT NULL
+         );
+         INSERT INTO highlights_v2 (id, book_id, text, note, color, style, chapter, location, page, starred, created_at, updated_at)
+           SELECT id, book_id, text, note, color, style, chapter, location, page, starred, created_at, updated_at FROM highlights;
+         DROP TABLE highlights;
+         ALTER TABLE highlights_v2 RENAME TO highlights;
+         CREATE INDEX IF NOT EXISTS idx_highlights_book ON highlights(book_id);
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
 // ----- library handle --------------------------------------------------------
 
 #[derive(Debug, Clone)]
@@ -487,15 +521,29 @@ impl BookLibrary {
         let version: Option<String> = conn
             .query_row("SELECT value FROM library_meta WHERE key = 'schema_version'", [], |r| r.get(0))
             .optional()?;
-        if version.is_none() {
-            conn.execute(
-                "INSERT OR REPLACE INTO library_meta(key, value) VALUES ('schema_version', ?1)",
-                params![SCHEMA_VERSION.to_string()],
-            )?;
-            conn.execute(
-                "INSERT OR IGNORE INTO library_meta(key, value) VALUES ('created_at', ?1)",
-                params![now_ms().to_string()],
-            )?;
+        match version {
+            None => {
+                conn.execute(
+                    "INSERT OR REPLACE INTO library_meta(key, value) VALUES ('schema_version', ?1)",
+                    params![SCHEMA_VERSION.to_string()],
+                )?;
+                conn.execute(
+                    "INSERT OR IGNORE INTO library_meta(key, value) VALUES ('created_at', ?1)",
+                    params![now_ms().to_string()],
+                )?;
+            }
+            Some(v) => {
+                let vnum = v.parse::<i64>().unwrap_or(0);
+                if vnum < SCHEMA_VERSION {
+                    if vnum < 2 {
+                        migrate_highlights_v2(&conn)?;
+                    }
+                    conn.execute(
+                        "INSERT OR REPLACE INTO library_meta(key, value) VALUES ('schema_version', ?1)",
+                        params![SCHEMA_VERSION.to_string()],
+                    )?;
+                }
+            }
         }
         Ok(Self { root })
     }
@@ -1175,12 +1223,12 @@ impl BookLibrary {
     // ----- highlights -------------------------------------------------------
 
     pub fn add_highlight(&self, input: &NewHighlightInput) -> Result<BookHighlight> {
+        let style = validate_style(input.style.as_deref())?;
         let text = input.text.trim();
-        if text.is_empty() {
+        if text.is_empty() && !matches!(style.as_str(), "ink" | "snapshot") {
             return Err(AswatthaError::InvalidArgument("a highlight needs some text".into()));
         }
         let color = input.color.as_deref().map(|c| c.trim()).filter(|c| !c.is_empty()).unwrap_or("yellow").to_string();
-        let style = validate_style(input.style.as_deref())?;
         let conn = self.conn()?;
         ensure_book(&conn, input.book_id)?;
         let now = now_ms();

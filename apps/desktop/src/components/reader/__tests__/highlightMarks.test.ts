@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatHighlightLocation, parseHighlightLocation } from "../highlightMarks";
+import { findQuoteOffsets, formatHighlightLocation, parseHighlightLocation } from "../highlightMarks";
 
 describe("highlight location anchors", () => {
   it("round-trips a reflow (chapter) highlight", () => {
@@ -20,5 +20,12 @@ describe("highlight location anchors", () => {
     expect(parseHighlightLocation("c1:10:10")).toBeNull();
     expect(parseHighlightLocation("c1:20:10")).toBeNull();
     expect(parseHighlightLocation("nonsense")).toBeNull();
+  });
+
+  it("finds a quote whose words were split across text items without a space", () => {
+    const text = "the attention makes its subject larger when you are thinkingabout it — and more";
+    const found = findQuoteOffsets(text, "when you are thinking about it");
+    expect(found).not.toBeNull();
+    expect(text.slice(found!.start, found!.end)).toBe("when you are thinkingabout it");
   });
 });
