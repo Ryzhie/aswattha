@@ -13,6 +13,7 @@ import {
 import { useApp } from "../state/store";
 import { getW12Backend, toError, type W12Backend } from "./client";
 import { normalizeSettings } from "./defaults";
+import { WALL_MAX } from "../lib/windowGlass";
 import type { AppSettings, PairingView, SyncView, UpdateProgress, UpdateStatus } from "./types";
 
 export type SettingsSection =
@@ -284,6 +285,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     root.dataset.reduced = settings.reduced_motion ? "1" : "0";
     root.dataset.serif = settings.serif_face ? "1" : "0";
     root.dataset.rail = settings.show_rail ? "on" : "off";
+    root.dataset.wall = settings.window_transparency > 0 ? "on" : "off";
+    root.style.setProperty("--wall-amount", String(settings.window_transparency / WALL_MAX));
     root.style.setProperty("--font-scale", String(settings.font_size / 100));
   }, [
     settings.night_style,
@@ -294,6 +297,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     settings.reduced_motion,
     settings.serif_face,
     settings.show_rail,
+    settings.window_transparency,
   ]);
 
   // Theme mode is owned by the store; mirror settings into it when loaded or

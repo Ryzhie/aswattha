@@ -18,6 +18,8 @@ pub const THEME_MODES: &[&str] = &["night", "day", "auto"];
 pub const NIGHT_STYLES: &[&str] = &["onyx", "ink"];
 pub const ACCENTS: &[&str] = &["indigo", "sky", "violet", "amber", "emerald", "rose"];
 pub const GLASS_LEVELS: &[&str] = &["off", "subtle", "regular", "strong"];
+/// W101 — the window transparency slider runs 0..=30 percent.
+pub const WINDOW_TRANSPARENCY_MAX: u32 = 30;
 pub const EDITOR_MODES: &[&str] = &["stream", "document"];
 pub const VISIBILITIES: &[&str] = &["private", "unlisted", "public"];
 pub const DEFAULT_PUBLISH_SITE: &str = "https://study.ryzhe.me";
@@ -35,6 +37,8 @@ pub struct AppSettings {
     pub grain: bool,
     pub reduced_motion: bool,
     pub serif_face: bool,
+    /// W101 — window transparency, percent of the app plate that turns to glass (0 = solid).
+    pub window_transparency: u32,
     // Editor
     pub editor_mode: String,
     pub indent_guides: bool,
@@ -82,6 +86,7 @@ impl Default for AppSettings {
             grain: false,
             reduced_motion: false,
             serif_face: false,
+            window_transparency: 0,
             editor_mode: "stream".into(),
             indent_guides: true,
             show_rail: true,
@@ -144,6 +149,7 @@ impl AppSettings {
         self.accent = pick(&self.accent, ACCENTS, "indigo");
         self.glass = pick(&self.glass, GLASS_LEVELS, "regular");
         self.font_size = self.font_size.clamp(80, 160);
+        self.window_transparency = self.window_transparency.min(WINDOW_TRANSPARENCY_MAX);
         self.editor_mode = pick(&self.editor_mode, EDITOR_MODES, "stream");
         self.default_visibility = pick(&self.default_visibility, VISIBILITIES, "unlisted");
         self.publish_site = normalize_site(&self.publish_site);

@@ -20,6 +20,8 @@ export interface AppSettings {
   grain: boolean;
   reduced_motion: boolean;
   serif_face: boolean;
+  /** W101 — window transparency percent (0 = solid, 30 = most glass). */
+  window_transparency: number;
   editor_mode: "stream" | "document";
   indent_guides: boolean;
   show_rail: boolean;

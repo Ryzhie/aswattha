@@ -707,3 +707,19 @@ fn pairing_host_and_joiner_exchange_sas_and_key_over_localhost() {
     host_sync.pair_cancel();
     join_sync.pair_cancel();
 }
+
+#[test]
+fn window_transparency_defaults_off_and_clamps_to_the_slider() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SettingsStore::load(dir.path().join("app-settings.json"));
+    assert_eq!(store.snapshot().window_transparency, 0);
+
+    let raised = store.update(&json!({ "window_transparency": 12 })).unwrap();
+    assert_eq!(raised.window_transparency, 12);
+
+    let capped = store.update(&json!({ "window_transparency": 99 })).unwrap();
+    assert_eq!(capped.window_transparency, 30);
+
+    let persisted = SettingsStore::load(dir.path().join("app-settings.json"));
+    assert_eq!(persisted.snapshot().window_transparency, 30);
+}

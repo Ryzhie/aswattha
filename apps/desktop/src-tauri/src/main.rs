@@ -59,6 +59,8 @@ mod dialogs;
 
 #[cfg(target_os = "linux")]
 mod webview_lock;
+#[cfg(target_os = "linux")]
+mod window_glass;
 
 struct PrefsState {
     store: Arc<SettingsStore>,
@@ -147,11 +149,83 @@ async fn settings_get(prefs: State<'_, PrefsState>) -> Result<AppSettings, Strin
 
 #[tauri::command]
 async fn settings_update(
+    app: tauri::AppHandle,
     prefs: State<'_, PrefsState>,
     patch: serde_json::Value,
 ) -> Result<AppSettings, String> {
     let store = prefs.store.clone();
-    blocking(move || store.update(&patch)).await
+    let saved = blocking(move || store.update(&patch)).await?;
+    if let Some(window) = app.get_webview_window("main") {
+        let amount = saved.window_transparency;
+        let target = window.clone();
+        let _ = window.run_on_main_thread(move || apply_window_transparency(&target, amount));
+    }
+    Ok(saved)
+}
+
+// ----- W101: window transparency -------------------------------------------
+
+/// Whether this display can show the desktop through a window: always on
+/// Windows and Wayland; on X11 only when a compositing manager owns the
+/// `_NET_WM_CM_S<screen>` selection (KWin, mutter, picom …). Without it the
+/// window stays opaque — X11 hands back a black, unpainted window otherwise.
+fn desktop_composited() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return true;
+        }
+        use x11_dl::xlib::{self, Xlib};
+        let Ok(xlib) = Xlib::open() else { return false };
+        unsafe {
+            let display = (xlib.XOpenDisplay)(std::ptr::null());
+            if display.is_null() {
+                return false;
+            }
+            let screen = (xlib.XDefaultScreen)(display);
+            let name = format!("_NET_WM_CM_S{screen}");
+            let Ok(name) = std::ffi::CString::new(name) else {
+                return false;
+            };
+            let atom = (xlib.XInternAtom)(display, name.as_ptr(), xlib::False);
+            let owner = (xlib.XGetSelectionOwner)(display, atom);
+            (xlib.XCloseDisplay)(display);
+            owner != 0
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
+/// Apply the transparency amount (0 = solid) to the OS window. The webview
+/// paints its own translucency from the same setting; this adds the blur
+/// behind the window where the platform supports it and never fails a save.
+fn apply_window_transparency(window: &tauri::WebviewWindow, amount: u32) {
+    #[cfg(target_os = "linux")]
+    if desktop_composited() {
+        window_glass::set_blur_behind(window, amount > 0);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::window::{Effect, EffectState, EffectsBuilder};
+        let _ = if amount > 0 {
+            window.set_effects(
+                EffectsBuilder::new()
+                    .effect(Effect::Blur)
+                    .state(EffectState::Active)
+                    .radius(24.0)
+                    .build(),
+            )
+        } else {
+            window.set_effects(None)
+        };
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = (window, amount);
+    }
 }
 
 #[tauri::command]
@@ -2236,6 +2310,7 @@ fn main() {
                 store: Arc::new(SettingsStore::load(config_dir.join("app-settings.json"))),
             });
             app.manage(Arc::new(SyncService::new()));
+            let composited = desktop_composited();
             let window = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -2248,10 +2323,24 @@ fn main() {
             .resizable(true)
             .center()
             .zoom_hotkeys_enabled(false)
-            .background_color(tauri::window::Color(7, 7, 12, 255))
+            // W101 — a composited desktop can show the desktop behind the
+            // window; without one (bare X11, Xvfb) keep the window opaque so
+            // the webview still paints.
+            .transparent(composited)
+            .background_color(if composited {
+                tauri::window::Color(0, 0, 0, 0)
+            } else {
+                tauri::window::Color(7, 7, 12, 255)
+            })
             .build()?;
             #[cfg(target_os = "linux")]
             webview_lock::lock_zoom(&window);
+            let transparent = app
+                .state::<PrefsState>()
+                .store
+                .snapshot()
+                .window_transparency;
+            apply_window_transparency(&window, transparent);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

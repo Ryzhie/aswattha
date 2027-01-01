@@ -118,7 +118,9 @@ tags, and a slider for how much meaning counts in the Gardener's bonds. The opti
 labelled for what it is — *leaves your machine* — and is off by default. The **At a glance** page
 states the rest in the same plain voice: where the vault is, whether GitHub is connected, whether a
 publish token exists, and *AI is off — every surface works without it*. Night is Onyx true black or
-Ink charcoal; day is warm paper.
+Ink charcoal; day is warm paper. **Appearance** keeps the window's own glass: a **Window
+transparency** slider (0–30%, off by default, with a live preview) turns the whole window translucent
+over a blurred desktop wallpaper while every text rank keeps its contrast floor.
 
 ## Where it is going
 

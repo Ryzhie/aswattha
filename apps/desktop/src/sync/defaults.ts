@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   grain: false,
   reduced_motion: false,
   serif_face: false,
+  window_transparency: 0,
   editor_mode: "stream",
   indent_guides: true,
   show_rail: true,
@@ -69,6 +70,10 @@ export function normalizeSettings(input: Partial<AppSettings> | null | undefined
   if (!LEXICON_HIGHLIGHT_BANDS.includes(merged.lexicon_highlight_band)) merged.lexicon_highlight_band = "rare";
   const size = Number(merged.font_size);
   merged.font_size = Number.isFinite(size) ? Math.min(160, Math.max(80, Math.round(size))) : 100;
+  const transparency = Number(merged.window_transparency);
+  merged.window_transparency = Number.isFinite(transparency)
+    ? Math.min(30, Math.max(0, Math.round(transparency)))
+    : 0;
   merged.publish_site = normalizeSite(merged.publish_site ?? "");
   merged.publish_token = (merged.publish_token ?? "").trim();
   merged.gemini_api_key = (merged.gemini_api_key ?? "").trim();

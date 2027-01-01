@@ -325,6 +325,7 @@ dependencies = [
  "aswattha-app",
  "aswattha-core",
  "gtk",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
@@ -332,6 +333,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "webkit2gtk",
+ "x11-dl",
 ]
 
 [[package]]

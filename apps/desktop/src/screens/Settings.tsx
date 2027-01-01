@@ -4,6 +4,7 @@ import { BrandMark, Icon } from "../lib/icons";
 import { useApp, ZOOM_STEPS } from "../state/store";
 import { roleOf } from "../graph/layout";
 import { siteDisplay } from "../sync/defaults";
+import { WALL_MAX, wallBleed } from "../lib/windowGlass";
 import { useW12, type SettingsSection } from "../sync/SyncProvider";
 import type { AccentName, GlassLevel, LexiconHighlightBand, NightStyle, ThemeMode, Visibility } from "../sync/types";
 import type { GeminiStatus, SemanticStatus, TagSuggestion } from "../lib/types";
@@ -160,6 +161,24 @@ function HoldAction({
   );
 }
 
+function WallPreview({ bleed }: { bleed: number }) {
+  return (
+    <span
+      className="wall-preview"
+      aria-hidden="true"
+      data-testid="wall-preview"
+      style={{ ["--p-bleed" as string]: bleed.toFixed(3) }}
+    >
+      <span className="wp-desktop" />
+      <span className="wp-window">
+        <i className="wp-bar" />
+        <i className="wp-line" />
+        <i className="wp-line short" />
+      </span>
+    </span>
+  );
+}
+
 function ToggleRow({
   title,
   desc,
@@ -262,6 +281,7 @@ export function Settings() {
   const [pubToken, setPubToken] = useState(settings.publish_token);
   const [gemKey, setGemKey] = useState(settings.gemini_api_key);
   const [bondWeight, setBondWeight] = useState<number>(settings.bond_semantic_weight ?? 0.3);
+  const [wallAmount, setWallAmount] = useState<number>(settings.window_transparency ?? 0);
   const [gemStatus, setGemStatus] = useState<GeminiStatus | null>(null);
   const [semStatus, setSemStatus] = useState<SemanticStatus | null>(null);
   const [semBusy, setSemBusy] = useState<"" | "install" | "embed" | "cluster">("");
@@ -469,6 +489,20 @@ export function Settings() {
   useEffect(() => {
     setBondWeight(settings.bond_semantic_weight ?? 0.3);
   }, [settings.bond_semantic_weight]);
+
+  useEffect(() => {
+    setWallAmount(settings.window_transparency ?? 0);
+  }, [settings.window_transparency]);
+
+  const commitWall = useCallback(
+    (next: number) => {
+      const v = Math.min(WALL_MAX, Math.max(0, Math.round(next)));
+      if (v === settings.window_transparency) return;
+      void updateSettings({ window_transparency: v });
+      app.toast(v === 0 ? "Window · solid" : `Window transparency · ${v}%`);
+    },
+    [settings.window_transparency, updateSettings, app],
+  );
 
   const commitBondWeight = useCallback(
     (next: number) => {
@@ -1203,6 +1237,35 @@ export function Settings() {
                         app.toast(`Glass · ${v}`);
                       }}
                     />
+                  </div>
+                </div>
+                <div className="srow-s" data-testid="set-wall">
+                  <div className="sl">
+                    <div className="st">Window transparency</div>
+                    <div className="sd">
+                      The whole window turns to glass over the desktop — the wallpaper shows faintly through a blur. 0% is
+                      solid.
+                    </div>
+                  </div>
+                  <div className="sc">
+                    <WallPreview bleed={wallBleed(wallAmount, app.theme)} />
+                    <input
+                      type="range"
+                      className="s-range s-range-wall"
+                      data-testid="set-wall-amount"
+                      min={0}
+                      max={WALL_MAX}
+                      step={1}
+                      value={wallAmount}
+                      aria-label="Window transparency"
+                      onChange={(e) => setWallAmount(Number(e.target.value))}
+                      onPointerUp={(e) => commitWall(Number((e.target as HTMLInputElement).value))}
+                      onKeyUp={(e) => commitWall(Number((e.target as HTMLInputElement).value))}
+                      onBlur={(e) => commitWall(Number((e.target as HTMLInputElement).value))}
+                    />
+                    <span className="s-range-val" data-testid="set-wall-val">
+                      {wallAmount}%
+                    </span>
                   </div>
                 </div>
                 <div className="srow-s">

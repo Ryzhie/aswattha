@@ -1,0 +1,32 @@
+/* ==========================================================================
+   W101 — window transparency.
+   The Tauri window is transparent; the app frame (`.app`) paints its own
+   plate at 1 − bleed, so the blurred desktop shows faintly through. The
+   amount comes from Settings → Appearance via SyncProvider (--wall-amount,
+   0..1); the per-theme cap is the contrast floor: at the cap every text rank
+   still clears 4.5:1 over a pure white (Night) or pure black (Day) desktop
+   — Night: faint 4.61, dim 6.40, ink-2 10.47, ink 14.18; Day: faint 4.63,
+   dim 5.77, ink-2 8.9, ink 12.6. See lib/windowGlass.ts.
+   ========================================================================== */
+
+html { background: var(--bg-0); }
+
+html[data-wall="on"] { background: transparent; }
+html[data-wall="on"] body { background: transparent; }
+
+html[data-wall="on"][data-theme="night"] { --wall-cap: .1; }
+html[data-wall="on"][data-theme="day"] { --wall-cap: .11; }
+html[data-wall="on"] { --wall-bleed: calc(var(--wall-amount, 0) * var(--wall-cap, 0)); }
+
+html[data-wall="on"] .app {
+  background: linear-gradient(180deg, rgba(7, 7, 7, calc(1 - var(--wall-bleed))) 0%, rgba(11, 11, 12, calc(1 - var(--wall-bleed))) 100%);
+  backdrop-filter: blur(36px) saturate(1.08);
+  -webkit-backdrop-filter: blur(36px) saturate(1.08);
+}
+html[data-wall="on"][data-theme="night"][data-night="ink"] .app {
+  background: linear-gradient(180deg, rgba(15, 15, 14, calc(1 - var(--wall-bleed))) 0%, rgba(21, 21, 20, calc(1 - var(--wall-bleed))) 100%);
+}
+html[data-wall="on"][data-theme="day"] .app {
+  background: linear-gradient(180deg, rgba(249, 246, 239, calc(1 - var(--wall-bleed))) 0%, rgba(242, 238, 229, calc(1 - var(--wall-bleed))) 100%);
+}
+
