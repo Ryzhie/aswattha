@@ -52,7 +52,9 @@ export function useGraphRenderer(args: UseGraphRendererArgs) {
         onEmptyClick: () => cbRef.current.onEmptyClick?.(),
         onCameraMove: () => cbRef.current.onCameraMove?.(),
         onClearIsolation: () => cbRef.current.onClearIsolation?.(),
-        onFlyIn: (i) => cbRef.current.onFlyIn?.(i),
+        onDoubleClick: (i) => cbRef.current.onDoubleClick?.(i),
+        onHoverMove: (i, pos) => cbRef.current.onHoverMove?.(i, pos),
+        onCameraSettled: () => cbRef.current.onCameraSettled?.(),
         onReset: (silent) => cbRef.current.onReset?.(silent),
         onSpaceTap: () => cbRef.current.onSpaceTap?.(),
         onStats: (stats: GraphStats) => {

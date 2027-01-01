@@ -23,6 +23,9 @@ export interface GraphViewState {
   reduced: boolean;
   /** Edge question being asked: "bridges" turns bridge edges accent + travel. */
   edgeAsk: EdgeAsk;
+  /** A note card is pinned over the graph — ZF's `cardShift()` steps the
+   *  focus frame back 20% so the cluster clears the card. */
+  cardOpen: boolean;
 }
 
 export interface GraphOptions {
@@ -52,6 +55,7 @@ export const DEFAULT_VIEW: GraphViewState = {
   day: false,
   reduced: false,
   edgeAsk: null,
+  cardOpen: false,
 };
 
 export function multFor(n: LayoutNode, state: GraphViewState): number {

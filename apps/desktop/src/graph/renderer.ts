@@ -50,6 +50,7 @@ import {
   type PaintState,
 } from "./paint";
 import { DEFAULT_OPTIONS, DEFAULT_VIEW, type GraphMode, type GraphOptions, type GraphViewState } from "./view";
+import { clusterGoal } from "./focus";
 import { bindTouchPointers } from "../lib/touch";
 
 export interface GraphStats {
@@ -68,7 +69,9 @@ export interface GraphCallbacks {
   onEmptyClick?: () => void;
   onCameraMove?: () => void;
   onClearIsolation?: () => void;
-  onFlyIn?: (index: number) => void;
+  onDoubleClick?: (index: number) => void;
+  onHoverMove?: (index: number, pos: { x: number; y: number }) => void;
+  onCameraSettled?: () => void;
   onReset?: (silent: boolean) => void;
   onSpaceTap?: () => void;
   onStats?: (stats: GraphStats) => void;
@@ -181,6 +184,11 @@ export class GraphRenderer {
 
   private camera: Cam3 = defaultCamera(false);
   private goal: CamGoal | null = null;
+  /** Node the view is focused on (-1 none) — drives the selection tween. */
+  private focusIndex = -1;
+  /** Camera pose (and pending goal, if any) captured when focus began; the
+   *  view eases back to it the same way when the focus is released. */
+  private savedCam: { cam: Cam3; goal: CamGoal | null } | null = null;
   private matrix = new Float32Array(16);
   private spinUntil = 0;
   private spinInit = false;
@@ -282,6 +290,8 @@ export class GraphRenderer {
     this.force = null;
     this.layoutRunning = false;
     this.ownerFramed = false;
+    this.focusIndex = -1;
+    this.savedCam = null;
     if (!layout) {
       this.scene = null;
       this.positions = new Float32Array(0);
@@ -375,6 +385,8 @@ export class GraphRenderer {
     if (this.camera.flat !== flat) {
       this.camera.flat = flat;
       this.goal = null;
+      this.savedCam = null;
+      this.focusIndex = -1;
       this.spinUntil = 0;
       this.frameAll(true);
     }
@@ -432,6 +444,53 @@ export class GraphRenderer {
     this.ranked = rankedSet && scene ? rankNodes(rankedSet, scene.degree) : [];
     this.paintDirty = true;
     this.refreshNebulae();
+    this.applyFocusTransition(scene && layout && v.mode === "node" && v.focus >= 0 && v.focus < scene.n ? v.focus : -1);
+  }
+
+  /** ZF `setStep`: focusing a node tweens the camera onto its local cluster
+   *  (same-region 1-hop neighbourhood, min 420, shifted 1.2 by a pinned card);
+   *  releasing the focus eases back to the view it came from. Walking focus
+   *  from node to node keeps the original saved view, so backing out always
+   *  returns to the pre-focus frame. */
+  private applyFocusTransition(next: number): void {
+    const prev = this.focusIndex;
+    if (next === prev) return;
+    if (next >= 0) {
+      if (prev < 0) this.savedCam = { cam: cloneCam(this.camera), goal: this.goal ? { ...this.goal } : null };
+      this.focusIndex = next;
+      this.frameCluster(next);
+      return;
+    }
+    this.focusIndex = -1;
+    const saved = this.savedCam;
+    this.savedCam = null;
+    if (!saved || this.view.mode !== "all") return;
+    const goal: CamGoal = saved.goal ?? saved.cam;
+    this.ownerFramed = true;
+    this.spinUntil = 0;
+    if (this.reduced) {
+      easeCamera(this.camera, goal, 1e6, true);
+      this.goal = null;
+    } else {
+      this.goal = goal;
+    }
+    this.requestRender();
+  }
+
+  private frameCluster(i: number): void {
+    const layout = this.layout;
+    if (!layout) return;
+    const goal = clusterGoal(layout, i, this.camera, this.view.cardOpen);
+    if (!goal) return;
+    this.ownerFramed = true;
+    this.spinUntil = 0;
+    if (this.reduced) {
+      easeCamera(this.camera, goal, 1e6, true);
+      this.goal = null;
+    } else {
+      this.goal = goal;
+    }
+    this.requestRender();
   }
 
   // ── Sizing / loop ────────────────────────────────────────────────────────
@@ -489,6 +548,7 @@ export class GraphRenderer {
       if (this.goal) {
         easeCamera(this.camera, this.goal, 1e6, true);
         this.goal = null;
+        this.afterCameraStep();
       }
       this.fade = this.paintState.focus || this.paintState.lit ? 1 : 0;
       if (this.layoutRunning && this.force) {
@@ -528,7 +588,10 @@ export class GraphRenderer {
       this.pendingPointer = null;
       this.setHoverInternal(this.pickAt(p.x, p.y));
     }
-    if (this.goal) this.goal = easeCamera(this.camera, this.goal, dt, false);
+    if (this.goal) {
+      this.goal = easeCamera(this.camera, this.goal, dt, false);
+      this.afterCameraStep();
+    }
     if (this.spinUntil > now && !this.camera.flat && !this.drag) spinCamera(this.camera, dt);
     const target = this.paintState.focus || this.paintState.lit ? 1 : 0;
     if (Math.abs(this.fade - target) > 0.002) {
@@ -550,6 +613,17 @@ export class GraphRenderer {
       }
     }
     this.renderNow(this.reduced ? 0 : now);
+  }
+
+  /** Keep a pinned/open card on its node while the camera tweens, and tell
+   *  the owner once the camera has come to rest. */
+  private afterCameraStep(): void {
+    const hi = this.effectiveHover();
+    if (hi !== null) {
+      const p = this.nodeScreenPosition(hi);
+      if (p) this.callbacks.onHoverMove?.(hi, p);
+    }
+    if (this.goal === null) this.callbacks.onCameraSettled?.();
   }
 
   private emitStats(reduced: boolean, fps?: number): void {
@@ -787,6 +861,8 @@ export class GraphRenderer {
     this.setHoverInternal(null);
     this.callbacks.onReset?.(silent);
     this.goal = null;
+    this.savedCam = null;
+    this.focusIndex = -1;
     this.frameAll(false);
   }
 
@@ -1006,8 +1082,7 @@ export class GraphRenderer {
         // its index may have been renumbered when the isolation changed.
         const target = hit !== null ? hit : pending;
         if (target !== null) {
-          this.flyToNode(target);
-          this.callbacks.onFlyIn?.(target);
+          this.callbacks.onDoubleClick?.(target);
           this.setHoverInternal(null);
           return;
         }
@@ -1093,8 +1168,8 @@ export class GraphRenderer {
     const rect = this.stage.getBoundingClientRect();
     const hit = this.pickAt(ev.clientX - rect.left, ev.clientY - rect.top);
     if (hit !== null) {
-      this.flyToNode(hit);
-      this.callbacks.onFlyIn?.(hit);
+      // ZF: double-click opens the node (`onOpen` → openLinkText).
+      this.callbacks.onDoubleClick?.(hit);
       this.setHoverInternal(null);
     } else {
       this.resetView(true);

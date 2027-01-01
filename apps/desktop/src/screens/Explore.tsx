@@ -170,8 +170,11 @@ export function Explore({ active }: { active: boolean }) {
   const fallbackNotified = useRef(false);
   const glOkRef = useRef(true);
 
-  const stateRef = useRef({ mode, region, highlight, scrub });
-  stateRef.current = { mode, region, highlight, scrub };
+  const stateRef = useRef({ mode, region, node, highlight, scrub });
+  stateRef.current = { mode, region, node, highlight, scrub };
+  const stageSizeRef = useRef(stageSize);
+  stageSizeRef.current = stageSize;
+  const hoverLinksRef = useRef(0);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -431,7 +434,6 @@ export function Explore({ active }: { active: boolean }) {
     if (idx === undefined) return;
     setQuery("");
     focusNode(idx);
-    rendererRef.current?.flyToNeighbourhood(idx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, layout, app.canopyFocus]);
 
@@ -639,8 +641,9 @@ export function Explore({ active }: { active: boolean }) {
       day: app.theme === "day",
       reduced,
       edgeAsk: mode === "ask" && askKind === "bridge" ? "bridges" : null,
+      cardOpen: pinned >= 0,
     }),
-    [mode, region, node, highlight, scrub, hover, app.theme, reduced, askKind],
+    [mode, region, node, highlight, scrub, hover, app.theme, reduced, askKind, pinned],
   );
   const zfTheme = useMemo(() => buildTheme(app.theme === "day"), [app.theme]);
 
@@ -692,14 +695,15 @@ export function Explore({ active }: { active: boolean }) {
     onClickNode: (i: number) => {
       const n = layoutRef.current?.nodes[i];
       if (!n) return;
+      // ZF `onGraphClick`: a click on the already-focused node lets go.
+      if (stateRef.current.mode === "node" && stateRef.current.node === i) {
+        clearIsolation();
+        return;
+      }
       focusNode(i, true);
       pinHover(i);
     },
     onEmptyClick: () => {
-      if (pinnedRef.current >= 0) {
-        hideHover();
-        return;
-      }
       hideHover();
       if (stateRef.current.mode !== "all") clearIsolation();
     },
@@ -707,10 +711,32 @@ export function Explore({ active }: { active: boolean }) {
       if (hoverRef.current >= 0 || pinnedRef.current >= 0) hideHover();
     },
     onClearIsolation: () => clearIsolation(),
-    onFlyIn: (i: number) => {
+    onDoubleClick: (i: number) => {
       const n = layoutRef.current?.nodes[i];
-      focusNode(i);
-      if (n) toast(`Flying in · ${n.title}`);
+      if (!n) return;
+      focusNode(i, true);
+      hideHover();
+      app.openNote(n.id);
+    },
+    onHoverMove: (_i: number, pos: { x: number; y: number }) => {
+      hoverPosRef.current = pos;
+      const el = hoverCardRef.current;
+      if (!el) return;
+      const size = stageSizeRef.current;
+      let left = pos.x + 20;
+      if (left + 314 > size.w - 12) left = pos.x - 324;
+      left = clamp(left, 12, Math.max(12, size.w - 316));
+      const top = clamp(pos.y - 46, 128, Math.max(128, size.h - (hoverLinksRef.current ? 372 : 250)));
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+    },
+    onCameraSettled: () => {
+      const i = pinnedRef.current >= 0 ? pinnedRef.current : hoverRef.current;
+      if (i < 0) return;
+      const p = rendererRef.current?.nodeScreenPosition(i);
+      if (!p) return;
+      nodePosRef.current = p;
+      setHoverPos(p);
     },
     onReset: (silent: boolean) => {
       clearIsolation();
@@ -806,13 +832,13 @@ export function Explore({ active }: { active: boolean }) {
           setMenuOpen(false);
           return;
         }
-        if (pinnedRef.current >= 0) {
-          hideHover();
-          return;
-        }
         if (stateRef.current.mode === "ask" && askKindRef.current === "filter") {
           clearIsolation();
           setQuery("");
+          return;
+        }
+        if (pinnedRef.current >= 0 || stateRef.current.mode !== "all") {
+          clearIsolation();
           return;
         }
         clearIsolation();
@@ -887,6 +913,7 @@ export function Explore({ active }: { active: boolean }) {
     );
     return arr;
   }, [hoverNode, layout]);
+  hoverLinksRef.current = hoverLinks.length;
   const visibleCount = layout ? nodes.filter((n) => n.t <= scrub + 1e-6).length : 0;
   const scrubMs = layout ? layout.minCreated + (layout.maxCreated - layout.minCreated) * scrub : 0;
   const scrubDate = scrub >= 0.999 ? "Now" : new Date(scrubMs).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
