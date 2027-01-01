@@ -250,10 +250,10 @@ export function GrowthChart({ points, height = 112, accent = "var(--accent)", co
         {data.map((p, i) => (
           <circle key={p.week} cx={xAt(i)} cy={yAt(p.total_words)} r={i === data.length - 1 ? 3 : 2} fill={accent} stroke="var(--panel-solid)" strokeWidth="1" />
         ))}
-        <text x={padL} y={height - 5} fontSize="9" fill="var(--faint)" fontFamily="var(--font-mono)">
+        <text x={padL} y={height - 5} style={{ fontSize: "var(--fs-mono)" }} fill="var(--faint)" fontFamily="var(--font-mono)">
           {firstLabel}
         </text>
-        <text x={width - padR} y={height - 5} fontSize="9" fill="var(--faint)" fontFamily="var(--font-mono)" textAnchor="end">
+        <text x={width - padR} y={height - 5} style={{ fontSize: "var(--fs-mono)" }} fill="var(--faint)" fontFamily="var(--font-mono)" textAnchor="end">
           {lastLabel}
         </text>
       </svg>

@@ -981,8 +981,8 @@ export function Settings() {
               <h2>Appearance</h2>
               <p className="sdesc">
                 Night is neutral black — Onyx is true black, Ink a soft charcoal — with one hue accent for selection, focus
-                and links. Day is warm paper, never flat white. Basteleur sets the display voice, Inter carries the
-                interface, JetBrains Mono holds the instruments.
+                and links. Day is warm paper, never flat white. Source Serif 4 carries reading and writing, Figtree
+                carries the interface, Basteleur keeps the wordmark and quotes, JetBrains Mono holds the instruments.
               </p>
               <div className="s-card">
                 <div className="srow-s">
@@ -1103,7 +1103,7 @@ export function Settings() {
                 />
                 <ToggleRow
                   title="Basteleur reading face"
-                  desc="Note bodies switch to Basteleur Moonlight; the interface stays Inter."
+                  desc="Note bodies switch from Source Serif 4 to Basteleur Moonlight; the interface stays Figtree."
                   checked={settings.serif_face}
                   testId="set-serif"
                   onChange={(v) => void updateSettings({ serif_face: v })}
@@ -1403,7 +1403,7 @@ export function Settings() {
                 </div>
                 <div className="kv">
                   <span className="k">Type</span>
-                  <span className="v">Basteleur (SIL OFL) · Inter (SIL OFL) · JetBrains Mono (SIL OFL)</span>
+                  <span className="v">Source Serif 4 (SIL OFL) · Figtree (SIL OFL) · Basteleur (SIL OFL) · JetBrains Mono (SIL OFL)</span>
                 </div>
                 <div className="kv">
                   <span className="k">Etymology</span>

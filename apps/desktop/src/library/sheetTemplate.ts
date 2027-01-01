@@ -117,7 +117,7 @@ export function renderTemplateSvg(paper: SheetPaper): string {
   const parts: string[] = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">`);
   parts.push(`  <rect x="0" y="0" width="${w}" height="${h}" fill="#fffdf8"/>`);
-  parts.push(`  <g fill="none" stroke="#1a1712" stroke-width="0.35" font-family="Inter, Helvetica, Arial, sans-serif">`);
+  parts.push(`  <g fill="none" stroke="#1a1712" stroke-width="0.35" font-family="Figtree, Helvetica, Arial, sans-serif">`);
   parts.push(`    <rect x="${m}" y="${m}" width="${(w - 2 * m).toFixed(2)}" height="${(h - 2 * m).toFixed(2)}" rx="1.2"/>`);
   parts.push(`    <rect x="${m}" y="${headerTop}" width="${boxW.toFixed(2)}" height="${boxH}" rx="1.2"/>`);
   parts.push(`    <rect x="${(w - m - boxW).toFixed(2)}" y="${headerTop}" width="${boxW.toFixed(2)}" height="${boxH}" rx="1.2"/>`);

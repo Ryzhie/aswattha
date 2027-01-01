@@ -83,7 +83,7 @@ export function coverSvg(title: string, author: string, seed = 0): string {
   <rect x="30" y="30" width="340" height="540" fill="none" stroke="${ink}" stroke-opacity=".22" stroke-width="1"/>
   <text font-family="Georgia, 'Times New Roman', serif" font-size="31" font-weight="600" fill="${ink}" letter-spacing="-.4">${titleSpans.replace(/<tspan x="44" dy="0">/, `<tspan x="44" y="${titleStart}">`)}</text>
   <line x1="44" y1="446" x2="104" y2="446" stroke="${ink}" stroke-opacity=".55" stroke-width="1.6"/>
-  <text font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="600" fill="${ink}" fill-opacity=".86" letter-spacing="1.6">${authorSpans.replace(/<tspan x="44" dy="0">/, `<tspan x="44" y="478">`)}</text>
+  <text font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="${ink}" fill-opacity=".86" letter-spacing="1.6">${authorSpans.replace(/<tspan x="44" dy="0">/, `<tspan x="44" y="478">`)}</text>
   <text x="44" y="548" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" fill="${ink}" fill-opacity=".5" letter-spacing="1.4">ASWATTHA LIBRARY</text>
 </svg>`;
 }

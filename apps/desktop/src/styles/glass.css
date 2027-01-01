@@ -174,35 +174,37 @@ html[data-theme][data-glass="off"] * {
   -webkit-backdrop-filter: none !important;
 }
 
-/* ── Poster typography (Basteleur) on the surfaces rev 3 names ──────────── */
-.brand-name { font: 700 19px/1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.greet h1 { font: 700 var(--fs-poster)/1.02 var(--font-poster); letter-spacing: var(--tr-poster); }
-.think h1 { font: 700 var(--fs-display)/1.04 var(--font-poster); letter-spacing: var(--tr-poster); }
-.settings-head h1 { font: 700 var(--fs-poster)/1.02 var(--font-poster); letter-spacing: var(--tr-poster); }
-.welcome h1 { font: 700 38px/1.04 var(--font-poster); letter-spacing: var(--tr-poster); }
-.note-title-input { font: 700 36px/1.06 var(--font-poster); letter-spacing: var(--tr-display); }
-.about-name { font: 700 36px/1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.stat b { font: 700 28px/1 var(--font-poster); letter-spacing: -.008em; font-variant-numeric: tabular-nums; }
-.modal-head h2 { font: 700 27px/1.1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.pd-preview h1 { font: 700 29px/1.1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.cult-timer, .cultivate-timer { font-family: var(--font-poster); font-weight: 700; }
-.hist-head h1 { font: 700 34px/1.06 var(--font-poster); letter-spacing: var(--tr-poster); }
-.zt-h1 { font: 700 34px/1.06 var(--font-poster); letter-spacing: var(--tr-poster); }
-.zt-cultivate-title h1 { font: 700 30px/1.1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.zt-chapter-title { font: 700 30px/1.12 var(--font-poster); letter-spacing: var(--tr-poster); }
-.lib-head h1, .lex-head h1 { font: 700 34px/1.06 var(--font-poster); letter-spacing: var(--tr-poster); }
-.zt-modal-head h2 { font: 700 27px/1.1 var(--font-poster); letter-spacing: var(--tr-poster); }
-.cmp-cell.then .cmp-text { font: 400 17.5px/1.6 var(--font-serif); letter-spacing: 0; color: var(--ink); }
-.mread-text { font: 400 17.5px/1.62 var(--font-serif); }
-.ts-quote { margin: 6px 0 2px; padding: 2px 0 2px 18px; border-left: 2px solid var(--accent-line); font: 400 21px/1.48 var(--font-serif); letter-spacing: 0; color: var(--ink); }
-.ts-cite { display: block; margin-top: 8px; font: 500 10.5px/1.4 var(--font-mono); font-style: normal; color: var(--faint); letter-spacing: .03em; text-transform: uppercase; }
+/* ── Display typography — Figtree Black carries working titles; Source Serif 4
+     carries note text and document headings; Basteleur stays the wordmark,
+     quote voice and poster moments (.brand-name, .welcome h1, .about-name) ── */
+.brand-name { font: 700 var(--fs-heading)/1 var(--font-poster); letter-spacing: var(--tr-poster); }
+.greet h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
+.think h1 { font: 900 var(--fs-display)/1.06 var(--font-display); letter-spacing: -.035em; }
+.settings-head h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
+.welcome h1 { font: 700 var(--fs-display)/1.04 var(--font-poster); letter-spacing: var(--tr-poster); }
+.note-title-input { font: 900 var(--fs-display)/1.12 var(--font-display); letter-spacing: -.032em; }
+.about-name { font: 700 var(--fs-display)/1 var(--font-poster); letter-spacing: var(--tr-poster); }
+.stat b { font: 900 var(--fs-title)/1 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.modal-head h2 { font: 900 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.025em; }
+.pd-preview h1 { font: 900 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.025em; }
+.cult-timer, .cultivate-timer { font-family: var(--font-display); font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hist-head h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
+.zt-h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
+.zt-cultivate-title h1 { font: 900 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.025em; }
+.zt-chapter-title { font: 900 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.025em; }
+.lib-head h1, .lex-head h1 { font: 900 var(--fs-display)/1.05 var(--font-display); letter-spacing: -.035em; }
+.zt-modal-head h2 { font: 900 var(--fs-title)/1.15 var(--font-display); letter-spacing: -.025em; }
+.cmp-cell.then .cmp-text { font: 400 var(--fs-heading)/1.55 var(--font-serif); letter-spacing: 0; color: var(--ink); }
+.mread-text { font: 400 var(--fs-heading)/1.55 var(--font-serif); }
+.ts-quote { margin: 6px 0 2px; padding: 2px 0 2px 18px; border-left: 2px solid var(--accent-line); font: 400 var(--fs-heading)/1.48 var(--font-poster); letter-spacing: 0; color: var(--ink); }
+.ts-cite { display: block; margin-top: 8px; font: 500 var(--fs-mono)/1.4 var(--font-mono); font-style: normal; color: var(--faint); letter-spacing: .03em; text-transform: uppercase; }
 html[data-theme] .ts-embed-card { border-left: 2px solid var(--accent-line); }
 html[data-theme] .ts-embed-card.nested { border-left-color: var(--edge-strong); }
 html[data-theme] .pill-ghost.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-hi); }
 
 /* Basteleur reading face (Settings → Appearance → Basteleur reading face) */
 html[data-serif="1"] .ts-content,
-html[data-serif="1"] .ts-edit { font-family: var(--font-serif); font-size: 18.5px; line-height: 1.6; letter-spacing: 0; }
+html[data-serif="1"] .ts-edit { font-family: var(--font-poster); font-size: var(--fs-heading); line-height: 1.55; letter-spacing: 0; }
 
 /* ── Content zoom (app-level; chrome stays fixed) ───────────────────────── */
 .view-home .home, .view-think .think, .view-note .note-wrap,
@@ -218,7 +220,7 @@ html[data-serif="1"] .ts-edit { font-family: var(--font-serif); font-size: 18.5p
 .dmatrix { display: inline-grid; grid-template-columns: repeat(5, 3px); grid-auto-rows: 3px; gap: 2px; }
 .dmatrix i { width: 3px; height: 3px; border-radius: 1px; background: var(--ghost); opacity: .55; transition: background var(--t-2) var(--ease), opacity var(--t-2) var(--ease); }
 .dmatrix i.on { background: var(--ink-2); opacity: 1; }
-.statusbar { font-size: 11px; }
+.statusbar { font-size: var(--fs-label); }
 
 /* ── Sidebar: hierarchical tree, indent guides, resize handle, outline ──── */
 .sidebar { position: relative; z-index: 3; }
@@ -249,9 +251,9 @@ html[data-serif="1"] .ts-edit { font-family: var(--font-serif); font-size: 18.5p
 
 .sb-outline { flex: none; display: none; margin: 0 10px 8px; padding: 8px 6px 6px; border-radius: var(--r-md); max-height: 196px; overflow: auto; scrollbar-width: thin; }
 .sb-outline.show { display: block; }
-.ol-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 7px; font: 600 9.5px/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
-.ol-head b { font: 500 9.5px/1 var(--font-mono); color: var(--faint); letter-spacing: .02em; text-transform: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ol-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 23px; padding: 0 6px 0 calc(6px + var(--depth, 0) * 12px); border-radius: 6px; text-align: left; font: 400 11.5px/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease); }
+.ol-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 7px; font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.ol-head b { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); letter-spacing: .02em; text-transform: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 23px; padding: 0 6px 0 calc(6px + var(--depth, 0) * 12px); border-radius: 6px; text-align: left; font: 400 var(--fs-label)/1 var(--font-sans); color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease); }
 .ol-row:hover { background: var(--raise); color: var(--ink-2); }
 .ol-row.cur { background: var(--accent-soft); color: var(--ink); }
 .ol-row.h { color: var(--ink-2); font-weight: 600; }
@@ -266,5 +268,5 @@ html[data-serif="1"] .ts-edit { font-family: var(--font-serif); font-size: 18.5p
 .ol-row .oldot.k-step { background: var(--kind-step); }
 .ol-row.h .oldot { background: var(--accent); }
 .ol-row .olt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ol-row .olfold { margin-left: auto; font: 500 9px/1 var(--font-mono); color: var(--faint); flex: none; }
-.ol-empty { padding: 2px 6px 4px; font: 400 11.5px/1.4 var(--font-sans); color: var(--faint); }
+.ol-row .olfold { margin-left: auto; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); flex: none; }
+.ol-empty { padding: 2px 6px 4px; font: 400 var(--fs-label)/1.4 var(--font-sans); color: var(--faint); }

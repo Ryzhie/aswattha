@@ -94,7 +94,7 @@ pub fn render_template_svg(paper: SheetPaper) -> String {
     s.push_str(&format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="0 0 {w} {h}">
   <rect x="0" y="0" width="{w}" height="{h}" fill="#ffffff"/>
-  <g fill="none" stroke="#1b1c24" stroke-width="0.35" font-family="Inter, Helvetica, Arial, sans-serif">
+  <g fill="none" stroke="#1b1c24" stroke-width="0.35" font-family="Figtree, Helvetica, Arial, sans-serif">
     <rect x="{m}" y="{m}" width="{}" height="{}" rx="1.2"/>
 "##, w - 2.0 * m, h - 2.0 * m));
 

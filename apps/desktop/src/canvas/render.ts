@@ -90,7 +90,7 @@ export interface DrawState {
   reducedMotion: boolean;
 }
 
-const FONT_SANS = '"Inter", -apple-system, "Segoe UI", sans-serif';
+const FONT_SANS = '"Figtree", -apple-system, "Segoe UI", sans-serif';
 const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -310,7 +310,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void
       const w = edgeLabelWidth(label);
       const h = 20;
       ctx.save();
-      ctx.font = `600 10px ${FONT_SANS}`;
+      ctx.font = `600 12px ${FONT_SANS}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       if (!colors.day) {
@@ -458,7 +458,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void
       const br = toScreen({ x: it.x + it.w, y: it.y + it.h });
       const text = `${Math.round(it.w)} × ${Math.round(it.h)}`;
       ctx.save();
-      ctx.font = `500 10px ${FONT_MONO}`;
+      ctx.font = `500 12px ${FONT_MONO}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       const tw = ctx.measureText(text).width;

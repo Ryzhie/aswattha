@@ -194,7 +194,7 @@ function NoteRail({
                   return (
                     <button key={`${l.target}-${i}`} className="rail-link" onClick={() => void app.newNote({ title: l.target })} title={`Create “${l.target}”`}>
                       <i style={{ ["--c" as string]: "var(--faint)" }} />
-                      {l.target} <span className="faint" style={{ marginLeft: "auto", fontSize: 11 }}>create</span>
+                      {l.target} <span className="faint" style={{ marginLeft: "auto", fontSize: "var(--fs-label)" }}>create</span>
                     </button>
                   );
                 })
@@ -208,7 +208,7 @@ function NoteRail({
               <h4 style={{ margin: 0 }}>Versions</h4>
               <button
                 className="pill-ink"
-                style={{ height: 26, padding: "0 11px", fontSize: 11.5 }}
+                style={{ height: 26, padding: "0 11px", fontSize: "var(--fs-label)" }}
                 disabled={saving}
                 onClick={async () => {
                   setSaving(true);

@@ -4,7 +4,7 @@
 html, body, #root { height: 100%; width: 100%; max-width: 100vw; margin: 0; overflow: hidden; }
 body {
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--fs-small);
   line-height: 1.5;
   color: var(--ink);
   background: var(--bg-0);
@@ -63,19 +63,19 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ── Type scale (plans/aswattha-ui.md §A2) ─────────────────────────────── */
-.t-display-xl { font: 600 36px/1.04 var(--font-display); letter-spacing: -.035em; color: var(--ink); }
-.t-display-l { font: 600 32px/1.08 var(--font-display); letter-spacing: -.035em; color: var(--ink); }
-.t-display-m { font: 600 30px/1.12 var(--font-display); letter-spacing: -.032em; color: var(--ink); }
-.t-display-s { font: 600 21px/1.1 var(--font-display); letter-spacing: -.025em; color: var(--ink); }
-.t-title { font: 600 15px/1.25 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
-.t-body-lg { font: 400 17px/1.55 var(--font-sans); letter-spacing: -.01em; color: var(--ink); }
-.t-body { font: 400 15.5px/1.72 var(--font-sans); letter-spacing: -.003em; color: var(--ink-2); }
-.t-body-sm { font: 400 13.5px/1.55 var(--font-sans); color: var(--ink-2); }
-.t-ui { font: 500 12.5px/1 var(--font-sans); letter-spacing: 0; }
-.t-eyebrow { display: inline-flex; align-items: center; gap: 7px; font: 500 12px/1.3 var(--font-sans); letter-spacing: .005em; color: var(--dim); }
+.t-display-xl { font: 800 var(--fs-display)/1.04 var(--font-display); letter-spacing: -.03em; color: var(--ink); }
+.t-display-l { font: 700 var(--fs-title)/1.08 var(--font-display); letter-spacing: -.022em; color: var(--ink); }
+.t-display-m { font: 700 var(--fs-title)/1.12 var(--font-display); letter-spacing: -.022em; color: var(--ink); }
+.t-display-s { font: 700 var(--fs-heading)/1.1 var(--font-display); letter-spacing: -.015em; color: var(--ink); }
+.t-title { font: 700 var(--fs-body)/1.25 var(--font-display); letter-spacing: 0; color: var(--ink); }
+.t-body-lg { font: 400 var(--fs-heading)/1.55 var(--font-serif); letter-spacing: 0; color: var(--ink); }
+.t-body { font: 400 var(--fs-body)/1.6 var(--font-serif); letter-spacing: 0; color: var(--ink-2); }
+.t-body-sm { font: 400 var(--fs-small)/1.55 var(--font-serif); color: var(--ink-2); }
+.t-ui { font: 500 var(--fs-meta)/1 var(--font-sans); letter-spacing: 0; }
+.t-eyebrow { display: inline-flex; align-items: center; gap: 7px; font: 500 var(--fs-meta)/1.3 var(--font-sans); letter-spacing: .005em; color: var(--dim); }
 .t-eyebrow svg { width: 13px; height: 13px; color: var(--faint); }
-.t-micro { font: 600 10px/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
-.t-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; line-height: 1.4; letter-spacing: .01em; }
+.t-micro { font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.t-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-mono); line-height: 1.4; letter-spacing: .01em; }
 .t-num { font-variant-numeric: tabular-nums; }
 .t-serif { font-family: var(--font-serif); }
 
@@ -90,7 +90,7 @@ kbd, .kbd {
   height: 19px; min-width: 19px; padding: 0 5px;
   border-radius: 5px; background: var(--raise); border: 1px solid var(--edge); border-bottom-color: var(--edge-soft);
   box-shadow: inset 0 1px 0 var(--edge-hi), 0 1px 0 rgba(0, 0, 0, .28);
-  font: 600 10px/1 var(--font-mono); color: var(--dim); letter-spacing: .01em; white-space: nowrap;
+  font: 600 var(--fs-mono)/1 var(--font-mono); color: var(--dim); letter-spacing: .01em; white-space: nowrap;
 }
 html[data-theme="day"] kbd, html[data-theme="day"] .kbd { box-shadow: inset 0 1px 0 #fffdf8, 0 1px 0 rgba(70, 55, 35, .1); background: #fffdf8; }
 
@@ -99,7 +99,7 @@ html[data-theme="day"] kbd, html[data-theme="day"] .kbd { box-shadow: inset 0 1p
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 30px; padding: 0 14px; border-radius: var(--r-pill);
   background: var(--ink); color: var(--on-ink);
-  font: 600 12.5px/1 var(--font-sans); letter-spacing: -.005em; white-space: nowrap;
+  font: 600 var(--fs-meta)/1 var(--font-sans); letter-spacing: 0; white-space: nowrap;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 6px 18px -8px rgba(0, 0, 0, .7);
   transition: transform 90ms var(--ease), background var(--t-1) var(--ease), box-shadow var(--t-2) var(--ease), opacity var(--t-1) var(--ease);
 }
@@ -113,7 +113,7 @@ html[data-theme="day"] .pill-ink:hover { background: #2f2820; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 30px; padding: 0 12px; border-radius: var(--r-pill);
   border: 1px solid var(--edge); background: var(--raise);
-  font: 500 12.5px/1 var(--font-sans); color: var(--ink-2);
+  font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--ink-2);
   transition: border-color var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease), transform 90ms var(--ease);
 }
 .pill-ghost:hover { border-color: var(--edge-strong); background: var(--raise-2); color: var(--ink); }
@@ -143,7 +143,7 @@ html[data-theme="day"] .pill-ink:hover { background: #2f2820; }
 /* ── Chips ──────────────────────────────────────────────────────────────── */
 .state-chip {
   display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 7px;
-  border-radius: var(--r-pill); font: 500 10.5px/1 var(--font-sans); letter-spacing: .015em;
+  border-radius: var(--r-pill); font: 500 var(--fs-label)/1 var(--font-sans); letter-spacing: .015em;
   border: 1px solid var(--edge); background: var(--raise); color: var(--ink-2);
   white-space: nowrap;
 }
@@ -158,7 +158,7 @@ html[data-theme="day"] .pill-ink:hover { background: #2f2820; }
 .tag {
   display: inline-flex; align-items: center; height: 23px; padding: 0 9px; border-radius: var(--r-pill);
   background: var(--raise); border: 1px solid var(--edge);
-  font: 500 11.5px/1 var(--font-sans); color: var(--dim);
+  font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim);
 }
 
 /* ── Focus bloom on inputs ──────────────────────────────────────────────── */
@@ -176,7 +176,7 @@ html[data-theme="day"] .pill-ink:hover { background: #2f2820; }
   min-height: 34px; max-width: min(560px, calc(100vw - 48px)); padding: 7px 14px; border-radius: var(--r-pill);
   display: flex; align-items: center; gap: 8px;
   background: var(--panel-solid); border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop);
-  font: 500 12px/1.35 var(--font-sans); color: var(--ink-2);
+  font: 500 var(--fs-meta)/1.35 var(--font-sans); color: var(--ink-2);
   opacity: 0; pointer-events: none;
   transition: opacity var(--t-2) var(--ease), transform var(--t-2) var(--ease);
 }

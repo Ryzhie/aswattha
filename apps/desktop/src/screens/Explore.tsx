@@ -1150,7 +1150,7 @@ export function Explore({ active }: { active: boolean }) {
                 {focusChip.count > 0 && (
                   <>
                     {" "}
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
+                    <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-mono)" }}>
                       {focusChip.count} {focusChip.count === 1 ? "note" : "notes"}
                     </span>
                   </>

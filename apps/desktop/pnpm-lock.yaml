@@ -26,9 +26,6 @@ importers:
       '@codemirror/view':
         specifier: ^6.44.5
         version: 6.44.5
-      '@fontsource-variable/inter':
-        specifier: ^6.0.1
-        version: 6.0.1
       '@fontsource-variable/jetbrains-mono':
         specifier: ^6.0.1
         version: 6.0.1
@@ -344,8 +341,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource-variable/inter@6.0.1':
-    resolution: {integrity: sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw==}
 
   '@fontsource-variable/jetbrains-mono@6.0.1':
     resolution: {integrity: sha512-pEUszzkFWBr/FrxImOcZTdfCiTFD1iZZzgQUfz78UpTJdCBpvJvixxseHjzBzlwPRW31JtKlJ8xT7jCurnUqOg==}
@@ -1138,7 +1133,6 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource-variable/inter@6.0.1': {}
 
   '@fontsource-variable/jetbrains-mono@6.0.1': {}
 

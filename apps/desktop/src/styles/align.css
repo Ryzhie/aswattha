@@ -27,7 +27,7 @@
 html[data-zoom="125"] .about-name { transform: translateY(.183em); }
 
 /* ── Single-line rows: centre the font box, not a smaller line box ─────── */
-/* Inter at line-height:1 sits 0.5–0.75px high in a flex-centred row because
+/* Text at line-height:1 sits 0.5–0.75px high in a flex-centred row because
    Chromium rounds the negative half-leading; line-height:normal makes the
    line box equal the font box, so the glyph box centres exactly on the icon. */
 .note-row, .folder-row, .ol-row, .state-chip, .pill-ink, .pill-ghost,

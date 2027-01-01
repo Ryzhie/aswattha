@@ -50,7 +50,7 @@
   height: 30px;
   padding: 0 10px;
   border-radius: 8px;
-  font: 600 11.5px/1 var(--font-mono);
+  font: 600 var(--fs-mono)/1 var(--font-mono);
   letter-spacing: .02em;
   color: var(--dim);
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
@@ -85,13 +85,13 @@
   display: grid;
   place-items: center;
   color: var(--dim);
-  font: 600 15px/1 var(--font-mono);
+  font: 600 var(--fs-mono)/1 var(--font-mono);
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .explore-stage .zoom-ctl button:hover { background: var(--raise); color: var(--ink); }
 .explore-stage .zoom-ctl button svg { width: 13px; height: 13px; }
 .explore-stage .zoom-ctl .zread {
-  font: 500 9.5px/1 var(--font-mono);
+  font: 500 var(--fs-mono)/1 var(--font-mono);
   color: var(--faint);
   text-align: center;
   padding: 4px 0 3px;
@@ -124,7 +124,7 @@ html[data-theme="night"] .explore-stage .graph-menu {
   
 }
 .explore-stage .pop-title {
-  font: 600 10px/1 var(--font-sans);
+  font: 600 var(--fs-label)/1 var(--font-sans);
   letter-spacing: .1em;
   text-transform: uppercase;
   color: var(--dim);
@@ -136,7 +136,7 @@ html[data-theme="night"] .explore-stage .graph-menu {
   justify-content: space-between;
   gap: 14px;
   padding: 6px 0;
-  font: 500 12.5px/1.3 var(--font-sans);
+  font: 500 var(--fs-meta)/1.3 var(--font-sans);
   color: var(--ink-2);
 }
 .explore-stage .seg {
@@ -154,7 +154,7 @@ html[data-theme="night"] .explore-stage .graph-menu {
   height: 22px;
   padding: 0 9px;
   border-radius: var(--r-pill);
-  font: 500 11.5px/1 var(--font-sans);
+  font: 500 var(--fs-label)/1 var(--font-sans);
   color: var(--dim);
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
 }
@@ -199,14 +199,14 @@ html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgb
   height: 32px;
   padding: 0 8px;
   border-radius: var(--r-sm);
-  font: 500 12.5px/1 var(--font-sans);
+  font: 500 var(--fs-meta)/1 var(--font-sans);
   color: var(--ink-2);
   text-align: left;
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .explore-stage .pop-item:hover { background: var(--raise); color: var(--ink); }
 .explore-stage .pop-item svg { width: 13px; height: 13px; color: var(--faint); }
-.explore-stage .pop-item .pi-r { margin-left: auto; font: 500 10.5px/1 var(--font-mono); color: var(--faint); }
+.explore-stage .pop-item .pi-r { margin-left: auto; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); }
 
 @media (max-width: 1280px) {
   .explore-stage .zoom-ctl { bottom: 86px; }
@@ -233,7 +233,7 @@ html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgb
   padding: 0 8px;
   border-radius: 8px;
   text-align: left;
-  font: 400 12px/1 var(--font-sans);
+  font: 400 var(--fs-meta)/1 var(--font-sans);
   color: var(--ink-2);
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
 }
@@ -241,7 +241,7 @@ html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgb
 .explore-stage .role-row.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
 .explore-stage .role-row em {
   margin-left: auto;
-  font: 500 11px/1 var(--font-mono);
+  font: 500 var(--fs-mono)/1 var(--font-mono);
   font-style: normal;
   color: var(--faint);
   font-variant-numeric: tabular-nums;

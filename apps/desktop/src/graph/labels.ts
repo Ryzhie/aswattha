@@ -15,8 +15,8 @@ import type { Nebulae, PaintBuffers } from "./paint";
 const LABEL_H = 19;
 const LABEL_PAD = 12;
 const EDGE_MARGIN = 4;
-const LABEL_FONT_PX = 11.5;
-const REGION_FONT_PX = 10.5;
+const LABEL_FONT_PX = 12;
+const REGION_FONT_PX = 11.5;
 const MAX_LABEL_CHARS = 34;
 
 const DENSITY = {

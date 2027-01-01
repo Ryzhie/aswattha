@@ -1,35 +1,37 @@
 /* Bundled faces — no network, no system-fallback look (plans/aswattha-ui.md §A2, rev 3).
 Basteleur Bold 700 + Moonlight 400 (Keussel, SIL OFL 1.1, Reserved Font Name kept)
-Inter Variable 100–900 · Inter Display 500/600 · JetBrains Mono 500/600 (SIL OFL 1.1)
+Figtree Variable 300–900 · roman + italic (Erik Kennedy, SIL OFL 1.1)
+Source Serif 4 Variable 200–900 · roman + italic, opsz 8–60 (Frank Grießhammer / Adobe, SIL OFL 1.1)
+JetBrains Mono 500/600 (SIL OFL 1.1)
 Licences: src/assets/fonts/LICENSE-*.txt */
 
 @font-face {
-  font-family: "Inter";
+  font-family: "Figtree";
   font-style: normal;
   font-display: block;
-  font-weight: 100 900;
-  src: url("../assets/fonts/inter-var.woff2") format("woff2");
+  font-weight: 300 900;
+  src: url("../assets/fonts/figtree-roman.woff2") format("woff2");
 }
 @font-face {
-  font-family: "Inter";
+  font-family: "Figtree";
   font-style: italic;
   font-display: block;
-  font-weight: 100 900;
-  src: url("../assets/fonts/inter-italic.woff2") format("woff2");
+  font-weight: 300 900;
+  src: url("../assets/fonts/figtree-italic.woff2") format("woff2");
 }
 @font-face {
-  font-family: "Inter Display";
+  font-family: "Source Serif 4";
   font-style: normal;
   font-display: block;
-  font-weight: 500;
-  src: url("../assets/fonts/inter-display-500.woff2") format("woff2");
+  font-weight: 200 900;
+  src: url("../assets/fonts/sourceserif4-roman.woff2") format("woff2");
 }
 @font-face {
-  font-family: "Inter Display";
-  font-style: normal;
+  font-family: "Source Serif 4";
+  font-style: italic;
   font-display: block;
-  font-weight: 600;
-  src: url("../assets/fonts/inter-display-600.woff2") format("woff2");
+  font-weight: 200 900;
+  src: url("../assets/fonts/sourceserif4-italic.woff2") format("woff2");
 }
 @font-face {
   font-family: "JetBrains Mono";
