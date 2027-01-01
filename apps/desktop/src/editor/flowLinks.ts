@@ -52,7 +52,7 @@ export interface FlowBlockFace {
   kind?: string | null;
 }
 
-const CONTRAST_OPEN = /^(but|yet|however|vs\.?|not|instead|unlike)\b/i;
+const CONTRAST_OPEN = /^(but|yet|however|though|although|even though|still|whereas|nevertheless|nonetheless|conversely|instead|unlike|vs\.?|not)\b/i;
 
 function hasFiniteVerb(lower: string): boolean {
   return /\b(is|are|was|were|be|been|has|have|had|does|do|did|can|could|should|would|will|may|might|must|means|makes|needs|gives|takes|gets|shows|proves|argues)\b/.test(
@@ -78,11 +78,15 @@ export function inferFlowKind(source: FlowBlockFace, target: FlowBlockFace): Flo
   if (!s) return { kind: "supports", confidence: 0.4, reason: "the source note has no text yet" };
 
   // A stored/sigil kind on the source block is the strongest cue.
-  if (sourceKind === "question" || s.endsWith("?")) {
-    return { kind: "questions", confidence: 0.92, reason: "it ends with “?”" };
-  }
   if (sourceKind === "contrast") {
     return { kind: "opposes", confidence: 0.8, reason: "it is a contrast note" };
+  }
+  // W98 — a leading contrastive connective sets the tone even in a question.
+  if (CONTRAST_OPEN.test(s)) {
+    return { kind: "opposes", confidence: 0.8, reason: "it starts with a contrast cue" };
+  }
+  if (sourceKind === "question" || s.endsWith("?")) {
+    return { kind: "questions", confidence: 0.92, reason: "it ends with “?”" };
   }
   if (sourceKind === "evidence") {
     return { kind: "supports", confidence: 0.86, reason: "it is an evidence note" };

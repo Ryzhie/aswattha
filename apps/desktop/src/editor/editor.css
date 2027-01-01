@@ -137,9 +137,10 @@ html[data-theme="day"] {
 .ts-row.editing .ts-content { padding-top: 0; }
 .ts-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* W75 — one quiet actions trigger in a reserved lane: it never covers the
-   relation chip and never moves the line. */
-.ts-more { flex: none; width: var(--s-8); padding-top: var(--s-1); display: flex; justify-content: center; }
+/* W75 — quiet actions in a reserved lane: they never cover the relation chip
+   and never move the line. W98: the lane holds the child's branch-out action
+   beside the menu trigger, so the trigger stays at one x on every row. */
+.ts-more { flex: none; width: calc(var(--s-8) * 2); padding-top: var(--s-1); display: flex; justify-content: flex-end; }
 .ts-more-btn {
   width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
   border-radius: 8px; border: 0; background: transparent; color: var(--dim); cursor: pointer;

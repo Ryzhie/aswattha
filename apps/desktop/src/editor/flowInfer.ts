@@ -267,11 +267,14 @@ function gatherCues(lower: string, rawTrimmed: string): Cues {
 }
 
 function classify(lower: string, cues: Cues, prevRole: FlowRole | null, prevQuestion: boolean): { role: FlowRole; cue: string | null } {
-  if (cues.question) return { role: "question", cue: "?" };
+  // W98 — a sentence that opens with a contrastive connective shifts the
+  // tone, even when it is a question ("but, is it even useful?"): it opposes
+  // what came before and asks at the same time.
   if (cues.twoA) return { role: "contrast", cue: "on the one hand" };
   if (cues.twoB) return { role: "contrast", cue: "on the other hand" };
   if (cues.contrast) return { role: "contrast", cue: cues.contrast };
   if (cues.concession) return { role: "concession", cue: cues.concession };
+  if (cues.question) return { role: "question", cue: "?" };
   if (cues.signpost) return { role: "conclusion", cue: cues.signpost };
   if (cues.result) return { role: "result", cue: cues.result };
   if (cues.midConclusion) return { role: "result", cue: cues.midConclusion };
@@ -313,7 +316,8 @@ export function analyseFlow(unitTexts: string[]): FlowResult {
     const c = classify(lower, cues, prevRole, prevQuestion);
     units.push({ role: c.role, cue: c.cue });
     cuesList.push(cues);
-    prevQuestion = c.role === "question";
+    // A contrastive question ("but, is it useful?") still asks.
+    prevQuestion = cues.question;
     prevRole = c.role;
   }
 
@@ -349,10 +353,12 @@ export function analyseFlow(unitTexts: string[]): FlowResult {
             push(i, lastSubstantive, "contrasts", (cue.contrast ?? cue.midContrast)!, lastConcession === lastSubstantive ? 0.86 : 0.82);
           }
         } else if (lastSubstantive !== null) push(i, lastSubstantive, "contrasts", "contrast", 0.7);
+        if (cue.question) lastQuestion = i;
         break;
       }
       case "concession": {
         lastConcession = i;
+        if (lastSubstantive !== null) push(i, lastSubstantive, "contrasts", cue.concession ?? "though", 0.8);
         break;
       }
       case "result": {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDemoThought, demoTakeOf, type DemoThoughtBlock, type DemoThoughtHost, type DemoThoughtNote } from "../demoThought";
-import { tabBranchAction } from "../branching";
+import { parentBranchTarget, shiftTabAction, tabBranchAction } from "../branching";
 
 function makeBackend() {
   let seq = 1;
@@ -121,5 +121,96 @@ describe("W75 — branching goes as deep as you like", () => {
         draftText: "",
       }),
     ).toEqual({ kind: "none" });
+  });
+});
+
+describe("W98 — the way back out of a sub-branch", () => {
+  it("targets the parent's level from a child at any depth, and nothing from a root", async () => {
+    const thought = makeBackend();
+    const child = await thought.branchBlock("Alpha", "blk_01A1", "Child at depth one.");
+    const grand = await thought.branchBlock("Alpha", child.id, "Sub-branch at depth two.");
+    const great = await thought.branchBlock("Alpha", grand.id, "Sub-sub-branch at depth three.");
+    const tree = await thought.tree("Alpha");
+    expect(parentBranchTarget(tree.roots, "blk_01A1")).toBeNull();
+    expect(parentBranchTarget(tree.roots, child.id)).toEqual({ anchorId: "blk_01A1", depth: 0 });
+    expect(parentBranchTarget(tree.roots, grand.id)).toEqual({ anchorId: child.id, depth: 1 });
+    expect(parentBranchTarget(tree.roots, great.id)).toEqual({ anchorId: grand.id, depth: 2 });
+  });
+
+  it("a note three levels deep branches out to the parent's level (depth 3 → depth 1)", async () => {
+    const thought = makeBackend();
+    const child = await thought.branchBlock("Alpha", "blk_01A1", "Child at depth one.");
+    const sub = await thought.branchBlock("Alpha", child.id, "Sub-branch at depth two.");
+    const tree = await thought.tree("Alpha");
+    const target = parentBranchTarget(tree.roots, sub.id);
+    expect(target).toEqual({ anchorId: child.id, depth: 1 });
+    // The new row is a sibling draft at that anchor: branch under it, then outdent.
+    const created = await thought.branchBlock("Alpha", target!.anchorId, "Beside the child, at the parent's level.");
+    const lifted = await thought.outdentBlock("Alpha", created.id);
+    expect(lifted.depth).toBe(1);
+    expect(lifted.parent).toBe("blk_01A1");
+    // The sub-branch stays exactly where it was.
+    const after = await thought.tree("Alpha");
+    const root = after.roots[0];
+    expect(root.children.map((c) => c.block.text)).toEqual(["Child at depth one.", "Beside the child, at the parent's level."]);
+    expect(root.children[0].children.map((c) => c.block.text)).toEqual(["Sub-branch at depth two."]);
+  });
+
+  it("Shift+Tab at the start of a child's text branches out to the parent's level; elsewhere it outdents", () => {
+    expect(
+      shiftTabAction({ editBlockId: "blk_child", editDepth: 2, caretAtStart: true, draft: null, draftText: "", draftAnchorParentId: null }),
+    ).toEqual({ kind: "branch-from-parent", blockId: "blk_child" });
+    expect(
+      shiftTabAction({ editBlockId: "blk_child", editDepth: 2, caretAtStart: false, draft: null, draftText: "", draftAnchorParentId: null }),
+    ).toEqual({ kind: "outdent", blockId: "blk_child" });
+    expect(
+      shiftTabAction({ editBlockId: "blk_root", editDepth: 0, caretAtStart: true, draft: null, draftText: "", draftAnchorParentId: null }),
+    ).toEqual({ kind: "none" });
+    expect(
+      shiftTabAction({ editBlockId: null, editDepth: 0, caretAtStart: false, draft: null, draftText: "", draftAnchorParentId: null }),
+    ).toEqual({ kind: "none" });
+  });
+
+  it("an empty new row climbs one level with each Shift+Tab until it reaches the root", () => {
+    expect(
+      shiftTabAction({
+        editBlockId: null,
+        editDepth: 0,
+        caretAtStart: false,
+        draft: { mode: "child", anchorId: "blk_sub", text: "" },
+        draftText: "",
+        draftAnchorParentId: "blk_child",
+      }),
+    ).toEqual({ kind: "reanchor", mode: "sibling", anchorId: "blk_sub" });
+    expect(
+      shiftTabAction({
+        editBlockId: null,
+        editDepth: 0,
+        caretAtStart: false,
+        draft: { mode: "sibling", anchorId: "blk_sub", text: "" },
+        draftText: "",
+        draftAnchorParentId: "blk_child",
+      }),
+    ).toEqual({ kind: "reanchor", mode: "sibling", anchorId: "blk_child" });
+    expect(
+      shiftTabAction({
+        editBlockId: null,
+        editDepth: 0,
+        caretAtStart: false,
+        draft: { mode: "sibling", anchorId: "blk_root", text: "" },
+        draftText: "",
+        draftAnchorParentId: null,
+      }),
+    ).toEqual({ kind: "discard" });
+    expect(
+      shiftTabAction({
+        editBlockId: null,
+        editDepth: 0,
+        caretAtStart: false,
+        draft: { mode: "child", anchorId: "blk_child", text: "Words" },
+        draftText: "Words",
+        draftAnchorParentId: "blk_root",
+      }),
+    ).toEqual({ kind: "commit-as-sibling" });
   });
 });

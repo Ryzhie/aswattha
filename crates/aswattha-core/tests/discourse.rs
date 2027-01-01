@@ -552,3 +552,85 @@ fn block_kind_inference_reads_flow_cues() {
     assert_ne!(infer_kind("The ~~old~~ plan is still good.").0, BlockKind::Fleeting);
     assert_eq!(infer_kind("a half idea ~").0, BlockKind::Fleeting);
 }
+
+// --- W98: a leading contrastive connective is a change of tone ------------
+
+#[test]
+fn w98_but_opens_a_contrastive_question_that_opposes_the_note_before() {
+    let d = analyse_units(&["The outline looks tidy.", "But, is it even useful in the end?"]);
+    assert_eq!(d.units[1].role, Role::Contrast);
+    assert_eq!(d.units[1].cue.as_deref(), Some("but"));
+    let e = d
+        .flows
+        .iter()
+        .find(|f| f.from == 1 && f.kind == FlowKind::Contrasts)
+        .expect("the contrastive question opposes the note above it");
+    assert_eq!(e.to, 0);
+    assert_eq!(e.verb, "opposes");
+}
+
+#[test]
+fn w98_yet_however_though_still_as_openers_shift_the_tone() {
+    for (text, cue) in [
+        ("Yet is it worth the wait?", "yet"),
+        ("However, does the plan still hold?", "however"),
+        ("Though, is the cost worth it?", "though"),
+        ("Still, is it useful in the end?", "still"),
+        ("Although it is cheap, is it any good?", "although"),
+    ] {
+        let d = analyse_units(&["The plan is on the table.", text]);
+        assert!(
+            matches!(d.units[1].role, Role::Contrast | Role::Concession),
+            "text: {text}\nrole: {:?}",
+            d.units[1].role
+        );
+        assert_eq!(d.units[1].cue.as_deref(), Some(cue), "text: {text}");
+        assert!(
+            d.flows.iter().any(|f| f.from == 1 && f.to == 0),
+            "text: {text}\nflows: {:?}",
+            d.flows
+        );
+    }
+}
+
+#[test]
+fn w98_and_does_not_shift_the_tone() {
+    let d = analyse_units(&["The outline looks tidy.", "And is it even useful in the end?"]);
+    assert_eq!(d.units[1].role, Role::Question);
+    assert!(!d.flows.iter().any(|f| f.from == 1 && f.kind == FlowKind::Contrasts));
+    assert!(!d.flows.iter().any(|f| f.from == 1 && f.to == 0));
+}
+
+#[test]
+fn w98_however_mid_sentence_still_contrasts() {
+    let d = analyse_units(&["The tool is fast.", "It is, however, hard to learn."]);
+    assert_eq!(d.units[1].role, Role::Contrast);
+    assert_eq!(d.units[1].cue.as_deref(), Some("however"));
+    assert!(d.flows.iter().any(|f| f.from == 1 && f.to == 0 && f.kind == FlowKind::Contrasts));
+}
+
+#[test]
+fn w98_a_contrastive_question_still_takes_an_answer() {
+    let d = analyse_units(&[
+        "We need the tool.",
+        "But, is it even useful in the end?",
+        "Yes, it saves an hour a day.",
+    ]);
+    assert_eq!(d.units[1].role, Role::Contrast);
+    assert_eq!(d.units[2].role, Role::Answer);
+    assert!(d.flows.iter().any(|f| f.from == 2 && f.to == 1 && f.kind == FlowKind::Answers));
+}
+
+#[test]
+fn w98_a_contrastive_question_is_a_contrast_block_not_just_a_question() {
+    assert_eq!(infer_kind("But, is it even useful in the end?").0, BlockKind::Contrast);
+    assert_eq!(infer_kind("Yet is it worth the wait?").0, BlockKind::Contrast);
+    assert_eq!(infer_kind("Still, is it useful?").0, BlockKind::Contrast);
+    assert_eq!(infer_kind("And is it even useful in the end?").0, BlockKind::Question);
+    assert_eq!(infer_kind("Why do leaves change colour?").0, BlockKind::Question);
+    assert_eq!(
+        aswattha_core::flow::leading_tone_cue("But, is it even useful in the end?"),
+        Some("but")
+    );
+    assert_eq!(aswattha_core::flow::leading_tone_cue("And is it useful?"), None);
+}

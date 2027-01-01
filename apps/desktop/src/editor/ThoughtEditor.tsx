@@ -30,7 +30,7 @@ import { Chip, type ChipHue } from "../ui";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
 import { formOf, linkDef, parseDefinition, parseEvidence } from "./blockForms";
 import { BlockEditor } from "./BlockEditor";
-import { tabBranchAction } from "./branching";
+import { parentBranchTarget, shiftTabAction, tabBranchAction } from "./branching";
 import { EmbedCard, shortBlockId } from "./EmbedCard";
 import { FlowDragLine, FlowPicker, type FlowAnchorRect } from "./FlowPicker";
 import { FLOW_CONFIDENCE_FLOOR, flowKindDef, inferFlowKind, outgoingBlockLinks, visibleBlockLinks } from "./flowLinks";
@@ -228,6 +228,18 @@ function prevSiblingOf(tree: BlockTreeView | null, blockId: string): ThoughtBloc
   const siblings = path.length < 2 ? tree.roots : path[path.length - 2].children;
   const idx = siblings.findIndex((c) => c.block.id === blockId);
   return idx > 0 ? siblings[idx - 1].block : null;
+}
+
+function parentOf(tree: BlockTreeView | null, blockId: string): ThoughtBlockView | null {
+  if (!tree) return null;
+  const path = findPath(tree.roots, blockId);
+  return path && path.length >= 2 ? path[path.length - 2].block : null;
+}
+
+function depthOf(tree: BlockTreeView | null, blockId: string): number {
+  if (!tree) return 0;
+  const path = findPath(tree.roots, blockId);
+  return path ? path.length - 1 : 0;
 }
 
 function visibleBlocks(tree: BlockTreeView | null, folded: Set<string>): ThoughtBlockView[] {
@@ -1543,6 +1555,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     await openDraft("child", block.id);
   }, [openDraft]);
 
+  // W98 — the way back out of a sub-branch: a new note at the parent's level,
+  // beside the parent, with the child left exactly where it is.
+  const branchFromParent = useCallback(async (block: ThoughtBlockView) => {
+    const target = parentBranchTarget(treeRef.current?.roots ?? [], block.id);
+    if (!target) return;
+    await openDraft("sibling", target.anchorId);
+  }, [openDraft]);
+
   const indentFromBlock = useCallback(async (block: ThoughtBlockView) => {
     await commitEdit();
     await commitDraft();
@@ -1974,8 +1994,24 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
 
   const onCmShiftTab = () => {
     const ed = editStateRef.current;
-    if (ed) {
-      const block = findBlock(treeRef.current, ed.blockId);
+    const d = draftStateRef.current;
+    const view = cmViewRef.current;
+    const sel = view ? view.state.selection.main : null;
+    const action = shiftTabAction({
+      editBlockId: ed?.blockId ?? null,
+      editDepth: ed ? depthOf(treeRef.current, ed.blockId) : 0,
+      caretAtStart: sel ? sel.empty && sel.from === 0 : false,
+      draft: d ? { mode: d.mode, anchorId: d.anchorId, text: d.text } : null,
+      draftText: d ? (view ? view.state.doc.toString() : d.text) : "",
+      draftAnchorParentId: d?.anchorId ? (parentOf(treeRef.current, d.anchorId)?.id ?? null) : null,
+    });
+    if (action.kind === "branch-from-parent") {
+      const block = findBlock(treeRef.current, action.blockId);
+      if (block) void branchFromParent(block);
+      return;
+    }
+    if (action.kind === "outdent") {
+      const block = findBlock(treeRef.current, action.blockId);
       void (async () => {
         await commitEdit();
         if (!block) return;
@@ -1989,10 +2025,18 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       })();
       return;
     }
-    const d = draftStateRef.current;
-    if (!d) return;
-    if (d.mode === "child") void commitDraft({ asSibling: true });
-    else discardDraft();
+    if (action.kind === "commit-as-sibling") {
+      void commitDraft({ asSibling: true });
+      return;
+    }
+    if (action.kind === "reanchor" && d) {
+      const next: DraftState = { ...d, mode: action.mode, anchorId: action.anchorId };
+      draftStateRef.current = next;
+      setDraft(next);
+      setFocusedId(action.anchorId);
+      return;
+    }
+    if (action.kind === "discard") discardDraft();
   };
 
   const onCmEscape = () => {
@@ -2941,6 +2985,22 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             })()}
           </div>
           <div className="ts-more">
+            {depth > 0 && (
+              <button
+                type="button"
+                className="ts-more-btn ts-parent-btn"
+                data-action="branch-parent"
+                title="Branch out to the parent's level — a new note beside its parent (Shift+Tab at the start)"
+                aria-label="Branch out to the parent's level"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void branchFromParent(block);
+                }}
+              >
+                <span aria-hidden="true">↰</span>
+              </button>
+            )}
             <button
               type="button"
               className="ts-more-btn"
@@ -2982,6 +3042,20 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             >
               Branch a child note <kbd>Tab</kbd>
             </button>
+            {depth > 0 && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ts-rm-item"
+                data-action="branch-parent"
+                onClick={() => {
+                  setRowMenu(null);
+                  void branchFromParent(block);
+                }}
+              >
+                Branch out to the parent's level <kbd>⇧ Tab</kbd>
+              </button>
+            )}
             {canIndent && (
               <button
                 type="button"

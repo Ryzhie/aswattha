@@ -241,6 +241,7 @@ const CONTRAST_STARTS = [
   "even though",
   "despite",
   "that said",
+  "still",
 ];
 
 const FLEETING_STARTS = ["maybe", "perhaps", "possibly", "might"];
@@ -311,9 +312,13 @@ export function inferKind(text: string): BlockKind {
     if (re.test(trimmed)) return kind;
   }
   if (trimmed.startsWith("=")) return "definition";
-  if (/\?$/.test(trimmed)) return "question";
-  if (trimmed.startsWith("# ")) return "heading";
   const lower = trimmed.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').toLowerCase();
+  // W98 — a leading contrastive connective sets the tone even in a question
+  // ("but, is it even useful in the end?"): it is a contrast, not just a question.
+  if (/\?$/.test(trimmed)) {
+    return CONTRAST_STARTS.some((c) => startsWord(lower, c)) ? "contrast" : "question";
+  }
+  if (trimmed.startsWith("# ")) return "heading";
   if (looksLikeDefinition(lower) && !lower.includes(", not ") && !FLEETING_STARTS.some((c) => startsWord(lower, c))) return "definition";
   if (trimmed.startsWith("“") || trimmed.startsWith('"') || trimmed.startsWith("«")) return "evidence";
   if (CONTRAST_STARTS.some((c) => startsWord(lower, c))) return "contrast";

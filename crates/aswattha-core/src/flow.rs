@@ -263,6 +263,17 @@ impl Discourse {
     }
 }
 
+/// The tone a sentence opens with: a leading contrastive or concessive
+/// connective (`but`, `yet`, `however`, `though`, `still`, `although`, …),
+/// as it reads in the text. `None` when the sentence opens plainly.
+///
+/// W98 — the tone shift: a line that opens this way opposes what came before
+/// even when the rest of it is a question.
+pub fn leading_tone_cue(text: &str) -> Option<&'static str> {
+    let lower = normalise(text);
+    first_start(&lower, START_CONTRAST).or_else(|| first_start(&lower, START_CONCESSION))
+}
+
 // ---------------------------------------------------------------------------
 // Cue lexicons
 // ---------------------------------------------------------------------------
@@ -958,9 +969,9 @@ fn classify(
     prev_role: Option<Role>,
     prev_question: bool,
 ) -> Classified {
-    if cues.question {
-        return Classified { role: Role::Question, confidence: 0.92, cue: Some("?") };
-    }
+    // W98 — a sentence that opens with a contrastive connective shifts the
+    // tone, and it does so even when it is a question: "but, is it even
+    // useful in the end?" opposes what came before and asks at the same time.
     if cues.two_sided_a {
         return Classified { role: Role::Contrast, confidence: 0.88, cue: Some("on the one hand") };
     }
@@ -972,6 +983,9 @@ fn classify(
     }
     if let Some(c) = cues.concession {
         return Classified { role: Role::Concession, confidence: 0.84, cue: Some(c) };
+    }
+    if cues.question {
+        return Classified { role: Role::Question, confidence: 0.92, cue: Some("?") };
     }
     if let Some(c) = cues.signpost {
         return Classified { role: Role::Conclusion, confidence: 0.86, cue: Some(c) };
@@ -1058,7 +1072,8 @@ fn analyse_units_inner(texts: &[String], raw_text: &str) -> Discourse {
             hedge: cues.hedge.map(|s| s.to_string()),
             attribution: cues.attribution.map(|s| s.to_string()),
         });
-        prev_question = c.role == Role::Question;
+        // A contrastive question ("but, is it useful?") still asks.
+        prev_question = cues.question;
         prev_role = Some(c.role);
         cues_list.push(cues);
     }
@@ -1153,10 +1168,16 @@ fn infer_flows(units: &[UnitAnalysis], cues: &[Cues]) -> Vec<FlowEdge> {
                 } else if let Some(prev) = last_substantive {
                     push(&mut flows, i, prev, FlowKind::Contrasts, "contrast", 0.7);
                 }
+                if cue.question {
+                    last_question = Some(i);
+                }
             }
             Role::Concession => {
                 // The rebuttal that follows points back at the concession.
                 last_concession = Some(i);
+                if let Some(prev) = last_substantive {
+                    push(&mut flows, i, prev, FlowKind::Concedes, cue.concession.unwrap_or("though"), 0.8);
+                }
             }
             Role::Result => {
                 let c = cue

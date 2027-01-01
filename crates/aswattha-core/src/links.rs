@@ -278,8 +278,12 @@ pub fn infer_kind_in_context(
     if follows_heading_gap && word_count < 8 && !terminal {
         return (BlockKind::Heading, 0.62, "short line under a heading");
     }
-    // 2. question
+    // 2. question — unless it opens with a contrastive connective, which sets
+    // the tone first ("but, is it even useful in the end?").
     if t.ends_with('?') {
+        if crate::flow::leading_tone_cue(t).is_some() {
+            return (BlockKind::Contrast, 0.84, "a question that opens with a contrastive cue");
+        }
         return (BlockKind::Question, 0.92, "ends with “?”");
     }
     // 3. definition
