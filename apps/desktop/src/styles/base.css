@@ -31,6 +31,7 @@ input, textarea, select,
 .note-wrap .ts-content, .note-wrap .ts-edit,
 .view-reader .zt-chapter-body, .view-reader .zt-reader-excerpt, .view-reader .zt-reader-seed .zt-h1,
 .view-source .reader-title-row h1, .view-source .reader-byline, .view-source .reader-block, .view-source .rail-body > *,
+.view-source .src-page, .view-source .pdf-w, .view-source .rdr-title, .view-source .rdr-byline,
 .view-history .mread, .view-history .cmp-text,
 .view-library .lib-main, .view-lexicon .lex-grid,
 .pd-preview {

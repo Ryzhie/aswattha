@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { GrowthChart, MasteryRing, errorText, fmtAgo, fmtNum, kindMeta, pct, READING_HUE, READING_LABEL, useLoader } from "../library/ui";
 import { Icon } from "../lib/icons";
 import { ReaderShell } from "../components/reader/ReaderShell";
+import { HighlightToolbar, type HighlightColorOption } from "../components/reader/HighlightToolbar";
 import type { Annotation, MirrorTerm, PdfPageLayout, ReadingState, SourceDNA } from "../lib/types";
 import { useApp } from "../state/store";
 import { decoratePlain, useLexiconHighlight } from "../editor/lexiconDeco";
@@ -61,6 +62,8 @@ const COLORS: Array<{ id: string; label: string; varName: string }> = [
   { id: "violet", label: "Violet", varName: "var(--violet)" },
   { id: "rose", label: "Rose", varName: "var(--rose)" },
 ];
+
+const TOOLBAR_COLORS: HighlightColorOption[] = COLORS.map((c) => ({ id: c.id, label: c.label, hue: c.varName }));
 
 const STATUS_META: Record<string, { label: string; hue: string }> = {
   metabolised: { label: "Metabolised", hue: "green" },
@@ -309,18 +312,48 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
     const range = s.getRangeAt(0);
     const startEl = elOf(range.startContainer)?.closest("[data-block-id]") as HTMLElement | null;
     const endEl = elOf(range.endContainer)?.closest("[data-block-id]") as HTMLElement | null;
-    if (!startEl || !endEl || startEl !== endEl) return;
-    const blockId = startEl.dataset.blockId;
-    if (!blockId) return;
-    const block = blocks.find((b) => b.id === blockId);
-    if (!block) return;
     const quote = range.toString();
     if (!quote.trim()) return;
-    const pre = document.createRange();
-    pre.selectNodeContents(startEl);
-    pre.setEnd(range.startContainer, range.startOffset);
-    const startChar = pre.toString().length;
-    const endChar = startChar + quote.length;
+    let block: (typeof blocks)[number] | undefined;
+    let startChar = 0;
+    let startEndOverride: number | null = null;
+    if (startEl && endEl && startEl === endEl) {
+      const blockId = startEl.dataset.blockId;
+      block = blockId ? blocks.find((b) => b.id === blockId) : undefined;
+      if (!block) return;
+      const pre = document.createRange();
+      pre.selectNodeContents(startEl);
+      pre.setEnd(range.startContainer, range.startOffset);
+      startChar = pre.toString().length;
+    } else {
+      // W52 — page geometry: words are placed by rect, not wrapped in a block
+      // element, so the selection is matched on its words (spacing and case
+      // aside) to the block whose text it is.
+      const normQuote = quote.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!normQuote) return;
+      let hit: { block: (typeof blocks)[number]; start: number; end: number } | null = null;
+      for (const b of blocks) {
+        let norm = "";
+        const map: number[] = [];
+        for (let i = 0; i < b.text.length; i++) {
+          const ch = b.text[i].toLowerCase();
+          if (/[a-z0-9]/.test(ch)) {
+            norm += ch;
+            map.push(i);
+          }
+        }
+        const k = norm.indexOf(normQuote);
+        if (k >= 0) {
+          hit = { block: b, start: map[k], end: map[k + normQuote.length - 1] + 1 };
+          break;
+        }
+      }
+      if (!hit) return;
+      block = hit.block;
+      startChar = hit.start;
+      startEndOverride = hit.end;
+    }
+    const endChar = startEndOverride ?? startChar + quote.length;
     const startByte = charToByte(block.text, startChar);
     const endByte = charToByte(block.text, endChar);
     if (startByte >= endByte) return;
@@ -328,7 +361,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
     const host = mainRef.current;
     const hostRect = host?.getBoundingClientRect();
     setSel({
-      blockId,
+      blockId: block.id,
       startByte,
       endByte,
       quote,
@@ -863,73 +896,54 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
             </article>
           ))}
 
-          {sel && (
-            <div
-              className={`sel-pop ${sel.mode === "note" ? "note-mode" : ""}`}
-              style={{ left: sel.x, top: sel.y }}
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              {sel.mode === "menu" ? (
-                <>
-                  <div className="sel-quote">“{sel.quote.length > 90 ? sel.quote.slice(0, 90) + "…" : sel.quote}”</div>
-                  <div className="sel-row">
-                    <span className="sel-label">Highlight</span>
-                    {COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        className={`swatch ${sel.color === c.id ? "on" : ""}`}
-                        style={{ ["--sw" as string]: c.varName }}
-                        title={`Highlight in ${c.label.toLowerCase()}`}
-                        aria-label={`Highlight in ${c.label}`}
-                        onClick={() => void saveHighlight(c.id)}
-                      />
-                    ))}
-                  </div>
-                  <div className="sel-row sel-actions">
-                    <button className="sel-btn" onClick={() => setSel({ ...sel, mode: "note" })}>
-                      <Icon name="note" size={11} />
-                      Note
-                    </button>
-                    <button className="sel-btn accent" onClick={() => void quoteToNote(sel.blockId, sel.startByte, sel.endByte)}>
-                      <Icon name="quote" size={11} />
-                      Quote to note
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="sel-quote">“{sel.quote.length > 80 ? sel.quote.slice(0, 80) + "…" : sel.quote}”</div>
-                  <textarea
-                    autoFocus
-                    rows={3}
-                    placeholder="What does this line make you think?"
-                    value={sel.noteText}
-                    onChange={(e) => setSel({ ...sel, noteText: e.target.value })}
-                  />
-                  <div className="sel-row sel-note-foot">
-                    <div className="sel-colors">
-                      {COLORS.map((c) => (
-                        <button
-                          key={c.id}
-                          className={`swatch sm ${sel.color === c.id ? "on" : ""}`}
-                          style={{ ["--sw" as string]: c.varName }}
-                          aria-label={`Note colour ${c.label}`}
-                          onClick={() => setSel({ ...sel, color: c.id })}
-                        />
-                      ))}
-                    </div>
-                    <div className="sel-actions">
-                      <button className="sel-btn" onClick={() => setSel({ ...sel, mode: "menu" })}>
-                        Back
-                      </button>
-                      <button className="sel-btn accent" onClick={() => void saveNoteAnnotation()}>
-                        <Icon name="check" size={11} />
-                        Save note
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
+          {sel && sel.mode === "menu" && (
+            <div className="src-sel-bar" style={{ position: "absolute", left: sel.x, top: sel.y, transform: "translateX(-50%)", zIndex: 60 }} onMouseDown={(e) => e.stopPropagation()}>
+              <HighlightToolbar
+                x={0}
+                y={0}
+                colors={TOOLBAR_COLORS}
+                label="Highlight or annotate selection"
+                onPick={(c) => void saveHighlight(c)}
+                onCancel={() => setSel(null)}
+                actions={[
+                  { id: "note", label: "Note", icon: <Icon name="note" size={11} />, onRun: () => setSel({ ...sel, mode: "note" }) },
+                  { id: "quote", label: "Quote to note", icon: <Icon name="quote" size={11} />, onRun: () => void quoteToNote(sel.blockId, sel.startByte, sel.endByte) },
+                ]}
+              />
+            </div>
+          )}
+          {sel && sel.mode === "note" && (
+            <div className="sel-pop note-mode" style={{ left: sel.x, top: sel.y }} onMouseDown={(e) => e.stopPropagation()}>
+              <div className="sel-quote">“{sel.quote.length > 80 ? sel.quote.slice(0, 80) + "…" : sel.quote}”</div>
+              <textarea
+                autoFocus
+                rows={3}
+                placeholder="What does this line make you think?"
+                value={sel.noteText}
+                onChange={(e) => setSel({ ...sel, noteText: e.target.value })}
+              />
+              <div className="sel-row sel-note-foot">
+                <div className="sel-colors">
+                  {COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      className={`swatch sm ${sel.color === c.id ? "on" : ""}`}
+                      style={{ ["--sw" as string]: c.varName }}
+                      aria-label={`Note colour ${c.label}`}
+                      onClick={() => setSel({ ...sel, color: c.id })}
+                    />
+                  ))}
+                </div>
+                <div className="sel-actions">
+                  <button className="sel-btn" onClick={() => setSel({ ...sel, mode: "menu" })}>
+                    Back
+                  </button>
+                  <button className="sel-btn accent" onClick={() => void saveNoteAnnotation()}>
+                    <Icon name="check" size={11} />
+                    Save note
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </main>
