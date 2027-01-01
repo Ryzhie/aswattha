@@ -6,6 +6,7 @@ Spacing follows the 4pt scale; only the page column is a surface of its own.
 
 .pdf {
   display: flex; height: 100%; min-height: 0; position: relative;
+  container-type: inline-size;
   background: var(--bg-0); color: var(--ink);
   /* Ink on paper: a pen nib reads dark on the white page in either theme,
      while the highlighter keeps the theme's bright wash. */
@@ -209,16 +210,23 @@ Spacing follows the 4pt scale; only the page column is a surface of its own.
 .pdf-error-card b { display: block; margin-bottom: 8px; font: 600 var(--fs-heading)/1.2 var(--font-display); color: var(--ink); }
 .pdf-error-card p { margin: 0; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
 
-@media (max-width: 1760px) {
+/* The viewer answers to its own width, not the window's: the sidebar, the
+   dock and the highlights rail all come out of the same row. */
+@container (max-width: 1060px) {
   .pdf-tool span { display: none; }
   .pdf-tool { padding: 0 8px; }
 }
-@media (max-width: 1120px) {
-  .pdf-thumbs { width: 112px; }
-  .pdf-thumb, .pdf-thumb-canvas { width: 76px; }
-  .pdf-scroll { padding: 16px 16px 48px; }
+@container (max-width: 900px) {
+  .pdf-bar { flex-wrap: wrap; row-gap: 8px; padding: 8px 12px; }
+  .pdf-bar-group.right { margin-left: auto; }
+  .pdf-zoom-pct { display: none; }
 }
-@media (max-width: 860px) {
+@container (max-width: 760px) {
   .pdf-thumbs { display: none; }
-  .pdf-tools { display: none; }
+  .pdf-scroll { padding: 16px 16px 56px; }
+  .pdf-tools { order: 3; width: 100%; justify-content: space-between; }
+  .pdf-bar-group { gap: 4px; }
+}
+@container (max-width: 480px) {
+  .pdf-ink-opts { display: none; }
 }
