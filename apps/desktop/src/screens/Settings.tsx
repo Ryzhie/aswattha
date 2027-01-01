@@ -374,6 +374,13 @@ export function Settings() {
     setGemKey(settings.gemini_api_key);
   }, [settings.gemini_api_key]);
 
+  // While the 23 MB model downloads, poll the status so the row shows real progress.
+  useEffect(() => {
+    if (semBusy !== "install") return;
+    const id = window.setInterval(() => void refreshSemantic(), 400);
+    return () => window.clearInterval(id);
+  }, [semBusy, refreshSemantic]);
+
   useEffect(() => {
     if (section === "semantic") {
       void refreshSemantic();
@@ -1556,10 +1563,12 @@ export function Settings() {
                     <div className="srow-s">
                       <div className="sl">
                         <div className="st">{semStatus.installed ? "Installed — all-MiniLM-L6-v2 (int8)" : "Not installed yet"}</div>
-                        <div className="sd">
+                        <div className="sd" data-testid="semantic-desc">
                           {semStatus.installed
                             ? `${fmt(semStatus.embedded)} of ${fmt(semStatus.notes)} streams embedded · ${semStatus.dim}-dim vectors on this machine.`
-                            : "One download of 23 MB, then everything runs locally."}
+                            : semBusy === "install" && semStatus.downloading && (semStatus.total ?? 0) > 0
+                              ? `Downloading ${((semStatus.downloaded ?? 0) / 1e6).toFixed(1)} of ${((semStatus.total ?? 0) / 1e6).toFixed(1)} MB · ${Math.min(100, Math.round(((semStatus.downloaded ?? 0) / (semStatus.total ?? 1)) * 100))}% — then everything runs locally.`
+                              : "One download of 23 MB, then everything runs locally."}
                         </div>
                       </div>
                       <div className="sc">

@@ -62,34 +62,142 @@ pub fn model_present() -> bool {
     model_present_in(&model_dir())
 }
 
+/// One file of the model: where it comes from, where it lands, and the exact
+/// size and SHA-256 it must have (the `resolve/main` artefacts are pinned).
+struct ModelFile {
+    url: &'static str,
+    name: &'static str,
+    bytes: u64,
+    sha256: &'static str,
+}
+
+const MODEL_FILES: [ModelFile; 2] = [
+    ModelFile {
+        url: MODEL_URL,
+        name: "model.onnx",
+        bytes: 22_972_370,
+        sha256: "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+    },
+    ModelFile {
+        url: TOKENIZER_URL,
+        name: "tokenizer.json",
+        bytes: 711_661,
+        sha256: "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+    },
+];
+
+static DL_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DL_DONE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static DL_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// `(active, bytes_done, bytes_total)` of an in-flight model download.
+pub fn download_progress() -> (bool, u64, u64) {
+    use std::sync::atomic::Ordering;
+    (
+        DL_ACTIVE.load(Ordering::Relaxed),
+        DL_DONE.load(Ordering::Relaxed),
+        DL_TOTAL.load(Ordering::Relaxed),
+    )
+}
+
+fn download_error(e: ureq::Error) -> AswatthaError {
+    use std::sync::atomic::Ordering;
+    DL_ACTIVE.store(false, Ordering::Relaxed);
+    match e {
+        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Io(_) => {
+            AswatthaError::Other(format!(
+                "couldn't reach huggingface.co — check your connection and try again ({e})"
+            ))
+        }
+        ureq::Error::StatusCode(code) => AswatthaError::Other(format!(
+            "the model host answered {code} — try again in a moment"
+        )),
+        other => AswatthaError::Other(format!("model download failed: {other}")),
+    }
+}
+
+fn sha256_file(path: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
 /// First-run download of the model. The caller (a person pressing the
 /// switch in Settings, or the CLI `semantic install`) consents; the files
 /// are written next to the app state and never uploaded anywhere.
+///
+/// Streamed in 64 KB chunks to a `.part` file with no body-size cap (the
+/// 23 MB weights exceed default HTTP client read limits), then checked
+/// against the pinned size and SHA-256 before the atomic rename. Progress is
+/// readable through [`download_progress`].
 pub fn install_model(dir: &Path) -> Result<u64> {
+    use std::io::{Read, Write};
+    use std::sync::atomic::Ordering;
     std::fs::create_dir_all(dir)?;
-    let mut bytes = 0u64;
-    for (url, target) in [
-        (MODEL_URL, model_file(dir)),
-        (TOKENIZER_URL, tokenizer_file(dir)),
-    ] {
-        let mut resp = ureq::get(url)
-            .call()
-            .map_err(|e| AswatthaError::Other(format!("model download failed: {e}")))?;
-        let data = resp
-            .body_mut()
-            .read_to_vec()
-            .map_err(|e| AswatthaError::Other(format!("model download failed: {e}")))?;
-        if data.is_empty() {
-            return Err(AswatthaError::Other(format!(
-                "model download returned no data for {url}"
-            )));
-        }
-        let tmp = target.with_extension("part");
-        std::fs::write(&tmp, &data)?;
-        std::fs::rename(&tmp, &target)?;
-        bytes += data.len() as u64;
+    if model_present_in(dir) {
+        return Ok(0);
     }
-    Ok(bytes)
+    let total: u64 = MODEL_FILES.iter().map(|f| f.bytes).sum();
+    DL_DONE.store(0, Ordering::Relaxed);
+    DL_TOTAL.store(total, Ordering::Relaxed);
+    DL_ACTIVE.store(true, Ordering::Relaxed);
+
+    let outcome = (|| -> Result<u64> {
+        let mut bytes = 0u64;
+        for f in &MODEL_FILES {
+            let target = dir.join(f.name);
+            let part = target.with_extension("part");
+            let mut resp = ureq::get(f.url).call().map_err(download_error)?;
+            {
+                let mut reader = resp.body_mut().as_reader();
+                let mut file = std::fs::File::create(&part)?;
+                let mut buf = vec![0u8; 64 * 1024];
+                loop {
+                    let n = reader.read(&mut buf).map_err(|e| {
+                        AswatthaError::Other(format!("download interrupted — try again ({e})"))
+                    })?;
+                    if n == 0 {
+                        break;
+                    }
+                    file.write_all(&buf[..n])?;
+                    bytes += n as u64;
+                    DL_DONE.fetch_add(n as u64, Ordering::Relaxed);
+                }
+                file.sync_all().ok();
+            }
+            let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+            if got != f.bytes {
+                let _ = std::fs::remove_file(&part);
+                return Err(AswatthaError::Other(format!(
+                    "downloaded {} was {got} bytes, expected {} — removed, try again",
+                    f.name, f.bytes
+                )));
+            }
+            let sha = sha256_file(&part)?;
+            if !sha.eq_ignore_ascii_case(f.sha256) {
+                let _ = std::fs::remove_file(&part);
+                return Err(AswatthaError::Other(format!(
+                    "downloaded {} did not match its checksum — removed, try again",
+                    f.name
+                )));
+            }
+            std::fs::rename(&part, &target)?;
+        }
+        Ok(bytes)
+    })();
+
+    DL_ACTIVE.store(false, Ordering::Relaxed);
+    outcome
 }
 
 /// The loaded encoder: MiniLM tokenizer + quantised ONNX session.
@@ -396,6 +504,13 @@ pub struct SemanticStatus {
     pub notes: usize,
     pub embedded: usize,
     pub pending: usize,
+    /// True while the model files are being downloaded (Settings progress line).
+    #[serde(default)]
+    pub downloading: bool,
+    #[serde(default)]
+    pub downloaded: u64,
+    #[serde(default)]
+    pub total: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -428,6 +543,7 @@ impl Vault {
         let dir = model_dir();
         let installed = model_present_in(&dir);
         let (notes, embedded) = self.index.note_vector_count(SEMANTIC_MODEL_ID)?;
+        let (downloading, downloaded, total) = download_progress();
         Ok(SemanticStatus {
             model: SEMANTIC_MODEL_ID.to_string(),
             model_dir: dir.display().to_string(),
@@ -436,6 +552,9 @@ impl Vault {
             notes,
             embedded,
             pending: notes.saturating_sub(embedded),
+            downloading,
+            downloaded,
+            total,
         })
     }
 

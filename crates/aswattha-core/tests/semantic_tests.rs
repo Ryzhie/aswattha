@@ -214,3 +214,27 @@ fn gardener_blend_lifts_semantically_related_blocks() {
     let bonds = vault.bonds().unwrap();
     assert!(bonds.iter().any(|b| b.evidence.embedding_similarity.is_some()));
 }
+
+#[test]
+#[ignore = "downloads the 23 MB model from huggingface.co — run with --ignored"]
+fn install_downloads_validates_and_loads_the_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("model");
+    std::env::set_var("ASWATTHA_SEMANTIC_DIR", &target);
+
+    let bytes = aswattha_core::install_model(&target).expect("download");
+    assert!(bytes > 23_000_000, "downloaded {bytes} bytes");
+    assert!(aswattha_core::model_present(), "model files present after install");
+    assert!(
+        target.join("model.onnx").is_file() && target.join("tokenizer.json").is_file(),
+        "files land as model.onnx + tokenizer.json"
+    );
+    assert!(!target.join("model.part").exists(), "no .part left behind");
+
+    // A second call is a no-op (files are already validated on disk).
+    assert_eq!(aswattha_core::install_model(&target).unwrap(), 0);
+
+    let engine = aswattha_core::SemanticEngine::load(&target).expect("engine loads");
+    let v = engine.embed_one("how a slope behaves when two points close in").unwrap();
+    assert_eq!(v.len(), 384);
+}

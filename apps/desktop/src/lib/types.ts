@@ -259,6 +259,10 @@ export interface SemanticStatus {
   notes: number;
   embedded: number;
   pending: number;
+  /** True while the 23 MB model files are downloading. */
+  downloading?: boolean;
+  downloaded?: number;
+  total?: number;
 }
 
 export interface SemanticIndexReport {
