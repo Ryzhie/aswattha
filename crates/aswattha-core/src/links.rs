@@ -1070,7 +1070,14 @@ fn has_negation_cue(lower: &str) -> Option<&'static str> {
 ///
 /// Pure heuristic over the two notes' text (title + body). Returns
 /// `(type_id, reason)` where `type_id` is one of the 17 `RELATION_TYPES`.
+/// W67 — canonical id for the suggestion: synonyms (`extends`) collapse onto
+/// the one relation id (`expands`) the UI and the core both read.
 pub fn suggest_relation_type(from_note: &str, to_note: &str) -> (String, String) {
+    let (kind, reason) = suggest_relation_type_raw(from_note, to_note);
+    (crate::relations::normalise_kind(&kind), reason)
+}
+
+fn suggest_relation_type_raw(from_note: &str, to_note: &str) -> (String, String) {
     let from_lower = from_note.to_lowercase();
     let to_lower = to_note.to_lowercase();
     let from_tokens = salient_tokens(from_note);
@@ -1314,7 +1321,7 @@ mod tests {
             "This builds on the block model and extends it to sources.",
             "Blocks and takes are the unit of thought.",
         );
-        assert_eq!(t, "extends");
+        assert_eq!(t, "expands");
 
         let (t, _) = suggest_relation_type("Why do notes die in folders?", "Folders hide the graph.");
         assert_eq!(t, "questions");
@@ -1323,7 +1330,7 @@ mod tests {
         assert_eq!(t, "answers");
 
         let (t, why) = suggest_relation_type("A completely unrelated thought about weather.", "Notes need links.");
-        assert_eq!(t, "extends");
+        assert_eq!(t, "expands");
         assert!(why.contains("default"), "why: {why}");
     }
 }

@@ -313,6 +313,8 @@ export interface GraphEdge {
   to: string;
   kind: string;
   count: number;
+  /** W67 — "inferred" for a Gardener suggestion (dashed), unset for a written link or relation. */
+  origin?: string | null;
 }
 
 export interface UnresolvedLink {

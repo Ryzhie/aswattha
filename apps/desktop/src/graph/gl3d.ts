@@ -99,6 +99,9 @@ void main() {
     dir /= len;
     vec2 nrm = vec2(-dir.y, dir.x);
     float w = a_width * 0.5 + 1.0;
+    // W67 — directed edges end in a slanted point at the target (v_t = 1).
+    float arrow = mod(floor(a_flags / 8.0), 2.0);
+    if (arrow > 0.5) w *= 1.0 - smoothstep(0.86, 1.0, a_corner.x) * 0.92;
     vec2 s = mix(sa, sb, a_corner.x) + nrm * a_corner.y * w;
     float z = mix(ca.z / ca.w, cb.z / cb.w, a_corner.x);
     gl_Position = vec4(s / half_view, z, 1.0);
@@ -241,6 +244,8 @@ export interface GlFrame {
   paint: PaintBuffers;
   paintVersion: number;
   edgeIndex: Uint32Array;
+  /** W67 — arrow sense per edge: 0 mutual, 1 a→b, 2 b→a. */
+  edgeDir: Uint8Array;
   edgeVersion: number;
   nebulae: Nebulae;
   stars: boolean;
@@ -449,8 +454,9 @@ export class Gl3dRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.bPos);
       gl.bufferData(gl.ARRAY_BUFFER, positions.subarray(0, n * 3), gl.DYNAMIC_DRAW);
       for (let c = 0; c < s; c++) {
-        const a = edgeIndex[c * 2] * 3;
-        const b = edgeIndex[c * 2 + 1] * 3;
+        const flip = e.edgeDir && e.edgeDir[c] === 2;
+        const a = (flip ? edgeIndex[c * 2 + 1] : edgeIndex[c * 2]) * 3;
+        const b = (flip ? edgeIndex[c * 2] : edgeIndex[c * 2 + 1]) * 3;
         this.edgeA[c * 3] = positions[a];
         this.edgeA[c * 3 + 1] = positions[a + 1];
         this.edgeA[c * 3 + 2] = positions[a + 2];
@@ -541,8 +547,9 @@ export class Gl3dRenderer {
     const ef = new Float32Array(s);
     let kc = 0;
     for (let c = 0; c < s; c++) {
-      const a = edgeIndex[c * 2];
-      const b = edgeIndex[c * 2 + 1];
+      const flip = e.edgeDir && e.edgeDir[c] === 2;
+      const a = flip ? edgeIndex[c * 2 + 1] : edgeIndex[c * 2];
+      const b = flip ? edgeIndex[c * 2] : edgeIndex[c * 2 + 1];
       const alpha = paint.edgeColor[c * 4 + 3];
       if (alpha < 0.004 || paint.edgeWidth[c] <= 0) continue;
       if (edgeStride > 1 && c % edgeStride !== 0) continue;

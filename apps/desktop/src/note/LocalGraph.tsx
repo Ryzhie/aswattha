@@ -9,7 +9,7 @@ import { STATE_COLOR } from "../lib/format";
 import type { NoteState } from "../lib/types";
 import { useApp } from "../state/store";
 import { ConceptLine } from "../components/ConceptLine";
-import { ALL_RELATIONS, relationInfo } from "../zettel/relationModel";
+import { ALL_RELATIONS, NEUTRAL_RELATION, displayMeta, relationSentence, type RelationMeta } from "../zettel/relationModel";
 import { relationsFromExtra } from "../zettel/states";
 import type { Backlink, LinkRef, NoteView } from "../lib/types";
 import {
@@ -188,6 +188,10 @@ interface Curve {
   hot: boolean;
   /** the tip's tangent angle — used to orient a leaf when the node is an output */
   tipAngle: number;
+  /** W67 — the relation this limb reads as (null for branches). */
+  meta: RelationMeta | null;
+  /** W67 — a forward relation ends in an arrowhead at its target. */
+  directed: boolean;
 }
 
 interface Point {
@@ -361,7 +365,9 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     const toNode = nodeById.get(e.to);
     if (!a || !b || !fromNode || !toNode) continue;
     let color: string;
-    if (e.kind === "relation") color = dayCol(relationInfo(e.label ?? "").hex, day);
+    const meta: RelationMeta | null =
+      e.kind === "relation" || e.kind === "link" || e.kind === "backlink" ? displayMeta(e.label) : null;
+    if (meta) color = dayCol(meta.hex, day);
     else if (e.kind === "source") color = dayCol(SOURCE_LINK_COLOR, day);
     else if (e.kind === "branch") color = dayCol(toNode.roleColor, day);
     else color = dayCol((e.from === nh.centre.id ? toNode : fromNode).roleColor, day);
@@ -426,6 +432,8 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
       phase: edgeIndex * 0.137,
       hot,
       tipAngle: Math.atan2(tg.y, tg.x),
+      meta,
+      directed: !!meta && meta.direction === "forward",
     });
     edgeIndex++;
   }
@@ -452,7 +460,44 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     } else {
       taperedStroke(ctx, cv.p0, cv.c1, cv.c2, cv.p1, cv.w0, cv.w1, tEnd);
     }
+    if (cv.directed && tEnd >= 0.999) {
+      const ang = cv.tipAngle;
+      const L = 7.5;
+      ctx.fillStyle = rgba(cv.color, cv.alpha);
+      ctx.beginPath();
+      ctx.moveTo(cv.p1.x, cv.p1.y);
+      ctx.lineTo(cv.p1.x - Math.cos(ang - 0.42) * L, cv.p1.y - Math.sin(ang - 0.42) * L);
+      ctx.lineTo(cv.p1.x - Math.cos(ang + 0.42) * L, cv.p1.y - Math.sin(ang + 0.42) * L);
+      ctx.closePath();
+      ctx.fill();
+    }
   });
+
+  // W67 — each limb wears its relation's glyph at the middle, so the type is
+  // readable at a glance (hue + glyph), never a bare line.
+  if (g >= 0.9) {
+    ctx.globalCompositeOperation = "source-over";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `600 10px ${pal.fontMono}`;
+    for (const cv of curves) {
+      if (!cv.meta) continue;
+      const mid = cubicAt(cv.p0, cv.c1, cv.c2, cv.p1, 0.5);
+      const a = ctx.globalAlpha;
+      ctx.globalAlpha = (hoverId && !cv.hot ? 0.35 : 0.92) * a;
+      ctx.beginPath();
+      ctx.arc(mid.x, mid.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = pal.panel;
+      ctx.fill();
+      ctx.strokeStyle = rgba(cv.color, 0.7);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = cv.color;
+      ctx.fillText(cv.meta.glyph, mid.x, mid.y + 0.5);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "start";
+  }
 
   // Travelling pulses along the bonds (2600 ms, two per limb, direction-aware).
   if (!reduced && g >= 1) {
@@ -737,6 +782,22 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
     [nh, size.w, size.h],
   );
 
+  const sentencesFor = (n: LocalGraphNode): string[] => {
+    const out: string[] = [];
+    for (const e of nh.edges) {
+      if (e.kind === "branch" || e.kind === "source") continue;
+      const touches = (e.from === nh.centre.id && e.to === n.id) || (e.to === nh.centre.id && e.from === n.id);
+      if (!touches) continue;
+      const meta = displayMeta(e.label);
+      const incoming = e.to === nh.centre.id;
+      const line = relationSentence(meta, nh.centre.title, n.title, incoming);
+      if (!out.includes(line)) out.push(line);
+    }
+    if (out.length === 0 && (n.kinds.includes("link") || n.kinds.includes("backlink"))) {
+      out.push(relationSentence(NEUTRAL_RELATION, nh.centre.title, n.title, n.kinds.includes("backlink")));
+    }
+    return out;
+  };
   const active = app.activeTab?.kind === "note" && app.activeTab.noteId === noteId;
 
   // W54 grow-in: the tree opens once per neighbourhood/size change (ease-out
@@ -955,8 +1016,12 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
             )}
             {hoveredNode.kind === "neighbour" && (
               <>
-                {hoveredNode.relationLabels.length > 0 && (
-                  <div className="lg-tip-kinds">{hoveredNode.relationLabels.join(" · ")}</div>
+                {sentencesFor(hoveredNode).length > 0 && (
+                  <div className="lg-tip-kinds lg-tip-sentence" data-testid="lg-tip-sentence">
+                    {sentencesFor(hoveredNode).slice(0, 3).map((line) => (
+                      <div key={line}>{line}</div>
+                    ))}
+                  </div>
                 )}
                 <div className="lg-tip-hint">
                   Click to open{hoveredNode.furtherCount > 0 ? ` · +${hoveredNode.furtherCount} further` : ""}
@@ -994,7 +1059,13 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
                   <button type="button" className="lg-row-main" onClick={() => openNote(n.id)} aria-label={`Open ${n.title}`}>
                     <i className="lg-dot" style={{ ["--core" as string]: n.stateColor, ["--ring" as string]: n.roleColor }} />
                     <span className="lg-row-title">{n.title}</span>
-                    {n.relationLabels.length > 0 && <span className="lg-row-kind">{n.relationLabels.join(" · ")}</span>}
+                    {(n.relationLabels.length > 0 || n.kinds.includes("link") || n.kinds.includes("backlink")) && (
+                      <span className="lg-row-kind">
+                        {(n.relationLabels.length > 0 ? n.relationLabels : ["related"])
+                          .map((l) => displayMeta(l).glyph + " " + displayMeta(l).verb)
+                          .join(" · ")}
+                      </span>
+                    )}
                   </button>
                   {n.furtherCount > 0 && (
                     <button
@@ -1019,7 +1090,11 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
                     <button type="button" className="lg-row-main" onClick={() => openNote(b.id)} aria-label={`Open ${b.title}`}>
                       <i className="lg-dot" style={{ ["--core" as string]: b.stateColor, ["--ring" as string]: b.roleColor }} />
                       <span className="lg-row-title">{b.title}</span>
-                      {b.relationLabels.length > 0 && <span className="lg-row-kind">{b.relationLabels.join(" · ")}</span>}
+                      {b.relationLabels.length > 0 && (
+                        <span className="lg-row-kind">
+                          {b.relationLabels.map((l) => displayMeta(l).glyph + " " + displayMeta(l).verb).join(" · ")}
+                        </span>
+                      )}
                     </button>
                   </div>
                 ))}

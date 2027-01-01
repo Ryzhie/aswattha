@@ -124,6 +124,7 @@ const DOUBLE_TAP_SLOP = 30;
 const LONG_PRESS_MS = 480;
 const LONG_PRESS_SLOP = 6;
 
+const EMPTY_DIR = new Uint8Array(0);
 const EMPTY_EDGE = new Uint32Array(0);
 const SPIN_WINDOW_MS = 20_000;
 const FRAME_MARGIN = 300;
@@ -740,6 +741,7 @@ export class GraphRenderer {
       paint: this.paint,
       paintVersion: this.paintVersion,
       edgeIndex: this.options.edges ? this.edgeIndex : EMPTY_EDGE,
+      edgeDir: this.options.edges && scene ? scene.edgeDir : EMPTY_DIR,
       edgeVersion: this.edgeVersion,
       nebulae: this.nebulae,
       stars: this.theme.dark,

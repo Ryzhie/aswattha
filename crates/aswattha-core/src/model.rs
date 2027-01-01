@@ -819,6 +819,11 @@ pub struct GraphEdge {
     pub to: String,
     pub kind: String,
     pub count: usize,
+    /// W67 — `inferred` marks a Gardener suggestion (drawn dashed until the
+    /// person confirms it into a typed relation); a written link or relation
+    /// leaves this unset (explicit).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

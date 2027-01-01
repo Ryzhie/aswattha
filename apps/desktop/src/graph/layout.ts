@@ -14,7 +14,7 @@ import { layoutRadius } from "./camera";
 import { folderOf, noteState } from "../lib/format";
 import type { Graph, GraphEdge, GraphNode, NoteState, NoteSummary } from "../lib/types";
 import { branchHex } from "../lib/concepts";
-import { isRelationKind, relationInfo } from "../zettel/relationModel";
+import { displayMeta, isInferred, isRelationKind, isUntyped, relationInfo } from "../zettel/relationModel";
 import type { LayoutMode } from "./view";
 
 export const SIM_SEED = 7;
@@ -87,6 +87,12 @@ export interface LayoutEdge {
   stem: boolean;
   /** Both ends sit inside the same concept branch — drawn lighter. */
   inside: boolean;
+  /** W67 — the glyph that stands for this edge's relation. */
+  glyph: string;
+  /** W67 — an inferred suggestion, drawn dashed until confirmed. */
+  inferred: boolean;
+  /** W67 — true when the arrow reads from → to (mutual kinds read both ways). */
+  directed: boolean;
 }
 
 export interface LayoutRegion {
@@ -113,6 +119,10 @@ export interface ZfScene {
   n: number;
   edges: Uint32Array;
   edgeType: string[];
+  /** W67 — per-edge arrow sense: 0 mutual/untyped, 1 a→b, 2 b→a. */
+  edgeDir: Uint8Array;
+  /** W67 — per-edge inferred flag (dashed suggestion). */
+  edgeInferred: Uint8Array;
   bridge: Uint8Array;
   degree: Uint32Array;
   community: Int32Array;
@@ -1216,20 +1226,27 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
 
   // Bonds → edges (unordered dedupe; a typed relation wins over a plain link).
   // The link direction (from → to) is kept for the tree: it decides parents.
-  const edgeList: { a: number; b: number; from: number; to: number; type: string }[] = [];
+  const edgeList: { a: number; b: number; from: number; to: number; type: string; inferred: boolean }[] = [];
   const seen = new Map<string, number>();
+  const edgeRank = (kind: string, inferred: boolean) => (inferred ? 0 : isUntyped(kind) ? 1 : 2);
   for (const e of graph.edges as GraphEdge[]) {
     const a = byId.get(e.from);
     const b = byId.get(e.to);
     if (a === undefined || b === undefined || a === b) continue;
     const key = a < b ? `${a}:${b}` : `${b}:${a}`;
     const kind = (e.kind || "link").toLowerCase();
+    const inferred = isInferred(kind, e.origin);
     const existing = seen.get(key);
     if (existing === undefined) {
       seen.set(key, edgeList.length);
-      edgeList.push({ a, b, from: a, to: b, type: kind });
-    } else if (edgeList[existing].type === "link" && kind !== "link") {
+      edgeList.push({ a, b, from: a, to: b, type: kind, inferred });
+    } else if (edgeRank(kind, inferred) > edgeRank(edgeList[existing].type, edgeList[existing].inferred)) {
+      // An explicit typed relation wins over a plain link, and both win over
+      // an inferred suggestion.
       edgeList[existing].type = kind;
+      edgeList[existing].inferred = inferred;
+      edgeList[existing].from = a;
+      edgeList[existing].to = b;
     }
   }
   // Concept stems: the hub carries each member note as a branch.
@@ -1250,6 +1267,8 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
   const edgeFrom = new Uint32Array(m);
   const edgeTo = new Uint32Array(m);
   const edgeType: string[] = new Array(m);
+  const edgeDir = new Uint8Array(m);
+  const edgeInferred = new Uint8Array(m);
   const bridge = new Uint8Array(m);
   const degree = new Uint32Array(n);
   const edges: LayoutEdge[] = new Array(m);
@@ -1271,8 +1290,12 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
     bridge[k] = br ? 1 : 0;
     degree[e.a]++;
     degree[e.b]++;
-    const rel = isRelationKind(e.type) ? relationInfo(e.type) : null;
+    const rel = isRelationKind(e.type) && !e.inferred ? relationInfo(e.type) : null;
+    const meta = displayMeta(e.type);
     const col = stem ? branchHex(branches[stemSlot].c.color) : rel ? rel.hex : toHex(relationColour(NIGHT, e.type));
+    const directed = !!rel && rel.direction === "forward" && e.from !== e.to;
+    edgeDir[k] = directed ? (e.from === e.a ? 1 : 2) : 0;
+    edgeInferred[k] = e.inferred ? 1 : 0;
     edges[k] = {
       a: e.a,
       b: e.b,
@@ -1287,6 +1310,9 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
       concept: stemSlot,
       stem,
       inside,
+      glyph: meta.glyph,
+      inferred: e.inferred,
+      directed,
     };
     nodes[e.a].adj.push(e.b);
     nodes[e.b].adj.push(e.a);
@@ -1403,6 +1429,8 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
     n,
     edges: edgesU32,
     edgeType,
+    edgeDir,
+    edgeInferred,
     bridge,
     degree,
     community,

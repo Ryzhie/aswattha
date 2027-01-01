@@ -5,6 +5,8 @@
 // community palette: 8 Obsidian console colours × 3 mixes (vivid, 35% toward
 // text, 30% toward background). State and relation colours use the raw tokens.
 
+import { ALL_RELATIONS, RELATION_ALIASES as VOCAB_ALIASES, displayMeta } from "../zettel/relationModel";
+
 export type RGBA = [number, number, number, number];
 
 const OBSIDIAN_TOKENS = [
@@ -48,35 +50,15 @@ export const STATE_TOKENS: Record<string, string> = {
   archived: "--text-faint",
 };
 
-export const RELATION_TOKENS: Record<string, string> = {
-  link: "--text-faint",
-  supports: "--color-green",
-  contradicts: "--color-red",
-  expands: "--color-blue",
-  "inspired-by": "--color-cyan",
-  question: "--color-purple",
-  example: "--color-orange",
-  implements: "--color-yellow",
-};
+// W67 — relations take their hue from the canonical vocabulary (palette-B
+// tokens in data/relations.json), so the Canopy reads the same colour as the
+// note strip, the local tree and the Connections panel.
+export const RELATION_TOKENS: Record<string, string> = Object.fromEntries(
+  ALL_RELATIONS.map((m) => [m.id, m.token]),
+);
 
-/** Aswattha's wider relation vocabulary mapped onto ZF's eight relation colours. */
-export const RELATION_ALIASES: Record<string, string> = {
-  grounds: "supports",
-  derives: "supports",
-  "used-by": "supports",
-  contrasts: "contradicts",
-  questions: "question",
-  answers: "inspired-by",
-  exemplifies: "example",
-  causes: "example",
-  "prerequisite-of": "implements",
-  generalises: "expands",
-  "special-case-of": "expands",
-  refines: "expands",
-  extends: "expands",
-  same: "link",
-  cites: "inspired-by",
-};
+/** Synonym → canonical id, as stored in the one vocabulary. */
+export const RELATION_ALIASES: Record<string, string> = { ...VOCAB_ALIASES };
 
 export const ROLE_CONCEPT = 0;
 export const ROLE_SOURCE = 1;
@@ -224,15 +206,18 @@ export function roleColour(theme: ZfTheme, role: number): RGBA {
 }
 
 export function relationKey(type: string): string {
-  return type in RELATION_TOKENS ? type : RELATION_ALIASES[type] ?? "link";
+  return displayMeta(type).id;
 }
 
 export function relationColour(theme: ZfTheme, type: string): RGBA {
-  return theme.relation[relationKey(type)] ?? theme.faint;
+  const meta = displayMeta(type);
+  return hexToRgba(theme.dark ? meta.hex : meta.hexDay);
 }
 
+/** Ask-for-contradictions also lights the softer counterpoint (contrasts). */
 export function isContradiction(type: string): boolean {
-  return relationKey(type) === "contradicts";
+  const id = relationKey(type);
+  return id === "contradicts" || id === "contrasts";
 }
 
 export function paletteHex(theme: ZfTheme, community: number): string {

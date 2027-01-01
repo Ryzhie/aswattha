@@ -166,6 +166,7 @@ pub fn build_graph_with_blocks(
             to,
             kind,
             count,
+            origin: None,
         })
         .collect();
 

@@ -118,28 +118,31 @@ describe("ZF palette and tokens", () => {
     expect(toHex(stateColour(NIGHT, "developing"))).toBe("#bca471");
     expect(toHex(stateColour(NIGHT, "archived"))).toBe(toHex(NIGHT.faint));
     expect(toHex(stateColour(NIGHT, "nonsense"))).toBe(toHex(NIGHT.muted));
-    expect(Object.keys(RELATION_TOKENS)).toHaveLength(8);
-    expect(toHex(relationColour(NIGHT, "supports"))).toBe("#84b398");
-    expect(toHex(relationColour(NIGHT, "contradicts"))).toBe("#bb8b8b");
-    expect(toHex(relationColour(NIGHT, "expands"))).toBe("#878dc4");
-    expect(toHex(relationColour(NIGHT, "inspired-by"))).toBe("#7bb2ac");
-    expect(toHex(relationColour(NIGHT, "question"))).toBe("#a394c2");
-    expect(toHex(relationColour(NIGHT, "example"))).toBe("#bb8f81");
-    expect(toHex(relationColour(NIGHT, "implements"))).toBe("#bca471");
-    expect(toHex(relationColour(NIGHT, "link"))).toBe(toHex(NIGHT.faint));
+    // W67 — every relation takes its hue from the one palette-B vocabulary.
+    expect(Object.keys(RELATION_TOKENS)).toHaveLength(20);
+    expect(toHex(relationColour(NIGHT, "supports"))).toBe("#89ab92");
+    expect(toHex(relationColour(NIGHT, "contradicts"))).toBe("#be8c9c");
+    expect(toHex(relationColour(NIGHT, "expands"))).toBe("#7ea3b4");
+    expect(toHex(relationColour(NIGHT, "inspired-by"))).toBe("#bb8f81");
+    expect(toHex(relationColour(NIGHT, "question"))).toBe("#a395bf");
+    expect(toHex(relationColour(NIGHT, "example"))).toBe("#bfa66e");
+    expect(toHex(relationColour(NIGHT, "implements"))).toBe("#7faea9");
+    // An untyped link is the neutral "relates to", never a bare faint line.
+    expect(toHex(relationColour(NIGHT, "link"))).toBe("#a6a299");
   });
 
-  it("maps Aswattha's relation vocabulary onto ZF's relation colours", () => {
+  it("maps Aswattha's relation vocabulary onto one canonical id and hue", () => {
     for (const alias of Object.values(RELATION_ALIASES)) expect(RELATION_TOKENS[alias]).toBeDefined();
-    expect(relationKey("contrasts")).toBe("contradicts");
-    expect(toHex(relationColour(NIGHT, "contrasts"))).toBe("#bb8b8b");
+    expect(relationKey("extends")).toBe("expands");
+    expect(relationKey("contrasts")).toBe("contrasts");
+    expect(toHex(relationColour(NIGHT, "contrasts"))).toBe("#b18bbb");
     expect(isContradiction("contrasts")).toBe(true);
     expect(isContradiction("contradicts")).toBe(true);
     expect(isContradiction("supports")).toBe(false);
-    expect(toHex(relationColour(NIGHT, "prerequisite-of"))).toBe("#bca471");
-    expect(toHex(relationColour(NIGHT, "exemplifies"))).toBe("#bb8f81");
-    expect(toHex(relationColour(NIGHT, "cites"))).toBe("#7bb2ac");
-    expect(toHex(relationColour(NIGHT, "something-custom"))).toBe(toHex(NIGHT.faint));
+    expect(toHex(relationColour(NIGHT, "prerequisite-of"))).toBe("#7faea9");
+    expect(toHex(relationColour(NIGHT, "exemplifies"))).toBe("#bfa66e");
+    expect(toHex(relationColour(NIGHT, "cites"))).toBe("#839ab9");
+    expect(toHex(relationColour(NIGHT, "something-custom"))).toBe("#a6a299");
   });
 
   it("builds the day theme from the same tokens", () => {
@@ -353,15 +356,17 @@ describe("ZF paint pass (D2e)", () => {
   it("draws resting edges at 0.9 px, alpha .22, dashed on bridges, coloured by relation", () => {
     const { layout, out } = setup();
     for (let k = 0; k < layout.edges.length; k++) {
-      expect(out.edgeWidth[k]).toBeCloseTo(0.9, 6);
-      expect(out.edgeColor[k * 4 + 3]).toBeCloseTo(0.22, 6);
+      // W67 — typed relations read a touch stronger than plain links at rest.
+      const typed = layout.edges[k].type !== "link" && !layout.edges[k].inferred;
+      expect(out.edgeWidth[k]).toBeCloseTo(typed ? 1.05 : 0.9, 6);
+      expect(out.edgeColor[k * 4 + 3]).toBeCloseTo(typed ? 0.34 : 0.22, 6);
       expect(out.edgeFlags[k] & EDGE_DASHED).toBe(layout.edges[k].bridge ? EDGE_DASHED : 0);
       expect(out.edgeFlags[k] & EDGE_TRAVEL).toBe(0);
     }
     const byType = (t: string) => layout.edges.findIndex((e) => e.type === t);
-    expect(toHex([out.edgeColor[byType("supports") * 4], out.edgeColor[byType("supports") * 4 + 1], out.edgeColor[byType("supports") * 4 + 2], 1] as [number, number, number, number])).toBe("#84b398");
-    expect(toHex([out.edgeColor[byType("contrasts") * 4], out.edgeColor[byType("contrasts") * 4 + 1], out.edgeColor[byType("contrasts") * 4 + 2], 1] as [number, number, number, number])).toBe("#bb8b8b");
-    expect(toHex([out.edgeColor[byType("prerequisite-of") * 4], out.edgeColor[byType("prerequisite-of") * 4 + 1], out.edgeColor[byType("prerequisite-of") * 4 + 2], 1] as [number, number, number, number])).toBe("#bca471");
+    expect(toHex([out.edgeColor[byType("supports") * 4], out.edgeColor[byType("supports") * 4 + 1], out.edgeColor[byType("supports") * 4 + 2], 1] as [number, number, number, number])).toBe("#89ab92");
+    expect(toHex([out.edgeColor[byType("contrasts") * 4], out.edgeColor[byType("contrasts") * 4 + 1], out.edgeColor[byType("contrasts") * 4 + 2], 1] as [number, number, number, number])).toBe("#b18bbb");
+    expect(toHex([out.edgeColor[byType("prerequisite-of") * 4], out.edgeColor[byType("prerequisite-of") * 4 + 1], out.edgeColor[byType("prerequisite-of") * 4 + 2], 1] as [number, number, number, number])).toBe("#7faea9");
   });
 
   it("lights a region: strong edges 1.4 + .9·fade, alpha .25 + .55·fade; others fade to .18", () => {
@@ -581,7 +586,8 @@ describe("edge quad geometry receipt (no needles)", () => {
   it("keeps every edge pixel within its endpoints' bbox plus width/2 + 1", () => {
     const { maxOver, checked } = receipt(Array.from(EDGE_QUAD));
     expect(checked).toBe(5);
-    expect(maxOver).toBeLessThanOrEqual(0.9 / 2 + 1);
+    // W67 — typed relations rest at 1.05 px (plain links at 0.9 px).
+    expect(maxOver).toBeLessThanOrEqual(1.05 / 2 + 1);
   });
 
   it("the old shared sprite quad extrapolated along ±1 (2a−b / 2b−a) and overshoots by an edge length", () => {
@@ -789,7 +795,7 @@ describe("ashvattha roles and tree layout", () => {
     expect(out.edgeWidth[branchK]).toBeCloseTo(1.2, 5);
     expect(out.edgeColor[branchK * 4 + 3]).toBeCloseTo(0.5, 5);
     const branchCol = toHex([out.edgeColor[branchK * 4], out.edgeColor[branchK * 4 + 1], out.edgeColor[branchK * 4 + 2], 1] as [number, number, number, number]);
-    expect(branchCol).toBe("#84b398");
+    expect(branchCol).toBe("#89ab92");
 
     const bridgeK = edgeIdx("a1", "b1");
     expect(out.edgeWidth[bridgeK]).toBeCloseTo(0.95, 5);
@@ -803,8 +809,9 @@ describe("ashvattha roles and tree layout", () => {
     const fout = createBuffers(force.scene.n, force.scene.edges.length / 2);
     computePaint(force.scene, NIGHT, fst, fout);
     for (let k = 0; k < force.scene.edges.length / 2; k++) {
-      expect(fout.edgeWidth[k]).toBeCloseTo(0.9, 6);
-      expect(fout.edgeColor[k * 4 + 3]).toBeCloseTo(0.22, 6);
+      const typed = force.scene.edgeType[k] !== "link";
+      expect(fout.edgeWidth[k]).toBeCloseTo(typed ? 1.05 : 0.9, 6);
+      expect(fout.edgeColor[k * 4 + 3]).toBeCloseTo(typed ? 0.34 : 0.22, 6);
     }
   });
 

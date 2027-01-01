@@ -4,6 +4,7 @@
 
 import { STATE_LABEL } from "../lib/format";
 import type { NoteState } from "../lib/types";
+import { ALL_RELATIONS, normaliseKind } from "./relationModel";
 
 export const STATES: NoteState[] = ["fleeting", "literature", "developing", "permanent", "evergreen", "archived"];
 
@@ -42,30 +43,18 @@ export interface RelationType {
   hint: string;
 }
 
-export const RELATION_TYPES: RelationType[] = [
-  { id: "supports", label: "supports", group: "evidential", hint: "A is evidence for B" },
-  { id: "grounds", label: "grounds", group: "logical", hint: "A is the reason B rests on" },
-  { id: "derives", label: "derives", group: "logical", hint: "B follows from A" },
-  { id: "contrasts", label: "contrasts", group: "dialectical", hint: "A is a counterpoint to B" },
-  { id: "contradicts", label: "contradicts", group: "dialectical", hint: "A and B cannot both be true" },
-  { id: "questions", label: "questions", group: "dialectical", hint: "A raises a doubt about B" },
-  { id: "answers", label: "answers", group: "dialectical", hint: "A answers the question B" },
-  { id: "exemplifies", label: "exemplifies", group: "conceptual", hint: "A is an example of B" },
-  { id: "causes", label: "causes", group: "conceptual", hint: "A brings B about" },
-  { id: "prerequisite-of", label: "prerequisite-of", group: "learning", hint: "B needs A first" },
-  { id: "used-by", label: "used-by", group: "learning", hint: "B depends on A" },
-  { id: "generalises", label: "generalises", group: "learning", hint: "A is the general form of B" },
-  { id: "special-case-of", label: "special-case-of", group: "learning", hint: "A is a special case of B" },
-  { id: "refines", label: "refines", group: "associative", hint: "A sharpens or narrows B" },
-  { id: "extends", label: "extends", group: "associative", hint: "A continues or develops B" },
-  { id: "same", label: "same", group: "associative", hint: "The same idea in another context" },
-  { id: "cites", label: "cites", group: "provenance", hint: "A derives from source B" },
-];
+/** W67 — derived from the one vocabulary (`data/relations.json`), never a second list. */
+export const RELATION_TYPES: RelationType[] = ALL_RELATIONS.map((m) => ({
+  id: m.id,
+  label: m.verb,
+  group: m.group,
+  hint: m.hint,
+}));
 
 export const RELATION_GROUPS = ["evidential", "logical", "dialectical", "conceptual", "learning", "associative", "provenance"];
 
 export function relationHint(kind: string): string {
-  return RELATION_TYPES.find((r) => r.id === kind)?.hint ?? "custom relation";
+  return RELATION_TYPES.find((r) => r.id === normaliseKind(kind))?.hint ?? "custom relation";
 }
 
 export function relationsFromExtra(extra: Record<string, unknown> | null | undefined): Relation[] {

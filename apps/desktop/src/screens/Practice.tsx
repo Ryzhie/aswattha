@@ -1229,7 +1229,7 @@ function CollisionsTab({
             <div className="zt-bridge-row">
               <label htmlFor="bridge-kind">Link “{pair.a.title}” to “{pair.b.title}” as</label>
               <select id="bridge-kind" value={relationKind} onChange={(e) => setRelationKind(e.target.value)}>
-                {RELATION_TYPES.filter((r) => ["same", "supports", "contrasts", "extends", "refines", "exemplifies", "causes"].includes(r.id)).map((r) => (
+                {RELATION_TYPES.filter((r) => ["same", "supports", "contrasts", "expands", "refines", "exemplifies", "causes"].includes(r.id)).map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.label} — {r.hint}
                   </option>

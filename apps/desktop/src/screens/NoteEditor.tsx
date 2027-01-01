@@ -13,7 +13,8 @@ import {
 import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
 import { StateChipEditor } from "../zettel/NoteStatePanel";
-import { Relations, RelationsRailSection } from "../zettel/Relations";
+import { Relations } from "../zettel/Relations";
+import { ConnectionsPanel } from "../zettel/Connections";
 import { NoteTags } from "../components/TagEditor";
 import { extractInlineTags } from "../lib/tags";
 import { HoldButton } from "../history/HoldButton";
@@ -188,7 +189,7 @@ function NoteRail({
                 })
               )}
             </div>
-            <RelationsRailSection note={meta} extra={meta.extra} />
+            <ConnectionsPanel note={meta} extra={meta.extra} />
           </>
         ) : (
           <div className="rail-section">

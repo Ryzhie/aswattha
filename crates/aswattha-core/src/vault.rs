@@ -2710,10 +2710,16 @@ impl Vault {
                 ));
             }
         }
+        // W67 — store the canonical id so the same relation reads the same
+        // everywhere (synonyms like `extends` collapse onto `expands`).
+        let canonical: Vec<(String, String)> = relations
+            .iter()
+            .map(|(kind, target)| (crate::relations::normalise_kind(kind), target.clone()))
+            .collect();
         let id = self.resolve_note_id(note_query)?;
         let doc = self.load_doc(&id)?;
         let mut meta = doc.meta()?;
-        let value = crate::state::relations_to_json(relations);
+        let value = crate::state::relations_to_json(&canonical);
         let empty = value.as_object().is_none_or(|o| o.is_empty());
         if empty {
             meta.extra.remove("relations");

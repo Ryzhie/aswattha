@@ -25,6 +25,7 @@
   min-width: 0;
 }
 .rel-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 26px;
@@ -597,4 +598,405 @@ html[data-theme="night"] .rel-preview {
   padding: 3px 5px 0;
   font: 500 var(--fs-mono)/1 var(--font-mono);
   color: var(--faint);
+}
+
+/* ── W67 — the typed relation list, chip type change, Connections panel ── */
+
+.rel-chip-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 3px 0 8px;
+  border-radius: var(--r-pill) 0 0 var(--r-pill);
+  font: 600 var(--fs-label)/1 var(--font-sans);
+  color: var(--c);
+  white-space: nowrap;
+  flex: none;
+  transition: background var(--t-1) var(--ease);
+}
+.rel-chip-kind:hover {
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+.rel-chip-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  font: 600 10px/1 var(--font-mono);
+  color: var(--c);
+}
+.rel-chip-picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 46;
+}
+.rel-out {
+  position: relative;
+}
+
+/* The searchable typed list */
+.rel-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.rel-kinds-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border-radius: 10px;
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  transition: border-color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
+}
+.rel-kinds-search:focus-within {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-bloom);
+}
+.rel-kinds-search > svg {
+  color: var(--dim);
+  flex: none;
+}
+.rel-kinds-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font: 500 var(--fs-small)/1 var(--font-sans);
+  color: var(--ink);
+}
+.rel-kinds-input::placeholder {
+  color: var(--faint);
+  font-weight: 400;
+}
+.rel-kinds-clear {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+  flex: none;
+}
+.rel-kinds-clear:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+.rel-kinds-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--raise);
+  border: 1px solid var(--edge-soft);
+}
+.rel-kinds-empty {
+  padding: 9px 8px;
+  font: 400 var(--fs-label)/1.4 var(--font-sans);
+  color: var(--faint);
+}
+.rel-kind-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.rel-kind-row.on,
+.rel-kind-row:hover {
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  color: var(--ink);
+}
+.rel-kind-row.current {
+  box-shadow: inset 2px 0 0 var(--c);
+}
+.rel-kind-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  font: 600 11px/1 var(--font-mono);
+  color: var(--c);
+  flex: none;
+}
+.rel-kind-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.rel-kind-verb {
+  font: 600 var(--fs-label)/1.15 var(--font-sans);
+  color: var(--c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rel-kind-hint {
+  font: 400 var(--fs-label)/1.25 var(--font-sans);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rel-kind-row .rel-kbd {
+  flex: none;
+}
+
+.rel-add-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 9px;
+}
+.rel-add-how {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font: 400 var(--fs-label)/1.3 var(--font-sans);
+  color: var(--dim);
+}
+.rel-add-how b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.rel-add-cue {
+  font: 500 var(--fs-label)/1 var(--font-sans);
+  color: var(--accent-hi);
+}
+.rel-add-hint {
+  padding: 9px 2px 0;
+  font: 400 var(--fs-label)/1.3 var(--font-sans);
+  color: var(--faint);
+}
+.rel-in-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  font: 600 10px/1 var(--font-mono);
+  color: var(--c);
+}
+
+/* Connections panel */
+.conn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.conn-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 2px;
+  font: 600 var(--fs-label)/1.2 var(--font-sans);
+  color: var(--c);
+}
+.conn-group-head .conn-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  font: 600 10px/1 var(--font-mono);
+  color: var(--c);
+  flex: none;
+}
+.conn-group-head b {
+  font-weight: 600;
+}
+.conn-group-head em {
+  margin-left: auto;
+  font: 500 var(--fs-mono)/1 var(--font-mono);
+  font-style: normal;
+  color: var(--faint);
+  background: var(--raise);
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.conn-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  margin: 0 -4px;
+  border-radius: 8px;
+  transition: background var(--t-1) var(--ease);
+}
+.conn-row:hover,
+.conn-row:focus-within {
+  background: var(--raise);
+}
+.conn-row.inferred {
+  border: 1px dashed var(--edge-strong);
+  border-radius: 9px;
+  padding: 3px 5px;
+}
+.conn-kind {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
+  background: color-mix(in srgb, var(--c) 9%, transparent);
+  font: 600 10px/1 var(--font-mono);
+  color: var(--c);
+  flex: none;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.conn-kind:hover {
+  background: color-mix(in srgb, var(--c) 20%, transparent);
+  border-color: color-mix(in srgb, var(--c) 65%, transparent);
+}
+.conn-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  padding: 2px 0;
+}
+.conn-verb {
+  font: 600 var(--fs-label)/1.2 var(--font-sans);
+  color: var(--c);
+  white-space: nowrap;
+  flex: none;
+}
+.conn-title {
+  min-width: 0;
+  font: 500 var(--fs-meta)/1.25 var(--font-sans);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-main:hover .conn-title {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--c) 55%, transparent);
+  text-underline-offset: 3px;
+}
+.conn-confirm {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  border: 1px dashed var(--edge-strong);
+  font: 600 var(--fs-label)/1 var(--font-sans);
+  color: var(--dim);
+}
+.conn-confirm:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+  background: var(--raise);
+}
+.conn-sentence {
+  flex-basis: 100%;
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  padding-left: 26px;
+  font: 400 var(--fs-label)/1.35 var(--font-mono);
+  color: var(--dim);
+  transition: max-height 140ms var(--ease), opacity 140ms var(--ease);
+}
+.conn-row:hover .conn-sentence,
+.conn-row:focus-within .conn-sentence,
+.conn-row[data-open="true"] .conn-sentence {
+  max-height: 34px;
+  opacity: 1;
+}
+.conn-picker {
+  flex-basis: 100%;
+  padding: 5px 0 3px 26px;
+}
+.conn-foot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 400 var(--fs-label)/1.3 var(--font-sans);
+  color: var(--faint);
+}
+
+/* Local tree tooltip sentence */
+.lg-tip-sentence {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+
+.hc-rel-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  font: 600 10px/1 var(--font-mono);
+  color: var(--c);
+  flex: none;
+}
+.hc-rel.in {
+  opacity: 0.92;
+}
+
+.conn-row {
+  min-width: 0;
+}
+.conn-picker {
+  margin-left: 26px;
+  padding: 5px 0 3px;
+  min-width: 0;
+  max-width: calc(100% - 26px);
+}
+.rel-kinds,
+.rel-kinds-search,
+.rel-kinds-list {
+  min-width: 0;
+  max-width: 100%;
+}
+.rel-kinds-input {
+  width: 100%;
+  flex: 1 1 auto;
+}
+.rel-kind-row {
+  min-width: 0;
+}
+.rel-kind-text {
+  overflow: hidden;
 }

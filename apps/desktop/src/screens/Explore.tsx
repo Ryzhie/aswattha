@@ -10,7 +10,7 @@ import { clamp, fmt, STATE_HUE, STATE_LABEL, timeAgo } from "../lib/format";
 import { normalizeTag } from "../lib/tags";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
-import { isRelationKind, relationInfo } from "../zettel/relationModel";
+import { displayMeta, isInferred, relationSentence } from "../zettel/relationModel";
 import { conceptCss } from "../lib/concepts";
 
 interface Answer {
@@ -1402,20 +1402,31 @@ export function Explore({ active }: { active: boolean }) {
                   {hoverLinks.slice(0, 6).map((l) => {
                     const nb = nodes[l.j];
                     if (!nb) return null;
-                    const rel = isRelationKind(l.kind) ? relationInfo(l.kind) : null;
-                    const verb = rel ? (l.dir === "out" ? rel.verb : rel.inverse) : l.dir === "out" ? "links to" : "linked from";
+                    const suggestion = isInferred(l.kind);
+                    const rel = suggestion
+                      ? { ...displayMeta("related"), verb: "might link to", inverse: "might be linked from", glyph: "∼" }
+                      : displayMeta(l.kind);
+                    const incoming = l.dir === "in";
+                    const sentence = suggestion
+                      ? `${hoverNode.title} — ${incoming ? rel.inverse : rel.verb} → ${nb.title}`
+                      : relationSentence(rel, hoverNode.title, nb.title, incoming);
                     return (
                       <button
                         key={l.j}
                         type="button"
-                        className="hc-rel"
+                        className={`hc-rel${incoming ? " in" : ""}${suggestion ? " inferred" : ""}`}
                         data-testid="hover-link"
-                        style={{ ["--c" as string]: rel ? rel.hue : "var(--dim)" }}
-                        title={`${l.dir === "out" ? "Links to" : "Linked from"} ${nb.title} · ${l.kind}`}
+                        data-kind={suggestion ? "suggested" : rel.id}
+                        data-inferred={suggestion ? "true" : undefined}
+                        style={{ ["--c" as string]: rel.hue }}
+                        title={suggestion ? `${sentence} · confirm it in the note's Connections` : sentence}
                         onClick={() => walkTo(l.j)}
                       >
-                        <Icon name={rel ? rel.icon : "link"} size={11} />
-                        <span className="hc-rel-verb">{verb}</span>
+                        <span className="hc-rel-glyph" aria-hidden="true">
+                          {rel.glyph}
+                        </span>
+                        <Icon name={rel.icon} size={11} />
+                        <span className="hc-rel-verb">{incoming ? rel.inverse : rel.verb}</span>
                         <span className="hc-rel-title">{nb.title}</span>
                       </button>
                     );

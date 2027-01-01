@@ -8,6 +8,7 @@
 // (3 + u·7 px, alpha .5·(1-u)).
 
 import { paletteColour, rgbaCss, type ZfTheme } from "./color";
+import { displayMeta } from "../zettel/relationModel";
 import { projectPoint, type Cam3 } from "./camera";
 import type { Bounds, ZfScene } from "./layout";
 import type { Nebulae, PaintBuffers } from "./paint";
@@ -207,6 +208,54 @@ export class LabelRenderer {
         ctx.stroke();
       }
       ctx.lineWidth = 1.5;
+    }
+
+    // W67 — the hovered note's edges wear their relation's glyph and hue at the
+    // midpoint, so a line is never read without its meaning.
+    if (f.hover !== null) {
+      const hovered = f.hover;
+      const seenLabel = new Set<string>();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let v = 0; v < scene.edges.length / 2; v++) {
+        const ia = scene.edges[v * 2];
+        const ib = scene.edges[v * 2 + 1];
+        if (ia !== hovered && ib !== hovered) continue;
+        const alpha = paint.edgeColor[v * 4 + 3];
+        if (alpha < 0.02) continue;
+        const pa = projectNode(ia);
+        const pb = projectNode(ib);
+        if (!pa || !pb) continue;
+        const dx = pb.x - pa.x;
+        const dy = pb.y - pa.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 34) continue;
+        const mx = (pa.x + pb.x) / 2;
+        const my = (pa.y + pb.y) / 2;
+        const key = `${Math.round(mx / 10)}:${Math.round(my / 10)}`;
+        if (seenLabel.has(key)) continue;
+        seenLabel.add(key);
+        const meta = displayMeta(scene.edgeType[v]);
+        const r = 8.5;
+        const col: [number, number, number, number] = [
+          paint.edgeColor[v * 4],
+          paint.edgeColor[v * 4 + 1],
+          paint.edgeColor[v * 4 + 2],
+          1,
+        ];
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(mx, my, r, 0, Math.PI * 2);
+        ctx.fillStyle = f.theme.dark ? "rgba(11,11,12,0.9)" : "rgba(255,253,248,0.94)";
+        ctx.fill();
+        ctx.strokeStyle = rgbaCss(col, 0.75);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = `600 11px ${f.fontFamily}`;
+        ctx.fillStyle = rgbaCss(col, 0.98);
+        ctx.fillText(meta.glyph, mx, my + 0.5);
+      }
+      ctx.textAlign = "start";
     }
 
     if (f.density === "off") return;

@@ -41,6 +41,7 @@ pub mod parser;
 pub mod projector;
 pub mod quote;
 pub mod reference;
+pub mod relations;
 pub mod semantic;
 pub mod sentences;
 pub mod sources;
@@ -90,6 +91,11 @@ pub use quote::{NewQuote, QuoteMatch, DEFAULT_MIN_WORDS};
 pub use parser::{
     BlockAnalysis, ChainEdge, ChainLink, ChainRole, Connective, NoteParse, Pos, PosToken,
     SentenceAnalysis, TextAnalysis,
+};
+pub use relations::{
+    all as all_relation_types, is_suggestion as is_suggested_relation, neutral as neutral_relation,
+    normalise_kind as normalise_relation_kind, palette as palette_relation_types, read as read_relation,
+    sentence as relation_sentence, Direction as RelationDirection, RelationType,
 };
 pub use reference::{
     Anchor, EmbedBlock, EmbedView, Embedder, LinkSuggestion, Reference, ReferenceStatus,

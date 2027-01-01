@@ -23,7 +23,7 @@ import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
 
 const CHALLENGE_KINDS = ["contrasts", "contradicts", "questions"];
-const CONNECT_KINDS = ["supports", "extends", "contrasts", "exemplifies", "refines", "used-by", "prerequisite-of", "causes"];
+const CONNECT_KINDS = ["supports", "expands", "contrasts", "exemplifies", "refines", "used-by", "prerequisite-of", "causes"];
 
 type MoveId = "advance" | "challenge" | "connect" | "question" | "source";
 

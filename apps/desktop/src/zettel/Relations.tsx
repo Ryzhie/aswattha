@@ -11,16 +11,18 @@ import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
 import type { NoteRead, NoteSummary, RelationInput } from "../lib/types";
 import { useApp } from "../state/store";
+import { RelationKindPicker } from "./RelationKindPicker";
 import {
   extractInlineRelations,
   incomingGroups,
   mergeInlineRelations,
-  orderedPalette,
   outgoingGroups,
   relationInfo,
+  relationSentence,
   searchNotes,
   suggestRelation,
   type IncomingGroup,
+  type RelationMeta,
 } from "./relationModel";
 import { relationsFromExtra, type Relation } from "./states";
 import { resolveNote } from "./ways";
@@ -150,6 +152,7 @@ export function Relations({
   );
 
   const [adding, setAdding] = useState(false);
+  const [editingKind, setEditingKind] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const [lockedId, setLockedId] = useState<string | null>(null);
@@ -255,7 +258,6 @@ export function Relations({
   const highlightIdx = Math.min(highlight, Math.max(0, matches.length - 1));
   const candidate = lockedNote ?? (query.trim() ? matches[highlightIdx] ?? null : null);
   const suggested = useMemo(() => suggestRelation(body, candidate?.title ?? ""), [body, candidate?.title]);
-  const palette = useMemo(() => orderedPalette(suggested.kind), [suggested.kind]);
 
   const commit = useCallback(
     async (kind: string, target: NoteSummary) => {
@@ -277,6 +279,23 @@ export function Relations({
       }
     },
     [closeAdd, save],
+  );
+
+  const changeKind = useCallback(
+    async (r: Relation, kind: string) => {
+      setEditingKind(null);
+      const next = relationsRef.current.map((x) => (x.kind === r.kind && x.target === r.target ? { kind, target: r.target } : x));
+      const merged = mergeInlineRelations(
+        next,
+        [],
+        (t) => resolveNote(t, appRef.current.notes),
+        noteRef.current.id,
+      );
+      const cleaned = merged.all;
+      const updated = await save(cleaned);
+      if (updated) appRef.current.toast(`${relationInfo(kind).verb} ${r.target}`, "ok");
+    },
+    [save],
   );
 
   const removeRelation = useCallback(
@@ -416,13 +435,9 @@ export function Relations({
       if (!matches.length) return;
       const picked = matches[highlightIdx];
       if (!picked) return;
-      if (!query.trim()) {
-        setLockedId(picked.id);
-        setQuery(picked.title);
-        setHighlight(0);
-        return;
-      }
-      void commit(suggested.kind, picked);
+      setLockedId(picked.id);
+      setQuery(picked.title);
+      setHighlight(0);
     }
   };
 
@@ -451,6 +466,19 @@ export function Relations({
                 data-rel-target={resolved?.title ?? r.target}
               >
                 <button
+                  className="rel-chip-kind"
+                  data-testid="rel-chip-kind"
+                  aria-label={`Change type of relation to ${resolved?.title ?? r.target}`}
+                  title={`Change type — now ${meta.verb}`}
+                  style={{ ["--c" as string]: meta.hue }}
+                  onClick={() => setEditingKind((k) => (k === `${r.kind}|${r.target}` ? null : `${r.kind}|${r.target}`))}
+                >
+                  <span className="rel-chip-glyph" aria-hidden="true">
+                    {meta.glyph}
+                  </span>
+                  <span className="rel-chip-verb">{meta.verb}</span>
+                </button>
+                <button
                   className="rel-chip-main"
                   onClick={() => {
                     hidePreview();
@@ -465,10 +493,13 @@ export function Relations({
                     if (resolved) showPreview(resolved, e.currentTarget, true);
                   }}
                   onBlur={scheduleHidePreview}
-                  title={resolved ? `${meta.verb} ${resolved.title} — open` : `${r.target} doesn't exist yet — click to create it`}
+                  title={
+                    resolved
+                      ? `${relationSentence(meta, note.title, resolved.title, false)} — open`
+                      : `${r.target} doesn't exist yet — click to create it`
+                  }
                 >
                   <Icon name={meta.icon} size={12} className="rel-chip-ic" />
-                  <span className="rel-chip-verb">{meta.verb}</span>
                   <span className="rel-chip-title">{resolved ? resolved.title : r.target}</span>
                 </button>
                 <button
@@ -480,6 +511,18 @@ export function Relations({
                 >
                   <Icon name="close" size={9} />
                 </button>
+                {editingKind === `${r.kind}|${r.target}` && (
+                  <div className="rel-chip-picker">
+                    <RelationKindPicker
+                      suggested={meta.id}
+                      current={meta.id}
+                      autoFocus
+                      testId="rel-chip-kind-picker"
+                      onPick={(m: RelationMeta) => void changeKind(r, m.id)}
+                      onClose={() => setEditingKind(null)}
+                    />
+                  </div>
+                )}
               </span>
             );
           })}
@@ -518,6 +561,9 @@ export function Relations({
                 title={`${g.count} ${g.count === 1 ? "stream" : "streams"} ${g.meta.inverse} this one`}
                 onClick={() => setWho((w) => (w === g.id ? null : g.id))}
               >
+                <span className="rel-in-glyph" aria-hidden="true">
+                  {g.meta.glyph}
+                </span>
                 <Icon name={g.meta.icon} size={11} />
                 <span>
                   {g.meta.inverse} {g.count}
@@ -562,30 +608,28 @@ export function Relations({
             {candidate && <span className="rel-add-target">→ {candidate.title}</span>}
             <kbd className="rel-kbd">esc</kbd>
           </div>
-          {candidate && (
-            <div className="rel-add-chips" role="group" aria-label={`How does this stream relate to ${candidate.title}?`}>
-              {palette.map((m) => (
-                <button
-                  key={m.id}
-                  className={`rel-kind-chip ${m.id === suggested.kind ? "suggested" : ""}`}
-                  data-testid="rel-kind-chip"
-                  data-kind={m.id}
-                  data-suggested={m.id === suggested.kind ? "true" : undefined}
-                  style={{ ["--c" as string]: m.hue }}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => void commit(m.id, candidate)}
-                  title={
-                    m.id === suggested.kind
-                      ? `Suggested${suggested.cue ? ` · the stream says “${suggested.cue}”` : ""} — press Enter`
-                      : undefined
-                  }
-                >
-                  <Icon name={m.icon} size={12} />
-                  <span>{m.verb}</span>
-                  {m.id === suggested.kind && <kbd>↵</kbd>}
-                </button>
-              ))}
+
+          {candidate && lockedId && (
+            <div className="rel-add-kinds" role="group" aria-label={`How does this stream relate to ${candidate.title}?`}>
+              <div className="rel-add-how">
+                How does this stream relate to <b>{candidate.title}</b>?
+                {suggested.cue && (
+                  <span className="rel-add-cue">
+                    suggested · your stream says “{suggested.cue}”
+                  </span>
+                )}
+              </div>
+              <RelationKindPicker
+                suggested={suggested.kind}
+                autoFocus
+                testId="relate-kind-picker"
+                onPick={(m) => void commit(m.id, candidate)}
+                onClose={closeAdd}
+              />
             </div>
+          )}
+          {candidate && !lockedId && (
+            <div className="rel-add-hint">Pick a stream, then how it relates — or press Enter.</div>
           )}
           {!candidate && query.trim() !== "" && (
             <div className="rel-add-empty">No stream called “{query.trim()}”. Try another name.</div>

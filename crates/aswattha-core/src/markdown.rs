@@ -828,14 +828,21 @@ pub fn extract_frontmatter_relations(
                     if kind.is_empty() {
                         continue;
                     }
-                    collect_relation_value(value, kind, &mut out);
+                    // W67 — one canonical vocabulary: synonyms and legacy
+                    // spellings collapse onto the one relation id.
+                    let kind = crate::relations::normalise_kind(kind);
+                    collect_relation_value(value, &kind, &mut out);
                 }
             }
-            other => collect_relation_value(other, "related", &mut out),
+            other => {
+                let kind = crate::relations::normalise_kind("related");
+                collect_relation_value(other, &kind, &mut out)
+            }
         }
     }
     if let Some(related) = extra.get("related") {
-        collect_relation_value(related, "related", &mut out);
+        let kind = crate::relations::normalise_kind("related");
+        collect_relation_value(related, &kind, &mut out);
     }
     out
 }
@@ -1051,11 +1058,11 @@ mod tests {
             vec![
                 Relation {
                     target: "Alpha".into(),
-                    kind: "prerequisite".into()
+                    kind: "prerequisite-of".into()
                 },
                 Relation {
                     target: "Beta".into(),
-                    kind: "prerequisite".into()
+                    kind: "prerequisite-of".into()
                 },
                 Relation {
                     target: "Book".into(),

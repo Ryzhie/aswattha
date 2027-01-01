@@ -1773,6 +1773,7 @@ impl Vault {
                 to,
                 kind,
                 count,
+                origin: Some("inferred".into()),
             });
         }
         graph.edges.sort_by(|a, b| {

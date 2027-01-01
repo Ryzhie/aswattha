@@ -1,111 +1,194 @@
-// Typed relations made human: the seven everyday verbs, the older kinds the
+// Typed relations made human: the seven everyday verbs, the legacy kinds the
 // vault already stores, inline "contradicts [[X]]" shorthand, text-cue
 // suggestions, note search, and the grouping helpers shared by the note strip,
-// the rail, the Canopy hover card and the unit tests.
+// the rail, the Connections panel, the Canopy hover card and the unit tests.
+//
+// W67 — the vocabulary itself lives in one place, `data/relations.json`, read
+// here and by `crates/aswattha-core/src/relations.rs`, so a relation reads the
+// same in the core, the Canopy, the local tree and the note.
 
+import vocabulary from "../../../../data/relations.json";
 import type { IconName } from "../lib/icons";
 import type { GraphEdge, NoteSummary } from "../lib/types";
 import type { Relation } from "./states";
+
+export type RelationDirection = "forward" | "mutual";
 
 export interface RelationMeta {
   id: string;
   /** Outgoing verb: "this note ___ that note". */
   verb: string;
-  /** Incoming verb: "N notes ___ this note". */
+  /** Incoming phrasing: "this note ___ that note" read from the target. */
   inverse: string;
-  /** CSS colour (a theme token, so day/night adapt). */
+  /** CSS colour (a palette-B theme token, so day/night adapt). */
   hue: string;
+  /** The palette-B token name (e.g. "--green"). */
+  token: string;
   /** Night hex for the graph renderers. */
   hex: string;
+  /** Day hex for canvas renderers. */
+  hexDay: string;
+  /** One glyph that stands for the relation wherever an edge is read. */
+  glyph: string;
   icon: IconName;
+  /** Arrow reads one way, or the same verb both ways. */
+  direction: RelationDirection;
+  /** One of the seven everyday verbs offered first. */
+  palette: boolean;
+  group: string;
+  /** One line of plain meaning: "A is evidence for B". */
+  hint: string;
 }
 
+interface VocabRow {
+  id: string;
+  verb: string;
+  inverse: string;
+  glyph: string;
+  icon: string;
+  hue: string;
+  night: string;
+  day: string;
+  direction: string;
+  palette: boolean;
+  group: string;
+  hint: string;
+  aliases?: string[];
+}
+
+const ROWS = (vocabulary as { relations: VocabRow[] }).relations;
+
+function foldKind(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+const META: RelationMeta[] = ROWS.map((r) => ({
+  id: r.id,
+  verb: r.verb,
+  inverse: r.inverse,
+  hue: "var(" + r.hue + ")",
+  token: r.hue,
+  hex: r.night,
+  hexDay: r.day,
+  glyph: r.glyph,
+  icon: r.icon as IconName,
+  direction: r.direction === "forward" ? "forward" : "mutual",
+  palette: !!r.palette,
+  group: r.group,
+  hint: r.hint,
+}));
+
 /** The one-tap palette, in the order a person scans it. */
-export const RELATION_PALETTE: RelationMeta[] = [
-  { id: "supports", verb: "supports", inverse: "supported by", hue: "var(--green)", hex: "#89ab92", icon: "relSupports" },
-  { id: "contradicts", verb: "contradicts", inverse: "contradicted by", hue: "var(--rose)", hex: "#be8c9c", icon: "relContradicts" },
-  { id: "expands", verb: "expands", inverse: "expanded by", hue: "var(--sky)", hex: "#7ea3b4", icon: "expand" },
-  { id: "questions", verb: "questions", inverse: "questioned by", hue: "var(--violet)", hex: "#a395bf", icon: "relQuestions" },
-  { id: "exemplifies", verb: "is an example of", inverse: "exemplified by", hue: "var(--amber)", hex: "#bfa66e", icon: "relExample" },
-  { id: "inspired-by", verb: "inspired by", inverse: "drew on", hue: "var(--charm-coral)", hex: "#bb8f81", icon: "spark" },
-  { id: "implements", verb: "implements", inverse: "implemented by", hue: "var(--teal)", hex: "#7faea9", icon: "relImplements" },
-];
+export const RELATION_PALETTE: RelationMeta[] = META.filter((m) => m.palette);
 
-/** Kinds earlier screens and seeds wrote; kept legible rather than hidden. */
-const LEGACY_RELATIONS: RelationMeta[] = [
-  { id: "contrasts", verb: "contrasts with", inverse: "contrasted by", hue: "var(--charm-magenta)", hex: "#b18bbb", icon: "relContradicts" },
-  { id: "grounds", verb: "grounds", inverse: "grounded by", hue: "var(--green)", hex: "#89ab92", icon: "relSupports" },
-  { id: "derives", verb: "derives", inverse: "derived from", hue: "var(--sky)", hex: "#7ea3b4", icon: "expand" },
-  { id: "answers", verb: "answers", inverse: "answered by", hue: "var(--violet)", hex: "#a395bf", icon: "relQuestions" },
-  { id: "causes", verb: "causes", inverse: "caused by", hue: "var(--amber)", hex: "#bfa66e", icon: "spark" },
-  { id: "prerequisite-of", verb: "is a prerequisite of", inverse: "needs", hue: "var(--teal)", hex: "#7faea9", icon: "relImplements" },
-  { id: "used-by", verb: "used by", inverse: "uses", hue: "var(--sky)", hex: "#7ea3b4", icon: "relImplements" },
-  { id: "generalises", verb: "generalises", inverse: "generalised by", hue: "var(--violet)", hex: "#a395bf", icon: "expand" },
-  { id: "special-case-of", verb: "is a special case of", inverse: "has special case", hue: "var(--amber)", hex: "#bfa66e", icon: "relExample" },
-  { id: "refines", verb: "refines", inverse: "refined by", hue: "var(--sky)", hex: "#7ea3b4", icon: "expand" },
-  { id: "same", verb: "same as", inverse: "same as", hue: "var(--violet)", hex: "#a395bf", icon: "link" },
-  { id: "cites", verb: "cites", inverse: "cited by", hue: "var(--charm-electric)", hex: "#839ab9", icon: "quote" },
-  { id: "related", verb: "related to", inverse: "linked from", hue: "var(--dim)", hex: "#a6a299", icon: "link" },
-];
-
-const ALIASES: Record<string, string> = {
-  extend: "expands",
-  extends: "expands",
-  extension: "expands",
-  "builds-on": "expands",
-  "builds-upon": "expands",
-  "elaborates-on": "expands",
-  support: "supports",
-  supporting: "supports",
-  contradict: "contradicts",
-  contradiction: "contradicts",
-  contradictory: "contradicts",
-  question: "questions",
-  questioning: "questions",
-  example: "exemplifies",
-  examples: "exemplifies",
-  exemplify: "exemplifies",
-  "for-example": "exemplifies",
-  "for-instance": "exemplifies",
-  inspired: "inspired-by",
-  inspiredby: "inspired-by",
-  implement: "implements",
-  implementation: "implements",
-  implemented: "implements",
-  contrast: "contrasts",
-  "contrasts-with": "contrasts",
-  ground: "grounds",
-  derive: "derives",
-  answer: "answers",
-  cause: "causes",
-  prerequisite: "prerequisite-of",
-  "prerequisite-for": "prerequisite-of",
-  usedby: "used-by",
-  generalize: "generalises",
-  generalizes: "generalises",
-  "special-case": "special-case-of",
-  refine: "refines",
-  cite: "cites",
-  citation: "cites",
-  "same-as": "same",
-};
-
-export const ALL_RELATIONS: RelationMeta[] = [...RELATION_PALETTE, ...LEGACY_RELATIONS];
+/** Every canonical relation: the everyday verbs, the legacy kinds, then the neutral `related`. */
+export const ALL_RELATIONS: RelationMeta[] = META;
 
 const BY_ID = new Map<string, RelationMeta>();
-for (const m of ALL_RELATIONS) BY_ID.set(m.id, m);
+const ALIASES: Record<string, string> = {};
+for (let i = 0; i < META.length; i++) {
+  BY_ID.set(META[i].id, META[i]);
+  ALIASES[foldKind(META[i].id)] = META[i].id;
+  for (const a of ROWS[i].aliases ?? []) ALIASES[foldKind(a)] = META[i].id;
+}
 
+/** Every stored synonym mapped onto its canonical id. */
+export const RELATION_ALIASES: Record<string, string> = { ...ALIASES };
+
+/** The neutral untyped relation a plain wikilink falls back to. */
+export const NEUTRAL_RELATION: RelationMeta = BY_ID.get("related") ?? {
+  id: "related",
+  verb: "relates to",
+  inverse: "related from",
+  hue: "var(--dim)",
+  token: "--dim",
+  hex: "#a6a299",
+  hexDay: "#575043",
+  glyph: "∼",
+  icon: "link",
+  direction: "mutual",
+  palette: false,
+  group: "associative",
+  hint: "A and B belong together — pick a sharper type if one fits",
+};
+
+/** Normalise any stored or typed kind onto its canonical id. */
 export function normaliseKind(kind: string): string {
-  return kind.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  const folded = foldKind(kind);
+  if (!folded) return NEUTRAL_RELATION.id;
+  if (BY_ID.has(folded)) return folded;
+  return ALIASES[folded] ?? folded;
+}
+
+function unknownMeta(kind: string): RelationMeta {
+  const label = kind.trim() || NEUTRAL_RELATION.verb;
+  return {
+    id: foldKind(kind) || NEUTRAL_RELATION.id,
+    verb: label,
+    inverse: label,
+    hue: "var(--dim)",
+    token: "--dim",
+    hex: "#a6a299",
+    hexDay: "#575043",
+    glyph: "∼",
+    icon: "link",
+    direction: "mutual",
+    palette: false,
+    group: "associative",
+    hint: "A relation written in your own words",
+  };
 }
 
 export function relationInfo(kind: string): RelationMeta {
-  const norm = normaliseKind(kind);
-  const id = ALIASES[norm] ?? norm;
-  const hit = BY_ID.get(id);
-  if (hit) return hit;
-  const label = kind.trim() || "related";
-  return { id: norm || "related", verb: label, inverse: label, hue: "var(--dim)", hex: "#a6a299", icon: "link" };
+  const hit = BY_ID.get(normaliseKind(kind));
+  return hit ?? unknownMeta(kind);
+}
+
+/** A plain `[[wikilink]]` (or an empty kind) is the untyped link. */
+export function isUntyped(kind: string | null | undefined): boolean {
+  const k = foldKind(kind ?? "");
+  return k === "" || k === "link" || k === "links";
+}
+
+/**
+ * How an edge reads: a typed relation's own meta, and the neutral `relates to`
+ * for a plain link, so no edge ever shows as a bare line with no meaning.
+ */
+export function displayMeta(kind: string | null | undefined): RelationMeta {
+  if (isUntyped(kind) || isInferred(kind)) return NEUTRAL_RELATION;
+  return relationInfo(kind ?? "");
+}
+
+/** The wording for reading a relation: verb outgoing, inverse incoming. */
+export function relationRead(kind: string | null | undefined, incoming: boolean): string {
+  const meta = displayMeta(kind);
+  return incoming ? meta.inverse : meta.verb;
+}
+
+/** The plain sentence: "this note — supports → that note" (inverse when incoming). */
+export function relationSentence(
+  meta: RelationMeta,
+  thisTitle: string,
+  thatTitle: string,
+  incoming: boolean,
+): string {
+  return thisTitle.trim() + " — " + (incoming ? meta.inverse : meta.verb) + " → " + thatTitle.trim();
+}
+
+/** The same meta read from the other end (used for incoming rows). */
+export function invertedMeta(meta: RelationMeta): RelationMeta {
+  return { ...meta, verb: meta.inverse, inverse: meta.verb };
+}
+
+/** True when a Gardener suggestion (dashed) is not yet a typed relation. */
+export function isInferred(kind: string | null | undefined, origin?: string | null): boolean {
+  if (origin === "inferred") return true;
+  const k = foldKind(kind ?? "");
+  return k === "bond" || k === "similar" || k === "suggested";
 }
 
 /** Everything on a graph edge that is not a plain wikilink is a typed relation. */
@@ -124,6 +207,35 @@ export function paletteOrder(kind: string): number {
 export function orderedPalette(suggestedId: string): RelationMeta[] {
   const first = RELATION_PALETTE.find((m) => m.id === suggestedId);
   return first ? [first, ...RELATION_PALETTE.filter((m) => m.id !== suggestedId)] : [...RELATION_PALETTE];
+}
+
+/** Every type: the suggested one first, then the everyday verbs, then the legacy kinds, then `relates to`. */
+export function orderedKinds(suggestedId: string): RelationMeta[] {
+  const first = ALL_RELATIONS.find((m) => m.id === suggestedId && m.palette);
+  const pal = orderedPalette(suggestedId).filter((m) => m.id !== first?.id);
+  const rest = ALL_RELATIONS.filter((m) => !m.palette && m.id !== NEUTRAL_RELATION.id);
+  return [...(first ? [first] : []), ...pal, ...rest, NEUTRAL_RELATION];
+}
+
+/** Search the typed list: matches the verb, its inverse, the id, the group and the glyph. */
+export function searchKinds(query: string, excludeNeutral = false): RelationMeta[] {
+  const q = query.trim().toLowerCase();
+  const pool = ALL_RELATIONS.filter((m) => !(excludeNeutral && m.id === NEUTRAL_RELATION.id));
+  if (!q) return [...pool];
+  const hits: Array<{ m: RelationMeta; score: number }> = [];
+  for (const m of pool) {
+    const verb = m.verb.toLowerCase();
+    const inv = m.inverse.toLowerCase();
+    let score = 0;
+    if (m.id === q || verb === q || inv === q) score = 100;
+    else if (verb.startsWith(q) || inv.startsWith(q) || m.id.startsWith(q)) score = 80;
+    else if (verb.includes(q) || inv.includes(q) || m.id.includes(q)) score = 50;
+    else if (m.group.includes(q) || m.hint.toLowerCase().includes(q)) score = 20;
+    else if (q.length === 1 && m.glyph === q) score = 30;
+    if (score > 0) hits.push({ m, score });
+  }
+  hits.sort((a, b) => b.score - a.score || Number(b.m.palette) - Number(a.m.palette));
+  return hits.map((h) => h.m);
 }
 
 // ── Inline shorthand: "contradicts [[X]]" in the note body ──────────────────

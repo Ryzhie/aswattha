@@ -9,7 +9,7 @@
 import { paletteColour, rgbaCss, buildTheme, type RGBA, type ZfTheme } from "./color";
 import { projectPoint, type Cam3 } from "./camera";
 import { hash01, type GraphLayout } from "./layout";
-import { EDGE_DASHED, EDGE_TRAVEL, type Nebulae, type PaintBuffers } from "./paint";
+import { EDGE_ARROW, EDGE_DASHED, EDGE_TRAVEL, type Nebulae, type PaintBuffers } from "./paint";
 
 export interface C2DFrame {
   width: number;
@@ -24,6 +24,8 @@ export interface C2DFrame {
   paint: PaintBuffers;
   paintVersion: number;
   edgeIndex: Uint32Array;
+  /** W67 — arrow sense per edge: 0 mutual, 1 a→b, 2 b→a. */
+  edgeDir?: Uint8Array;
   edgeVersion: number;
   nebulae: Nebulae;
   stars: boolean;
@@ -124,8 +126,9 @@ export class Canvas2DRenderer {
       const alpha = paint.edgeColor[v * 4 + 3];
       const w = paint.edgeWidth[v];
       if (alpha < 0.004 || w <= 0) continue;
-      const a = this.projected[edgeIndex[v * 2]];
-      const b = this.projected[edgeIndex[v * 2 + 1]];
+      const flip = e.edgeDir && e.edgeDir[v] === 2;
+      const a = this.projected[edgeIndex[v * 2 + (flip ? 1 : 0)]];
+      const b = this.projected[edgeIndex[v * 2 + (flip ? 0 : 1)]];
       if (!a || !b) continue;
       const flags = paint.edgeFlags[v];
       const col: RGBA = [paint.edgeColor[v * 4], paint.edgeColor[v * 4 + 1], paint.edgeColor[v * 4 + 2], 1];
@@ -136,6 +139,20 @@ export class Canvas2DRenderer {
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
+      if (flags & EDGE_ARROW) {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (len > 6) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = rgbaCss(col, alpha);
+          ctx.beginPath();
+          ctx.moveTo(b.x, b.y);
+          ctx.lineTo(b.x - Math.cos(ang - 0.42) * 7, b.y - Math.sin(ang - 0.42) * 7);
+          ctx.lineTo(b.x - Math.cos(ang + 0.42) * 7, b.y - Math.sin(ang + 0.42) * 7);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
       if (flags & EDGE_TRAVEL) {
         const k = ((e.time / 2600 + v * 0.137) % 1 + 1) % 1;
         ctx.drawImage(this.sprite(theme.text, theme.dark), a.x + (b.x - a.x) * k - 7, a.y + (b.y - a.y) * k - 7, 14, 14);

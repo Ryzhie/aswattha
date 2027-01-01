@@ -12,6 +12,8 @@ import type { ColourBy } from "./view";
 export const EDGE_DASHED = 1;
 export const EDGE_TRAVEL = 2;
 export const EDGE_GHOST = 4;
+/** W67 — the edge ends in a slanted point at its target (typed, directed). */
+export const EDGE_ARROW = 8;
 
 export interface PaintBuffers {
   nodeColor: Float32Array;
@@ -149,7 +151,7 @@ export function computePaint(
       out.edgeFlags[v] = 0;
       continue;
     }
-    let flags = 0;
+    let flags = (scene.edgeDir?.[v] ? EDGE_ARROW : 0) | (scene.edgeInferred?.[v] ? EDGE_DASHED : 0);
     const stemSlot = scene.conceptEdge[v];
     if (stemSlot > 0) {
       // Concept stem: the branch's own stem, drawn in the branch colour.
@@ -166,6 +168,12 @@ export function computePaint(
     if (!u) {
       let alpha = dark ? 0.22 : 0.3;
       let width = 0.9;
+      // W67 — a typed relation reads a touch stronger than a plain link at
+      // rest, in its own hue, so the kinds show before anything is hovered.
+      if (scene.edgeType[v] !== "link" && !scene.edgeInferred?.[v]) {
+        alpha = dark ? 0.34 : 0.44;
+        width = 1.05;
+      }
       if (st.tree) {
         if (tf & TREE_SPINE) {
           if (w === "link") colour = mixRgba(faint, theme.text, 0.5);
