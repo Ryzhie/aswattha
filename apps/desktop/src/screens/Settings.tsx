@@ -1737,7 +1737,6 @@ export function Settings() {
                 <div className="about-hero">
                   <BrandMark size={46} />
                   <div>
-                    <div className="about-name">Aswattha</div>
                     <div className="about-tag">v{__APP_VERSION__} · UI rev 3 · {buildDateLabel(__BUILD_DATE__)}</div>
                     <HueBar className="about-huebar" />
                   </div>

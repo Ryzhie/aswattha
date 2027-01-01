@@ -655,7 +655,7 @@ function Workspace() {
         <i />
         <i />
       </div>
-      <TitleBar railCollapsed={railCollapsed} onToggleRail={toggleRail} />
+      <TitleBar railCollapsed={railCollapsed} onToggleRail={toggleRail} bare />
       <div className="body">
         <SurfaceRail collapsed={railCollapsed} />
         <Sidebar />

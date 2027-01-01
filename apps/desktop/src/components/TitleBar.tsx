@@ -28,9 +28,11 @@ const TAB_DRAG_TYPE = "application/x-aswattha-tab";
 function TitleBarImpl({
   railCollapsed,
   onToggleRail,
+  bare,
 }: {
   railCollapsed?: boolean;
   onToggleRail?: () => void;
+  bare?: boolean;
 }) {
   const app = useApp();
   const w12 = useW12();
@@ -441,12 +443,14 @@ function TitleBarImpl({
           <Icon name="arrowRight" />
         </button>
       </div>
-      <div className="brand" data-tauri-drag-region>
-        <BrandMark size={20} />
-        <span className="brand-name" data-tauri-drag-region>
-          Aswattha
-        </span>
-      </div>
+      {!bare && (
+        <div className="brand" data-tauri-drag-region>
+          <BrandMark size={20} />
+          <span className="brand-name" data-tauri-drag-region>
+            Aswattha
+          </span>
+        </div>
+      )}
       <div className="tabs-wrap" ref={wrapRef}>
         <nav
           className="tabs"
