@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, memo } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
-import { useApp, type TabKind } from "../state/store";
+import { useApp, type SurfaceKind, type TabKind } from "../state/store";
 import { SyncPill } from "../sync/SyncPill";
 import { useW12 } from "../sync/SyncProvider";
 
@@ -22,6 +22,19 @@ export const TAB_ICON: Record<TabKind, IconName> = {
 };
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
+
+// Fixed primary surfaces: always visible in the title bar, never scroll away
+// with the tab strip. Everything else (notes, boards, reader, settings…) is a
+// content tab that lives in the scrollable strip.
+const SURFACES: { key: TabKind; icon: IconName; label: string }[] = [
+  { key: "home", icon: "home", label: "Home" },
+  { key: "explore", icon: "explore", label: "Explore" },
+  { key: "library", icon: "library", label: "Library" },
+  { key: "lexicon", icon: "lexicon", label: "Lexicon" },
+  { key: "board", icon: "frame", label: "Board" },
+];
+
+const SURFACE_KEYS = new Set<string>(SURFACES.map((s) => s.key));
 
 function TitleBarImpl() {
   const app = useApp();
@@ -66,7 +79,7 @@ function TitleBarImpl() {
       const r = t.getBoundingClientRect();
       if (r.right > box.right + 1 || r.left < box.left - 1) hidden++;
     });
-    setOverflowCount(hidden || Math.max(1, tabs.length));
+    setOverflowCount(hidden || Math.max(1, stripTabs.length));
   };
 
   useLayoutEffect(() => {
@@ -131,6 +144,8 @@ function TitleBarImpl() {
 
   const focusedTabKey = focusedPane === "right" && splitKey !== null ? splitKey : activeKey;
   const ctxTab = ctxMenu ? tabs.find((t) => t.key === ctxMenu.key) : null;
+  const focusedTab = tabs.find((t) => t.key === focusedTabKey);
+  const stripTabs = tabs.filter((t) => !SURFACE_KEYS.has(t.key));
 
   return (
     <header className="titlebar" data-tauri-drag-region>
@@ -165,6 +180,33 @@ function TitleBarImpl() {
           Aswattha
         </span>
       </div>
+      <nav className="surfaces" aria-label="Primary surfaces">
+        {SURFACES.map((s) => {
+          const active =
+            focusedTab != null &&
+            (s.key === "board" ? focusedTab.kind === "board" : focusedTab.kind === s.key);
+          return (
+            <button
+              key={s.key}
+              className={`tab surface${active ? " active" : ""}`}
+              onClick={() => {
+                const tab = tabs.find((t) => t.key === s.key);
+                if (tab) selectTab(s.key);
+                else if (s.key === "board") void app.openBoard();
+                else app.openSurface(s.key as SurfaceKind);
+              }}
+              title={s.label}
+              aria-label={s.label}
+              role="tab"
+              aria-selected={active}
+              data-testid={`surface-${s.key}`}
+            >
+              <Icon name={s.icon} size={13} />
+              <span className="tab-label">{s.label}</span>
+            </button>
+          );
+        })}
+      </nav>
       <div className="tabs-wrap" ref={wrapRef}>
         <nav
           className="tabs"
@@ -175,7 +217,7 @@ function TitleBarImpl() {
             if (tabsRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tabsRef.current.scrollLeft += e.deltaY;
           }}
         >
-          {tabs.map((tab) => {
+          {stripTabs.map((tab) => {
             const isActive = tab.key === activeKey;
             const inRight = splitKey !== null && tab.key === splitKey;
             const shown = isActive || inRight;
@@ -247,7 +289,7 @@ function TitleBarImpl() {
           <button
             className={`tabs-more ${menuOpen ? "on" : ""}`}
             onClick={() => setMenuOpen((v) => !v)}
-            title={`All open tabs · ${tabs.length}`}
+            title={`All open tabs · ${stripTabs.length}`}
             aria-label={`All open tabs · ${overflowCount} more`}
             aria-expanded={menuOpen}
             data-testid="tabs-more"
@@ -257,8 +299,8 @@ function TitleBarImpl() {
         )}
         {menuOpen && (
           <div className="tabs-menu" role="menu" data-testid="tabs-menu">
-            <div className="tabs-menu-eyebrow">Open tabs · {tabs.length}</div>
-            {tabs.map((tab) => {
+            <div className="tabs-menu-eyebrow">Open tabs · {stripTabs.length}</div>
+            {stripTabs.map((tab) => {
               const inRight = splitKey !== null && tab.key === splitKey;
               const shown = tab.key === activeKey || inRight;
               return (

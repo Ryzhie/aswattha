@@ -85,6 +85,11 @@ function SyncPillImpl() {
             ? "Offline"
             : "Local only";
   const chip = state === "synced" ? "green" : state === "syncing" ? "accent" : state === "error" ? "rose" : "amber";
+  // Steady states (synced / local-only, not mid-round) collapse to the dot to
+  // keep the title bar quiet; anything needing attention keeps its label.
+  const steady = !syncing && (state === "synced" || !sync);
+  const pillTitle =
+    stateLabel + (sync?.last_synced_ms ? ` · last round ${shortAgo(sync.last_synced_ms, now)}` : "");
 
   const github = sync?.github;
 
@@ -94,14 +99,16 @@ function SyncPillImpl() {
         ref={pillRef}
         className="sync-pill"
         data-state={dataState}
+        data-compact={steady || undefined}
         data-testid="sync-pill"
-        title="Sync status"
+        title={pillTitle}
+        aria-label={pillTitle}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={toggle}
       >
         <span className="dot" />
-        <span>{label}</span>
+        {!steady && <span>{label}</span>}
       </button>
       {open && (
         <div

@@ -13,7 +13,7 @@
 
 .titlebar .brand { gap: 4px; padding: 0 6px 0 0; }
 .titlebar .nav-history { gap: 4px; margin-left: 0; }
-.tb-right .win-ctrl { margin-left: 0; }
+.tb-right .win-ctrl { margin-left: 8px; }
 .welcome-brand { gap: 9px; }
 .about-hero { gap: 10px; }
 

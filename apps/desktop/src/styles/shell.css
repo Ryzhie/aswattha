@@ -39,7 +39,11 @@
 }
 html[data-theme="day"] .brand-mark { box-shadow: inset 0 1px 0 rgba(255, 253, 247, .8); }
 .brand-name { font: 600 var(--fs-small)/1 var(--font-display); letter-spacing: 0; color: var(--ink); }
-.tabs-wrap { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px; margin-left: 10px; }
+.tabs-wrap { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px; margin-left: 2px; }
+.surfaces {
+  flex: none; display: flex; align-items: center; gap: 2px;
+  padding-right: 7px; margin-right: 5px; border-right: 1px solid var(--edge);
+}
 .tabs {
   position: relative;
   flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px;
@@ -97,7 +101,7 @@ html[data-theme="day"] .tab.active { box-shadow: inset 0 1px 0 #fffdf8, 0 6px 16
 .tab:hover .tx, .tab.active .tx { opacity: 1; }
 .tab .tx:hover { background: var(--raise-2); color: var(--ink); }
 .tab .tx svg { width: 9px; height: 9px; color: inherit; }
-.tb-right { flex: none; display: flex; align-items: center; gap: 6px; }
+.tb-right { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 8px; }
 .sync-pill {
   display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: var(--r-pill);
   background: var(--panel); border: 1px solid var(--edge); font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim);
@@ -105,6 +109,8 @@ html[data-theme="day"] .tab.active { box-shadow: inset 0 1px 0 #fffdf8, 0 6px 16
   transition: border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .sync-pill:hover { border-color: var(--edge-strong); color: var(--ink-2); }
+.sync-pill[data-compact] { padding: 0 9px; gap: 0; }
+.tb-right .sync-pill { margin-right: 4px; }
 .sync-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .sync-pill[data-state="local"] .dot { background: var(--faint); box-shadow: none; }
 .sync-pill[data-state="syncing"] .dot { background: var(--accent); animation: livePulse 1.6s var(--ease) infinite; }
