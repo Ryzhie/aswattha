@@ -277,16 +277,17 @@ export function Tag({
   title?: string;
 }) {
   const cls = cx("ui-tag", auto && "ui-tag-auto", className);
+  const inner = <span className="ui-tag-label">{children}</span>;
   if (onClick) {
     return (
       <button type="button" className={cls} onClick={onClick} title={title}>
-        {children}
+        {inner}
       </button>
     );
   }
   return (
     <span className={cls} title={title}>
-      {children}
+      {inner}
     </span>
   );
 }
