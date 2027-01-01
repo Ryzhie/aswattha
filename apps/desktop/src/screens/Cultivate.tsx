@@ -135,7 +135,7 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
           <i />
           CULTIVATE
         </div>
-        <h1 className="zt-h1">Cultivate an idea</h1>
+        <h1 className="zt-h1">Develop an idea</h1>
         <p className="zt-sub">
           A guided session on one stream with five moves: advance, challenge, connect, question, source. Friction first — you write your
           reading before the vault reveals its own. No AI required.
@@ -218,7 +218,7 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
         </div>
       </div>
 
-      <div className="zt-moves" role="tablist" aria-label="Cultivate moves">
+      <div className="zt-moves" role="tablist" aria-label="Develop moves">
         {MOVES.map((m) => (
           <button
             key={m.id}

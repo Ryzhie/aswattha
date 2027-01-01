@@ -77,6 +77,7 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
 
   /* content zoom + legacy glass multiplier */
   --zoom: 1; --content-zoom: 1; --font-scale: 1; --glass: 1;
+  --focus: var(--accent-hi);
 
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px; --s-16: 64px;
 }

@@ -220,7 +220,7 @@ function StatusBarImpl() {
   } else if (view === "cultivate") {
     left = (
       <span className="sitem">
-        Cultivate <span className="sink">·</span> five moves <span className="sink">·</span> proposal → verdict → record
+        Develop <span className="sink">·</span> five moves <span className="sink">·</span> proposal → verdict → record
       </span>
     );
     right = (

@@ -145,7 +145,7 @@ function NoteRail({
             <div className="rail-section zt-rail-actions">
               <button className="pill-ghost" onClick={() => app.openSurface("cultivate", meta.id)}>
                 <Icon name="sprout" size={12} />
-                Cultivate this stream
+                Develop this stream
               </button>
               <button className="pill-ghost" onClick={() => app.openSurface("reader", meta.id)}>
                 <Icon name="frame" size={12} />
@@ -824,9 +824,9 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 <Icon name="frame" size={13} />
                 Read
               </button>
-              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", noteId)} title="Cultivate this stream">
+              <button className="pill-ghost" onClick={() => app.openSurface("cultivate", noteId)} title="Develop this stream">
                 <Icon name="sprout" size={13} />
-                Cultivate
+                Develop
               </button>
               <button
                 className="pill-ghost"

@@ -350,7 +350,7 @@ function focusedNoteMode(modes: Record<string, NoteMode>, tab: Tab): NoteMode {
 const NOTE_MODES: { mode: NoteMode; label: string; title: string }[] = [
   { mode: "stream", label: "Stream", title: "Stream — the stream of thought itself" },
   { mode: "history", label: "History", title: "History — every version of this stream (Ctrl+H)" },
-  { mode: "cultivate", label: "Cultivate", title: "Cultivate — work the idea further" },
+  { mode: "cultivate", label: "Develop", title: "Develop — work the idea further" },
   { mode: "reader", label: "Read", title: "Read — ways through this stream" },
 ];
 

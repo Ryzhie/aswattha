@@ -302,7 +302,7 @@ html[data-theme] :is(.titlebar, .sidebar, .statusbar)::after {
 .sb-pulse .sp-text span { display: block; margin-top: 4px; font: 400 var(--fs-label)/1.2 var(--font-sans); color: var(--dim); white-space: nowrap; }
 .sb-pulse .sp-arrow { width: 16px; height: 16px; color: var(--faint); }
 .sidebar .sb-resize { right: -12px; width: 24px; }
-.sb-resize:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sb-resize:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: -2px; }
 
 /* Shared popover surfaces stay opaque (doubled classes beat the glass :is list) */
 html[data-theme] :is(.modal.modal, .palette.palette, .add-source.add-source, .capture-modal.capture-modal, .zt-modal.zt-modal, .publish-modal.publish-modal, .moment-pop.moment-pop, .tag-menu.tag-menu, .tabs-menu.tabs-menu, .sync-pop.sync-pop, .zt-state-pop.zt-state-pop, .note-more.note-more, .sb-menu.sb-menu, .tab-ctx.tab-ctx, .tabs-menu.tabs-menu) {
@@ -555,7 +555,7 @@ html[data-theme] .home .thinkbar::after { content: none; display: none; }
   color: var(--ink);
   padding: 0;
 }
-.home .thinkbar textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.home .thinkbar textarea:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 4px; }
 .home .thinkbar textarea::placeholder { color: var(--dim); opacity: 1; }
 .thinkbar-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .thinkbar-foot .hint { font: 400 var(--fs-small)/1.4 var(--font-sans); color: var(--dim); }
@@ -1015,7 +1015,7 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
   overflow: hidden;
   min-height: 44px;
 }
-.view-note .note-title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; box-shadow: none; }
+.view-note .note-title-input:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 4px; box-shadow: none; }
 .view-note .note-title-input::placeholder { color: var(--faint); }
 .view-note .note-meta {
   display: flex;
@@ -1297,7 +1297,7 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .view-note .ts-row:hover,
 .view-note .ts-row.focused { background: transparent; }
 .view-note .ts-row.editing { background: var(--raise); box-shadow: none; }
-.view-note .ts-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: none; }
+.view-note .ts-row:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 2px; box-shadow: none; }
 .view-note .ts-row.ts-draft { background: var(--raise); }
 .view-note .ts-gutter { width: 16px; padding: 8px 0 0; align-items: center; gap: 4px; }
 .view-note .ts-id { display: none; }
@@ -1333,7 +1333,7 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .view-note .ts-edit,
 .view-note .ts-cm .cm-content { font: 400 var(--fs-body)/1.62 var(--font-serif); color: var(--ink); }
 .view-note .ts-edit:focus-visible,
-.view-note .ts-cm .cm-content:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.view-note .ts-cm .cm-content:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 4px; }
 .view-note .ts-row::before {
   content: "";
   position: absolute;
@@ -1702,6 +1702,32 @@ textarea.note-title-input { resize: none; overflow: hidden; height: auto; }
    when it holds focus, including focus moved in by the editor's own keys. */
 .view-note .ts-cm .cm-editor:focus-within {
   outline: none;
-  box-shadow: 0 0 0 2px var(--focus);
+  box-shadow: 0 0 0 2px var(--focus, var(--accent-hi));
   border-radius: var(--r-sm);
 }
+
+/* Section headings read as quiet sentence-case labels, not shouty tracked caps:
+   the sidebar outline, the vault pulse and the note rail sections. */
+.ol-head, .pulse-head .pl {
+  letter-spacing: 0; text-transform: none;
+  font: 600 var(--fs-meta)/1 var(--font-sans);
+}
+.ol-head { color: var(--dim); }
+.rail-section h4, .note-rail .rail-section h4 {
+  letter-spacing: 0; text-transform: none;
+  font: 600 var(--fs-meta)/1.2 var(--font-sans);
+  color: var(--dim);
+}
+
+/* Hit-area floor for the W67 connections panel and the library rail. */
+.conn-kind, .conn-main, .bk-rail-del { min-height: 28px; }
+.conn-kind { min-width: 28px; width: 28px; }
+.bk-rail-del { width: 28px; height: 28px; }
+.lib-search input, input.lib-search { min-height: 28px; }
+
+/* Reading status chips and the sort label speak in sentence case, matching
+   the other chips (they were tracked capitals and read as a different system). */
+html[data-theme] :is(.bk-status-chip, .bk-sort span) { text-transform: none; letter-spacing: 0; }
+
+/* Inline code sits on the type scale, not at a computed 13.16px. */
+html[data-theme] :is(code, kbd, .kbd, .bk-modehint code, .bk-lib code, .bk-path code, .bk-file code, .bk-facts code, .bk-location code) { font-size: var(--fs-meta); }

@@ -25,6 +25,16 @@ export interface StripRun {
 }
 
 export const TABS_STORAGE_KEY = "aswattha.tabs.v1";
+export const OPEN_TABS_KEY = "aswattha.opentabs.v1";
+
+const TAB_KINDS = new Set([
+  "home", "explore", "think", "note", "settings", "board", "practice", "wizard", "library", "lexicon", "voice", "source",
+]);
+
+export interface OpenTabs {
+  tabs: Tab[];
+  activeKey: string;
+}
 
 // Moves a tab so it sits before `insertBefore` (0…tabs.length) in the strip.
 export function moveTab(tabs: Tab[], key: string, insertBefore: number): Tab[] {
@@ -230,5 +240,65 @@ export function saveStripLayout(tabs: Tab[], groups: TabGroup[], storage?: Stora
     store.setItem(TABS_STORAGE_KEY, JSON.stringify(layout));
   } catch {
     /* ignore */
+  }
+}
+
+
+// Which content tabs were open, so a reload lands back where the person was.
+// Primary surfaces are rebuilt from BASE_TABS and never stored.
+export function saveOpenTabs(tabs: Tab[], activeKey: string, storage?: Storage): void {
+  try {
+    const store = storage ?? defaultStorage();
+    if (!store) return;
+    const content = tabs
+      .filter((t) => t.closable)
+      .map((t) => ({
+        key: t.key,
+        kind: t.kind,
+        title: t.title,
+        noteId: t.noteId,
+        noteMode: t.noteMode,
+        boardId: t.boardId,
+        sourceId: t.sourceId,
+        conceptId: t.conceptId,
+        closable: t.closable,
+      }));
+    const payload: OpenTabs = { tabs: content as Tab[], activeKey };
+    store.setItem(OPEN_TABS_KEY, JSON.stringify(payload));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadOpenTabs(storage?: Storage): OpenTabs | null {
+  try {
+    const store = storage ?? defaultStorage();
+    if (!store) return null;
+    const raw = store.getItem(OPEN_TABS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.tabs)) return null;
+    const tabs: Tab[] = [];
+    for (const item of parsed.tabs) {
+      if (!item || typeof item !== "object") continue;
+      const t = item as Record<string, unknown>;
+      if (typeof t.key !== "string" || !t.key) continue;
+      if (typeof t.kind !== "string" || !TAB_KINDS.has(t.kind)) continue;
+      tabs.push({
+        key: t.key,
+        kind: t.kind as Tab["kind"],
+        title: typeof t.title === "string" && t.title ? t.title : "Untitled",
+        noteId: typeof t.noteId === "string" ? t.noteId : undefined,
+        noteMode: typeof t.noteMode === "string" ? (t.noteMode as Tab["noteMode"]) : undefined,
+        boardId: typeof t.boardId === "string" ? t.boardId : undefined,
+        sourceId: typeof t.sourceId === "string" ? t.sourceId : undefined,
+        conceptId: typeof t.conceptId === "string" ? t.conceptId : undefined,
+        closable: t.closable !== false,
+      });
+    }
+    const activeKey = typeof parsed.activeKey === "string" ? parsed.activeKey : "";
+    return { tabs, activeKey };
+  } catch {
+    return null;
   }
 }

@@ -5,12 +5,14 @@ import {
   applyOrder,
   createGroup,
   cycleGroupColor,
+  loadOpenTabs,
   loadStripLayout,
   moveTab,
   moveTabBy,
   packGroup,
   reconcileGroups,
   renameGroup,
+  saveOpenTabs,
   saveStripLayout,
   stripRuns,
   toggleGroupCollapsed,
@@ -159,5 +161,43 @@ describe("BASE_TABS", () => {
 
   it("never lets a base tab be closed", () => {
     expect(BASE_TABS.every((t) => t.closable === false)).toBe(true);
+  });
+});
+
+describe("open tabs across a reload", () => {
+  it("stores the content tabs and the active key, not the pinned surfaces", () => {
+    const store = new MemStorage();
+    const tabs = [...BASE_TABS, { ...tab("note:1"), noteId: "1", title: "A thought stream" }];
+    saveOpenTabs(tabs as Tab[], "note:1", store as unknown as Storage);
+    const loaded = loadOpenTabs(store as unknown as Storage);
+    expect(loaded?.tabs.map((t) => t.key)).toEqual(["note:1"]);
+    expect(loaded?.tabs[0]).toMatchObject({ kind: "note", noteId: "1", title: "A thought stream", closable: true });
+    expect(loaded?.activeKey).toBe("note:1");
+  });
+
+  it("keeps the note mode a tab was left in", () => {
+    const store = new MemStorage();
+    saveOpenTabs([{ ...tab("note:7"), noteId: "7", noteMode: "reader" } as Tab], "note:7", store as unknown as Storage);
+    expect(loadOpenTabs(store as unknown as Storage)?.tabs[0].noteMode).toBe("reader");
+  });
+
+  it("groups still attach after a reload because tab keys are stable", () => {
+    const store = new MemStorage();
+    const tabs = [tab("note:1"), tab("note:2")];
+    saveOpenTabs(tabs, "note:1", store as unknown as Storage);
+    saveStripLayout(tabs, renameGroup(createGroup(tabs, [], ["note:1", "note:2"]), "g1", "Research"), store as unknown as Storage);
+    const opened = loadOpenTabs(store as unknown as Storage)!;
+    const layout = loadStripLayout(store as unknown as Storage)!;
+    const groups = reconcileGroups(opened.tabs, layout.groups);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].keys).toEqual(["note:1", "note:2"]);
+  });
+
+  it("ignores malformed stored tabs instead of throwing", () => {
+    const store = new MemStorage();
+    store.setItem("aswattha.opentabs.v1", JSON.stringify({ tabs: [{ key: "", kind: "note" }, { key: "x", kind: "nonsense" }, null], activeKey: 4 }));
+    const loaded = loadOpenTabs(store as unknown as Storage);
+    expect(loaded?.tabs).toEqual([]);
+    expect(loaded?.activeKey).toBe("");
   });
 });

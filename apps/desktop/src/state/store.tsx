@@ -18,12 +18,14 @@ import {
   applyOrder,
   createGroup as createTabGroup,
   cycleGroupColor as cycleTabGroupColorOf,
+  loadOpenTabs,
   loadStripLayout,
   moveTab,
   moveTabBy as moveTabByOffset,
   packGroup,
   reconcileGroups,
   renameGroup as renameTabGroupOf,
+  saveOpenTabs,
   saveStripLayout,
   setGroupColor as setTabGroupColorOf,
   toggleGroupCollapsed as toggleTabGroupCollapsedOf,
@@ -511,7 +513,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveStripLayout(nav.tabs, tabGroups);
   }, [nav.tabs, tabGroups]);
+
   const bootedRef = useRef(false);
+
+  // Only persist once a vault has loaded: the first render's BASE_TABS must
+  // never overwrite what the last session left open.
+  useEffect(() => {
+    if (!bootedRef.current) return;
+    saveOpenTabs(nav.tabs, nav.activeKey);
+  }, [nav.tabs, nav.activeKey]);
   const [themeMode, setThemeModeState] = useState<ThemeMode>(loadThemeMode);
   const [systemDark, setSystemDark] = useState<boolean>(() => systemTheme() === "night");
   const [zoom, setZoomState] = useState<number>(loadZoom);
@@ -709,10 +719,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       initialLayoutRef.current = null;
       const strip = initialStripRef.current;
       initialStripRef.current = null;
-      const baseTabs = strip ? applyOrder(BASE_TABS, strip.order) : BASE_TABS;
+      const surfaces = strip ? applyOrder(BASE_TABS, strip.order) : BASE_TABS;
+      // Content tabs come back where they were left: the reload lands on the
+      // same note, with the same strip order and groups.
+      const saved = loadOpenTabs();
+      const restored = (saved?.tabs ?? []).filter((t) => !BASE_TABS.some((b) => b.key === t.key));
+      const baseTabs = [...surfaces, ...restored];
+      const savedActive = saved?.activeKey && baseTabs.some((t) => t.key === saved.activeKey) ? saved.activeKey : null;
       const nextNav: NavState = layout
         ? restoreSplitNav(baseTabs, layout)
-        : { tabs: baseTabs, activeKey: "home", splitKey: null, focusedPane: "left" };
+        : { tabs: baseTabs, activeKey: savedActive ?? "home", splitKey: null, focusedPane: "left" };
+      if (savedActive && nextNav.activeKey !== savedActive) {
+        const splitStill = nextNav.splitKey !== null && baseTabs.some((t) => t.key === nextNav.splitKey);
+        nextNav.activeKey = savedActive;
+        if (!splitStill) nextNav.splitKey = null;
+      }
       if (strip) {
         const groups = reconcileGroups(nextNav.tabs, strip.groups);
         tabGroupsRef.current = groups;
