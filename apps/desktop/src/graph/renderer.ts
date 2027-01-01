@@ -115,8 +115,8 @@ interface PinchState {
   from: Cam3;
 }
 
-const TAP_DELAY_MS = 280;
-const DOUBLE_TAP_MS = 340;
+const TAP_DELAY_MS = 260;
+const DOUBLE_TAP_MS = 380;
 const DOUBLE_TAP_SLOP = 30;
 const LONG_PRESS_MS = 480;
 const LONG_PRESS_SLOP = 6;
@@ -1002,7 +1002,9 @@ export class GraphRenderer {
       this.pendingClick = -1;
       this.touchTap = doubled ? null : { t: now, x: ev.clientX, y: ev.clientY };
       if (doubled) {
-        const target = pending >= 0 ? pending : hit;
+        // The node under the second tap is the one focused by the first tap;
+        // its index may have been renumbered when the isolation changed.
+        const target = hit !== null ? hit : pending;
         if (target !== null) {
           this.flyToNode(target);
           this.callbacks.onFlyIn?.(target);
