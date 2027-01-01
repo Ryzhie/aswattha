@@ -1,6 +1,7 @@
 import {
   lazy,
   memo,
+  useCallback,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -17,6 +18,7 @@ import { Grain } from "./components/Grain";
 import { Palette } from "./components/Palette";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
+import { openSurfaceKey, SURFACES, SurfaceRail } from "./components/SurfaceRail";
 import { TAB_ICON, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { BrandMark, Icon } from "./lib/icons";
@@ -139,6 +141,14 @@ export default function App() {
         e.preventDefault();
         app.toggleSplitRight();
         return;
+      }
+      if (mod && !e.shiftKey && !e.altKey && /^[1-6]$/.test(e.key)) {
+        const surface = SURFACES[Number(e.key) - 1];
+        if (surface) {
+          e.preventDefault();
+          openSurfaceKey(app, surface.key);
+          return;
+        }
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -442,9 +452,40 @@ function renderViewInner(tab: Tab, active: boolean) {
   }
 }
 
+// Surfaces rail: stays open on a wide window; on a narrow one it collapses out
+// of the reading column (the title-bar toggle or Ctrl+1–6 brings it back).
+const RAIL_PREF_KEY = "aswattha.surface-rail";
+const RAIL_NARROW = 1100;
+
+function readRailPref(): "open" | "closed" | null {
+  try {
+    const raw = localStorage.getItem(RAIL_PREF_KEY);
+    return raw === "open" || raw === "closed" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 function Workspace() {
   const app = useApp();
   const { tabs, activeKey, splitKey, splitTab, focusedPane, splitRatio, sidebarCollapsed, focusedTab, activeTab } = app;
+  const [railPref, setRailPref] = useState<"open" | "closed" | null>(readRailPref);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < RAIL_NARROW);
+  useEffect(() => {
+    const onResize = () => setNarrow(window.innerWidth < RAIL_NARROW);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const railCollapsed = railPref ? railPref === "closed" : narrow;
+  const toggleRail = useCallback(() => {
+    const next = railCollapsed ? "open" : "closed";
+    setRailPref(next);
+    try {
+      localStorage.setItem(RAIL_PREF_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  }, [railCollapsed]);
   const [visited, setVisited] = useState<Set<string>>(() => new Set(["home"]));
   useEffect(() => {
     for (const kind of [activeTab.kind, splitTab?.kind]) {
@@ -617,8 +658,9 @@ function Workspace() {
         <i />
         <i />
       </div>
-      <TitleBar />
+      <TitleBar railCollapsed={railCollapsed} onToggleRail={toggleRail} />
       <div className="body">
+        <SurfaceRail collapsed={railCollapsed} />
         <Sidebar />
         <main
           ref={mainRef}

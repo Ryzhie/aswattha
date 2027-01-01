@@ -973,29 +973,61 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .ch-btns { display: flex; align-items: center; gap: 8px; }
 
 /* ── Note screen ─────────────────────────────────────────────────────────── */
-.view-note .note-layout { left: 0; right: 0; margin: 0 auto; max-width: 1120px; gap: 32px; }
+/* W74 — the note column and the caption bar share one 856px measure (816px
+   text + 20px gutters), and the right sidebar is a real dock, not a card:
+   the column reserves its width; the sidebar itself is fixed to the window. */
+.view-note .note-layout { position: absolute; inset: 0; display: flex; min-width: 0; margin: 0; max-width: none; gap: 0; }
+.view-note .note-layout[data-rail="true"] { padding-right: var(--rail-w); }
 .view-note .note-scroll { padding: 20px 0 40px; }
-.view-note .note-wrap { max-width: 816px; width: 100%; margin: 0; padding: 0; position: relative; }
+.view-note .note-wrap { max-width: 856px; width: 100%; margin: 0 auto; padding: 0 20px; box-sizing: border-box; position: relative; }
 .view-note .note-state-wrap { padding-top: 48px; display: flex; flex-direction: column; align-items: flex-start; }
 .view-note .note-state-wrap .ui-error { width: 100%; max-width: 560px; }
-.note-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.view-note .note-head .crumb { display: inline-flex; align-items: center; gap: 8px; font: 600 var(--fs-label)/1 var(--font-sans); color: var(--dim); }
-.view-note .note-head .crumb svg { width: 12px; height: 12px; color: var(--dim); }
+/* W74 — the note header reads with the Library header's rhythm (see .lib-head):
+   eyebrow line · display title · one calm meta line, each block 12px apart. */
+.view-note .note-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.view-note .note-crumb {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0;
+  min-width: 0;
+  font: 600 var(--fs-label)/1.3 var(--font-sans); letter-spacing: 0; color: var(--dim);
+}
+.view-note .note-crumb svg { width: 16px; height: 16px; color: var(--dim); flex: none; margin-right: 8px; }
+.view-note .note-crumb-part { display: inline-flex; align-items: center; }
+.view-note .note-crumb-part b { font-weight: 600; color: var(--dim); }
+.view-note .note-crumb-sep { margin: 0 6px; color: var(--faint); font-weight: 500; }
 .note-actions { display: flex; align-items: center; gap: 8px; }
+/* Title left, state marker in the right corner — the one strong mark in the
+   header. The meta line beneath is plain text + quiet tag chips. */
+.view-note .note-title-row {
+  display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px;
+}
 .view-note .note-title-input {
   display: block;
-  width: 100%;
-  margin: 12px 0 0;
+  flex: 1 1 320px;
+  width: auto;
+  min-width: 0;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  font: 900 var(--fs-display)/1.12 var(--font-sans);
+  font: 600 var(--fs-display)/1.05 var(--font-display);
   letter-spacing: var(--tr-display);
   color: var(--ink);
   resize: none;
   overflow: hidden;
   min-height: 44px;
 }
+.view-note .note-title-row .zt-chip-wrap { flex: none; margin-left: auto; margin-top: 7px; }
+/* Rank 1 — the state: the one strong marker (accent-tinted, 600). */
+.view-note .note-title-row .ui-state-chip {
+  background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); font-weight: 600;
+}
+.view-note .note-title-row .ui-state-chip:hover { background: var(--accent-soft); border-color: var(--accent-hi); color: var(--ink); }
+.view-note .note-title-row .ui-state-chip[data-s="green"] i,
+.view-note .note-title-row .ui-state-chip[data-s="amber"] i,
+.view-note .note-title-row .ui-state-chip[data-s="sky"] i,
+.view-note .note-title-row .ui-state-chip[data-s="violet"] i,
+.view-note .note-title-row .ui-state-chip[data-s="rose"] i,
+.view-note .note-title-row .ui-state-chip[data-s="accent"] i { box-shadow: 0 0 0 3px var(--accent-bloom); }
 .view-note .note-title-input:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 4px; box-shadow: none; }
 .view-note .note-title-input::placeholder { color: var(--dim); }
 .view-note .note-meta {
@@ -1004,11 +1036,45 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--edge);
+  padding-bottom: 0;
+  border-bottom: 0;
+  font: 400 var(--fs-small)/1.6 var(--font-sans);
+  color: var(--dim);
 }
+.view-note .note-meta .prop-meta { font: 400 var(--fs-small)/1.6 var(--font-sans); color: var(--dim); margin-left: 0; }
+.view-note .note-meta .stream-chip {
+  display: inline; height: auto; padding: 0; border: 0; background: transparent;
+  font: 400 var(--fs-small)/1.6 var(--font-sans); color: var(--dim);
+}
+.view-note .note-meta-sep { color: var(--faint); line-height: 1; }
+/* Rank 2 — tags: a neutral chip, quieter than the state. */
+.view-note .note-meta .ui-tag { color: var(--dim); font-weight: 500; }
+.view-note .note-meta .tag-add { height: 28px; color: var(--dim); font-weight: 400; }
 .view-note .note-meta .updated { font: 400 var(--fs-small)/1.3 var(--font-sans); color: var(--dim); margin-left: 4px; }
 .view-note .note-meta .spacer { flex: 1; }
+
+/* The one overflow control for the note tools (Edgeless · Graph · Canopy ·
+   How it reads · Focus · Publish · Side panel). */
+.note-menu { position: relative; flex: none; }
+.note-menu-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: var(--z-dropdown);
+  min-width: 216px; padding: 8px; display: flex; flex-direction: column; gap: 2px;
+  border-radius: var(--r-md); background: var(--panel-solid);
+  border: 1px solid var(--edge-strong); box-shadow: var(--shadow-pop);
+  animation: riseIn var(--t-2) var(--ease) both;
+}
+.note-menu-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px;
+  border-radius: 8px; text-align: left;
+  font: 500 var(--fs-small)/1 var(--font-sans); color: var(--ink-2);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.note-menu-item:hover, .note-menu-item:focus-visible { background: var(--raise-2); color: var(--ink); outline: none; }
+.note-menu-item svg { color: var(--dim); flex: none; }
+.note-menu-item:hover svg { color: var(--ink-2); }
+.note-menu-item .nm-check { margin-left: auto; color: var(--accent-hi); }
+.note-menu-item.on { color: var(--ink); }
+.note-menu-sep { height: 1px; margin: 4px; background: var(--edge); }
 .note-tags { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .note-tags .ui-tag { gap: 4px; }
 .note-tags .tag-add {
@@ -1168,19 +1234,27 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .note-save-error { margin-top: 12px; }
 .note-meta-sk { display: flex; gap: 8px; }
 
-/* Note rail */
+/* Note rail — docked to the right edge like Obsidian's right sidebar: flush,
+   full height under the title bar, hairline left border, no floating card. */
 .view-note .note-rail {
-  width: 272px;
-  flex: none;
-  padding: 20px 0 40px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  animation: none;
+  position: fixed;
+  top: var(--titlebar-h);
+  right: 0;
+  bottom: var(--statusbar-h);
+  width: var(--rail-w);
+  z-index: var(--z-sidebar);
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  box-sizing: border-box;
+  padding: 12px 16px 20px;
+  background: var(--sb-bg);
+  border: 0;
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
 }
 .note-rail .rail-tabs { display: flex; align-items: center; gap: 8px; padding: 0 0 12px; margin: 0; border: 0; background: transparent; flex: none; }
 .note-rail .rail-seg { flex: 1 1 auto; min-width: 0; }
@@ -1555,23 +1629,8 @@ html[data-theme] .view-note .ts-embed-missing { border-radius: 12px; background:
   .ch-body { font-size: var(--fs-body); line-height: 1.55; }
   .ch-body .pr-p { margin-bottom: 8px; }
   .ch-foot { margin-top: 12px; padding-top: 8px; }
-  .view-note .note-layout { max-width: none; padding: 0 20px; gap: 0; }
-  /* narrow window: the side panel overlays the note instead of crushing it */
-  html[data-theme] .view-note .note-rail {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: var(--z-sidebar);
-    width: min(320px, 88%);
-    padding: 20px 20px 32px;
-    background: var(--panel-solid);
-    border: 0;
-    border-left: 1px solid var(--edge);
-    box-shadow: var(--shadow-pop);
-  }
   .view-note .note-scroll { padding: 16px 0 40px; }
-  .view-note .note-wrap { margin: 0 auto; }
+  .view-note .note-rail { padding: 12px 12px 20px; }
   .app-welcome .welcome { padding: 16px 24px; }
   .welcome-inner { margin: 0 auto; }
   .w-choices { margin-top: 24px; }
@@ -1643,3 +1702,48 @@ html[data-theme] :is(.bk-status-chip, .bk-sort span) { text-transform: none; let
 
 /* Inline code sits on the type scale, not at a computed 13.16px. */
 html[data-theme] :is(code, kbd, .kbd, .bk-modehint code, .bk-lib code, .bk-path code, .bk-file code, .bk-facts code, .bk-location code) { font-size: var(--fs-meta); }
+/* ==========================================================================
+   W74 — the chrome: a calm left sidebar list, quiet pill tabs with a plain +,
+   and the note header's one overflow icon plus one strong action.
+   ========================================================================== */
+
+/* Sidebar: workspace name, then a list with icons and words (not chips). */
+.sb-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 4px; flex: none; min-width: 0; }
+.sb-head .brand-mark { width: 22px; height: 22px; border-radius: var(--r-sm); }
+.sb-vault-name {
+  font: 600 var(--fs-small)/1 var(--font-display); letter-spacing: 0; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sidebar .sb-tabs {
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  height: auto; margin: 8px 8px 4px; padding: 0 0 8px;
+  background: transparent; border: 0; border-bottom: 1px solid var(--edge-soft); border-radius: 0; box-shadow: none;
+  overflow: visible;
+}
+.sidebar .sb-tab {
+  flex: none; justify-content: flex-start; gap: 8px; width: 100%; height: 32px; padding: 0 8px;
+  border-radius: 8px; font: 500 var(--fs-small)/1 var(--font-sans); color: var(--dim);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
+}
+.sidebar .sb-tab svg { display: block; width: 16px; height: 16px; color: var(--dim); flex: none; }
+.sidebar .sb-tab:hover { background: var(--raise); color: var(--ink); }
+.sidebar .sb-tab:hover svg { color: var(--ink-2); }
+.sidebar .sb-tab.active { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.sidebar .sb-tab.active svg { color: var(--accent-hi); }
+
+/* Tab strip: each tab is its own quiet pill; one distinct active tab. */
+.tabs .tab { background: var(--raise); }
+.tabs .tab:hover { background: var(--raise-2); }
+.tabs .tab.active { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tabs-new {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-sm);
+  color: var(--dim); transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.tabs-new:hover { background: var(--raise); color: var(--ink); }
+
+/* Note header actions: one quiet overflow icon and one strong action. */
+.note-head-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* The relations strip is the first content block under the header: give the
+   meta line 16px of air before it (with its own 8px pad = 24px to the row). */
+.view-note .rel-strip { margin-top: 16px; }

@@ -104,6 +104,12 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M10 2.5v11" />
     </>
   ),
+  ribbon: (
+    <>
+      <rect x="2" y="2.5" width="12" height="11" rx="2.2" />
+      <path d="M5 2.5v11" />
+    </>
+  ),
   moon: P("M13.2 9.8A5.4 5.4 0 0 1 6.2 2.8a5.4 5.4 0 1 0 7 7z"),
   sun: (
     <>

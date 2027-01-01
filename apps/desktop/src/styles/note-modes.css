@@ -15,7 +15,7 @@
 .note-modebar[data-rail="true"] { margin-right: var(--rail-w, 300px); }
 .note-modebar-inner {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  width: 100%; max-width: 860px; margin: 0 auto; min-width: 0; padding: 0 48px; box-sizing: border-box;
+  width: 100%; max-width: 856px; margin: 0 auto; min-width: 0; padding: 0 20px; box-sizing: border-box;
 }
 .note-mode-seg { flex: none; }
 .note-modebar .note-mode-back {
@@ -47,16 +47,7 @@
 .note-tab[data-note-mode="reader"] .zt-screen { padding-top: 16px; }
 
 @media (max-width: 860px) {
-  .note-modebar-inner { padding: 0 20px; }
+  .note-modebar-inner { padding: 0 16px; }
 }
 
 .main.split .note-modebar-inner { padding: 0 16px; }
-
-/* The capsule owns the note's modes, so the note header keeps only the tools
-   that are not modes (Edgeless · Graph · Canopy · Focus · Publish). Hiding the
-   four pills that opened Stream / History / Cultivate / Read keeps the header
-   to one mode control instead of two. */
-.note-tab .props .editor-mode,
-.note-tab .props [data-testid="open-history"],
-.note-tab .props .ui-btn[title="Cultivate this note"],
-.note-tab .props .ui-btn[title="Read over notes from here"] { display: none; }

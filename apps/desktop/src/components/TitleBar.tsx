@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, memo } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
-import { useApp, type SurfaceKind, type Tab, type TabKind } from "../state/store";
+import { useApp, type Tab, type TabKind } from "../state/store";
+import { SURFACE_KEYS } from "./SurfaceRail";
 import { stripRuns } from "../state/tabs";
 import { SyncPill } from "../sync/SyncPill";
 import { useW12 } from "../sync/SyncProvider";
@@ -24,21 +25,13 @@ export const TAB_ICON: Record<TabKind, IconName> = {
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
 
-// Fixed primary surfaces: always visible in the title bar, never scroll away
-// with the tab strip. Everything else (notes, boards, reader, settings…) is a
-// content tab that lives in the scrollable strip.
-const SURFACES: { key: TabKind; icon: IconName; label: string }[] = [
-  { key: "home", icon: "home", label: "Home" },
-  { key: "explore", icon: "explore", label: "Explore" },
-  { key: "library", icon: "library", label: "Library" },
-  { key: "lexicon", icon: "lexicon", label: "Lexicon" },
-  { key: "voice", icon: "voice", label: "Voice" },
-  { key: "board", icon: "frame", label: "Board" },
-];
-
-const SURFACE_KEYS = new Set<string>(SURFACES.map((s) => s.key));
-
-function TitleBarImpl() {
+function TitleBarImpl({
+  railCollapsed,
+  onToggleRail,
+}: {
+  railCollapsed?: boolean;
+  onToggleRail?: () => void;
+}) {
   const app = useApp();
   const w12 = useW12();
   const { tabs, tabGroups, activeKey, splitKey, focusedPane, theme, backend } = app;
@@ -307,7 +300,6 @@ function TitleBarImpl() {
 
   const focusedTabKey = focusedPane === "right" && splitKey !== null ? splitKey : activeKey;
   const ctxTab = ctxMenu ? tabs.find((t) => t.key === ctxMenu.key) : null;
-  const focusedTab = tabs.find((t) => t.key === focusedTabKey);
   const stripTabs = strip;
 
   const renderTab = (tab: Tab) => {
@@ -406,6 +398,18 @@ function TitleBarImpl() {
 
   return (
     <header className="titlebar" data-tauri-drag-region>
+      {onToggleRail && (
+        <button
+          className="icon-btn"
+          data-testid="rail-toggle"
+          aria-pressed={!railCollapsed}
+          onClick={onToggleRail}
+          title={railCollapsed ? "Show surfaces (Ctrl+1–6)" : "Hide surfaces rail"}
+          aria-label="Surfaces rail"
+        >
+          <Icon name="ribbon" />
+        </button>
+      )}
       <button className="icon-btn" onClick={app.toggleSidebar} title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
         <Icon name="sidebar" />
       </button>
@@ -437,33 +441,6 @@ function TitleBarImpl() {
           Aswattha
         </span>
       </div>
-      <nav className="surfaces" aria-label="Primary surfaces">
-        {SURFACES.map((s) => {
-          const active =
-            focusedTab != null &&
-            (s.key === "board" ? focusedTab.kind === "board" : focusedTab.kind === s.key);
-          return (
-            <button
-              key={s.key}
-              className={`tab surface${active ? " active" : ""}`}
-              onClick={() => {
-                const tab = tabs.find((t) => t.key === s.key);
-                if (tab) selectTab(s.key);
-                else if (s.key === "board") void app.openBoard();
-                else app.openSurface(s.key as SurfaceKind);
-              }}
-              title={s.label}
-              aria-label={s.label}
-              role="tab"
-              aria-selected={active}
-              data-testid={`surface-${s.key}`}
-            >
-              <Icon name={s.icon} size={16} />
-              <span className="tab-label">{s.label}</span>
-            </button>
-          );
-        })}
-      </nav>
       <div className="tabs-wrap" ref={wrapRef}>
         <nav
           className="tabs"
@@ -567,6 +544,16 @@ function TitleBarImpl() {
             );
           })}
         </nav>
+        <button
+          type="button"
+          className="tabs-new"
+          data-testid="tab-new"
+          title="New stream (N)"
+          aria-label="New stream"
+          onClick={() => void app.newNote()}
+        >
+          <Icon name="plus" size={16} />
+        </button>
         {overflowCount > 0 && (
           <button
             className={`tabs-more ${menuOpen ? "on" : ""}`}

@@ -68,9 +68,10 @@ one-tap button that applies the tag to every note in the cluster.
 
 Off by default and never needed. Settings → Semantic → *Optional: Gemini*
 stores the person's own API key in `app-settings.json` (0600, like other
-keys). It is used only when the person presses **Ask Gemini** on a note's tag
-bar: the note's title and first 4,000 characters are sent to
-`gemini-2.5-flash`; the reply is cached in `ai_cache` keyed by the note's
-content hash so the same note is never sent twice; `ai_usage` counts calls per
-day for the free tier; a 429 or any error returns a plain message and the
-local engine keeps working. Delete the key and everything local is unchanged.
+keys). The tag-suggestion command uses it as a second opinion behind the
+scenes — no "Ask Gemini" button sits in a note header: the note's title and
+first 4,000 characters are sent to `gemini-2.5-flash`; the reply is cached in
+`ai_cache` keyed by the note's content hash so the same note is never sent
+twice; `ai_usage` counts calls per day for the free tier; a 429 or any error
+returns a plain message and the local engine keeps working. Delete the key and
+everything local is unchanged.

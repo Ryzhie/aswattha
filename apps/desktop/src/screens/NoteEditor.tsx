@@ -25,6 +25,7 @@ import { VoicePanel } from "../voice/VoicePanel";
 import { ConceptLine } from "../components/ConceptLine";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
+import { Button } from "../ui";
 import type {
   Backlink,
   HistoryView,
@@ -87,7 +88,7 @@ function NoteRail({
   const [saving, setSaving] = useState(false);
 
   return (
-    <aside className="rail note-rail" aria-label="This stream">
+    <aside className="note-rail" aria-label="This stream">
       <div className="rail-tabs">
         <div className="rail-seg ui-seg" role="tablist" aria-label="Note panel">
           <button className={`rail-tab ui-seg-item ${tab === "note" ? "active on" : ""}`} role="tab" aria-selected={tab === "note"} onClick={() => app.setRail({ open: true, tab: "note" })}>
@@ -259,6 +260,8 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [savedAt, setSavedAt] = useState(Date.now());
   const [popover, setPopover] = useState<PopoverState | null>(null);
   const [focusMode, setFocusMode] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
   const [streamStats, setStreamStats] = useState<{ blocks: number; branches: number } | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
 
@@ -705,6 +708,40 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
     app.toast(next ? "Focus mode · only the active chain stays lit" : "Focus mode off");
   };
 
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
+
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [noteId]);
+
+  // The title is a wrapping field: let it grow to its wrapped height so a long
+  // title is never clipped when the column narrows (rail, panel, smaller window).
+  useEffect(() => {
+    const fit = () => {
+      const el = titleRef.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [title, loaded, app.rail.open]);
+
   const commitTitle = async () => {
     if (skipTitleCommit.current) {
       skipTitleCommit.current = false;
@@ -745,41 +782,164 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const crumbs = breadcrumbOf(meta.path);
 
   return (
-    <div className="note-layout">
+    <div className="note-layout" data-rail={app.rail.open ? "true" : undefined}>
       <div className="note-scroll">
         <div className="note-wrap">
-          <div className="crumb">
-            {crumbs.slice(0, -1).map((c, i) => (
-              <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <b>{c}</b>
-                <span>/</span>
-              </span>
-            ))}
-            <span>{crumbs[crumbs.length - 1]}</span>
+          <div className="note-head">
+            <div className="t-eyebrow note-crumb">
+              <Icon name="note" size={16} />
+              {crumbs.map((c, i) => (
+                <span key={i} className="note-crumb-part">
+                  {i > 0 && (
+                    <span className="note-crumb-sep" aria-hidden="true">
+                      /
+                    </span>
+                  )}
+                  {i < crumbs.length - 1 ? <b>{c}</b> : <span>{c}</span>}
+                </span>
+              ))}
+            </div>
+            <div className="note-head-actions">
+              <div className="note-menu" ref={moreRef}>
+                <button
+                  type="button"
+                  className="ui-icon-btn"
+                  data-testid="note-more-btn"
+                  aria-label="More for this stream"
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  title="More for this stream"
+                  onClick={() => setMoreOpen((v) => !v)}
+                >
+                  <Icon name="more" size={16} />
+                </button>
+                {moreOpen && (
+                  <div className="note-menu-pop" role="menu" data-testid="note-menu-pop" aria-label="More for this stream">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="note-menu-item"
+                    data-testid="note-edgeless"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void openNoteOnBoard(app, noteId);
+                    }}
+                  >
+                    <Icon name="frame" size={16} />
+                    <span>Edgeless board</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={app.rail.open && app.rail.tab === "graph"}
+                    className={`note-menu-item${app.rail.open && app.rail.tab === "graph" ? " on" : ""}`}
+                    data-testid="note-local-graph"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      app.toggleRail("graph");
+                    }}
+                  >
+                    <Icon name="branch" size={16} />
+                    <span>Local graph</span>
+                    {app.rail.open && app.rail.tab === "graph" && <Icon name="check" size={12} className="nm-check" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="note-menu-item"
+                    data-testid="note-canopy-btn"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      app.showInCanopy(noteId);
+                    }}
+                  >
+                    <Icon name="explore" size={16} />
+                    <span>Show in Canopy</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={voiceOpen}
+                    className={`note-menu-item${voiceOpen ? " on" : ""}`}
+                    data-testid="note-voice-btn"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setVoiceOpen((v) => !v);
+                    }}
+                  >
+                    <Icon name="voice" size={16} />
+                    <span>How it reads</span>
+                    {voiceOpen && <Icon name="check" size={12} className="nm-check" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={focusMode}
+                    className={`note-menu-item${focusMode ? " on" : ""}`}
+                    data-testid="note-focus-btn"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      toggleFocusMode();
+                    }}
+                  >
+                    <Icon name="spark" size={16} />
+                    <span>Focus mode</span>
+                    {focusMode && <Icon name="check" size={12} className="nm-check" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={app.rail.open}
+                    className={`note-menu-item${app.rail.open ? " on" : ""}`}
+                    data-testid="note-rail-toggle"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      app.toggleRail(app.rail.tab);
+                    }}
+                  >
+                    <Icon name="rail" size={16} />
+                    <span>Side panel</span>
+                    {app.rail.open && <Icon name="check" size={12} className="nm-check" />}
+                  </button>
+                  </div>
+                )}
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                icon="publish"
+                data-testid="note-publish-btn"
+                onClick={() => w12.openPublish(noteId)}
+              >
+                Publish
+              </Button>
+            </div>
           </div>
-          <textarea
-            ref={titleRef}
-            className="note-title-input"
-            value={title}
-            rows={1}
-            placeholder="Untitled"
-            spellCheck={false}
-            onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
-            onBlur={() => void commitTitle()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                e.currentTarget.blur();
-              } else if (e.key === "Escape") {
-                skipTitleCommit.current = true;
-                setTitle(meta.title);
-                e.currentTarget.blur();
-              }
-            }}
-            aria-label="Stream title"
-          />
-          <div className="props">
+          <div className="note-title-row">
+            <textarea
+              ref={titleRef}
+              className="note-title-input"
+              value={title}
+              rows={1}
+              placeholder="Untitled"
+              spellCheck={false}
+              onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
+              onBlur={() => void commitTitle()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                } else if (e.key === "Escape") {
+                  skipTitleCommit.current = true;
+                  setTitle(meta.title);
+                  e.currentTarget.blur();
+                }
+              }}
+              aria-label="Stream title"
+            />
             <StateChipEditor note={meta} extra={meta.extra} body={markdown} onChanged={onMetaChanged} />
+          </div>
+          <div className="props note-meta">
             <NoteTags
               noteId={noteId}
               tags={meta.tags}
@@ -790,6 +950,9 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
               onFlush={saveNow}
               onRewriteBody={rewriteBody}
             />
+            <span className="note-meta-sep" aria-hidden="true">
+              ·
+            </span>
             {streamStats && (
               <span
                 className="stream-chip"
@@ -799,88 +962,12 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 {streamStats.blocks} notes · {streamStats.branches} {streamStats.branches === 1 ? "branch" : "branches"}
               </span>
             )}
+            {streamStats && (
+              <span className="note-meta-sep" aria-hidden="true">
+                ·
+              </span>
+            )}
             <span className="prop-meta">updated {timeAgo(meta.updated_ms)}</span>
-            <span className="prop-right">
-              <button
-                className="ui-btn ui-btn-secondary"
-                data-testid="note-edgeless"
-                onClick={() => void openNoteOnBoard(app, noteId)}
-                title="Open this stream on an edgeless board"
-              >
-                <Icon name="frame" size={16} />
-                Edgeless
-              </button>
-              <button
-                className={`ui-btn ui-btn-secondary ${app.rail.open && app.rail.tab === "graph" ? "on" : ""}`}
-                data-testid="note-graph-btn"
-                aria-pressed={app.rail.open && app.rail.tab === "graph"}
-                onClick={() => app.toggleRail("graph")}
-                title="Local graph (Ctrl+Shift+G)"
-              >
-                <Icon name="explore" size={16} />
-                Graph
-              </button>
-              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("reader", noteId)} title="Read over streams from here">
-                <Icon name="frame" size={16} />
-                Read
-              </button>
-              <button className="ui-btn ui-btn-secondary" onClick={() => app.openSurface("cultivate", noteId)} title="Develop this stream">
-                <Icon name="sprout" size={16} />
-                Develop
-              </button>
-              <button
-                className="ui-btn ui-btn-secondary"
-                data-testid="note-canopy-btn"
-                onClick={() => app.showInCanopy(noteId)}
-                title="Show in Canopy — focus this stream's neighbourhood"
-              >
-                <Icon name="explore" size={16} />
-                Canopy
-              </button>
-              <button
-                className={`ui-btn ui-btn-secondary ${voiceOpen ? "on" : ""}`}
-                data-testid="note-voice-btn"
-                aria-pressed={voiceOpen}
-                onClick={() => setVoiceOpen((v) => !v)}
-                title="How it reads — variety, rhythm, repeats and the shape of your words"
-              >
-                <Icon name="voice" size={16} />
-                How it reads
-              </button>
-              <button
-                className={`ui-btn ui-btn-secondary ${focusMode ? "on" : ""}`}
-                data-testid="note-focus-btn"
-                aria-pressed={focusMode}
-                onClick={toggleFocusMode}
-                title="Focus mode — dim everything but the active chain"
-              >
-                <Icon name="spark" size={16} />
-                Focus
-              </button>
-              <button className="ui-btn ui-btn-secondary" data-testid="open-history" onClick={() => app.openHistory(noteId)} title="History (Ctrl+H)">
-                <Icon name="history" size={16} />
-                History
-              </button>
-              <button
-                className="ui-btn ui-btn-primary"
-                data-testid="note-publish-btn"
-                onClick={() => w12.openPublish(noteId)}
-              >
-                <Icon name="publish" size={16} />
-                Publish
-              </button>
-              <button
-                type="button"
-                className={`ui-btn ui-btn-secondary note-rail-toggle ${app.rail.open ? "on" : ""}`}
-                aria-pressed={app.rail.open}
-                aria-label="Side panel"
-                title="Toggle side panel (Ctrl+.)"
-                data-testid="note-rail-toggle"
-                onClick={() => app.toggleRail(app.rail.tab)}
-              >
-                <Icon name="rail" size={16} />
-              </button>
-            </span>
           </div>
           <Relations note={meta} extra={meta.extra} body={markdown} dirty={dirty} onChanged={onMetaChanged} />
 

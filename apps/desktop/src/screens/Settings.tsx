@@ -1668,9 +1668,9 @@ export function Settings() {
                   <div className="sl">
                     <div className="st">Optional: Gemini — leaves your machine</div>
                     <div className="sd">
-                      Used only when you press “Ask Gemini” on a stream: the stream’s title and first 4,000 characters go to
-                      Google with your own free-tier key. Answers are cached so the same stream is never sent twice, and a rate
-                      limit only means the local engine answers instead. No key — nothing ever leaves this machine.
+                      An optional second opinion for tag suggestions: the stream’s title and first 4,000 characters go to
+                      Google with your own free-tier key. The local engine answers first and its work stays on this machine;
+                      answers are cached so the same stream is never sent twice. No key — nothing ever leaves this machine.
                     </div>
                   </div>
                 </div>

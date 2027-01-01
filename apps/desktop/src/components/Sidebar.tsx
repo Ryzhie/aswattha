@@ -23,7 +23,7 @@ import {
   uniqueFolderName,
   type FolderNode,
 } from "../lib/format";
-import { Icon } from "../lib/icons";
+import { BrandMark, Icon } from "../lib/icons";
 import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useApp, useAppSelector } from "../state/store";
 import type { SearchHit } from "../lib/types";
 import { blockBody, blockKind, type BlockKind } from "../editor/sigils";
@@ -778,23 +778,34 @@ function SidebarImpl() {
 
   return (
     <aside className="sidebar" aria-label="Vault">
-      <div className="sb-tabs ui-seg" role="tablist" aria-label="Sidebar" ref={tabsRef}>
-        <button className={`sb-tab ui-seg-item ${sidebarMode === "files" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
-          Streams
-        </button>
-        <button className={`sb-tab ui-seg-item ${sidebarMode === "boards" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "boards"} data-testid="sb-tab-boards" title={app.boards.length > 0 ? `${app.boards.length} board${app.boards.length === 1 ? "" : "s"}` : "Boards"} onClick={() => app.setSidebarMode("boards")}>
-          Boards
-        </button>
-        <button className={`sb-tab ui-seg-item ${sidebarMode === "search" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "search"} onClick={() => app.setSidebarMode("search")}>
-          Search
-        </button>
-        <button className={`sb-tab ui-seg-item ${sidebarMode === "thoughts" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "thoughts"} data-testid="sb-tab-notes" title="Notes" onClick={() => app.setSidebarMode("thoughts")}>
-          Notes
-        </button>
-        <button className={`sb-tab ui-seg-item ${sidebarMode === "tags" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "tags"} data-testid="sb-tab-tags" onClick={() => app.setSidebarMode("tags")}>
-          Tags
-        </button>
+      <div className="sb-head">
+        <BrandMark size={16} />
+        <span className="sb-vault-name" title={app.vault?.path ?? "Aswattha"}>
+          {app.vault?.name ?? "Aswattha"}
+        </span>
       </div>
+      <nav className="sb-tabs" role="tablist" aria-label="Sidebar" ref={tabsRef}>
+        <button className={`sb-tab${sidebarMode === "files" ? " active" : ""}`} role="tab" aria-selected={sidebarMode === "files"} onClick={() => app.setSidebarMode("files")}>
+          <Icon name="note" size={16} />
+          <span className="sb-tab-label">Streams</span>
+        </button>
+        <button className={`sb-tab${sidebarMode === "boards" ? " active" : ""}`} role="tab" aria-selected={sidebarMode === "boards"} data-testid="sb-tab-boards" title={app.boards.length > 0 ? `${app.boards.length} board${app.boards.length === 1 ? "" : "s"}` : "Boards"} onClick={() => app.setSidebarMode("boards")}>
+          <Icon name="frame" size={16} />
+          <span className="sb-tab-label">Boards</span>
+        </button>
+        <button className={`sb-tab${sidebarMode === "search" ? " active" : ""}`} role="tab" aria-selected={sidebarMode === "search"} onClick={() => app.setSidebarMode("search")}>
+          <Icon name="search" size={16} />
+          <span className="sb-tab-label">Search</span>
+        </button>
+        <button className={`sb-tab${sidebarMode === "thoughts" ? " active" : ""}`} role="tab" aria-selected={sidebarMode === "thoughts"} data-testid="sb-tab-notes" title="Notes" onClick={() => app.setSidebarMode("thoughts")}>
+          <Icon name="layers" size={16} />
+          <span className="sb-tab-label">Notes</span>
+        </button>
+        <button className={`sb-tab${sidebarMode === "tags" ? " active" : ""}`} role="tab" aria-selected={sidebarMode === "tags"} data-testid="sb-tab-tags" onClick={() => app.setSidebarMode("tags")}>
+          <Icon name="tag" size={16} />
+          <span className="sb-tab-label">Tags</span>
+        </button>
+      </nav>
 
       {sidebarMode === "files" && (
         <div className="sb-filter-row">
