@@ -60,6 +60,10 @@ pub struct AppSettings {
     pub gemini_api_key: String,
     // W55 — weight of the semantic cosine in the Gardener bond blend (0..1)
     pub bond_semantic_weight: f32,
+    // Updates (W88)
+    pub update_auto_check: bool,
+    pub update_last_check_ms: Option<i64>,
+    pub update_dismissed_version: Option<String>,
     // Bookkeeping (display only; never used for merge order)
     pub recovery_saved_at_ms: Option<i64>,
     pub last_sync_ms: Option<i64>,
@@ -97,6 +101,9 @@ impl Default for AppSettings {
             bond_semantic_weight: 0.30,
             default_visibility: "unlisted".into(),
             auto_publish: false,
+            update_auto_check: true,
+            update_last_check_ms: None,
+            update_dismissed_version: None,
             recovery_saved_at_ms: None,
             last_sync_ms: None,
             last_push_ms: None,
@@ -144,6 +151,11 @@ impl AppSettings {
         self.gemini_api_key = self.gemini_api_key.trim().to_string();
         self.bond_semantic_weight = self.bond_semantic_weight.clamp(0.0, 1.0);
         self.github_repo = self.github_repo.trim().to_string();
+        self.update_dismissed_version = self
+            .update_dismissed_version
+            .take()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
         let branch = self.github_branch.trim().to_string();
         self.github_branch = if branch.is_empty() {
             DEFAULT_BRANCH.to_string()

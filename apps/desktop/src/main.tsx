@@ -25,6 +25,7 @@ import "./styles/coherence.css";
 import "./styles/undertones.css";
 import "./styles/folder-index.css";
 import "./styles/botanical.css";
+import "./styles/update.css";
 import { AppProvider } from "./state/store";
 
 const syncHidden = () => {

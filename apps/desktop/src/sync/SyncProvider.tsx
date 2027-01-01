@@ -13,7 +13,7 @@ import {
 import { useApp } from "../state/store";
 import { getW12Backend, toError, type W12Backend } from "./client";
 import { normalizeSettings } from "./defaults";
-import type { AppSettings, PairingView, SyncView } from "./types";
+import type { AppSettings, PairingView, SyncView, UpdateProgress, UpdateStatus } from "./types";
 
 export type SettingsSection =
   | "glance"
@@ -62,6 +62,20 @@ interface W12ContextValue {
   setVaultPassphrase(passphrase: string): void;
   publishRefreshKey: number;
   bumpPublishRefresh(): void;
+  /** W88 — in-app updates. */
+  update: UpdateStatus | null;
+  updateNotice: boolean;
+  updateChecking: boolean;
+  updateInstalling: boolean;
+  updateInstalled: boolean;
+  updateProgress: UpdateProgress | null;
+  updateError: string | null;
+  updateDialogOpen: boolean;
+  checkUpdates(force?: boolean): Promise<UpdateStatus | null>;
+  installUpdate(): Promise<void>;
+  dismissUpdate(version: string): Promise<void>;
+  openUpdateDialog(): void;
+  closeUpdateDialog(): void;
 }
 
 interface W12Listener {
@@ -92,6 +106,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("glance");
   const [vaultPassphrase, setVaultPassphrase] = useState("");
   const [publishRefreshKey, setPublishRefreshKey] = useState(0);
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateInstalled, setUpdateInstalled] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
 
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -150,6 +171,104 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [vault, refreshSync]);
+
+  // W88 — check at launch (when auto-check is on) and every 24 h while the
+  // app stays open. Progress events from an install stream into the dialog.
+  useEffect(() => {
+    if (!settingsReady) return;
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    (async () => {
+      try {
+        unsubscribe = await w12Ref.current.onUpdateProgress((p) => {
+          if (!cancelled) setUpdateProgress(p);
+        });
+      } catch {
+        /* progress is best-effort; the install still reports success or failure */
+      }
+      try {
+        const cached = await w12Ref.current.updateStatus();
+        if (cancelled) return;
+        setUpdate((prev) => prev ?? cached);
+        if (cached.auto_check) {
+          const checked = await w12Ref.current.updateCheck(false);
+          if (!cancelled) setUpdate(checked);
+        }
+      } catch (e) {
+        if (!cancelled) setUpdateError(toError(e).message);
+      }
+    })();
+    const timer = window.setInterval(
+      () => {
+        void w12Ref.current
+          .updateCheck(false)
+          .then((next) => {
+            if (!cancelled) setUpdate(next);
+          })
+          .catch(() => {});
+      },
+      24 * 60 * 60 * 1000,
+    );
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      unsubscribe?.();
+    };
+  }, [settingsReady]);
+
+  const checkUpdates = useCallback(async (force = true): Promise<UpdateStatus | null> => {
+    setUpdateChecking(true);
+    setUpdateError(null);
+    try {
+      const next = await w12Ref.current.updateCheck(force);
+      setUpdate(next);
+      return next;
+    } catch (e) {
+      setUpdateError(toError(e).message);
+      return null;
+    } finally {
+      setUpdateChecking(false);
+    }
+  }, []);
+
+  const installUpdate = useCallback(async () => {
+    setUpdateInstalling(true);
+    setUpdateInstalled(false);
+    setUpdateError(null);
+    setUpdateProgress({ phase: "download", downloaded: 0, total: 0, percent: 0 });
+    try {
+      await w12Ref.current.updateInstall();
+      setUpdateInstalled(true);
+      setUpdateInstalling(false);
+    } catch (e) {
+      setUpdateError(toError(e).message);
+      setUpdateInstalling(false);
+      setUpdateProgress(null);
+    }
+  }, []);
+
+  const dismissUpdate = useCallback(async (version: string) => {
+    setUpdateDialogOpen(false);
+    setUpdate((prev) => (prev ? { ...prev, dismissed_version: version } : prev));
+    try {
+      const saved = await w12Ref.current.updateDismiss(version);
+      setSettings(normalizeSettings(saved));
+    } catch {
+      /* if the dismissal could not be saved the notice simply stays */
+    }
+  }, []);
+
+  const installingRef = useRef(false);
+  installingRef.current = updateInstalling;
+  const openUpdateDialog = useCallback(() => {
+    if (!installingRef.current) {
+      setUpdateInstalled(false);
+      setUpdateProgress(null);
+      setUpdateError(null);
+    }
+    setUpdateDialogOpen(true);
+  }, []);
+  const closeUpdateDialog = useCallback(() => setUpdateDialogOpen(false), []);
 
   // Apply appearance preferences to the document root. The app-level zoom
   // (store) owns --content-zoom / data-zoom; the reading font size multiplies
@@ -415,6 +534,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const runtime = runtimeRef.current;
   const publishedRef = useRef<W12ContextValue | null>(null);
 
+  const updateNotice =
+    !!update && update.available && !!update.latest && update.dismissed_version !== update.latest;
+
   const value: W12ContextValue = {
     backend: w12,
     settings,
@@ -449,6 +571,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setVaultPassphrase,
     publishRefreshKey,
     bumpPublishRefresh,
+    update,
+    updateNotice,
+    updateChecking,
+    updateInstalling,
+    updateInstalled,
+    updateProgress,
+    updateError,
+    updateDialogOpen,
+    checkUpdates,
+    installUpdate,
+    dismissUpdate,
+    openUpdateDialog,
+    closeUpdateDialog,
   };
 
   runtime.value = value;

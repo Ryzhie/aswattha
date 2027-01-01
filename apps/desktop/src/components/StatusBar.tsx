@@ -4,6 +4,7 @@ import { Icon } from "../lib/icons";
 import { boardStatusText, useBoardStatus } from "../canvas/boardStatus";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
+import { UpdateNotice } from "./UpdateDialog";
 
 function useTicker(ms: number) {
   const [now, setNow] = useState(Date.now());
@@ -334,6 +335,7 @@ function StatusBarImpl() {
       <div className="sgroup">{left}</div>
       <div className="sgroup">
         <GlyphMatrix syncState={syncLabel} />
+        <UpdateNotice status={w12.update} onOpen={w12.openUpdateDialog} />
         {right}
       </div>
     </footer>

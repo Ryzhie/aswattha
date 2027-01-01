@@ -11,6 +11,7 @@ import { HueBar, StatPlate } from "../components/Undertone";
 import { FigLeafMark, SprigRule } from "../ui/botanical";
 import "../styles/settings.css";
 import { openExternal } from "../lib/openExternal";
+import { checkedLabel } from "../lib/update";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -247,6 +248,11 @@ export function Settings() {
     setSettingsSection,
     vaultPassphrase,
     setVaultPassphrase,
+    update,
+    updateNotice,
+    updateChecking,
+    checkUpdates,
+    openUpdateDialog,
   } = w12;
 
   const section = settingsSection;
@@ -1733,6 +1739,59 @@ export function Settings() {
                     ["Sources", fmt(aboutCounts.sources)],
                   ]}
                 />
+              </div>
+              <div className="s-card upd-about" data-testid="settings-updates">
+                <div className="upd-about-row">
+                  <div>
+                    <div className="upd-about-line">
+                      <span data-testid="upd-current">You are on v{update?.current ?? __APP_VERSION__}</span>
+                      <span className="upd-sep">·</span>
+                      <span className="upd-dim" data-testid="upd-checked">
+                        last checked {checkedLabel(update?.checked_at_ms ?? settings.update_last_check_ms, Date.now())}
+                      </span>
+                      <span className="upd-sep">·</span>
+                      <button
+                        type="button"
+                        className="upd-about-act"
+                        data-testid="settings-check-updates"
+                        disabled={updateChecking}
+                        onClick={() => void checkUpdates(true)}
+                      >
+                        {updateChecking ? "Checking…" : "Check for updates"}
+                      </button>
+                    </div>
+                    {updateNotice && update?.latest ? (
+                      <div className="upd-about-note" data-testid="upd-available">
+                        v{update.latest} is available —{" "}
+                        <button type="button" className="upd-about-act" onClick={openUpdateDialog}>
+                          see what changed
+                        </button>
+                      </div>
+                    ) : update?.note ? (
+                      <div className="upd-about-note is-error" data-testid="upd-note">
+                        {update.note}
+                      </div>
+                    ) : update?.checked_at_ms ? (
+                      <div className="upd-about-note" data-testid="upd-note">
+                        Aswattha is up to date.
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="upd-about-row">
+                  <div>
+                    <div className="st">Check for updates automatically</div>
+                    <div className="sd">Asks GitHub once at launch and once a day while Aswattha is open. Nothing else is sent.</div>
+                  </div>
+                  <div className="upd-about-side">
+                    <Switch
+                      checked={settings.update_auto_check}
+                      onChange={(v) => void updateSettings({ update_auto_check: v })}
+                      label="Check for updates automatically"
+                      testId="upd-auto-check"
+                    />
+                  </div>
+                </div>
               </div>
               <div className="s-card">
                 <div className="bot-frame">

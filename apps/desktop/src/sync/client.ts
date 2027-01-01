@@ -3,6 +3,7 @@
 // plain browser.
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isTauri } from "../lib/backend";
 import type { Backend } from "../lib/types";
 import { createDemoW12Backend } from "./demo";
@@ -15,6 +16,8 @@ import type {
   ReindexReport,
   SyncView,
   UnpublishResponse,
+  UpdateProgress,
+  UpdateStatus,
 } from "./types";
 
 export interface W12Backend {
@@ -48,6 +51,12 @@ export interface W12Backend {
   publishPreview(slug: string, visibility: string): Promise<PublishResponse>;
   publishUnpublish(slug: string): Promise<UnpublishResponse>;
   publishRollback(slug: string, rev: number): Promise<PublishResponse>;
+  /** W88 — in-app updates: cached status, a GitHub check, install + relaunch. */
+  updateStatus(): Promise<UpdateStatus>;
+  updateCheck(force: boolean): Promise<UpdateStatus>;
+  updateInstall(): Promise<string>;
+  updateDismiss(version: string): Promise<AppSettings>;
+  onUpdateProgress(handler: (p: UpdateProgress) => void): Promise<() => void>;
 }
 
 function createTauriW12Backend(): W12Backend {
@@ -88,6 +97,16 @@ function createTauriW12Backend(): W12Backend {
       call<PublishResponse>("publish_preview", { slug, visibility }),
     publishUnpublish: (slug) => call<UnpublishResponse>("publish_unpublish", { slug }),
     publishRollback: (slug, rev) => call<PublishResponse>("publish_rollback", { slug, rev }),
+    updateStatus: () => call<UpdateStatus>("update_status"),
+    updateCheck: (force) => call<UpdateStatus>("update_check", { force }),
+    updateInstall: () => call<string>("update_install"),
+    updateDismiss: (version) => call<AppSettings>("update_dismiss", { version }),
+    onUpdateProgress: async (handler) => {
+      const unlisten: UnlistenFn = await listen<UpdateProgress>("aswattha:update-progress", (event) =>
+        handler(event.payload),
+      );
+      return () => unlisten();
+    },
   };
 }
 

@@ -1,0 +1,169 @@
+/* ==========================================================================
+   W88 — in-app updates: the status-bar notice, the update dialog and the
+   Settings → About row. Quiet by default, one unmistakable action.
+   ========================================================================== */
+
+.upd-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.upd-notice svg { color: var(--accent-hi); }
+.upd-notice .upd-notice-label { color: var(--ink-2); }
+.upd-notice .upd-notice-act {
+  color: var(--accent-hi);
+  font-weight: 600;
+  padding-left: 6px;
+  margin-left: 1px;
+  border-left: 1px solid var(--edge);
+}
+.upd-notice:hover .upd-notice-label { color: var(--ink); }
+.upd-notice:hover .upd-notice-act { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.upd-notice:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: 6px; }
+
+/* ----- dialog ------------------------------------------------------------- */
+
+.update-modal { width: min(580px, 100%); }
+.upd-eyebrow { color: var(--accent-hi); }
+.update-modal .modal-head h2 { margin-top: 8px; }
+.update-modal .msub { font-variant-numeric: tabular-nums; }
+
+.upd-body { padding: 4px 24px 12px; }
+.upd-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow: auto;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  border: 1px solid var(--edge-soft);
+  overscroll-behavior: contain;
+}
+.upd-notes::-webkit-scrollbar { width: 8px; }
+.upd-notes::-webkit-scrollbar-thumb { background: var(--edge-strong); border-radius: 4px; }
+
+.update-modal .upd-h {
+  margin: 6px 0 2px;
+  font: 600 var(--fs-label)/1.25 var(--font-sans);
+  letter-spacing: .02em;
+  color: var(--ink);
+}
+.update-modal .upd-h:first-child { margin-top: 0; }
+.update-modal .upd-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font: 400 var(--fs-small)/1.5 var(--font-sans);
+  color: var(--ink-2);
+}
+.update-modal .upd-item i {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.update-modal .upd-p {
+  margin: 0;
+  font: 400 var(--fs-small)/1.5 var(--font-sans);
+  color: var(--ink-2);
+}
+.update-modal .upd-empty { color: var(--dim); }
+
+.upd-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 24px 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--raise);
+  border: 1px solid var(--edge);
+  font: 400 var(--fs-meta)/1.5 var(--font-sans);
+  color: var(--dim);
+}
+.upd-note svg { flex: none; margin-top: 2px; color: var(--faint); }
+
+.upd-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 24px 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--rose-soft, rgba(200, 110, 120, .12));
+  border: 1px solid var(--rose-line, rgba(200, 110, 120, .36));
+  font: 500 var(--fs-meta)/1.5 var(--font-sans);
+  color: var(--ink);
+}
+.upd-error svg { flex: none; margin-top: 2px; color: var(--rose-mark, var(--faint)); }
+
+.upd-progress { padding: 2px 24px 10px; }
+.upd-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent-soft);
+  overflow: hidden;
+}
+.upd-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 180ms var(--ease, cubic-bezier(.22, 1, .36, 1));
+}
+.upd-progress-label {
+  margin-top: 8px;
+  font: 500 var(--fs-mono)/1.35 var(--font-mono);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.upd-foot { padding-top: 4px; }
+.upd-foot .mf-actions .ui-btn { display: inline-flex; align-items: center; gap: 7px; }
+
+/* ----- Settings → About row ----------------------------------------------- */
+
+.upd-about-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--edge-soft);
+}
+.upd-about-row:first-of-type { border-top: 0; padding-top: 2px; }
+.upd-about-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font: 500 var(--fs-small)/1.4 var(--font-sans);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.upd-about-line .upd-sep { color: var(--ghost); }
+.upd-about-line .upd-dim { color: var(--dim); font-weight: 400; }
+.upd-about-act {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 var(--fs-small)/1.4 var(--font-sans);
+  color: var(--accent-hi);
+  cursor: pointer;
+}
+.upd-about-act:hover { text-decoration: underline; text-underline-offset: 2px; }
+.upd-about-act:disabled { color: var(--faint); cursor: default; text-decoration: none; }
+.upd-about-note {
+  margin-top: 4px;
+  font: 400 var(--fs-meta)/1.45 var(--font-sans);
+  color: var(--dim);
+}
+.upd-about-note.is-error { color: var(--ink); }
+.upd-about-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.upd-about-side .sl { text-align: right; }

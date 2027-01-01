@@ -33,6 +33,7 @@ pub mod publish;
 pub mod settings;
 pub mod sync;
 pub mod thoughts;
+pub mod update;
 pub mod voice_api;
 
 pub use boards::{BoardFile, BoardSummary};

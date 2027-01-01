@@ -39,6 +39,9 @@ export interface AppSettings {
   bond_semantic_weight: number;
   default_visibility: Visibility;
   auto_publish: boolean;
+  update_auto_check: boolean;
+  update_last_check_ms: number | null;
+  update_dismissed_version: string | null;
   recovery_saved_at_ms: number | null;
   last_sync_ms: number | null;
   last_push_ms: number | null;
@@ -207,4 +210,42 @@ export interface UnpublishResponse {
   ok: boolean;
   slug: string;
   status: string;
+}
+
+// ----- in-app updates (W88) ------------------------------------------------
+
+export interface ReleaseAsset {
+  name: string;
+  url: string;
+  size: number;
+}
+
+export interface ReleaseInfo {
+  tag: string;
+  version: string;
+  title: string;
+  notes: string;
+  published_at: string | null;
+  appimage: ReleaseAsset | null;
+  checksum: ReleaseAsset | null;
+}
+
+export interface UpdateStatus {
+  current: string;
+  latest: string | null;
+  available: boolean;
+  release: ReleaseInfo | null;
+  checked_at_ms: number | null;
+  dismissed_version: string | null;
+  auto_check: boolean;
+  can_install: boolean;
+  install_path: string | null;
+  note: string | null;
+}
+
+export interface UpdateProgress {
+  phase: "download" | "verify" | "install" | "done" | string;
+  downloaded: number;
+  total: number;
+  percent: number;
 }

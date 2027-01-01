@@ -20,6 +20,9 @@ import type {
   SyncConflictView,
   SyncView,
   UnpublishResponse,
+  ReleaseInfo,
+  UpdateProgress,
+  UpdateStatus,
 } from "./types";
 
 const STORAGE_KEY = "aswattha.demo.w12.v2";
@@ -423,10 +426,62 @@ export interface DemoW12Backend {
   publishPreview(slug: string, visibility: string): Promise<PublishResponse>;
   publishUnpublish(slug: string): Promise<UnpublishResponse>;
   publishRollback(slug: string, rev: number): Promise<PublishResponse>;
+  updateStatus(): Promise<UpdateStatus>;
+  updateCheck(force: boolean): Promise<UpdateStatus>;
+  updateInstall(): Promise<string>;
+  updateDismiss(version: string): Promise<AppSettings>;
+  onUpdateProgress(handler: (p: UpdateProgress) => void): Promise<() => void>;
+}
+
+/** The demo vault's release feed: one patch release ahead of the running app,
+ *  so the notice, dialog and progress states are all reachable in a browser. */
+function demoRelease(current: string): ReleaseInfo {
+  const parts = current.split(".").map((n) => parseInt(n, 10));
+  const major = Number.isFinite(parts[0]) ? parts[0] : 0;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 3;
+  const patch = (Number.isFinite(parts[2]) ? parts[2] : 0) + 3;
+  const version = `${major}.${minor}.${patch}`;
+  const name = `aswattha-${version}-x86_64.AppImage`;
+  return {
+    tag: `v${version}`,
+    version,
+    title: `Aswattha v${version}`,
+    notes: [
+      "## What changed",
+      "",
+      "- The graph opens in half the time on large vaults",
+      "- Reading mode keeps your place when a note is edited",
+      "- Library covers now scale properly on narrow windows",
+      "",
+      "## Fixes",
+      "",
+      "- Fixed a crash when a board was opened while sync was running",
+    ].join("\n"),
+    published_at: "2027-01-01T11:00:00Z",
+    appimage: { name, url: "https://github.com/Ryzhie/aswattha/releases/download/latest/" + name, size: 108_000_000 },
+    checksum: { name: `${name}.sha256`, url: "https://github.com/Ryzhie/aswattha/releases/download/latest/" + name + ".sha256", size: 90 },
+  };
 }
 
 export function createDemoW12Backend(appBackend: Backend): DemoW12Backend {
   let state = loadState();
+  const updateListeners = new Set<(p: UpdateProgress) => void>();
+  const currentVersion = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.3.6";
+  const demoStatus = (): UpdateStatus => {
+    const release = demoRelease(currentVersion);
+    return {
+      current: currentVersion,
+      latest: release.version,
+      available: true,
+      release,
+      checked_at_ms: state.settings.update_last_check_ms,
+      dismissed_version: state.settings.update_dismissed_version,
+      auto_check: state.settings.update_auto_check,
+      can_install: true,
+      install_path: "~/Applications/appimage/" + release.appimage!.name,
+      note: null,
+    };
+  };
 
   const view = (): SyncView => {
     const activeOther = state.sync.devices.some((d) => !d.is_current && d.revoked_at_ms === null);
@@ -497,6 +552,42 @@ export function createDemoW12Backend(appBackend: Backend): DemoW12Backend {
 
     async settingsGet() {
       return state.settings;
+    },
+    async updateStatus() {
+      return demoStatus();
+    },
+    async updateCheck() {
+      await delay(550);
+      state.settings = normalizeSettings({ ...state.settings, update_last_check_ms: Date.now() });
+      persist();
+      return demoStatus();
+    },
+    async updateInstall() {
+      const total = 108_000_000;
+      for (const percent of [0, 8, 19, 34, 51, 68, 82, 94, 100]) {
+        for (const listener of updateListeners) {
+          listener({ phase: "download", downloaded: Math.round((total * percent) / 100), total, percent });
+        }
+        await delay(140);
+      }
+      for (const phase of ["verify", "install", "done"]) {
+        for (const listener of updateListeners) {
+          listener({ phase, downloaded: total, total, percent: 100 });
+        }
+        await delay(220);
+      }
+      return "demo";
+    },
+    async updateDismiss(version) {
+      state.settings = normalizeSettings({ ...state.settings, update_dismissed_version: version || null });
+      persist();
+      return state.settings;
+    },
+    async onUpdateProgress(handler) {
+      updateListeners.add(handler);
+      return () => {
+        updateListeners.delete(handler);
+      };
     },
     async settingsUpdate(patch) {
       state.settings = normalizeSettings({ ...state.settings, ...patch });

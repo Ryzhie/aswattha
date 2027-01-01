@@ -50,9 +50,10 @@ use aswattha_core::sources::{
     QuoteToNoteInput, Shelf, SourceDetail, SourceDNA, SourcePatch, Transcript,
 };
 use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, ResolvedReference};
+use aswattha_app::update::{self, UpdateStatus};
 use aswattha_core::voice::{VaultVoice, VoiceReport};
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 mod dialogs;
 
@@ -2075,6 +2076,152 @@ async fn suggest_relation_type(
     state.suggest_relation_type(&from_note, &to_note).map_err(err)
 }
 
+// ----- in-app updates (W88) ------------------------------------------------
+
+#[derive(Default)]
+struct UpdateState {
+    last: Mutex<Option<UpdateStatus>>,
+}
+
+#[tauri::command]
+async fn update_status(
+    app: tauri::AppHandle,
+    prefs: State<'_, PrefsState>,
+    update: State<'_, UpdateState>,
+) -> Result<UpdateStatus, String> {
+    let current = app.package_info().version.to_string();
+    let settings = prefs.store.snapshot();
+    let cached = {
+        let guard = update.last.lock().unwrap_or_else(|e| e.into_inner());
+        guard.clone().filter(|s| s.current == current)
+    };
+    if let Some(mut status) = cached {
+        status.dismissed_version = settings.update_dismissed_version.clone();
+        status.auto_check = settings.update_auto_check;
+        return Ok(status);
+    }
+    Ok(update::cached_status(
+        &current,
+        &settings,
+        update::running_appimage().as_deref(),
+    ))
+}
+
+#[tauri::command]
+async fn update_check(
+    app: tauri::AppHandle,
+    prefs: State<'_, PrefsState>,
+    update: State<'_, UpdateState>,
+    force: bool,
+) -> Result<UpdateStatus, String> {
+    let current = app.package_info().version.to_string();
+    let settings = prefs.store.snapshot();
+    if !force && !settings.update_auto_check {
+        return Ok(update::cached_status(
+            &current,
+            &settings,
+            update::running_appimage().as_deref(),
+        ));
+    }
+    let endpoint = update::endpoint();
+    let current_task = current.clone();
+    let settings_task = settings.clone();
+    let fetched = tauri::async_runtime::spawn_blocking(move || {
+        update::check_with(&endpoint, &current_task, &settings_task)
+    })
+    .await;
+    let status = match fetched {
+        Ok(Ok(status)) => {
+            let _ = prefs
+                .store
+                .mutate(|s| s.update_last_check_ms = status.checked_at_ms);
+            status
+        }
+        Ok(Err(e)) => {
+            let prev = {
+                let guard = update.last.lock().unwrap_or_else(|e| e.into_inner());
+                guard.clone().filter(|s| s.current == current)
+            };
+            let mut status = prev.unwrap_or_else(|| {
+                update::cached_status(
+                    &current,
+                    &prefs.store.snapshot(),
+                    update::running_appimage().as_deref(),
+                )
+            });
+            status.note = Some(e.to_string());
+            status
+        }
+        Err(e) => {
+            let mut status = update::cached_status(
+                &current,
+                &prefs.store.snapshot(),
+                update::running_appimage().as_deref(),
+            );
+            status.note = Some(format!("background task failed: {e}"));
+            status
+        }
+    };
+    *update.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(status.clone());
+    Ok(status)
+}
+
+#[tauri::command]
+async fn update_dismiss(prefs: State<'_, PrefsState>, version: String) -> Result<AppSettings, String> {
+    let version = version.trim().to_string();
+    prefs
+        .store
+        .mutate(|s| {
+            s.update_dismissed_version = if version.is_empty() { None } else { Some(version) };
+        })
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn update_install(
+    app: tauri::AppHandle,
+    update: State<'_, UpdateState>,
+) -> Result<String, String> {
+    let status = {
+        let guard = update.last.lock().unwrap_or_else(|e| e.into_inner());
+        guard.clone()
+    };
+    let release = status
+        .as_ref()
+        .and_then(|s| s.release.clone())
+        .ok_or_else(|| "No update has been checked yet — check for updates first".to_string())?;
+    if !status.as_ref().map(|s| s.available).unwrap_or(false) {
+        return Err("Aswattha is already on the latest version".into());
+    }
+    let current = update::running_appimage().ok_or_else(|| {
+        "This is a development run, not the installed AppImage — nothing was changed".to_string()
+    })?;
+    let candidates = update::link_candidates(&current);
+    let handle = app.clone();
+    let plan = tauri::async_runtime::spawn_blocking(move || {
+        update::install_release(&release, &current, &candidates, &mut |progress| {
+            let _ = handle.emit("aswattha:update-progress", &progress);
+        })
+    })
+    .await
+    .map_err(|e| format!("background task failed: {e}"))?
+    .map_err(err)?;
+    let target = plan.relaunch_as.clone();
+    match std::process::Command::new(&target).spawn() {
+        Ok(_) => {
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                handle.exit(0);
+            });
+            Ok(target.display().to_string())
+        }
+        Err(e) => Err(format!(
+            "Update installed, but relaunch failed ({e}) — restart Aswattha to use the new version"
+        )),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         // External links open in the system browser (no in-app webview).
@@ -2086,6 +2233,7 @@ fn main() {
                 .unwrap_or_else(|_| PathBuf::from("."));
             app.manage(AppState::new());
             app.manage(SettingsState::load(config_dir.join("settings.json")));
+            app.manage(UpdateState::default());
             app.manage(PrefsState {
                 store: Arc::new(SettingsStore::load(config_dir.join("app-settings.json"))),
             });
@@ -2237,6 +2385,10 @@ fn main() {
             window_action,
             settings_get,
             settings_update,
+            update_status,
+            update_check,
+            update_dismiss,
+            update_install,
             vault_reindex,
             publish_overview,
             publish_note_detail,

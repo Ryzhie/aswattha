@@ -23,6 +23,7 @@ import { TAB_ICON, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { BrandMark, Icon } from "./lib/icons";
 import { PublishDialog } from "./publish/PublishDialog";
+import { UpdateHost } from "./components/UpdateDialog";
 import { Home } from "./screens/Home";
 import { Welcome } from "./screens/Welcome";
 import { clampSplitRatio, SPLIT_MIN_PANE, type Pane } from "./state/split";
@@ -778,6 +779,7 @@ function Workspace() {
       <StatusBar />
       <Palette />
       <PublishDialog />
+      <UpdateHost />
       <Toasts />
       <Grain />
     </div>
