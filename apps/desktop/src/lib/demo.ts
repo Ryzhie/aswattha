@@ -55,6 +55,8 @@ import type {
   NoteSummary,
   NoteView,
   NoteWriteResult,
+  QuoteConvertInput,
+  QuoteInsertInput,
   PracticeStore,
   RelationInput,
   RelationSuggestion,
@@ -3177,6 +3179,54 @@ export function createDemoBackend(): Backend {
         ),
       }));
       return rollupVaultVoice(entries);
+    },
+    async quoteInsert(input: QuoteInsertInput) {
+      const block = await thought.insertQuote(
+        input.note,
+        input.text,
+        input.source ?? null,
+        input.synthesis ?? null,
+        input.after ?? null,
+      );
+      if (input.annotation && input.source?.source_id) {
+        const stream = notes.find((n) => n.id === input.note) ?? notes.find((n) => n.title === input.note);
+        try {
+          await library.sourceAnnotate({
+            source_id: input.source.source_id,
+            block_id: input.annotation.block_id,
+            start: input.annotation.start,
+            end: input.annotation.end,
+            quote: input.text,
+            kind: "note",
+            note: `Quoted in [[${stream?.title ?? "a stream"}]]`,
+            target_block_id: block.id,
+          });
+        } catch {
+          /* the quote itself is already in the stream */
+        }
+      }
+      return block;
+    },
+    async quoteConvert(note: string, blockId: string, input: QuoteConvertInput) {
+      const block = await thought.quoteBlock(note, blockId, input.source ?? null);
+      if (input.annotation && input.source?.source_id) {
+        const stream = notes.find((n) => n.id === note) ?? notes.find((n) => n.title === note);
+        try {
+          await library.sourceAnnotate({
+            source_id: input.source.source_id,
+            block_id: input.annotation.block_id,
+            start: input.annotation.start,
+            end: input.annotation.end,
+            quote: block.text,
+            kind: "note",
+            note: `Quoted in [[${stream?.title ?? "a stream"}]]`,
+            target_block_id: block.id,
+          });
+        } catch {
+          /* the quote itself is already in the stream */
+        }
+      }
+      return block;
     },
     thought,
   };

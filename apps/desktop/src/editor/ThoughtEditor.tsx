@@ -24,7 +24,7 @@ import {
 import { defaultKeymap, history as cmHistory, historyKeymap } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
-import type { BlockLinkKind, BlockLinkView, HistoryView, Moment } from "../lib/types";
+import type { BlockLinkKind, BlockLinkView, HistoryView, Moment, QuoteMatch, SourceRef } from "../lib/types";
 import { useApp } from "../state/store";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
 import { formOf, linkDef, parseDefinition, parseEvidence } from "./blockForms";
@@ -45,6 +45,7 @@ import {
   TrashGlyph,
 } from "./glyphs";
 import { InlineText, type InlineCtx } from "./InlineText";
+import { QuoteThought } from "./QuoteThought";
 import { useLexiconHighlight } from "./lexiconDeco";
 import { LinkSuggest } from "./LinkSuggest";
 import {
@@ -325,6 +326,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const [dropSection, setDropSection] = useState<string | null>(null);
   const [refs, setRefs] = useState<ThoughtRef[]>([]);
   const [promoteMenu, setPromoteMenu] = useState<{ blockId: string; x: number; y: number; step: "root" | "into" } | null>(null);
+  const [guardHints, setGuardHints] = useState<Record<string, { match: QuoteMatch; text: string }>>({});
 
   const streamRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -821,6 +823,51 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     window.dispatchEvent(new CustomEvent("aswattha:active-block", { detail: { noteId, blockId: focusedId } }));
   }, [loaded, noteId, focusedId]);
 
+
+  // W64 — word-for-word guard: after a block is written, does it repeat a
+  // source passage? The hint never blocks typing; one click turns the block
+  // into a Quote with its source attached.
+  const runGuard = useCallback(async (blockId: string, text: string) => {
+    if (text.trim().split(/\s+/).filter(Boolean).length < 8) return;
+    try {
+      const match = await appRef.current.backend.quoteMatch(text);
+      setGuardHints((prev) => {
+        const next = { ...prev };
+        if (match) next[blockId] = { match, text };
+        else delete next[blockId];
+        return next;
+      });
+    } catch {
+      /* the guard is quiet when it cannot check */
+    }
+  }, []);
+
+  const convertToQuote = useCallback(async (block: ThoughtBlockView, m: QuoteMatch) => {
+    const source: SourceRef = {
+      source_id: m.source_id,
+      page: m.page ?? null,
+      start_ms: m.start_ms ?? null,
+      end_ms: m.end_ms ?? null,
+      label: m.locator_label || null,
+    };
+    const isTranscript = m.block_id.startsWith("transcript:");
+    try {
+      await appRef.current.backend.quoteConvert(noteIdRef.current, block.id, {
+        source,
+        annotation: isTranscript ? null : { block_id: m.block_id, start: m.char_start, end: m.char_end },
+      });
+      setGuardHints((prev) => {
+        const next = { ...prev };
+        delete next[block.id];
+        return next;
+      });
+      await refresh();
+      appRef.current.toast(`Quoted from ${m.source_title}`, "ok");
+    } catch (e) {
+      appRef.current.toast(errText(e), "error");
+    }
+  }, [refresh]);
+
   // Embeds update live when a source note changes elsewhere in the app.
   useEffect(() => {
     const onChange = (e: Event) => {
@@ -914,13 +961,16 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         }
       });
       await refresh();
+      if (desired !== "quote" && text.trim().split(/\s+/).filter(Boolean).length >= 8) {
+        void runGuard(ed.blockId, text);
+      }
       return ed.blockId;
     } catch (e) {
       appRef.current.toast(errText(e), "error");
       await refresh();
       return null;
     }
-  }, [enqueueSave, refresh]);
+  }, [enqueueSave, refresh, runGuard]);
 
   const commitDraft = useCallback(async (opts?: { asSibling?: boolean }): Promise<string | null> => {
     const d = draftStateRef.current;
@@ -981,13 +1031,16 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         return block;
       });
       await refresh();
+      if (blockKind(created) !== "quote" && body.trim().split(/\s+/).filter(Boolean).length >= 8) {
+        void runGuard(created.id, body);
+      }
       return created.id;
     } catch (e) {
       appRef.current.toast(errText(e), "error");
       await refresh();
       return null;
     }
-  }, [enqueueSave, refresh]);
+  }, [enqueueSave, refresh, runGuard]);
 
   const startEdit = useCallback(async (block: ThoughtBlockView, opts?: { caret?: number }) => {
     await commitDraft();
@@ -2030,6 +2083,22 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       }
     }
 
+    if (kind === "quote") {
+      return (
+        <QuoteThought
+          noteId={noteId}
+          block={block}
+          body={body}
+          marker={marker}
+          ctx={ctx}
+          sourceTitles={sourceTitles}
+          onSaved={() => {
+            void refresh();
+          }}
+        />
+      );
+    }
+
     const srcRefs = block.source_refs ?? [];
     const citeLabel = (r: { page?: number | null; plate?: number | null; start_ms?: number | null; spine_index?: number | null }) =>
       r.page ? `p. ${r.page}` : r.plate ? `plate ${r.plate}` : r.start_ms != null ? `${Math.floor(r.start_ms / 60000)}:${String(Math.floor((r.start_ms % 60000) / 1000)).padStart(2, "0")}` : r.spine_index ? `ch. ${r.spine_index}` : "";
@@ -2358,6 +2427,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const draftSibling = draft && draft.mode === "sibling" && draft.anchorId === block.id;
     const inChain = chainIds.has(block.id);
     const hiddenDesc = hasKids ? countDescendants(node) : 0;
+    const guard = guardHints[block.id];
+    const showGuard = !isEditing && kind !== "quote" && guard && guard.text.trim() === block.text.trim();
     return (
       <Fragment key={rowKeyOf(block.id)}>
         <div
@@ -2513,6 +2584,41 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             </div>
             <div className="ts-content">
               {isEditing ? renderEditArea(block) : renderDisplay(block, kind, body)}
+              {showGuard && (
+                <div className="ts-guard" data-testid="quote-guard" onClick={(e) => e.stopPropagation()}>
+                  <span className="ts-guard-text">
+                    This matches <b>{guard.match.source_title}</b> — quote it instead of retyping
+                  </span>
+                  <button
+                    type="button"
+                    className="ts-guard-act"
+                    data-testid="quote-guard-convert"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void convertToQuote(block, guard.match);
+                    }}
+                  >
+                    Quote it
+                  </button>
+                  <button
+                    type="button"
+                    className="ts-guard-x"
+                    aria-label="Dismiss"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setGuardHints((prev) => {
+                        const next = { ...prev };
+                        delete next[block.id];
+                        return next;
+                      });
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
               {isFolded && hasKids && (
                 <div className="ts-fold-wrap">
                   <button

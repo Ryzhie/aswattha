@@ -38,7 +38,21 @@ interface SelectionDraft {
   below: boolean;
 }
 
-export function BookReader({ bookId, onClose }: { bookId: number; onClose: () => void }) {
+export interface BookReaderFocus {
+  highlightId?: number | null;
+  location?: string | null;
+  nonce?: number;
+}
+
+export function BookReader({
+  bookId,
+  onClose,
+  focus,
+}: {
+  bookId: number;
+  onClose: () => void;
+  focus?: BookReaderFocus | null;
+}) {
   const app = useApp();
   const [read, setRead] = useState<BookRead | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +112,54 @@ export function BookReader({ bookId, onClose }: { bookId: number; onClose: () =>
         });
     },
     [app.backend, bookId, index, read],
+  );
+
+  // W64 — opened from a quote's locator chip: land on the highlight itself.
+  const focusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focus || loading || !read) return;
+    const nonce = focus.nonce ?? 0;
+    if (focusNonceRef.current === nonce) return;
+    const hl =
+      focus.highlightId != null ? highlights.find((h) => h.id === focus.highlightId) ?? null : null;
+    const loc = hl?.location ?? focus.location ?? null;
+    const parsed = parseHighlightLocation(loc);
+    if (parsed && parsed.index >= 0 && parsed.index < read.chapters.length) {
+      focusNonceRef.current = nonce;
+      setIndex(parsed.index);
+      setDraft(null);
+    }
+    if (hl) {
+      focusNonceRef.current = nonce;
+      setActiveHl(hl.id);
+    }
+  }, [focus, loading, read, highlights]);
+
+  // bring the highlighted passage into view once it is painted
+  useEffect(() => {
+    if (activeHl == null) return;
+    const el = stageRef.current?.querySelector(`mark.br-hl[data-hid="${activeHl}"]`) as HTMLElement | null;
+    if (el) el.scrollIntoView({ block: "center", behavior: "auto" });
+  }, [activeHl, index, highlights]);
+
+  // W64 — quote a highlight into the stream as a Quote thought.
+  const quoteHighlight = useCallback(
+    async (h: BookHighlight) => {
+      const parsed = parseHighlightLocation(h.location);
+      const label = mode === "pages" ? `p. ${h.page ?? (parsed ? parsed.index + 1 : "?")}` : h.chapter ?? (parsed ? `Chapter ${parsed.index + 1}` : null);
+      await app.quoteIntoStream({
+        text: h.text,
+        source: {
+          source_id: "",
+          book_id: bookId,
+          highlight_id: h.id,
+          location: h.location ?? null,
+          label: label ?? null,
+        },
+        sourceTitle: read?.title ?? "the book",
+      });
+    },
+    [app, bookId, mode, read?.title],
   );
 
   // paint stored highlights into the rendered chapter: exact locators first,
@@ -283,6 +345,9 @@ export function BookReader({ bookId, onClose }: { bookId: number; onClose: () =>
               <span className="br-hl-meta">{where}</span>
             </button>
             <div className="br-hl-tools">
+              <button className="br-hl-tool" data-testid="br-hl-quote" onClick={() => void quoteHighlight(h)} aria-label="Quote this passage" title="Quote this — into your stream">
+                <Icon name="quote" size={11} />
+              </button>
               <button className={`br-hl-tool ${h.starred ? "on" : ""}`} onClick={() => void toggleStar(h)} aria-label={h.starred ? "Unstar highlight" : "Star highlight"} title="Star">
                 <Icon name="spark" size={11} />
               </button>

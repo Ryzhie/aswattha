@@ -75,6 +75,8 @@ export interface DemoThoughtBlock {
   source_refs?: SourceRef[];
   /** W63 — the stream section this thought is grouped under. */
   section?: string | null;
+  /** W64 — a quote's synthesis in the writer's own words (never merged). */
+  synthesis?: string | null;
 }
 
 /** W63 — a named, ordered part of a stream. */
@@ -141,6 +143,16 @@ function isSingleBlock(text: string): boolean {
 export type DemoThoughtBackend = ThoughtBackend & {
   /** Synchronous embed expansion for the demo readNote path. */
   embedsSync(noteId: string): EmbedView[];
+  /** W64 — demo mirror of the quote thought form. */
+  setSynthesis(noteId: string, blockId: string, text: string | null): Promise<ThoughtBlockView>;
+  insertQuote(
+    noteId: string,
+    text: string,
+    source: SourceRef | null,
+    synthesis: string | null,
+    after?: string | null,
+  ): Promise<ThoughtBlockView>;
+  quoteBlock(noteId: string, blockId: string, source: SourceRef | null): Promise<ThoughtBlockView>;
   /** W49 — demo mirror of the core's block-link operations. */
   blockLinks(noteId: string): Promise<BlockLinkView[]>;
   setBlockLink(noteId: string, from: string, to: string, kind: BlockLinkKind, origin?: LinkOrigin): Promise<BlockLinkView>;
@@ -347,6 +359,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
       links: [],
       source_refs: block.source_refs ?? [],
       section: block.section ?? null,
+      synthesis: block.synthesis ?? null,
     };
   }
 
@@ -994,6 +1007,64 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     return blockView(note, block);
   }
 
+  function setSynthesis(noteId: string, blockId: string, text: string | null): ThoughtBlockView {
+    const note = findNote(noteId);
+    const block = resolveBlock(note, blockId);
+    if (!block) throw new Error(`block not found: ${blockId}`);
+    const next = text?.trim() ? text.trim() : null;
+    if ((block.synthesis ?? null) === next) return blockView(note, block);
+    block.synthesis = next;
+    block.updated_at = host.now();
+    captureNoteMoment(note, "synthesis");
+    touch(note);
+    return blockView(note, block);
+  }
+
+  function insertQuote(
+    noteId: string,
+    text: string,
+    source: SourceRef | null,
+    synthesis: string | null,
+    after?: string | null,
+  ): ThoughtBlockView {
+    const body = text.trim();
+    if (!body) throw new Error("a quote needs a passage");
+    if (!isSingleBlock(body)) throw new Error("block text must be a single non-empty block");
+    const note = findNote(noteId);
+    const at = host.now();
+    let pos = note.blocks.length;
+    if (after) {
+      const anchor = resolveBlock(note, after);
+      if (anchor) pos = note.blocks.findIndex((b) => b.id === anchor.id) + 1;
+    }
+    const block = newBlock(host.nextId("blk"), body, at, {
+      parent: null,
+      kind: "quote",
+      step: null,
+      source_refs: source ? [source] : [],
+      synthesis: synthesis?.trim() ? synthesis.trim() : null,
+    });
+    note.blocks = [...note.blocks.slice(0, pos), block, ...note.blocks.slice(pos)];
+    rebuildFlatOrder(note);
+    reseedOrderKeys(note);
+    pushBlockMoment(note, block, "quote", at);
+    captureNoteMoment(note, "quote");
+    touch(note);
+    return blockView(note, block);
+  }
+
+  function quoteBlock(noteId: string, blockId: string, source: SourceRef | null): ThoughtBlockView {
+    const note = findNote(noteId);
+    const block = resolveBlock(note, blockId);
+    if (!block) throw new Error(`block not found: ${blockId}`);
+    block.kind = headingText(blockText(block)) ? "heading" : "quote";
+    block.source_refs = source ? [source] : [];
+    block.updated_at = host.now();
+    captureNoteMoment(note, "quote");
+    touch(note);
+    return blockView(note, block);
+  }
+
   function fold(noteId: string, blockId: string, folded: boolean): void {
     const note = findNote(noteId);
     const block = resolveBlock(note, blockId);
@@ -1291,6 +1362,15 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     },
     async setKind(noteId, blockId, kind) {
       return setKind(noteId, blockId, kind);
+    },
+    async setSynthesis(noteId, blockId, text) {
+      return setSynthesis(noteId, blockId, text);
+    },
+    async insertQuote(noteId, text, source, synthesis, after) {
+      return insertQuote(noteId, text, source, synthesis, after ?? null);
+    },
+    async quoteBlock(noteId, blockId, source) {
+      return quoteBlock(noteId, blockId, source);
     },
     async deleteBlock(noteId, blockId) {
       deleteBlock(noteId, blockId);

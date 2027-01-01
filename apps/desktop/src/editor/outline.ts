@@ -91,6 +91,7 @@ function parseKindSigil(s: string): { kind: BlockKind; step: number | null; cont
     ["/ ", "contrast"],
     ["~ ", "fleeting"],
     ["\\ ", "aside"],
+    ["“ ", "quote"],
   ];
   for (const [pat, kind] of patterns) {
     if (s.startsWith(pat)) return { kind, step: null, content: s.slice(pat.length) };
@@ -111,6 +112,7 @@ function startsWithSigilPattern(s: string): boolean {
     s.startsWith("/ ") ||
     s.startsWith("~ ") ||
     s.startsWith("\\ ") ||
+    s.startsWith("“ ") ||
     digitStepPrefix(s) !== null
   );
 }

@@ -328,6 +328,9 @@ export function createSyntheticBackend(count: number): Backend {
     async setKind() {
       return readOnly("set kind");
     },
+    async setSynthesis() {
+      return readOnly("synthesis");
+    },
     async deleteBlock() {
       return readOnly("delete block");
     },
@@ -383,6 +386,9 @@ export function createSyntheticBackend(count: number): Backend {
   return {
     ...emptyLibraryBackend(),
     ...emptyBooksBackend(),
+    quoteMatch: async () => null,
+    quoteInsert: async () => readOnly("quote"),
+    quoteConvert: async () => readOnly("quote"),
     kind: "demo",
     thought,
     async thoughtLibrary() {

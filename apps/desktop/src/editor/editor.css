@@ -720,3 +720,66 @@ body.flow-connecting .ts-lead { cursor: crosshair !important; }
   transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
 }
 .ts-ev-src:hover { background: color-mix(in srgb, var(--green) 20%, transparent); border-color: var(--green); }
+
+/* W64 — the Quote thought form: borrowed passage, source chip, synthesis */
+.ts-quoteform { display: block; margin: 6px 0 4px; }
+.ts-quoteform-body { border-left: 2px solid var(--edge-strong); padding: 2px 0 6px 14px; }
+.ts-quoteform-quote {
+  margin: 0; font: 400 var(--fs-heading)/1.5 var(--font-serif); letter-spacing: 0; color: var(--ink);
+}
+.ts-quoteform-quote::before { content: "“"; }
+.ts-quoteform-quote::after { content: "”"; }
+.ts-quoteform-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.ts-qchip {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--raise);
+  color: var(--dim); font: 500 var(--fs-label)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.ts-qchip:hover { color: var(--ink); border-color: var(--accent-line); background: var(--accent-soft); }
+.ts-qchip-src { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-qchip-loc { font-family: var(--font-mono); font-size: var(--fs-mono); color: var(--accent-hi); }
+.ts-qchip-go { font-size: 11px; opacity: .7; }
+.ts-quoteform-nosrc { font: 500 var(--fs-label)/1.2 var(--font-sans); color: var(--faint); }
+
+.ts-synth { margin-top: 8px; padding: 7px 0 0 14px; border-top: 1px solid var(--edge); }
+.ts-synth.empty { border-top-color: transparent; padding-top: 2px; margin-top: 4px; }
+.ts-synth-label {
+  display: block; font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--faint); margin-bottom: 4px;
+}
+.ts-synth-value {
+  display: block; width: 100%; text-align: left; padding: 0; border: 0; background: transparent;
+  color: var(--ink); font: 400 var(--fs-body)/1.55 var(--font-serif); cursor: text;
+}
+.ts-synth-value:hover { color: var(--accent-hi); }
+.ts-synth-prompt {
+  display: inline-flex; align-items: center; height: 22px; padding: 0; border: 0; background: transparent;
+  color: var(--faint); font: 400 var(--fs-body)/1.4 var(--font-serif); font-style: italic; cursor: text;
+}
+.ts-synth-prompt:hover { color: var(--dim); }
+.ts-synth-input {
+  width: 100%; resize: vertical; min-height: 44px; border: 1px solid var(--edge); border-radius: 8px;
+  padding: 6px 8px; background: var(--raise); color: var(--ink);
+  font: 400 var(--fs-body)/1.55 var(--font-serif); outline: none;
+}
+.ts-synth-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-bloom); }
+.ts-marker-quote { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); }
+
+/* W64 — word-for-word guard: a quiet hint under a block that repeats a source */
+.ts-guard {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px;
+  padding: 4px 6px 4px 10px; border-radius: 8px; border: 1px dashed var(--amber-line);
+  background: var(--amber-soft); font: 500 var(--fs-meta)/1.3 var(--font-sans); color: var(--dim);
+}
+.ts-guard b { color: var(--ink); font-weight: 600; }
+.ts-guard-act {
+  height: 22px; padding: 0 9px; border-radius: var(--r-pill); border: 1px solid var(--amber-line);
+  background: var(--amber-soft); color: var(--amber); font: 600 var(--fs-label)/1 var(--font-sans); cursor: pointer;
+}
+.ts-guard-act:hover { background: color-mix(in srgb, var(--amber) 18%, transparent); }
+.ts-guard-x {
+  width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--faint);
+  font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+}
+.ts-guard-x:hover { color: var(--ink); background: var(--raise); }

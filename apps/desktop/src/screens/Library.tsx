@@ -43,10 +43,22 @@ const SORT_OPTIONS: { value: string; label: string }[] = [
 ];
 
 export function Library({ active }: { active: boolean }) {
+  const app = useApp();
   const [mode, setMode] = useState<"books" | "sources">("books");
   const [readingId, setReadingId] = useState<number | null>(null);
+  // W64 — a quote's locator chip opens the book at its highlight.
+  const bookFocus = app.bookFocus;
+  useEffect(() => {
+    if (bookFocus) setReadingId(bookFocus.bookId);
+  }, [bookFocus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   if (readingId != null) {
-    return <BookReader bookId={readingId} onClose={() => setReadingId(null)} />;
+    return (
+      <BookReader
+        bookId={readingId}
+        onClose={() => setReadingId(null)}
+        focus={bookFocus && bookFocus.bookId === readingId ? bookFocus : null}
+      />
+    );
   }
   return (
     <div className="booklib">

@@ -43,6 +43,7 @@ import type {
   PageImage,
   PdfPageLayout,
   PdfWordBox,
+  QuoteMatch,
   QuoteToNoteInput,
   ReadingState,
   ReviewState,
@@ -60,6 +61,7 @@ import type {
   SourceReadingInput,
   SourceSection,
   SpineChapter,
+  Transcript,
   UpdateAnnotationInput,
   VocabularyFingerprint,
   WordCard,
@@ -117,6 +119,7 @@ type LibraryMethods = Pick<
   | "sourceTranscript"
   | "sourceSaveTranscript"
   | "sourceQuoteToNote"
+  | "quoteMatch"
   | "sourceMirror"
   | "sourceDna"
   | "sourceRebuildDna"
@@ -187,6 +190,7 @@ export function emptyLibraryBackend(): LibraryMethods {
     sourceTranscript: async () => null,
     sourceSaveTranscript: async () => fail(),
     sourceQuoteToNote: async () => fail(),
+    quoteMatch: async () => null,
     sourceMirror: async () => fail(),
     sourceDna: async () => fail(),
     sourceRebuildDna: async () => fail(),
@@ -733,6 +737,8 @@ interface SeedSource {
   tags: string[];
   admittedBy?: string;
   paragraphs: string[];
+  /** W64 — an audio/video source's transcript segments (saved as per W43). */
+  transcript?: { startMs: number; endMs: number; text: string }[];
 }
 
 const SEED_SHELVES: Array<{ id: string; name: string; daysAgo: number }> = [
@@ -844,6 +850,30 @@ const SEED_SOURCES: SeedSource[] = [
       "Resistance grows with length and shrinks with cross-sectional area. Resistivity is the material's own stubbornness, and the potential difference across a component is shared in the ratio of the resistances.",
     ],
   },
+  {
+    key: "src_0006",
+    title: "Why explanations stick — lecture",
+    author: "David Deutsch",
+    kind: "video",
+    year: 2024,
+    url: "https://www.youtube.com/watch?v=example",
+    shelf: "shl_method",
+    state: "reading",
+    progress: 0.3,
+    daysAgo: 4,
+    tags: ["explanation", "video"],
+    admittedBy: "youtube",
+    paragraphs: [
+      "A good explanation is hard to vary. Every part of it is doing a job, so you cannot swap one detail for another without the explanation collapsing.",
+      "When people say they understand but cannot say it back in their own words, they have memorised a story rather than grasped the idea behind it.",
+    ],
+    transcript: [
+      { startMs: 61_000, endMs: 74_000, text: "If you can retype a passage word for word you have not yet thought about it. Quote it, then say what it means for you." },
+      { startMs: 872_000, endMs: 890_000, text: "A good explanation is hard to vary because every single detail in it does real work." },
+      { startMs: 890_000, endMs: 912_000, text: "When a detail can be swapped out and the story still stands, the story was never explaining anything." },
+    ],
+  },
+
 ];
 
 // ----- lexicon helpers ------------------------------------------------------
@@ -944,11 +974,96 @@ function noteKindOf(note: DemoNoteLike): "own" | "literature" | "source" {
   return "own";
 }
 
+// W52 — demo mirror of the Rust pdf word-box extractor: a typeset page
+// geometry (612×792 pt letter, 72 pt margins) laid out from the extracted
+// blocks, so the reader can show real page geometry without a PDF file.
+function layoutFor(rec: SourceRecord): PdfPageLayout[] {
+  const PW = 612;
+  const PH = 792;
+  const MX = 72;
+  const MY = 78;
+  const LINE = 19;
+  const pages: PdfPageLayout[] = [];
+  let words: PdfWordBox[] = [];
+  let x = MX;
+  let y = MY;
+  let page = 1;
+  const flush = () => {
+    pages.push({ page, width: PW, height: PH, words });
+    words = [];
+    x = MX;
+    y = MY;
+    page += 1;
+  };
+  for (const b of rec.blocks) {
+    for (const raw of b.text.split(/\s+/).filter(Boolean)) {
+      const wpx = Math.max(8, raw.length * 5.35 + 4);
+      if (x + wpx > PW - MX) {
+        x = MX;
+        y += LINE;
+      }
+      if (y + 12 > PH - MY) flush();
+      words.push({ text: raw, rect: [x, y, wpx, 12] });
+      x += wpx + 3.2;
+    }
+    y += LINE;
+    x = MX;
+    if (y + 12 > PH - MY) flush();
+  }
+  if (words.length) pages.push({ page, width: PW, height: PH, words });
+  return pages;
+}
+
+function pageOfPassage(rec: SourceRecord, passage: string): number | null {
+  const tokens = passage.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  if (!tokens.length) return null;
+  for (const pg of layoutFor(rec)) {
+    const words = pg.words.map((w) => (w.text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join(""));
+    for (let i = 0; i + tokens.length <= words.length; i++) {
+      let ok = true;
+      for (let k = 0; k < tokens.length; k++) {
+        if (words[i + k] !== tokens[k]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return pg.page;
+    }
+  }
+  return null;
+}
+
+// ----- W64 word-for-word guard (mirrors aswattha-core/src/quote.rs) ---------
+
+function matchTokens(text: string): { lc: string; start: number; end: number }[] {
+  const out: { lc: string; start: number; end: number }[] = [];
+  let start = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const isWord = /[\p{L}\p{N}]/u.test(ch);
+    if (isWord) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      out.push({ lc: text.slice(start, i).toLowerCase(), start, end: i });
+      start = -1;
+    }
+  }
+  if (start >= 0) out.push({ lc: text.slice(start).toLowerCase(), start, end: text.length });
+  return out;
+}
+
+function qtoksKey(toks: { lc: string }[], at: number, n: number): string {
+  const parts: string[] = [];
+  for (let i = 0; i < n; i++) parts.push(toks[at + i].lc);
+  return parts.join("\u0001");
+}
+
 // ----- the demo library -----------------------------------------------------
 
 export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
   const records = new Map<string, SourceRecord>();
   const annotations = new Map<string, Annotation[]>();
+  const transcripts = new Map<string, Transcript>();
   let shelves: Shelf[] = [];
   const lexState = new Map<string, LexState>();
   const captures: CaptureSheet[] = [];
@@ -1016,6 +1131,12 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
       };
       records.set(source.id, { source, blocks, dna });
       annotations.set(source.id, []);
+      if (seed.transcript?.length) {
+        transcripts.set(source.id, {
+          source_id: source.id,
+          segments: seed.transcript.map((t) => ({ start_ms: t.startMs, end_ms: t.endMs, text: t.text })),
+        });
+      }
     }
     // A couple of seeded annotations so the reader and quote-to-note flow has texture.
     const specRec = records.get("src_0002");
@@ -1978,44 +2099,7 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
     },
 
     async sourcePdfLayout(id: string): Promise<PdfPageLayout[]> {
-      const rec = findRecord(id);
-      // W52 — demo mirror of the Rust pdf word-box extractor: a typeset page
-      // geometry (612×792 pt letter, 72 pt margins) laid out from the extracted
-      // blocks, so the reader can show real page geometry without a PDF file.
-      const PW = 612;
-      const PH = 792;
-      const MX = 72;
-      const MY = 78;
-      const LINE = 19;
-      const pages: PdfPageLayout[] = [];
-      let words: PdfWordBox[] = [];
-      let x = MX;
-      let y = MY;
-      let page = 1;
-      const flush = () => {
-        pages.push({ page, width: PW, height: PH, words });
-        words = [];
-        x = MX;
-        y = MY;
-        page += 1;
-      };
-      for (const b of rec.blocks) {
-        for (const raw of b.text.split(/\s+/).filter(Boolean)) {
-          const wpx = Math.max(8, raw.length * 5.35 + 4);
-          if (x + wpx > PW - MX) {
-            x = MX;
-            y += LINE;
-          }
-          if (y + 12 > PH - MY) flush();
-          words.push({ text: raw, rect: [x, y, wpx, 12] });
-          x += wpx + 3.2;
-        }
-        y += LINE;
-        x = MX;
-        if (y + 12 > PH - MY) flush();
-      }
-      if (words.length) pages.push({ page, width: PW, height: PH, words });
-      return pages;
+      return layoutFor(findRecord(id));
     },
 
     async sourceImage(id: string): Promise<PageImage | null> {
@@ -2035,10 +2119,15 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
     },
 
     async sourceTranscript(id: string) {
+      if (id) findRecord(id);
+      // W64 — a seeded transcript (a video's timed passages) wins.
+      const t = id ? transcripts.get(id) : undefined;
+      if (t) return { source_id: t.source_id, segments: t.segments.map((s) => ({ ...s })) };
+      // W52 — otherwise an audio source reads as an aligned transcript: one
+      // timed segment per sentence-block (8 s per segment, monotonic).
+      if (!id) return null;
       const rec = findRecord(id);
       if (rec.source.kind !== "lecture") return null;
-      // W52 — demo mirror of an aligned transcript: one timed segment per
-      // sentence-block (8 s per segment, monotonic).
       const segs = rec.blocks.map((b, i) => ({
         start_ms: i * 8000,
         end_ms: i * 8000 + Math.max(2000, Math.min(7000, b.text.length * 60)),
@@ -2048,7 +2137,95 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
     },
 
     async sourceSaveTranscript(input) {
-      return { source_id: input.source_id, segments: input.segments.map((s) => ({ ...s })) };
+      findRecord(input.source_id);
+      const next: Transcript = {
+        source_id: input.source_id,
+        segments: input.segments.map((s) => ({ start_ms: s.start_ms, end_ms: s.end_ms, text: s.text })),
+      };
+      transcripts.set(input.source_id, next);
+      return { source_id: next.source_id, segments: next.segments.map((s) => ({ ...s })) };
+    },
+
+    async quoteMatch(text: string, minWords?: number): Promise<QuoteMatch | null> {
+      ensureSeeded();
+      const need = Math.max(3, Math.min(64, minWords ?? 8));
+      const qtoks = matchTokens(text).map((t) => t.lc);
+      if (qtoks.length < need) return null;
+      let best: { words: number; rec: SourceRecord; blockId: string; passage: string; cs: number; ce: number; startMs: number | null; endMs: number | null } | null = null;
+      const scan = (
+        rec: SourceRecord,
+        blockId: string,
+        docText: string,
+        startMs: number | null,
+        endMs: number | null,
+      ) => {
+        const toks = matchTokens(docText);
+        if (toks.length < need) return;
+        const grams = new Map<string, number[]>();
+        for (let i = 0; i + need <= toks.length; i++) {
+          const key = qtoksKey(toks, i, need);
+          const list = grams.get(key) ?? [];
+          list.push(i);
+          grams.set(key, list);
+        }
+        for (let qi = 0; qi + need <= qtoks.length; qi++) {
+          const key = qtoksKey(qtoks.map((lc) => ({ lc })), qi, need);
+          const positions = grams.get(key);
+          if (!positions) continue;
+          for (const dp of positions) {
+            let ql = qi;
+            let dl = dp;
+            let qr = qi + need;
+            let dr = dp + need;
+            while (ql > 0 && dl > 0 && qtoks[ql - 1] === toks[dl - 1].lc) { ql--; dl--; }
+            while (qr < qtoks.length && dr < toks.length && qtoks[qr] === toks[dr].lc) { qr++; dr++; }
+            const words = dr - dl;
+            if (!best || words > best.words) {
+              best = {
+                words,
+                rec,
+                blockId,
+                passage: docText.slice(toks[dl].start, toks[dr - 1].end),
+                cs: toks[dl].start,
+                ce: toks[dr - 1].end,
+                startMs,
+                endMs,
+              };
+            }
+          }
+        }
+      };
+      for (const rec of records.values()) {
+        for (const b of rec.blocks) scan(rec, b.id, b.text, null, null);
+        const tr = transcripts.get(rec.source.id);
+        if (tr) {
+          tr.segments.forEach((seg, i) => scan(rec, `transcript:${i}`, seg.text, seg.start_ms, seg.end_ms));
+        }
+      }
+      if (!best) return null;
+      const b = best as { words: number; rec: SourceRecord; blockId: string; passage: string; cs: number; ce: number; startMs: number | null; endMs: number | null };
+      if (b.words < need) return null;
+      const mmss = (ms: number) => {
+        const total = Math.floor(ms / 1000);
+        return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+      };
+      const page = b.startMs == null ? pageOfPassage(b.rec, b.passage) : null;
+      const label = b.startMs != null ? mmss(b.startMs) : page ? `p. ${page}` : "";
+      return {
+        source_id: b.rec.source.id,
+        source_title: b.rec.source.title,
+        source_author: b.rec.source.author ?? null,
+        source_kind: b.rec.source.kind,
+        block_id: b.blockId,
+        matched_words: b.words,
+        passage: b.passage,
+        char_start: b.cs,
+        char_end: b.ce,
+        start_ms: b.startMs,
+        end_ms: b.endMs,
+        page,
+        locator_label: label,
+      };
     },
 
     async sourceQuoteToNote(input: QuoteToNoteInput): Promise<NoteSummary> {

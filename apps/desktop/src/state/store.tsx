@@ -23,6 +23,7 @@ import type {
   NoteMoment,
   NoteSummary,
   NoteWriteResult,
+  SourceRef,
   Thought,
   ThoughtPatch,
   VaultInfo,
@@ -98,6 +99,23 @@ export interface ToastAction {
   run: () => void;
 }
 
+/** W64 — where a source tab should open: the passage a quote or link came from. */
+export interface SourceFocus {
+  sourceId: string;
+  blockId?: string | null;
+  page?: number | null;
+  startMs?: number | null;
+  nonce: number;
+}
+
+/** W64 — which book (and highlight) the Library should open at. */
+export interface BookFocus {
+  bookId: number;
+  highlightId?: number | null;
+  location?: string | null;
+  nonce: number;
+}
+
 export interface ToastMsg {
   id: number;
   text: string;
@@ -154,6 +172,10 @@ interface AppStore {
   lexiconFocus: string | null;
   /** A note the Canopy should focus next (set by "Show in Canopy"). */
   canopyFocus: { id: string; nonce: number } | null;
+  /** W64 — a source opened at a passage (from a quote's locator chip). */
+  sourceFocus: SourceFocus | null;
+  /** W64 — a book opened at a highlight (from a quote's locator chip). */
+  bookFocus: BookFocus | null;
   toasts: ToastMsg[];
   recentNoteIds: string[];
   indexedAt: number;
@@ -188,7 +210,14 @@ interface AppStore {
   openNote(id: string, titleHint?: string): void;
   openHistory(id: string): void;
   setNoteMode(id: string, mode: NoteMode): void;
-  openSource(id: string, title?: string): void;
+  openSource(id: string, title?: string, focus?: Omit<SourceFocus, "sourceId" | "nonce">): void;
+  openBookAt(bookId: number, opts?: { highlightId?: number | null; location?: string | null }): void;
+  quoteIntoStream(input: {
+    text: string;
+    source: SourceRef;
+    sourceTitle?: string;
+    annotation?: { block_id: string; start: number; end: number } | null;
+  }): Promise<{ noteId: string; title: string; created: boolean } | null>;
   activateTab(key: string): void;
   setSplit(key: string): void;
   clearSplit(): void;
@@ -416,6 +445,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   noteModesRef.current = noteModes;
   const [lexiconFocus, setLexiconFocus] = useState<string | null>(null);
   const [canopyFocus, setCanopyFocus] = useState<{ id: string; nonce: number } | null>(null);
+  const [sourceFocus, setSourceFocus] = useState<SourceFocus | null>(null);
+  const [bookFocus, setBookFocus] = useState<BookFocus | null>(null);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [recentNoteIds, setRecentNoteIds] = useState<string[]>(loadRecent);
   const recentNoteIdsRef = useRef(recentNoteIds);
@@ -936,14 +967,71 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openHistory = useCallback((id: string) => setNoteMode(id, "history"), [setNoteMode]);
 
   const openSource = useCallback(
-    (id: string, title?: string) => {
+    (id: string, title?: string, focus?: Omit<SourceFocus, "sourceId" | "nonce">) => {
       const key = `source:${id}`;
       const existing = navRef.current.tabs.find((t) => t.key === key);
+      if (focus) setSourceFocus({ ...focus, sourceId: id, nonce: Date.now() + Math.random() });
       const loc: NavLocation = { tabKey: key, kind: "source", sourceId: id, title: title ?? existing?.title ?? "Source" };
       recordLocation(loc);
       applyLocation(loc, { titleUpdate: title ?? null });
     },
     [applyLocation, recordLocation],
+  );
+
+  const openBookAt = useCallback(
+    (bookId: number, opts?: { highlightId?: number | null; location?: string | null }) => {
+      setBookFocus({ bookId, highlightId: opts?.highlightId ?? null, location: opts?.location ?? null, nonce: Date.now() + Math.random() });
+      openSurface("library");
+    },
+    [openSurface],
+  );
+
+  const quoteIntoStream = useCallback(
+    async (input: {
+      text: string;
+      source: SourceRef;
+      sourceTitle?: string;
+      annotation?: { block_id: string; start: number; end: number } | null;
+    }) => {
+      try {
+        const tabsNow = navRef.current.tabs;
+        const activeTab = tabsNow.find((t) => t.key === navRef.current.activeKey);
+        let target: { id: string; title: string } | null = null;
+        if (activeTab?.kind === "note" && activeTab.noteId) {
+          target = { id: activeTab.noteId, title: activeTab.title };
+        } else {
+          const recent = tabsNow.find((t) => t.kind === "note" && t.noteId);
+          if (recent?.noteId) target = { id: recent.noteId, title: recent.title };
+        }
+        let created = false;
+        if (!target) {
+          const title = input.sourceTitle ? `Quotes — ${input.sourceTitle}` : "Quotes";
+          const summary = await backend.createNote({ title, body: "", note_type: null, tags: [], folder: null });
+          upsertNote(summary);
+          target = { id: summary.id, title: summary.title };
+          created = true;
+          void refreshGraph();
+          void refreshHome();
+        }
+        const note = target;
+        await backend.quoteInsert({
+          note: note.id,
+          text: input.text,
+          source: input.source,
+          annotation: input.annotation ?? null,
+        });
+        window.dispatchEvent(new CustomEvent("aswattha:note-changed", { detail: note.id }));
+        toast(`Quoted from ${input.sourceTitle ?? "the source"} — in “${note.title}”`, "ok", {
+          label: "Open",
+          run: () => openNote(note.id, note.title),
+        });
+        return { noteId: note.id, title: note.title, created };
+      } catch (e) {
+        toast(String(e), "error");
+        return null;
+      }
+    },
+    [backend, openNote, refreshGraph, refreshHome, toast, upsertNote],
   );
 
   const closeTab = useCallback(
@@ -1574,6 +1662,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openHistory,
     setNoteMode,
     openSource,
+    openBookAt,
+    quoteIntoStream,
+    sourceFocus,
+    bookFocus,
     activateTab,
     setSplit,
     clearSplit,

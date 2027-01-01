@@ -47,6 +47,7 @@ export type BlockKindName =
   | "claim"
   | "definition"
   | "evidence"
+  | "quote"
   | "contrast"
   | "fleeting"
   | "aside"
@@ -72,6 +73,49 @@ export interface SourceRef {
   plate?: number | null;
   start_ms?: number | null;
   end_ms?: number | null;
+  /** W64 — quotes pulled from a Library book name the book, not a source note. */
+  book_id?: number | null;
+  highlight_id?: number | null;
+  location?: string | null;
+  label?: string | null;
+}
+
+/** W64 — a source passage a typed block repeats word for word. */
+export interface QuoteMatch {
+  source_id: string;
+  source_title: string;
+  source_author?: string | null;
+  source_kind: string;
+  block_id: string;
+  matched_words: number;
+  passage: string;
+  char_start: number;
+  char_end: number;
+  start_ms?: number | null;
+  end_ms?: number | null;
+  page?: number | null;
+  locator_label: string;
+}
+
+export interface QuoteAnnotationInput {
+  block_id: string;
+  start: number;
+  end: number;
+  locator?: unknown;
+}
+
+export interface QuoteInsertInput {
+  note: string;
+  text: string;
+  source?: SourceRef | null;
+  synthesis?: string | null;
+  after?: string | null;
+  annotation?: QuoteAnnotationInput | null;
+}
+
+export interface QuoteConvertInput {
+  source?: SourceRef | null;
+  annotation?: QuoteAnnotationInput | null;
 }
 
 export interface BlockSuggestion {
@@ -108,6 +152,8 @@ export interface BlockView {
   source_refs?: SourceRef[];
   /** W63 — the stream section this thought is grouped under. */
   section?: string | null;
+  /** W64 — a quote's synthesis in the writer's own words (never merged). */
+  synthesis?: string | null;
 }
 
 export interface Edge {
@@ -688,6 +734,10 @@ export interface Backend {
   suggestBlockTarget(id: string, from: string, kind: BlockLinkKind): Promise<BlockSuggestion | null>;
   inferBlockKind(text: string): Promise<InferredKind>;
   blockAnnotations(id: string): Promise<Record<string, AnnotationView[]>>;
+  // W64 — quote the source, write the synthesis, word-for-word guard
+  quoteMatch(text: string, minWords?: number): Promise<QuoteMatch | null>;
+  quoteInsert(input: QuoteInsertInput): Promise<BlockView>;
+  quoteConvert(note: string, block: string, input: QuoteConvertInput): Promise<BlockView>;
   suggestRelationType(fromNote: string, toNote: string): Promise<RelationSuggestion>;
   flowDrafts(): Promise<FlowDraft[]>;
   flowDraftSave(draft: FlowDraft): Promise<FlowDraft>;

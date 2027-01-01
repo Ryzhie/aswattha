@@ -21,6 +21,7 @@ export const FORMS: FormDef[] = [
   { kind: "question", label: "Question", glyph: "?", hint: "open, waiting on an answer", cue: "ends with “?”" },
   { kind: "definition", label: "Definition", glyph: "≡", hint: "term : what it means", cue: "term : definition" },
   { kind: "evidence", label: "Evidence", glyph: "❝", hint: "a quote that backs something", cue: "“quote” — source" },
+  { kind: "quote", label: "Quote", glyph: "“", hint: "someone else's words, kept as borrowed", cue: "a passage from a source" },
   { kind: "contrast", label: "Contrast", glyph: "◆", hint: "pushes against another note", cue: "but · yet · not · instead" },
   { kind: "fleeting", label: "Fleeting", glyph: "~", hint: "half-formed, maybe", cue: "maybe · perhaps · ~" },
   { kind: "aside", label: "Aside", glyph: "↳", hint: "a parked tangent", cue: "(parenthetical)" },

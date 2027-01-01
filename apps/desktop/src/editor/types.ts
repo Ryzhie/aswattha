@@ -129,6 +129,8 @@ export interface ThoughtBackend {
   editBlock(noteId: string, blockId: string, text: string): Promise<ThoughtBlockView>;
   /** Switch a block's kind/sigil (core `set_kind`). */
   setKind(noteId: string, blockId: string, kind: BlockKind): Promise<ThoughtBlockView>;
+  /** W64 — set (or clear) the synthesis on a quote thought. */
+  setSynthesis(noteId: string, blockId: string, text: string | null): Promise<ThoughtBlockView>;
   deleteBlock(noteId: string, blockId: string): Promise<void>;
   fold(noteId: string, blockId: string, folded: boolean): Promise<void>;
   /** `start`/`end` are UTF-8 byte offsets into the block's text. */

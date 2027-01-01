@@ -75,6 +75,9 @@ import type {
   NoteWriteResult,
   PdfPageLayout,
   PracticeStore,
+  QuoteConvertInput,
+  QuoteInsertInput,
+  QuoteMatch,
   QuoteToNoteInput,
   RelationSuggestion,
   ResolveAnnotationInput,
@@ -245,6 +248,11 @@ function createTauriBackend(): Backend {
     inferBlockKind: (text: string) => call<InferredKind>("infer_block_kind", { text }),
     blockAnnotations: (id: string) =>
       call<Record<string, AnnotationView[]>>("block_annotations", { query: id }),
+    quoteMatch: (text: string, minWords?: number) =>
+      call<QuoteMatch | null>("quote_match", { text, minWords: minWords ?? null }),
+    quoteInsert: (input: QuoteInsertInput) => call<BlockView>("quote_insert", { input }),
+    quoteConvert: (note: string, block: string, input: QuoteConvertInput) =>
+      call<BlockView>("quote_convert", { query: note, block, input }),
     suggestRelationType: (fromNote: string, toNote: string) =>
       call<RelationSuggestion>("suggest_relation_type", { fromNote, toNote }),
     flowDrafts: () => call<FlowDraft[]>("flow_drafts_list"),
@@ -352,6 +360,8 @@ function createTauriThought(call: <T>(cmd: string, args?: Record<string, unknown
     splitSentences: (noteId, blockId) => call("thought_split_sentences", { query: noteId, block: blockId }),
     editBlock: (noteId, blockId, text) => call("thought_edit_block", { query: noteId, block: blockId, text }),
     setKind: (noteId, blockId, kind) => call("thought_set_kind", { query: noteId, block: blockId, kind }),
+    setSynthesis: (noteId, blockId, text) =>
+      call("thought_set_synthesis", { query: noteId, block: blockId, text: text ?? null }),
     deleteBlock: (noteId, blockId) => call("thought_delete_block", { query: noteId, block: blockId }),
     fold: (noteId, blockId, folded) => call("thought_fold", { query: noteId, block: blockId, folded }),
     markBlock: (noteId, blockId, start, end, kind, color) =>

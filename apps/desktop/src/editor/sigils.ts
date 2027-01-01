@@ -10,6 +10,7 @@ export type BlockKind =
   | "claim"
   | "definition"
   | "evidence"
+  | "quote"
   | "contrast"
   | "fleeting"
   | "aside"
@@ -48,10 +49,11 @@ const BRANCH_SPAN: SigilDef = {
 };
 
 const HEADING: SigilDef = { kind: "heading", sigil: "#", label: "Heading", meaning: "section heading", hue: "sky" };
+const QUOTE: SigilDef = { kind: "quote", sigil: "“", label: "Quote", meaning: "a passage borrowed from a source", hue: "amber" };
 const PLAIN: SigilDef = { kind: "plain", sigil: "", label: "Plain", meaning: "ordinary note", hue: "faint" };
 
 const SIGIL_BY_KIND = new Map<BlockKind, SigilDef>(
-  [...SIGILS, BRANCH_SPAN, HEADING, PLAIN].map((s) => [s.kind, s]),
+  [...SIGILS, BRANCH_SPAN, HEADING, QUOTE, PLAIN].map((s) => [s.kind, s]),
 );
 
 export function sigilDef(kind: BlockKind): SigilDef | null {
@@ -73,6 +75,9 @@ const KIND_ALIASES: Record<string, BlockKind> = {
   def: "definition",
   evidence: "evidence",
   example: "evidence",
+  quote: "quote",
+  quotation: "quote",
+  quoted: "quote",
   contrast: "contrast",
   counter: "contrast",
   fleeting: "fleeting",
@@ -136,6 +141,7 @@ export function parseSigil(text: string): ParsedSigil {
     ["claim", "!"],
     ["definition", "="],
     ["evidence", "+"],
+    ["quote", "“"],
     ["contrast", "/"],
     ["fleeting", "~"],
     ["aside", "\\"],

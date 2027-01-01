@@ -144,6 +144,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
   const [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<PdfPageLayout[] | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [activeSeg, setActiveSeg] = useState<number | null>(null);
   const [plate, setPlate] = useState<PageImage | null>(null);
   const [chapter, setChapter] = useState(0);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -219,6 +220,36 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
       alive = false;
     };
   }, [sourceId, app.backend]);
+
+  // W64 — opened from a quote's locator chip: land on the page or transcript
+  // passage the quote came from.
+  const focusNonceRef = useRef<number | null>(null);
+  const sourceFocus = app.sourceFocus;
+  useEffect(() => {
+    if (!sourceFocus || sourceFocus.sourceId !== sourceId) return;
+    if (focusNonceRef.current === sourceFocus.nonce) return;
+    if (detail.loading) return;
+    focusNonceRef.current = sourceFocus.nonce;
+    const host = mainRef.current;
+    if (!host) return;
+    if (sourceFocus.page != null) {
+      const el = host.querySelector(`[data-page="${sourceFocus.page}"]`) as HTMLElement | null;
+      if (el) {
+        el.scrollIntoView({ block: "start", behavior: "auto" });
+        el.classList.add("src-page-hit");
+        window.setTimeout(() => el.classList.remove("src-page-hit"), 1400);
+      } else {
+        host.scrollTo({ top: 0 });
+      }
+    } else if (sourceFocus.startMs != null && transcript) {
+      const at = transcript.segments.findIndex((seg) => seg.start_ms <= (sourceFocus.startMs ?? 0) && seg.end_ms > (sourceFocus.startMs ?? 0));
+      setActiveSeg(at >= 0 ? at : null);
+      const el = host.querySelector(`[data-start="${sourceFocus.startMs}"]`) as HTMLElement | null;
+      if (el) el.scrollIntoView({ block: "center", behavior: "auto" });
+    } else {
+      host.scrollTo({ top: 0 });
+    }
+  }, [sourceFocus, sourceId, detail.loading, transcript]);
 
   // W52 — a source that *is* an image (a plate, a figure page) shows as the
   // picture it was, not as extracted text.
@@ -478,18 +509,57 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
     }
   };
 
-  const quoteToNote = async (blockId: string, start: number, end: number) => {
-    try {
-      const note = await app.backend.sourceQuoteToNote({ source_id: sourceId, block_id: blockId, start, end });
+  // W64 — quote a passage into the current stream as a Quote thought.
+  const pageOfPassage = (blockId: string, text: string): number | null => {
+    if (layout) {
+      const tokens = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+      if (tokens.length) {
+        for (const pg of layout) {
+          const words = pg.words.map((w) => (w.text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join(""));
+          for (let i = 0; i + tokens.length <= words.length; i++) {
+            let ok = true;
+            for (let k = 0; k < tokens.length; k++) {
+              if (words[i + k] !== tokens[k]) {
+                ok = false;
+                break;
+              }
+            }
+            if (ok) return pg.page;
+          }
+        }
+      }
+    }
+    const pi = pages.findIndex((pg) => pg.blocks.some((b) => b.id === blockId));
+    return pi >= 0 ? pi + 1 : null;
+  };
+
+  const quotePassage = async (blockId: string, start: number, end: number, text: string) => {
+    const passage = text.trim();
+    if (!passage) return;
+    const page = pageOfPassage(blockId, passage);
+    const res = await app.quoteIntoStream({
+      text: passage,
+      source: { source_id: sourceId, page, label: page ? `p. ${page}` : null },
+      sourceTitle: source?.title,
+      annotation: { block_id: blockId, start, end },
+    });
+    if (res) {
       finishSelection();
       reloadAll();
       setMirrorTick((t) => t + 1);
       void app.refreshAll();
-      setTab("notes");
-      app.toast(`Quoted into “${note.title}”`, "ok");
-    } catch (e) {
-      app.toast(errorText(e), "error");
     }
+  };
+
+  const quoteSegment = async (seg: { start_ms: number; end_ms: number; text: string }) => {
+    setActiveSeg(transcript ? transcript.segments.findIndex((x) => x.start_ms === seg.start_ms) : null);
+    await app.quoteIntoStream({
+      text: seg.text.trim(),
+      source: { source_id: sourceId, start_ms: seg.start_ms, end_ms: seg.end_ms, label: fmtMs(seg.start_ms) },
+      sourceTitle: source?.title,
+    });
+    reloadAll();
+    setMirrorTick((t) => t + 1);
   };
 
   const deleteAnnotation = async (annId: string) => {
@@ -825,7 +895,11 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                     <Icon name="note" size={11} />
                                     {ann.note ? "Edit comment" : "Add comment"}
                                   </button>
-                                  <button className="ann-act" onClick={() => void quoteToNote(ann.block_id, ann.start, ann.end)}>
+                                  <button
+                                    className="ann-act"
+                                    data-testid="ann-quote"
+                                    onClick={() => void quotePassage(ann.block_id, ann.start, ann.end, ann.quote)}
+                                  >
                                     <Icon name="quote" size={11} />
                                     Quote to stream
                                   </button>
@@ -909,14 +983,33 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
               );
             })}
           {transcript && (
-            <div className="src-transcript" data-testid="source-transcript">
+            <section className="src-transcript" data-testid="source-transcript" aria-label="Transcript">
+              <div className="src-transcript-head">
+                <span className="t-eyebrow">Transcript</span>
+                <span className="src-transcript-count">{transcript.segments.length} passages</span>
+              </div>
               {transcript.segments.map((seg, i) => (
-                <div className="src-seg" key={i}>
+                <div
+                  className={`src-seg ${activeSeg === i ? "on" : ""}`}
+                  key={`${seg.start_ms}-${i}`}
+                  data-testid="transcript-seg"
+                  data-start={seg.start_ms}
+                >
                   <span className="src-seg-time">{fmtMs(seg.start_ms)}</span>
-                  <span className="src-seg-text">{seg.text}</span>
+                  <p className="src-seg-text">{seg.text}</p>
+                  <button
+                    type="button"
+                    className="src-seg-quote"
+                    data-testid="transcript-quote"
+                    title="Quote this into your stream"
+                    onClick={() => void quoteSegment(seg)}
+                  >
+                    <Icon name="quote" size={11} />
+                    Quote
+                  </button>
                 </div>
               ))}
-            </div>
+            </section>
           )}
           {!layout && !transcript &&
             pages.map((pg, pi) => (
@@ -989,7 +1082,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                 onCancel={() => setSel(null)}
                 actions={[
                   { id: "note", label: "Comment", icon: <Icon name="note" size={11} />, onRun: () => setSel({ ...sel, mode: "note" }) },
-                  { id: "quote", label: "Quote to stream", icon: <Icon name="quote" size={11} />, onRun: () => void quoteToNote(sel.blockId, sel.startByte, sel.endByte) },
+                  { id: "quote", label: "Quote to stream", icon: <Icon name="quote" size={11} />, onRun: () => void quotePassage(sel.blockId, sel.startByte, sel.endByte, sel.quote) },
                 ]}
               />
             </div>

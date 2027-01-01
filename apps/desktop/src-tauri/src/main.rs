@@ -1238,6 +1238,43 @@ async fn thought_suggest(
 }
 
 #[tauri::command]
+async fn thought_set_synthesis(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    text: Option<String>,
+) -> Result<BlockView, String> {
+    state.thought_set_synthesis(&query, &block, text.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn quote_match(
+    state: State<'_, AppState>,
+    text: String,
+    min_words: Option<usize>,
+) -> Result<Option<aswattha_core::quote::QuoteMatch>, String> {
+    state.quote_match(&text, min_words).map_err(err)
+}
+
+#[tauri::command]
+async fn quote_insert(
+    state: State<'_, AppState>,
+    input: aswattha_app::QuoteInsertInput,
+) -> Result<BlockView, String> {
+    state.quote_insert(input).map_err(err)
+}
+
+#[tauri::command]
+async fn quote_convert(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+    input: aswattha_app::QuoteConvertInput,
+) -> Result<BlockView, String> {
+    state.quote_convert(&query, &block, input).map_err(err)
+}
+
+#[tauri::command]
 async fn thought_insert(
     state: State<'_, AppState>,
     query: String,
@@ -2023,6 +2060,10 @@ fn main() {
             thought_promote,
             thought_synthesize,
             thought_promote_into,
+            thought_set_synthesis,
+            quote_match,
+            quote_insert,
+            quote_convert,
             home_summary,
             boards_list,
             board_read,
