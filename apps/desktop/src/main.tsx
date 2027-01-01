@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
-import interVarUrl from "./assets/fonts/inter-var.woff2?url";
-import interDisplayUrl from "./assets/fonts/inter-display-500.woff2?url";
+import sansUrl from "./assets/fonts/figtree-roman.woff2?url";
+import serifUrl from "./assets/fonts/sourceserif4-roman.woff2?url";
 import basteleurUrl from "./assets/fonts/basteleur-bold.woff2?url";
 import monoUrl from "./assets/fonts/jbmono-500.woff2?url";
 import { createRoot } from "react-dom/client";
@@ -26,7 +26,7 @@ const syncHidden = () => {
 document.addEventListener("visibilitychange", syncHidden);
 syncHidden();
 
-for (const href of [interVarUrl, interDisplayUrl, basteleurUrl, monoUrl]) {
+for (const href of [sansUrl, serifUrl, basteleurUrl, monoUrl]) {
   const link = document.createElement("link");
   link.rel = "preload";
   link.as = "font";

@@ -27,8 +27,8 @@ html[data-theme] :is(
   box-shadow: var(--glass-inset), var(--glass-shadow);
 }
 /* Backdrop blur is reserved for floating surfaces that sit over text/cards.
-   Persistent chrome and in-flow cards sit over the smooth aurora field, where
-   a plain translucent tint looks the same and costs no per-frame backdrop pass. */
+   Persistent chrome and in-flow cards sit over a flat background, where a plain
+   translucent tint looks the same and costs no per-frame backdrop pass. */
 html[data-theme] :is(
   .palette, .toast, .tabs-menu, .graph-menu, .sync-pop, .moment-pop, .modal,
   .hover-card, .answer-card, .rail-tip, .board-menu, .board-pop, .ts-suggest,
