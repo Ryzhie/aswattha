@@ -467,3 +467,137 @@ html[data-focus="on"] .note-wrap .ts-row.chain .ts-kind-chip { box-shadow: 0 0 0
 @media (max-width: 1180px) {
   .ts-main { padding-left: calc(var(--depth, 0) * 18px); }
 }
+
+/* ══ W52: block forms (W34 §3) — the shape carries the kind ══════════════ */
+.ts-marker {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; margin-right: 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--edge); background: var(--raise-2); color: var(--dim);
+  font: 600 var(--fs-mono)/1 var(--font-mono); font-size: 11px;
+  vertical-align: 1px;
+  transition: transform var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.ts-marker:hover { transform: translateY(-1px); box-shadow: 0 0 0 3px var(--accent-bloom); }
+.ts-marker:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-line); }
+.ts-marker-claim { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-soft); }
+.ts-marker-question { color: var(--violet); border-color: var(--violet-line); background: var(--violet-soft); border-radius: 50%; }
+.ts-marker-definition, .ts-marker-branch, .ts-marker-branch_span, .ts-marker-heading { color: var(--sky); border-color: var(--sky-line); background: var(--sky-soft); }
+.ts-marker-evidence { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+.ts-marker-contrast { color: var(--rose); border-color: var(--rose-line); background: var(--rose-soft); }
+.ts-marker-fleeting { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); border-radius: 50%; }
+.ts-marker-aside { color: var(--dim); background: transparent; border-color: transparent; }
+.ts-marker-step { color: var(--teal); border-color: var(--teal-line); background: var(--teal-soft); border-radius: 50%; font-variant-numeric: tabular-nums; }
+
+.ts-form { display: inline; }
+.ts-form .ts-text { display: inline; }
+
+/* Claim — heavy sans, indigo rule, sits forward of the stream */
+.ts-row.kind-claim .ts-content { color: var(--ink); }
+.ts-form-claim {
+  display: block; padding: 5px 14px 6px 12px; border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%);
+}
+.ts-form-claim .ts-text { font: 600 var(--fs-body)/1.55 var(--font-sans); letter-spacing: -.005em; color: var(--ink); }
+
+/* Question — outlined card, violet */
+.ts-form-question {
+  display: block; padding: 7px 12px; border: 1px solid var(--violet-line); border-radius: 12px;
+  background: color-mix(in srgb, var(--violet) 10%, transparent);
+}
+.ts-row.kind-question .ts-content { color: var(--ink); }
+
+/* Definition — term pill : meaning */
+.ts-def { display: inline; }
+.ts-def-term {
+  display: inline-block; padding: 1px 8px; margin-right: 2px; border-radius: 6px;
+  font: 600 var(--fs-meta)/1.5 var(--font-sans); letter-spacing: .01em; color: var(--sky);
+  background: var(--sky-soft); border: 1px solid var(--sky-line);
+}
+.ts-def-colon { margin: 0 7px 0 5px; color: var(--faint); font-weight: 600; }
+
+/* Evidence — green rule, poster serif quote, mono cite */
+.ts-ev { display: block; padding: 4px 12px 6px 14px; border-left: 3px solid var(--green); border-radius: 0 10px 10px 0; background: linear-gradient(90deg, color-mix(in srgb, var(--green) 10%, transparent), transparent 70%); }
+.ts-ev-quote { display: block; font: 400 var(--fs-body)/1.5 var(--font-poster); color: var(--ink); }
+.ts-ev-quote::before { content: "“"; color: var(--green); font-size: 1.25em; line-height: 0; margin-right: 1px; }
+.ts-ev-quote::after { content: "”"; color: var(--green); font-size: 1.25em; line-height: 0; margin-left: 1px; }
+.ts-ev-cite { display: block; margin-top: 5px; font: 500 var(--fs-mono)/1.35 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+
+/* Contrast — rose card with the opposed pole as a dashed ghost below */
+.ts-form-contrast {
+  display: block; padding: 6px 13px 7px 12px; border: 1px solid var(--rose-line); border-radius: 12px;
+  background: color-mix(in srgb, var(--rose) 9%, transparent);
+}
+.ts-row.kind-contrast .ts-content { color: var(--ink); }
+.ts-ghost {
+  display: block; width: 100%; margin-top: 7px; padding: 7px 10px 6px; text-align: left; cursor: pointer;
+  border: 1px dashed var(--rose-line); border-radius: 10px; background: transparent;
+  color: var(--ink-2); transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.ts-ghost:hover { background: var(--rose-soft); border-color: var(--rose); }
+.ts-ghost-pole { display: block; font: 400 var(--fs-meta)/1.45 var(--font-sans); color: var(--ink-2); }
+.ts-ghost-meta { display: flex; align-items: center; gap: 10px; margin-top: 5px; font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; }
+.ts-ghost-verb { color: var(--rose); }
+.ts-ghost-jump { color: var(--faint); }
+.ts-ghost:hover .ts-ghost-jump { color: var(--ink); }
+
+/* Fleeting — dashed amber rule, italic, half-formed */
+.ts-form-fleeting { display: inline; }
+.ts-row.kind-fleeting .ts-content > .ts-form { display: block; padding: 2px 0 2px 12px; border-left: 2px dashed var(--amber-line); }
+.ts-row.kind-fleeting .ts-form .ts-text { font-style: italic; color: var(--ink-2); opacity: .9; }
+
+/* Aside — parked thread: hairline, eyebrow, dim italic */
+.ts-row.kind-aside .ts-form { display: block; padding: 2px 0 2px 12px; border-left: 2px solid var(--edge); }
+.ts-row.kind-aside .ts-form .ts-text { font-style: italic; color: var(--dim); }
+.ts-row.kind-aside .ts-form::before { content: "ASIDE"; display: block; font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .1em; color: var(--faint); margin-bottom: 2px; }
+
+/* Step — teal numbered chain (marker carries the number) */
+.ts-row.kind-step .ts-form .ts-text { font: 400 var(--fs-body)/1.6 var(--font-serif); }
+
+/* Branch — the elbow above is the fork badge; keep the text plain */
+.ts-row.kind-branch .ts-form .ts-text { color: var(--ink-2); }
+
+/* ══ W52: visible block threads (W34 §4) — margin chips ══════════════════ */
+.ts-threads {
+  flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  margin: 3px 2px 0 10px; width: 196px;
+}
+.ts-thread { display: inline-flex; align-items: center; max-width: 100%; }
+.ts-thread-body {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px;
+  max-width: 100%; border-radius: var(--r-pill); cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, var(--panel-solid));
+  color: var(--c); font: 600 var(--fs-label)/1 var(--font-sans); letter-spacing: .01em;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.ts-thread-body:hover { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--panel-solid)); }
+.ts-thread.inferred .ts-thread-body { border-style: dashed; background: transparent; }
+.ts-thread-glyph { flex: none; font-size: 10px; line-height: 1; }
+.ts-thread-verb { flex: none; }
+.ts-thread-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-weight: 500; }
+.ts-thread-confirm {
+  flex: none; width: 18px; height: 18px; margin-left: 2px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1px solid var(--c); background: transparent; color: var(--c); cursor: pointer;
+  font: 600 var(--fs-label)/1 var(--font-sans); transition: background var(--t-1) var(--ease);
+}
+.ts-thread-confirm:hover { background: color-mix(in srgb, var(--c) 20%, transparent); }
+
+/* Form picker (W52): names + plain words, not sigils */
+.ts-sigil-menu { width: 316px; }
+.ts-form-list { display: flex; flex-direction: column; }
+.ts-form-glyph {
+  flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px;
+  font: 600 var(--fs-mono)/1 var(--font-mono); border: 1px solid var(--edge); background: var(--raise-2); color: var(--dim);
+}
+.ts-form-glyph-claim { color: var(--accent-hi); border-color: var(--accent-line); background: var(--accent-soft); }
+.ts-form-glyph-question { color: var(--violet); border-color: var(--violet-line); background: var(--violet-soft); }
+.ts-form-glyph-definition, .ts-form-glyph-branch, .ts-form-glyph-heading { color: var(--sky); border-color: var(--sky-line); background: var(--sky-soft); }
+.ts-form-glyph-evidence { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+.ts-form-glyph-contrast { color: var(--rose); border-color: var(--rose-line); background: var(--rose-soft); }
+.ts-form-glyph-fleeting { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); }
+.ts-form-glyph-step { color: var(--teal); border-color: var(--teal-line); background: var(--teal-soft); }
+.ts-form-glyph-aside, .ts-form-glyph-plain { color: var(--dim); }
+.ts-form-glyph-auto { border-style: dashed; color: var(--ink-2); }
+.ts-sigil-item .ts-signil-key { flex: none; margin-left: auto; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; background: var(--raise-2); border: 1px solid var(--edge); font: 600 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
+.ts-form-auto { margin-bottom: 3px; border-bottom: 1px solid var(--edge-soft); border-radius: 8px 8px 0 0; padding-bottom: 7px; }

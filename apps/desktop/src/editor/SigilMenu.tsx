@@ -1,27 +1,44 @@
-// Sigil menu — the framework's 9 thought-stream kinds (`>` branch, `?`
-// question, `!` claim, `=` definition, `+` evidence, `/` contrast, `~`
-// fleeting, `\` aside, `1.` step) plus plain text.
+// Block form picker (W52) — the 11 block forms as names + plain words, not
+// sigils. Opens from the block's marker (one tap) or `K`; the sentence's own
+// inference is the first row ("Auto"), every form is one tap away.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { SIGIL_MENU, type BlockKind } from "./sigils";
+import { FORMS, formOf } from "./blockForms";
+import type { BlockKind } from "./sigils";
 
 export interface SigilMenuProps {
   x: number;
   y: number;
   current: BlockKind;
+  /** What the sentence implies right now — the Auto row. */
+  inferred: BlockKind;
   onPick: (kind: BlockKind) => void;
   onClose: () => void;
 }
 
-export function SigilMenu({ x, y, current, onPick, onClose }: SigilMenuProps) {
+const HOTKEYS: Partial<Record<BlockKind, string>> = {
+  claim: "1",
+  question: "2",
+  definition: "3",
+  evidence: "4",
+  contrast: "5",
+  fleeting: "6",
+  aside: "7",
+  step: "8",
+  branch: "9",
+  plain: "0",
+  heading: "H",
+};
+
+export function SigilMenu({ x, y, current, inferred, onPick, onClose }: SigilMenuProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const w = el.offsetWidth || 300;
-    const h = el.offsetHeight || 360;
+    const w = el.offsetWidth || 320;
+    const h = el.offsetHeight || 420;
     setPos({
       left: Math.max(8, Math.min(x, window.innerWidth - w - 8)),
       top: Math.max(8, Math.min(y, window.innerHeight - h - 8)),
@@ -36,68 +53,71 @@ export function SigilMenu({ x, y, current, onPick, onClose }: SigilMenuProps) {
         onClose();
         return;
       }
-      if (e.key === "0") {
+      const hit = Object.entries(HOTKEYS).find(([, k]) => k.toLowerCase() === e.key.toLowerCase());
+      if (hit) {
         e.preventDefault();
         e.stopPropagation();
-        onPick("plain");
-        return;
-      }
-      const item = SIGIL_MENU.find((s) => s.hotkey === e.key);
-      if (item) {
-        e.preventDefault();
-        e.stopPropagation();
-        onPick(item.kind);
+        onPick(hit[0] as BlockKind);
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose, onPick]);
 
+  const auto = formOf(inferred);
+
   return (
     <div
       ref={ref}
       className="ts-sigil-menu"
       role="menu"
-      aria-label="Block kind"
+      aria-label="Block form"
+      data-testid="form-picker"
       style={{ left: pos.left, top: pos.top }}
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >
       <div className="ts-sigil-head">
-        <span>Block kind</span>
-        <span className="ts-sigil-hint">press 1–9 · 0 plain · Esc</span>
+        <span>Block form</span>
+        <span className="ts-sigil-hint">one tap · Esc to close</span>
       </div>
-      {SIGIL_MENU.map((s) => (
-        <button
-          key={s.kind}
-          type="button"
-          role="menuitem"
-          className={`ts-sigil-item ${current === s.kind ? "on" : ""}`}
-          data-sigil-kind={s.kind}
-          onClick={() => onPick(s.kind)}
-        >
-          <kbd className="ts-sigil-key">{s.hotkey}</kbd>
-          <span className={`ts-sigil-glyph ts-kind-${s.kind}`}>{s.sigil}</span>
-          <span className="ts-sigil-text">
-            <b>{s.label}</b>
-            <small>{s.meaning}</small>
-          </span>
-        </button>
-      ))}
       <button
         type="button"
         role="menuitem"
-        className={`ts-sigil-item ${current === "plain" ? "on" : ""}`}
-        data-sigil-kind="plain"
-        onClick={() => onPick("plain")}
+        className={`ts-sigil-item ts-form-auto ${current === inferred ? "on" : ""}`}
+        data-form-kind="auto"
+        onClick={() => onPick(inferred)}
       >
-        <kbd className="ts-sigil-key">0</kbd>
-        <span className="ts-sigil-glyph ts-kind-plain">·</span>
+        <span className="ts-form-glyph ts-form-glyph-auto" aria-hidden>
+          {auto.glyph}
+        </span>
         <span className="ts-sigil-text">
-          <b>Plain</b>
-          <small>ordinary block</small>
+          <b>Auto — {auto.label}</b>
+          <small>inferred from the sentence · {auto.cue}</small>
         </span>
       </button>
+      <div className="ts-form-list">
+        {FORMS.map((f) => (
+          <button
+            key={f.kind}
+            type="button"
+            role="menuitem"
+            className={`ts-sigil-item ${current === f.kind ? "on" : ""}`}
+            data-form-kind={f.kind}
+            data-sigil-kind={f.kind}
+            onClick={() => onPick(f.kind)}
+          >
+            <span className={`ts-form-glyph ts-form-glyph-${f.kind}`} aria-hidden>
+              {f.kind === "step" ? "1." : f.glyph}
+            </span>
+            <span className="ts-sigil-text">
+              <b>{f.label}</b>
+              <small>{f.hint}</small>
+            </span>
+            <kbd className="ts-signil-key">{HOTKEYS[f.kind] ?? ""}</kbd>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

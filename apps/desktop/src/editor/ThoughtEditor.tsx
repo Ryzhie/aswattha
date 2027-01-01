@@ -26,6 +26,7 @@ import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import type { HistoryView, Moment } from "../lib/types";
 import { useApp } from "../state/store";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
+import { formOf, linkDef, parseDefinition, parseEvidence } from "./blockForms";
 import { BlockEditor } from "./BlockEditor";
 import { EmbedCard, shortBlockId } from "./EmbedCard";
 import { consumeBlockFocus, requestBlockFocus } from "./focusBus";
@@ -61,7 +62,6 @@ import {
   applySigil,
   blockBody,
   blockKind,
-  blockSigil,
   inferKind,
   liveKindOf,
   parseSigil,
@@ -526,6 +526,54 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const focusBlockRef = useRef(focusBlock);
   focusBlockRef.current = focusBlock;
 
+  // W52 — visible block threads. Rust core (W43) attaches the inferred /
+  // explicit links to every block; here they become margin chips, contrast
+  // ghost poles and the one-tap confirm.
+  const blockIndex = useMemo(() => {
+    const map = new Map<string, ThoughtBlockView>();
+    if (tree) walkTree(tree.roots, (n) => map.set(n.block.id, n.block));
+    return map;
+  }, [tree]);
+
+  const opposeGhostOf = useCallback(
+    (block: ThoughtBlockView): { id: string; text: string; inferred: boolean } | null => {
+      for (const l of block.links ?? []) {
+        if (l.from !== block.id || l.type !== "opposes") continue;
+        const tgt = blockIndex.get(l.to);
+        if (!tgt) continue;
+        return { id: tgt.id, text: blockBody(tgt), inferred: l.origin === "inferred" };
+      }
+      return null;
+    },
+    [blockIndex],
+  );
+
+  const autoKindFor = useCallback(
+    (menu: SigilState): BlockKind => {
+      if (menu.target === "block" && menu.blockId) {
+        const b = blockIndex.get(menu.blockId);
+        return b ? inferKind(blockBody(b)) : "plain";
+      }
+      const d = draftStateRef.current;
+      const cur = cmViewRef.current ? cmViewRef.current.state.doc.toString() : d?.text ?? "";
+      return inferKind(cur);
+    },
+    [blockIndex],
+  );
+
+  const confirmThread = useCallback(
+    async (linkId: string) => {
+      try {
+        await appRef.current.backend.confirmBlockLink(noteIdRef.current, linkId);
+        await refresh();
+        appRef.current.toast("Thread confirmed", "ok");
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [refresh],
+  );
+
   const wasActive = useRef(active);
   useEffect(() => {
     if (!active) {
@@ -894,7 +942,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         setSuggest((cur) => (cur ? { ...cur, index: (cur.index - 1 + Math.max(1, total)) % Math.max(1, total) } : cur));
         return true;
       }
-      if (key === "Enter" || key === "Tab") {
+      if (key === "Enter") {
         pickActiveSuggestion();
         return true;
       }
@@ -1134,7 +1182,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     }
     setCopiedId(blockId);
     window.setTimeout(() => setCopiedId((c) => (c === blockId ? null : c)), 1500);
-    appRef.current.toast(ok ? `Anchor copied · ${anchor}` : `Anchor: ${anchor}`, ok ? "ok" : "info");
+    appRef.current.toast(ok ? `Link copied · ${anchor}` : `Link: ${anchor}`, ok ? "ok" : "info");
   }, []);
 
   const openNoteBlock = useCallback((targetNoteId: string, blockId?: string | null) => {
@@ -1176,14 +1224,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       if (res.status === "note_not_found") {
         const title = target.split("#")[0].trim();
         if (!title) {
-          appRef.current.toast("Anchor not found", "error");
+          appRef.current.toast("That block no longer exists", "error");
           return;
         }
         const created = await appRef.current.newNote({ title });
         if (created) appRef.current.toast(`Created “${title}”`, "ok");
         return;
       }
-      appRef.current.toast(`Anchor not found · ${target}`, "error");
+      appRef.current.toast(`That block no longer exists · ${target}`, "error");
       if (res.note_id && res.note_id !== noteIdRef.current) {
         requestBlockFocus(res.note_id, null);
         appRef.current.openNote(res.note_id);
@@ -1480,8 +1528,10 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     })();
   };
 
+  // W52 — Tab is ONLY branch: no kind menu, no suggestion accept. A child
+  // draft opens at once under the block being written. (`Shift`+Tab outdents.)
   const onCmTab = () => {
-    if (handleSuggestKey("Tab")) return;
+    if (suggestRef.current) setSuggest(null);
     const ed = editStateRef.current;
     if (ed) {
       openDraft("child", ed.blockId);
@@ -1491,10 +1541,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     if (!d) return;
     const view = cmViewRef.current;
     const dtext = view ? view.state.doc.toString() : d.text;
-    if (!dtext.trim()) {
-      openSigilMenuForDraft();
-      return;
-    }
+    if (!dtext.trim()) return;
     void (async () => {
       const created = await commitDraft();
       if (created) openDraft("child", created);
@@ -1670,7 +1717,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     );
   }, [findEmbedFor, openNoteBlock, openWiki, openUrl]);
 
-  const renderDisplay = (block: ThoughtBlockView, kind: BlockKind, sigil: string, body: string) => {
+  const renderDisplay = (block: ThoughtBlockView, kind: BlockKind, body: string) => {
     const raw = block.text;
     const marks = parseMarks(raw);
     const embedMarks = marks.filter((m) => m.kind === "embed");
@@ -1742,25 +1789,95 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       );
     }
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(body.trim())) return <hr className="ts-hr" />;
+    // W52 — the form carries the kind: one marker (the only kind control) and
+    // a body whose shape says what the block is doing. No sigil prefixes.
+    const marker =
+      kind !== "plain" ? (
+        <button
+          type="button"
+          className={`ts-marker ts-marker-${kind}`}
+          data-action="kind"
+          data-kind={kind}
+          title={`${formOf(kind).label} — ${formOf(kind).hint} · click to change the form`}
+          aria-label={`Block form: ${formOf(kind).label}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            void openSigilMenuForBlock(block, e);
+          }}
+        >
+          {kind === "step" ? (block.step ?? 1) : formOf(kind).glyph}
+        </button>
+      ) : null;
+
+    if (kind === "definition") {
+      const parsed = parseDefinition(body);
+      if (parsed) {
+        return (
+          <>
+            {marker}
+            <span className="ts-def">
+              <span className="ts-def-term">
+                <InlineText text={parsed.term} ctx={ctx} />
+              </span>
+              <span className="ts-def-colon" aria-hidden>
+                :
+              </span>
+              <span className="ts-text">
+                <InlineText text={parsed.body} ctx={ctx} />
+              </span>
+            </span>
+          </>
+        );
+      }
+    }
+
+    if (kind === "evidence") {
+      const ev = parseEvidence(body);
+      return (
+        <>
+          {marker}
+          <span className="ts-ev">
+            <span className="ts-ev-quote">
+              <InlineText text={ev.quote} ctx={ctx} />
+            </span>
+            {ev.cite && (
+              <span className="ts-ev-cite">
+                <InlineText text={`— ${ev.cite}`} ctx={ctx} />
+              </span>
+            )}
+          </span>
+        </>
+      );
+    }
+
+    const ghost = kind === "contrast" ? opposeGhostOf(block) : null;
+
     return (
       <>
-        {kind !== "plain" && (
-          <button
-            type="button"
-            className={`ts-kind-chip ts-kind-${kind}`}
-            data-action="kind"
-            title={`${sigilDef(kind)?.label ?? kind} — change block kind`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.stopPropagation();
-              void openSigilMenuForBlock(block, e);
-            }}
-          >
-            {sigil}
-          </button>
-        )}
-        <span className="ts-text">
-          <InlineText text={body} ctx={ctx} />
+        {marker}
+        <span className={`ts-form ts-form-${kind}`}>
+          <span className="ts-text">
+            <InlineText text={body} ctx={ctx} />
+          </span>
+          {ghost && (
+            <button
+              type="button"
+              className={`ts-ghost ${ghost.inferred ? "inferred" : ""}`}
+              data-testid="contrast-ghost"
+              title="The block this opposes — click to go to it"
+              onClick={(e) => {
+                e.stopPropagation();
+                focusBlock(ghost.id);
+              }}
+            >
+              <span className="ts-ghost-pole">{plainPreview(ghost.text, 110)}</span>
+              <span className="ts-ghost-meta">
+                <span className="ts-ghost-verb">{ghost.inferred ? "opposes · inferred" : "opposes"}</span>
+                <span className="ts-ghost-jump">↑ go to it</span>
+              </span>
+            </button>
+          )}
         </span>
       </>
     );
@@ -1840,7 +1957,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 initialSelStart={d.selStart}
                 initialSelEnd={d.selEnd}
                 extensions={cmExtensions}
-                placeholder={d.mode === "child" ? "Branch a thought… (Tab for kinds)" : "Write a sentence… (Tab for kinds)"}
+                placeholder={d.mode === "child" ? "Branch a thought… (Tab goes deeper)" : "Write a sentence… (Tab branches)"}
                 className="ts-edit ts-draft-input"
                 ariaLabel="New block"
                 dataDraftInput
@@ -1864,7 +1981,6 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const isEditing = edit?.blockId === block.id;
     const storedKind = blockKind(block);
     const kind = isEditing && edit ? liveKindOf(edit.text, storedKind) : storedKind;
-    const sigil = blockSigil(block);
     const body = blockBody(block);
     const canIndent = prevSiblingOf(tree, block.id) !== null;
     const splitBody = kind === "heading" ? parseSigil(block.text).body : block.text;
@@ -1910,7 +2026,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               type="button"
               className={`ts-id ${copiedId === block.id ? "copied" : ""}`}
               data-action="copy-id"
-              title={`Copy anchor · ${block.id}`}
+              title="Copy a link to this block"
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -1990,7 +2106,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               )}
             </div>
             <div className="ts-content">
-              {isEditing ? renderEditArea(block) : renderDisplay(block, kind, sigil, body)}
+              {isEditing ? renderEditArea(block) : renderDisplay(block, kind, body)}
               {isFolded && hasKids && (
                 <div className="ts-fold-wrap">
                   <button
@@ -2012,6 +2128,58 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 </div>
               )}
             </div>
+            {(block.links ?? []).length > 0 && (
+              <div className="ts-threads" data-testid="block-threads">
+                {(block.links ?? []).map((l) => {
+                  const out = l.from === block.id;
+                  const otherId = out ? l.to : l.from;
+                  const other = blockIndex.get(otherId);
+                  const def = linkDef(l.type);
+                  return (
+                    <span
+                      key={`${l.id}-${out ? "out" : "in"}`}
+                      className={`ts-thread rel-${l.type} ${l.origin === "inferred" ? "inferred" : ""}`}
+                      data-kind={l.type}
+                      data-origin={l.origin}
+                      data-testid="block-thread"
+                      style={{ ["--c" as string]: `var(${def.hue})` }}
+                    >
+                      <button
+                        type="button"
+                        className="ts-thread-body"
+                        title={`${out ? def.verb : def.passive} ${other ? plainPreview(blockBody(other), 80) : "another block"}${l.origin === "inferred" ? " · inferred" : ""}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          focusBlock(otherId);
+                        }}
+                      >
+                        <span className="ts-thread-glyph" aria-hidden>
+                          {def.glyph}
+                        </span>
+                        <span className="ts-thread-verb">{out ? def.verb : def.passive}</span>
+                        <span className="ts-thread-target">{other ? plainPreview(blockBody(other), 26) : "…"}</span>
+                      </button>
+                      {l.origin === "inferred" && (
+                        <button
+                          type="button"
+                          className="ts-thread-confirm"
+                          title="Confirm this thread — it stays"
+                          aria-label="Confirm thread"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void confirmThread(l.id);
+                          }}
+                        >
+                          ✓
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
             <div className="ts-actions">
               <button
                 type="button"
@@ -2081,15 +2249,15 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                   type="button"
                   className="ts-act"
                   data-action="sigil"
-                  title="Block kind — sigils"
-                  aria-label="Block kind"
+                  title="Block form"
+                  aria-label="Block form"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.stopPropagation();
                     void openSigilMenuForBlock(block, e);
                   }}
                 >
-                  <span className="ts-act-glyph">¶</span>
+                  <span className="ts-act-glyph">»</span>
                 </button>
               )}
               <button
@@ -2233,6 +2401,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           x={sigilMenu.x}
           y={sigilMenu.y}
           current={sigilMenu.current}
+          inferred={autoKindFor(sigilMenu)}
           onPick={(kind) => void pickSigil(kind)}
           onClose={() => setSigilMenu(null)}
         />

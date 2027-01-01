@@ -3,6 +3,7 @@
 // so the block editor works in the browser demo exactly as it does against the
 // Rust core in the Tauri app.
 
+import type { BlockLinkKind, BlockLinkView } from "../lib/types";
 import { applyLink, applyMark, stripMarks } from "./marks";
 import { headingText, parseOutline, renderOutline, type OutlineBlock } from "./outline";
 import {
@@ -572,12 +573,71 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
 
   // ----- tree operations -------------------------------------------------
 
+  // W52 — the demo mirror of aswattha-core `links::infer_links`: a block's
+  // kind proposes a thread to the block it bears on, marked `inferred`.
+  const LINK_FOR_KIND: Partial<Record<BlockKind, BlockLinkKind>> = {
+    contrast: "opposes",
+    question: "questions",
+    evidence: "supports",
+    definition: "defines",
+  };
+
+  function inferLinks(note: DemoThoughtNote): Map<string, BlockLinkView[]> {
+    const ordered: DemoThoughtBlock[] = [];
+    const visit = (parent: string | null) => {
+      for (const b of childrenOf(note, parent)) {
+        ordered.push(b);
+        visit(b.id);
+      }
+    };
+    visit(null);
+    const out: BlockLinkView[] = [];
+    let seq = 0;
+    const add = (from: string, to: string, type: BlockLinkKind) => {
+      if (!from || !to || from === to) return;
+      out.push({ id: `edg_demo_${++seq}`, from, to, type, origin: "inferred", confidence: 0.7, reason: "inferred from its form", created_at: 0, stale: false });
+    };
+    ordered.forEach((b, i) => {
+      const kind = blockKind(b);
+      const linkKind = LINK_FOR_KIND[kind];
+      if (linkKind) {
+        let target: DemoThoughtBlock | null = null;
+        for (let j = i - 1; j >= 0; j--) {
+          const k = blockKind(ordered[j]);
+          if (k === "heading" || k === "step") continue;
+          if (k === "claim" || k === "plain") {
+            target = ordered[j];
+            break;
+          }
+          if (!target) target = ordered[j];
+        }
+        if (target) add(b.id, target.id, linkKind);
+        return;
+      }
+      if (kind === "claim" && depthOf(note, b.id) === 1) {
+        const pid = effectiveParent(note, b.id);
+        const parent = pid ? note.blocks.find((x) => x.id === pid) : null;
+        if (parent && blockKind(parent) === "question") add(b.id, parent.id, "answers");
+      }
+    });
+    const byBlock = new Map<string, BlockLinkView[]>();
+    for (const l of out) {
+      for (const id of [l.from, l.to]) {
+        const list = byBlock.get(id) ?? [];
+        list.push(l);
+        byBlock.set(id, list);
+      }
+    }
+    return byBlock;
+  }
+
   function tree(noteId: string): BlockTreeView {
     const note = findNote(noteId);
     const folded = foldedSet(note.id);
+    const links = inferLinks(note);
     const build = (parentId: string | null): BlockTreeNode[] =>
       childrenOf(note, parentId).map((b) => ({
-        block: blockView(note, b),
+        block: { ...blockView(note, b), links: links.get(b.id) ?? [] },
         folded: folded.has(b.id),
         children: build(b.id),
       }));
