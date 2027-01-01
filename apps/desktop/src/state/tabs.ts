@@ -29,6 +29,7 @@ export const OPEN_TABS_KEY = "aswattha.opentabs.v1";
 
 const TAB_KINDS = new Set([
   "home", "explore", "think", "note", "settings", "board", "practice", "wizard", "library", "lexicon", "voice", "source",
+  "concept", "folder",
 ]);
 
 export interface OpenTabs {
@@ -261,6 +262,7 @@ export function saveOpenTabs(tabs: Tab[], activeKey: string, storage?: Storage):
         boardId: t.boardId,
         sourceId: t.sourceId,
         conceptId: t.conceptId,
+        folderPath: t.folderPath,
         closable: t.closable,
       }));
     const payload: OpenTabs = { tabs: content as Tab[], activeKey };
@@ -293,6 +295,7 @@ export function loadOpenTabs(storage?: Storage): OpenTabs | null {
         boardId: typeof t.boardId === "string" ? t.boardId : undefined,
         sourceId: typeof t.sourceId === "string" ? t.sourceId : undefined,
         conceptId: typeof t.conceptId === "string" ? t.conceptId : undefined,
+        folderPath: typeof t.folderPath === "string" ? t.folderPath : undefined,
         closable: t.closable !== false,
       });
     }

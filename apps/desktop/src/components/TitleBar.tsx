@@ -21,6 +21,7 @@ export const TAB_ICON: Record<TabKind, IconName> = {
   voice: "voice",
   source: "book",
   concept: "branch",
+  folder: "folderOpen",
 };
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
@@ -201,6 +202,7 @@ function TitleBarImpl({
       if (tab.boardId) void app.openBoard(tab.boardId, tab.title);
       else void app.openBoard();
     } else if (tab.kind === "source" && tab.sourceId) app.openSource(tab.sourceId, tab.title);
+    else if (tab.kind === "folder") app.openFolder(tab.folderPath ?? "");
     else if (tab.kind !== "note" && tab.kind !== "source") app.openSurface(tab.kind);
   };
 

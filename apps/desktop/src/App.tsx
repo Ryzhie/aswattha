@@ -44,6 +44,7 @@ const ConceptView = screen(() => import("./screens/ConceptView"), "ConceptView")
 const Cultivate = screen(() => import("./screens/Cultivate"), "Cultivate");
 const Explore = screen(() => import("./screens/Explore"), "Explore");
 const FlowWizard = screen(() => import("./screens/FlowWizard"), "FlowWizard");
+const FolderIndex = screen(() => import("./screens/FolderIndex"), "FolderIndex");
 const History = screen(() => import("./screens/History"), "History");
 const Lexicon = screen(() => import("./screens/Lexicon"), "Lexicon");
 const Voice = screen(() => import("./screens/Voice"), "Voice");
@@ -442,6 +443,8 @@ function renderViewInner(tab: Tab, active: boolean) {
       return <SourceReader sourceId={tab.sourceId!} active={active} />;
     case "concept":
       return <ConceptView conceptId={tab.conceptId!} active={active} />;
+    case "folder":
+      return <FolderIndex folder={tab.folderPath ?? ""} active={active} />;
     case "note":
       return <NoteTab noteId={tab.noteId!} active={active} />;
     default:

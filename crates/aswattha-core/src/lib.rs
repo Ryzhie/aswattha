@@ -22,6 +22,7 @@ pub mod error;
 pub mod etymology;
 pub mod fields;
 pub mod flow;
+pub mod folder_index;
 pub mod formats;
 pub mod fractional;
 pub mod frequency;
@@ -71,6 +72,7 @@ pub use diff::{compare, compare_with_budget, DiffResult, DiffRun, DiffRunKind};
 pub use doc::NoteDoc;
 pub use echo::{EchoOptions, EchoStats, EchoSuggestion};
 pub use error::{AswatthaError, Result};
+pub use folder_index::{index_id, INDEX_ID_LEN};
 pub use flow::{
     analyse as analyse_flow, analyse_units as analyse_flow_units, skeleton as flow_skeleton,
     Discourse, FlowEdge, FlowKind, Role as FlowRole, Skeleton as FlowSkeleton, StructureKind,

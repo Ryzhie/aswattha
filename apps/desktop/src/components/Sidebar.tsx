@@ -332,7 +332,9 @@ function SidebarImpl() {
   useEffect(() => {
     const key = pendingFocusRef.current;
     if (!key) return;
-    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
+    const el =
+      scrollRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"][tabindex="0"]`) ??
+      scrollRef.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
     if (el) {
       el.focus({ preventScroll: true });
       pendingFocusRef.current = null;
@@ -384,7 +386,7 @@ function SidebarImpl() {
     e.preventDefault();
     e.stopPropagation();
     const width = 224;
-    const height = state.kind === "folder" ? 168 : state.kind === "root" ? 96 : 56;
+    const height = state.kind === "folder" ? 204 : state.kind === "root" ? 96 : 56;
     const x = Math.max(8, Math.min(e.clientX, window.innerWidth - width - 8));
     const y = Math.max(8, Math.min(e.clientY, window.innerHeight - height - 8));
     setMenu({ ...state, x, y });
@@ -655,8 +657,10 @@ function SidebarImpl() {
     }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      if (row.kind === "folder") toggleFolder(row.id);
-      else app.openNote(row.id);
+      if (row.kind === "folder") {
+        if (e.key === " ") toggleFolder(row.id);
+        else app.openFolder(row.id);
+      } else app.openNote(row.id);
       return;
     }
     if (e.key === "ArrowRight") {
@@ -999,14 +1003,11 @@ function SidebarImpl() {
                     );
                   }
                   return (
-                    <button
+                    <div
                       key={fkey}
                       className={`folder-row ${row.open ? "open" : ""} ${pathActive ? "on-path" : ""} ${dropFolder === f.path ? "drop-target" : ""}`}
-                      data-row={fkey}
                       data-folder={f.path}
-                      tabIndex={tabbableKey === fkey ? 0 : -1}
                       aria-expanded={row.open}
-                      onClick={() => toggleFolder(f.path)}
                       onContextMenu={(e) => onFolderContextMenu(e, f.path)}
                       style={style}
                       onDragEnter={(e) => onFolderDragOver(e, f.path)}
@@ -1014,12 +1015,32 @@ function SidebarImpl() {
                       onDragLeave={(e) => onFolderDragLeave(e, f.path)}
                       onDrop={(e) => onFolderDrop(e, f.path)}
                     >
-                      <span className="tw">
+                      <button
+                        type="button"
+                        className="tw fchev"
+                        data-row={fkey}
+                        tabIndex={-1}
+                        aria-label={`${row.open ? "Collapse" : "Expand"} ${f.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFolder(f.path);
+                        }}
+                      >
                         <Icon name="chevronRight" size={12} className="chev" />
-                      </span>
-                      <span className="fname">{f.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="fname"
+                        data-row={fkey}
+                        data-testid="folder-name"
+                        tabIndex={tabbableKey === fkey ? 0 : -1}
+                        title={`Open the ${f.name} index`}
+                        onClick={() => app.openFolder(f.path)}
+                      >
+                        {f.name}
+                      </button>
                       <span className="fcount">{fmt(f.count)}</span>
-                    </button>
+                    </div>
                   );
                 }
                 const n = row.note!;
@@ -1128,6 +1149,19 @@ function SidebarImpl() {
                 <div className="sbm-head" title={menu.folderPath}>
                   {menu.folderPath}
                 </div>
+                <button
+                  className="sbm-item"
+                  role="menuitem"
+                  data-testid="menu-folder-index"
+                  onClick={() => {
+                    const p = menu.folderPath ?? "";
+                    setMenu(null);
+                    app.openFolder(p);
+                  }}
+                >
+                  <Icon name="folderOpen" size={16} />
+                  Open folder index
+                </button>
                 <button className="sbm-item" role="menuitem" onClick={() => void newNoteIn(menu.folderPath ?? "")}>
                   <Icon name="note" size={16} />
                   New stream here

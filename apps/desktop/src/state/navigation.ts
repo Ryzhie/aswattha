@@ -15,7 +15,8 @@ export type TabKind =
   | "lexicon"
   | "voice"
   | "source"
-  | "concept";
+  | "concept"
+  | "folder";
 
 // A note tab keeps its sub-features inside itself: Stream is the note, the
 // rest are modes of the same note tab — never tabs of their own.
@@ -40,6 +41,8 @@ export interface NavLocation {
   boardId?: string;
   sourceId?: string;
   conceptId?: string;
+  /** W81 — the folder whose index page this tab shows (relative to `notes/`). */
+  folderPath?: string;
   prefill?: string | null;
   title?: string;
   scroll?: number;
@@ -53,6 +56,7 @@ export interface NavTab {
   boardId?: string;
   sourceId?: string;
   conceptId?: string;
+  folderPath?: string;
   title: string;
   closable: boolean;
 }
@@ -84,6 +88,7 @@ const DEFAULT_TITLES: Record<TabKind, string> = {
   voice: "Voice",
   source: "Source",
   concept: "Concept",
+  folder: "Folder index",
 };
 
 export function defaultTabTitle(kind: TabKind): string {
@@ -120,6 +125,7 @@ export function sameLocation(a: NavLocation, b: NavLocation): boolean {
     (a.boardId ?? null) === (b.boardId ?? null) &&
     (a.sourceId ?? null) === (b.sourceId ?? null) &&
     (a.conceptId ?? null) === (b.conceptId ?? null) &&
+    (a.folderPath ?? null) === (b.folderPath ?? null) &&
     (a.prefill ?? null) === (b.prefill ?? null)
   );
 }
@@ -200,6 +206,7 @@ export function locationFromTab(tab: NavTab, prefill?: string | null, noteMode?:
   if (tab.boardId !== undefined) loc.boardId = tab.boardId;
   if (tab.sourceId !== undefined) loc.sourceId = tab.sourceId;
   if (tab.conceptId !== undefined) loc.conceptId = tab.conceptId;
+  if (tab.folderPath !== undefined) loc.folderPath = tab.folderPath;
   if (PREFILL_KINDS.has(tab.kind)) loc.prefill = prefill ?? null;
   return loc;
 }
@@ -215,6 +222,7 @@ export function ensureTab<T extends NavTab>(tabs: T[], loc: NavLocation): { tabs
     ...(loc.boardId !== undefined ? { boardId: loc.boardId } : {}),
     ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
     ...(loc.conceptId !== undefined ? { conceptId: loc.conceptId } : {}),
+    ...(loc.folderPath !== undefined ? { folderPath: loc.folderPath } : {}),
   } as T;
   return { tabs: [...tabs, tab], added: true };
 }

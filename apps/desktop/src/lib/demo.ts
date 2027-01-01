@@ -909,7 +909,7 @@ function seedSpecHistory(
   });
 
   const forkTexts = afterGraphEntries.map((e) => note.moments.find((m) => m.id === e.moment_id)?.text ?? "");
-  const forkId = `01DEMOFORK${String(notes.length + 1).padStart(12, "0")}`;
+  const forkId = `01DEMOFORK${String(notes.length + 1).padStart(11, "0")}F`;
   const forkCreated = at(1, 6) + 60_000;
   const forkBlocks: DemoBlock[] = forkTexts.map((text, i) => {
     const bid = `blk_fork_${i}`;

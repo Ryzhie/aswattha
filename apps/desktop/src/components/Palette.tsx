@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react";
-import { noteState, STATE_COLOR } from "../lib/format";
+import { folderName, noteState, STATE_COLOR } from "../lib/format";
 import { Icon, type IconName } from "../lib/icons";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
@@ -107,6 +107,24 @@ function PaletteImpl() {
           run: () => app.openNote(h.note_id),
         });
       }
+    }
+
+    // Folders — each opens its own index page (the branch's tree and table).
+    const folderPool = [...app.folders].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const folderMatches = folderPool.filter((f) => {
+      if (!tokens.length) return true;
+      const hay = `open folder index ${f} ${folderName(f)}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+    for (const f of folderMatches.slice(0, tokens.length ? 6 : 4)) {
+      out.push({
+        id: `folder:${f}`,
+        group: "Folder index",
+        label: `Open folder index — ${folderName(f)}`,
+        sub: `notes/${f}`,
+        icon: "folderOpen",
+        run: () => app.openFolder(f),
+      });
     }
 
     const surfaces: Array<{ id: string; label: string; icon: IconName; run: () => void }> = [

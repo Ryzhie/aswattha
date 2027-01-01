@@ -140,6 +140,8 @@ export interface Tab {
   boardId?: string;
   sourceId?: string;
   conceptId?: string;
+  /** W81 — the folder whose index page this tab shows (relative to `notes/`). */
+  folderPath?: string;
   title: string;
   closable: boolean;
 }
@@ -272,6 +274,8 @@ interface AppStore {
     annotation?: { block_id: string; start: number; end: number } | null;
   }): Promise<{ noteId: string; title: string; created: boolean } | null>;
   openConcept(id: string, title?: string): void;
+  /** W81 — open a folder as its own index page tab. */
+  openFolder(path: string): void;
   refreshConcepts(): Promise<void>;
   conceptPromote(name: string | null, members: string[]): Promise<Concept | null>;
   conceptAcceptSuggestion(s: ConceptSuggestion): Promise<Concept | null>;
@@ -920,6 +924,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...(loc.boardId !== undefined ? { boardId: loc.boardId } : {}),
             ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
             ...(loc.conceptId !== undefined ? { conceptId: loc.conceptId } : {}),
+            ...(loc.folderPath !== undefined ? { folderPath: loc.folderPath } : {}),
           };
           next = withTabNav(prev, tab, true);
         } else if (opts?.titleUpdate && existing.title !== opts.titleUpdate) {
@@ -1213,6 +1218,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const loc: NavLocation = { tabKey: key, kind: "concept", conceptId: id, title: name };
       recordLocation(loc);
       applyLocation(loc, { titleUpdate: name });
+    },
+    [applyLocation, recordLocation],
+  );
+
+  const openFolder = useCallback(
+    (path: string) => {
+      const clean = path.replace(/\\/g, "/").replace(/^notes\//, "").replace(/^\/+|\/+$/g, "");
+      const key = `folder:${clean}`;
+      const existing = navRef.current.tabs.find((t) => t.key === key);
+      const name = clean ? clean.slice(clean.lastIndexOf("/") + 1) : "Vault";
+      const title = existing?.title ?? name;
+      const loc: NavLocation = { tabKey: key, kind: "folder", folderPath: clean, title };
+      recordLocation(loc);
+      applyLocation(loc, { titleUpdate: title });
     },
     [applyLocation, recordLocation],
   );
@@ -2004,6 +2023,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sourceFocus,
     bookFocus,
     openConcept,
+    openFolder,
     refreshConcepts,
     conceptPromote,
     conceptAcceptSuggestion,

@@ -40,6 +40,7 @@ const TAB_KINDS: ReadonlySet<string> = new Set<TabKind>([
   "lexicon",
   "source",
   "concept",
+  "folder",
 ]);
 
 const LEGACY_NOTE_TOOLS: ReadonlySet<string> = new Set(["history", "cultivate", "reader"]);
@@ -301,6 +302,9 @@ function validTab(raw: unknown): Tab | null {
   } else if (kind === "concept") {
     if (typeof t.conceptId !== "string" || !t.conceptId) return null;
     tab.conceptId = t.conceptId;
+  } else if (kind === "folder") {
+    if (typeof t.folderPath !== "string") return null;
+    tab.folderPath = t.folderPath;
   } else if (t.key !== kind) {
     return null;
   }
