@@ -6,6 +6,7 @@
 //! plain CI and can be reused by the CLI or an HTTP surface.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -186,6 +187,7 @@ pub fn infer_block_kind(text: &str) -> InferredKind {
 #[derive(Clone)]
 pub struct AppState {
     session: Arc<Mutex<Option<Vault>>>,
+    import_cancel: Arc<AtomicBool>,
 }
 
 impl Default for AppState {
@@ -216,7 +218,20 @@ impl AppState {
     pub fn new() -> Self {
         Self {
             session: Arc::new(Mutex::new(None)),
+            import_cancel: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    pub(crate) fn reset_import_cancel(&self) {
+        self.import_cancel.store(false, Ordering::SeqCst);
+    }
+
+    pub(crate) fn import_cancel_flag(&self) -> &AtomicBool {
+        &self.import_cancel
+    }
+
+    pub fn book_import_cancel(&self) -> bool {
+        !self.import_cancel.swap(true, Ordering::SeqCst)
     }
 
     pub(crate) fn with_vault<T>(&self, f: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T> {

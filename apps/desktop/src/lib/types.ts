@@ -664,6 +664,7 @@ export interface Backend {
   bookPickFiles(): Promise<string[]>;
   bookImportPaths(paths: string[]): Promise<ImportReport>;
   bookImportFile(input: ImportBookInput): Promise<ImportResult>;
+  bookImportCancel(): Promise<boolean>;
   bookUpdate(id: number, patch: BookPatch): Promise<BookDetail>;
   bookSetStatus(input: BookStatusInput): Promise<BookDetail>;
   bookSetProgress(input: BookProgressInput): Promise<BookDetail>;
@@ -1583,6 +1584,7 @@ export interface ImportReport {
   added: number;
   duplicates: number;
   errors: number;
+  cancelled: number;
   results: ImportResult[];
 }
 

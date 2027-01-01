@@ -63,7 +63,9 @@ impl AppState {
     }
 
     pub fn book_import_paths(&self, paths: Vec<String>) -> AppResult<ImportReport> {
-        Ok(self.book_library()?.import_paths(&paths))
+        self.reset_import_cancel();
+        let lib = self.book_library()?;
+        Ok(lib.import_paths_cancellable(&paths, Some(self.import_cancel_flag())))
     }
 
     pub fn book_import_file(&self, input: ImportBookInput) -> AppResult<ImportResult> {
@@ -72,7 +74,9 @@ impl AppState {
             .as_deref()
             .ok_or_else(|| AppError::Invalid("no file data was provided".into()))?;
         let bytes = decode_base64(b64)?;
-        Ok(self.book_library()?.import_bytes(&input.filename, &bytes))
+        self.reset_import_cancel();
+        let lib = self.book_library()?;
+        Ok(lib.import_bytes_cancellable(&input.filename, &bytes, Some(self.import_cancel_flag())))
     }
 
     pub fn book_update(&self, id: i64, patch: BookPatch) -> AppResult<BookDetail> {

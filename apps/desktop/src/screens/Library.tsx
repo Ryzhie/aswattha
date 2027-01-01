@@ -81,6 +81,8 @@ function BooksView({ active }: { active: boolean }) {
   const [covers, setCovers] = useState<Record<number, string>>({});
   const [report, setReport] = useState<ImportReport | null>(null);
   const [busyImport, setBusyImport] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [view, setView] = useState<BookLibraryView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -245,10 +247,11 @@ function BooksView({ active }: { active: boolean }) {
     const parts: string[] = [];
     if (rep.added) parts.push(`${rep.added} book${rep.added === 1 ? "" : "s"} added`);
     if (rep.duplicates) parts.push(`${rep.duplicates} duplicate${rep.duplicates === 1 ? "" : "s"} skipped`);
+    if (rep.cancelled) parts.push(`${rep.cancelled} cancelled`);
     if (rep.errors) parts.push(`${rep.errors} failed`);
     app.toast(parts.join(" · ") || "Nothing imported", rep.errors > 0 ? "error" : "ok");
     const added = rep.results.filter((r) => r.status === "added" && r.book_id != null);
-    if (added.length === 1 && rep.duplicates === 0 && rep.errors === 0) {
+    if (added.length === 1 && rep.duplicates === 0 && rep.errors === 0 && rep.cancelled === 0) {
       openBook(added[0].book_id!);
     }
   };
@@ -256,20 +259,36 @@ function BooksView({ active }: { active: boolean }) {
   const addBooks = async () => {
     if (busyImport) return;
     setReport(null);
+    setAddError(null);
     if (app.backend.kind === "tauri") {
       try {
         const paths = await app.backend.bookPickFiles();
         if (!paths || paths.length === 0) return;
         setBusyImport(true);
+        setCancelling(false);
         const rep = await app.backend.bookImportPaths(paths);
         finishImport(rep);
       } catch (e) {
-        app.toast(errText(e), "error");
+        const message = errText(e);
+        setAddError(message);
+        app.toast(message, "error");
       } finally {
         setBusyImport(false);
+        setCancelling(false);
       }
     } else {
       fileRef.current?.click();
+    }
+  };
+
+  const cancelImport = async () => {
+    if (!busyImport || cancelling) return;
+    setCancelling(true);
+    try {
+      await app.backend.bookImportCancel();
+    } catch (e) {
+      setAddError(errText(e));
+      setCancelling(false);
     }
   };
 
@@ -300,6 +319,7 @@ function BooksView({ active }: { active: boolean }) {
         added: results.filter((r) => r.status === "added").length,
         duplicates: results.filter((r) => r.status === "duplicate").length,
         errors: results.filter((r) => r.status === "error").length,
+        cancelled: results.filter((r) => r.status === "cancelled").length,
         results,
       });
     } finally {
@@ -383,6 +403,11 @@ function BooksView({ active }: { active: boolean }) {
             <Icon name="refresh" size={13} />
             {rescanning ? "Scanning…" : "Rescan"}
           </button>
+          {busyImport && (
+            <button className="pill-ghost" onClick={() => void cancelImport()} disabled={cancelling} data-testid="cancel-import">
+              {cancelling ? "Cancelling…" : "Cancel"}
+            </button>
+          )}
           <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport} data-testid="add-books">
             <Icon name="upload" size={13} />
             {busyImport ? "Importing…" : "Add books"}
@@ -431,19 +456,40 @@ function BooksView({ active }: { active: boolean }) {
         </div>
       )}
 
+      {addError && (
+        <div className="bk-error" role="alert" data-testid="import-error">
+          <Icon name="spark" size={13} />
+          <span style={{ flex: 1 }}>{addError}</span>
+          <button className="pill-ghost" onClick={() => void addBooks()} data-testid="import-retry">
+            Try again
+          </button>
+          <button className="icon-btn sm" onClick={() => setAddError(null)} aria-label="Dismiss import error">
+            <Icon name="close" size={11} />
+          </button>
+        </div>
+      )}
+
       {report && (
         <div className="bk-report" role="status" data-testid="import-report">
           <div className="bk-report-head">
             <div className="bk-report-summary">
               <Icon name="check" size={12} />
               <b>
-                {report.added} added · {report.duplicates} duplicate{report.duplicates === 1 ? "" : "s"} skipped · {report.errors} error
+                {report.added} added · {report.duplicates} duplicate{report.duplicates === 1 ? "" : "s"} skipped
+                {report.cancelled > 0 ? ` · ${report.cancelled} cancelled` : ""} · {report.errors} error
                 {report.errors === 1 ? "" : "s"}
               </b>
             </div>
-            <button className="icon-btn sm" onClick={() => setReport(null)} aria-label="Dismiss import report">
-              <Icon name="close" size={11} />
-            </button>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {(report.errors > 0 || report.cancelled > 0) && (
+                <button className="pill-ghost" onClick={() => void addBooks()} data-testid="import-report-retry">
+                  Try again
+                </button>
+              )}
+              <button className="icon-btn sm" onClick={() => setReport(null)} aria-label="Dismiss import report">
+                <Icon name="close" size={11} />
+              </button>
+            </div>
           </div>
           <ul className="bk-report-list">
             {report.results.map((r, i) => (
@@ -456,6 +502,7 @@ function BooksView({ active }: { active: boolean }) {
                     already in the library as “{r.title ?? `#${r.duplicate_of}`}” ({DUP_REASON[r.reason ?? ""] ?? r.reason ?? "duplicate"})
                   </span>
                 )}
+                {r.status === "cancelled" && <span>{r.message ?? "Import cancelled"}</span>}
                 {r.status === "error" && <span className="bk-report-err">{r.message ?? "import failed"}</span>}
               </li>
             ))}
@@ -661,10 +708,17 @@ function BooksView({ active }: { active: boolean }) {
                   <code>Library/metadata.db</code>. Metadata comes from the EPUB OPF or the PDF Info dictionary; duplicates are caught by file fingerprint, ISBN and
                   title + author.
                 </div>
-                <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport}>
-                  <Icon name="upload" size={12} />
-                  {busyImport ? "Importing…" : "Add books"}
-                </button>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  {busyImport && (
+                    <button className="pill-ghost" onClick={() => void cancelImport()} disabled={cancelling}>
+                      {cancelling ? "Cancelling…" : "Cancel"}
+                    </button>
+                  )}
+                  <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport}>
+                    <Icon name="upload" size={12} />
+                    {busyImport ? "Importing…" : "Add books"}
+                  </button>
+                </div>
               </div>
             ) : books.length === 0 ? (
               <div className="lib-empty bk-empty">

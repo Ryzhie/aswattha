@@ -52,6 +52,8 @@ use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, ResolvedReference}
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
+mod dialogs;
+
 #[cfg(target_os = "linux")]
 mod webview_lock;
 
@@ -477,14 +479,10 @@ async fn vault_close(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
-/// Native folder picker. Synchronous on purpose: Tauri runs sync commands on
-/// the main thread, which is where GTK dialogs must live.
 #[tauri::command]
-fn pick_folder() -> Option<String> {
-    rfd::FileDialog::new()
-        .set_title("Choose a vault folder")
-        .pick_folder()
-        .map(|p| p.display().to_string())
+async fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let paths = dialogs::pick(&app, "Choose a vault folder", None, &[], dialogs::PickMode::Folder).await?;
+    Ok(paths.into_iter().next())
 }
 
 #[tauri::command]
@@ -1226,13 +1224,15 @@ fn window_action(window: tauri::Window, action: String) -> Result<(), String> {
 // ----- W15: Library / Sources / mirror --------------------------------------
 
 #[tauri::command]
-fn book_pick_files() -> Vec<String> {
-    rfd::FileDialog::new()
-        .set_title("Add books to the library")
-        .add_filter("Books", &["epub", "pdf", "mobi", "azw3", "fb2", "cbz", "cbr"])
-        .pick_files()
-        .map(|paths| paths.into_iter().map(|p| p.display().to_string()).collect())
-        .unwrap_or_default()
+async fn book_pick_files(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    dialogs::pick(
+        &app,
+        "Add books to the library",
+        Some("Books"),
+        &["*.epub", "*.pdf", "*.mobi", "*.azw3", "*.fb2", "*.cbz", "*.cbr"],
+        dialogs::PickMode::Files,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1255,6 +1255,11 @@ async fn book_import_paths(state: State<'_, AppState>, paths: Vec<String>) -> Re
 async fn book_import_file(state: State<'_, AppState>, input: ImportBookInput) -> Result<ImportResult, String> {
     let state = state.inner().clone();
     blocking(move || state.book_import_file(input)).await
+}
+
+#[tauri::command]
+fn book_import_cancel(state: State<'_, AppState>) -> bool {
+    state.book_import_cancel()
 }
 
 #[tauri::command]
@@ -1336,7 +1341,8 @@ async fn source_import_file(
     state: State<'_, AppState>,
     input: ImportSourceInput,
 ) -> Result<SourceDetail, String> {
-    state.source_import_file(input).map_err(err)
+    let state = state.inner().clone();
+    blocking(move || state.source_import_file(input)).await
 }
 
 #[tauri::command]
@@ -1835,6 +1841,7 @@ fn main() {
             book_detail,
             book_import_paths,
             book_import_file,
+            book_import_cancel,
             book_update,
             book_set_status,
             book_set_progress,

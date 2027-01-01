@@ -699,6 +699,7 @@ export type BookBackendMethods = Pick<
   | "bookPickFiles"
   | "bookImportPaths"
   | "bookImportFile"
+  | "bookImportCancel"
   | "bookUpdate"
   | "bookSetStatus"
   | "bookSetProgress"
@@ -734,6 +735,7 @@ export function emptyBooksBackend(): BookBackendMethods {
     bookPickFiles: async () => [],
     bookImportPaths: async () => fail(),
     bookImportFile: async () => fail(),
+    bookImportCancel: async () => false,
     bookUpdate: async () => fail(),
     bookSetStatus: async () => fail(),
     bookSetProgress: async () => fail(),
@@ -1032,7 +1034,7 @@ export function createDemoBooks(): BookBackendMethods {
     },
 
     async bookImportPaths(paths: string[]): Promise<ImportReport> {
-      const report: ImportReport = { added: 0, duplicates: 0, errors: 0, results: [] };
+      const report: ImportReport = { added: 0, duplicates: 0, errors: 0, cancelled: 0, results: [] };
       for (const p of paths) {
         const filename = p.split(/[\\/]/).pop() ?? p;
         const res = importByName(filename, null);
@@ -1046,6 +1048,10 @@ export function createDemoBooks(): BookBackendMethods {
 
     async bookImportFile(input: ImportBookInput): Promise<ImportResult> {
       return importByName(input.filename, input.data_base64 ?? null);
+    },
+
+    async bookImportCancel(): Promise<boolean> {
+      return false;
     },
 
     async bookUpdate(id: number, patch: BookPatch): Promise<BookDetail> {

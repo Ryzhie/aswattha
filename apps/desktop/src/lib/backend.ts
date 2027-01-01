@@ -299,6 +299,7 @@ function createTauriBackend(): Backend {
     bookPickFiles: () => call<string[]>("book_pick_files"),
     bookImportPaths: (paths) => call<ImportReport>("book_import_paths", { paths }),
     bookImportFile: (input) => call<ImportResult>("book_import_file", { input }),
+    bookImportCancel: () => call<boolean>("book_import_cancel"),
     bookUpdate: (id, patch) => call<BookDetail>("book_update", { id, patch }),
     bookSetStatus: (input) => call<BookDetail>("book_set_status", { input }),
     bookSetProgress: (input) => call<BookDetail>("book_set_progress", { input }),

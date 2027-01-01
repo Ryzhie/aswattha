@@ -551,6 +551,29 @@ fn import_paths_tallies_report() {
     assert_eq!(report.added, 2);
     assert_eq!(report.duplicates, 1);
     assert_eq!(report.errors, 1);
+    assert_eq!(report.cancelled, 0);
     assert_eq!(report.results.len(), 4);
     assert_eq!(lib.view(&BookFilter::default()).unwrap().total, 2);
+}
+
+#[test]
+fn cancelled_import_paths_leave_the_library_untouched() {
+    let dir = TempDir::new().unwrap();
+    let lib = BookLibrary::open(dir.path()).unwrap();
+    let src = TempDir::new().unwrap();
+    let epub_path = src.path().join("odyssey.epub");
+    fs::write(&epub_path, sample_epub("The Odyssey", "Homer", "9780140268867", "Epic")).unwrap();
+    let pdf_path = src.path().join("deep_work.pdf");
+    fs::write(&pdf_path, sample_pdf("Deep Work", "Cal Newport")).unwrap();
+    let flag = AtomicBool::new(true);
+    let report = lib.import_paths_cancellable(
+        &[epub_path.display().to_string(), pdf_path.display().to_string()],
+        Some(&flag),
+    );
+    assert_eq!(report.added, 0);
+    assert_eq!(report.errors, 0);
+    assert_eq!(report.cancelled, 2);
+    assert!(report.results.iter().all(|r| r.status == "cancelled" && r.message.as_deref() == Some("Import cancelled")));
+    assert_eq!(lib.view(&BookFilter::default()).unwrap().total, 0);
+    assert!(!dir.path().join("Library").join("metadata.db").exists() || lib.view(&BookFilter::default()).unwrap().books.is_empty());
 }

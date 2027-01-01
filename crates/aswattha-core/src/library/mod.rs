@@ -17,6 +17,7 @@ pub mod opf;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -372,6 +373,8 @@ pub struct ImportReport {
     pub added: i64,
     pub duplicates: i64,
     pub errors: i64,
+    #[serde(default)]
+    pub cancelled: i64,
     pub results: Vec<ImportResult>,
 }
 
@@ -709,12 +712,19 @@ impl BookLibrary {
     // ----- import -----------------------------------------------------------
 
     pub fn import_path(&self, path: &Path) -> ImportResult {
+        self.import_path_cancellable(path, None)
+    }
+
+    fn import_path_cancellable(&self, path: &Path, cancel: Option<&AtomicBool>) -> ImportResult {
         let filename = path
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| path.display().to_string());
+        if cancelled(cancel) {
+            return cancelled_result(filename);
+        }
         match fs::read(path) {
-            Ok(bytes) => self.import_bytes(&filename, &bytes),
+            Ok(bytes) => self.import_bytes_cancellable(&filename, &bytes, cancel),
             Err(e) => ImportResult {
                 filename,
                 status: "error".into(),
@@ -728,9 +738,21 @@ impl BookLibrary {
     }
 
     pub fn import_paths(&self, paths: &[String]) -> ImportReport {
+        self.import_paths_cancellable(paths, None)
+    }
+
+    pub fn import_paths_cancellable(&self, paths: &[String], cancel: Option<&AtomicBool>) -> ImportReport {
         let mut report = ImportReport::default();
-        for p in paths {
-            let res = self.import_path(Path::new(p));
+        for (index, p) in paths.iter().enumerate() {
+            if cancelled(cancel) {
+                for rest in &paths[index..] {
+                    let res = cancelled_result(filename_of(Path::new(rest)));
+                    tally(&mut report, &res);
+                    report.results.push(res);
+                }
+                break;
+            }
+            let res = self.import_path_cancellable(Path::new(p), cancel);
             tally(&mut report, &res);
             report.results.push(res);
         }
@@ -738,6 +760,10 @@ impl BookLibrary {
     }
 
     pub fn import_bytes(&self, filename: &str, bytes: &[u8]) -> ImportResult {
+        self.import_bytes_cancellable(filename, bytes, None)
+    }
+
+    pub fn import_bytes_cancellable(&self, filename: &str, bytes: &[u8], cancel: Option<&AtomicBool>) -> ImportResult {
         let base = filename.rsplit(['/', '\\']).next().unwrap_or(filename).to_string();
         let ext = extension_of(&base);
         if !is_content_format(&ext) {
@@ -765,6 +791,9 @@ impl BookLibrary {
         let hash = partial_md5(bytes);
         let size = bytes.len() as i64;
         let meta = extract_metadata(&base, bytes);
+        if cancelled(cancel) {
+            return cancelled_result(base);
+        }
         match self.import_extracted(&base, &ext, bytes, &meta, &hash, size) {
             Ok(ImportOutcome::Added { id, title }) => ImportResult {
                 filename: base,
@@ -1465,7 +1494,30 @@ fn tally(report: &mut ImportReport, res: &ImportResult) {
     match res.status.as_str() {
         "added" => report.added += 1,
         "duplicate" => report.duplicates += 1,
+        "cancelled" => report.cancelled += 1,
         _ => report.errors += 1,
+    }
+}
+
+fn cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+}
+
+fn filename_of(path: &Path) -> String {
+    path.file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+fn cancelled_result(filename: String) -> ImportResult {
+    ImportResult {
+        filename,
+        status: "cancelled".into(),
+        book_id: None,
+        title: None,
+        duplicate_of: None,
+        reason: None,
+        message: Some("Import cancelled".into()),
     }
 }
 
