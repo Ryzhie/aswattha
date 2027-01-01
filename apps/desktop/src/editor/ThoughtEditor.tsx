@@ -1926,9 +1926,9 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 </>
               )}
             </button>
-            {histEntries.length > 0 && (
+            {histEntries.some((entry) => entry.kind === "manual") && (
               <div className="ts-hist" aria-label="Block history">
-                {histEntries.map((entry, k) => {
+                {histEntries.filter((entry) => entry.kind === "manual").map((entry, k) => {
                   const label =
                     entry.kind === "fold"
                       ? `${entry.count} quiet saves`

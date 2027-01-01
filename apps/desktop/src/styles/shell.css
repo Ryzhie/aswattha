@@ -322,6 +322,16 @@ button.sitem:hover { background: var(--raise); color: var(--ink-2); }
 .statusbar .sdot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); flex: none; }
 .statusbar .sdot[data-state="local"] { background: var(--faint); box-shadow: none; }
 html[data-theme="day"] .statusbar .sdot { box-shadow: none; }
+/* W49 — the save-state dot lives here and nowhere else (never the editor
+ * gutter): amber while the write is in flight, quiet neutral once settled. */
+.statusbar .sb-savedot {
+  width: 4px; height: 4px; border-radius: 50%;
+  background: var(--faint); flex: none;
+  transition: background var(--t-2) var(--ease);
+}
+.statusbar .sb-savedot[data-state="saving"] { background: var(--amber); animation: sb-save-pulse 1.3s var(--ease) infinite; }
+.statusbar .sb-savedot[data-state="failed"] { background: var(--rose); }
+@keyframes sb-save-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .statusbar .sink { color: var(--faint); }
 .statusbar .sfail, .statusbar .sfail svg { color: var(--rose); }
 .statusbar .ssep { width: 1px; height: 10px; background: var(--edge); flex: none; }

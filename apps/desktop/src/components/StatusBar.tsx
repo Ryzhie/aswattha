@@ -301,6 +301,11 @@ function StatusBarImpl() {
           className={`sitem ${state?.failed ? "sfail" : ""}`}
           title={state?.failed ? "The write to disk failed — retrying automatically; your text is still here" : state?.dirty || state?.saving ? "Saving to the vault…" : "Saved to Markdown + Loro"}
         >
+          <i
+            className="sb-savedot"
+            data-state={state?.failed ? "failed" : state?.dirty || state?.saving ? "saving" : "saved"}
+            aria-hidden="true"
+          />
           <Icon name="save" size={11} />
           {saved}
         </span>
