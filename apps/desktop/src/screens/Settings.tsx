@@ -7,6 +7,13 @@ import { useW12, type SettingsSection } from "../sync/SyncProvider";
 import type { AccentName, GlassLevel, NightStyle, ThemeMode, Visibility } from "../sync/types";
 import "../styles/settings.css";
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function buildDateLabel(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MONTHS[(m || 1) - 1]} ${y}`;
+}
+
 const NAV: Array<{ id: SettingsSection; label: string }> = [
   { id: "glance", label: "At a glance" },
   { id: "vault", label: "Vault" },
@@ -1382,7 +1389,7 @@ export function Settings() {
                   </span>
                   <div>
                     <div className="about-name">Aswattha</div>
-                    <div className="about-tag">v0.2.0 · UI rev 3 · 30 Dec 2026</div>
+                    <div className="about-tag">v{__APP_VERSION__} · UI rev 3 · {buildDateLabel(__BUILD_DATE__)}</div>
                   </div>
                 </div>
                 <div className="kv">
