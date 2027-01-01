@@ -4,6 +4,7 @@
 // until the person asks for one.
 import { useEffect, useMemo, useState } from "react";
 import { Chip } from "../ui";
+import { PlateFigure, SeedPodPlate } from "../ui/botanical";
 import { timeAgo } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
@@ -205,6 +206,11 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
 
       {list.length === 0 ? (
         <div className="bsh-empty-page">
+          {!query && (
+            <PlateFigure className="bsh-plate" caption="Plate IV · the seed pod">
+              <SeedPodPlate />
+            </PlateFigure>
+          )}
           <p>{query ? "No board matches that." : "No boards yet. Make the first one and start dropping cards."}</p>
           {!query && (
             <button className="ui-btn ui-btn-primary" onClick={() => void newBoard()}>

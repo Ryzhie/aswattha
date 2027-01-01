@@ -5,6 +5,7 @@ import { parseBlockSpans, stripMarkdown } from "../lib/markdown";
 import type { NoteRead } from "../lib/types";
 import { Button, Card, EmptyState, ErrorState, SectionHead, Skeleton } from "../ui";
 import { Dither, StatLine } from "../components/Undertone";
+import { PlateFigure, SkeletonLeafPlate } from "../ui/botanical";
 import { roleOf } from "../graph/layout";
 import { useApp } from "../state/store";
 
@@ -284,7 +285,11 @@ export function Home() {
             ) : isEmpty ? (
               <div className="home-sec">
                 <EmptyState
-                  icon="note"
+                  figure={
+                    <PlateFigure caption="Plate III · the skeleton leaf">
+                      <SkeletonLeafPlate />
+                    </PlateFigure>
+                  }
                   title="Nothing here yet"
                   line="Write a note, or let a thought sit in Quick note first."
                   action={

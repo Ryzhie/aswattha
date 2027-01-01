@@ -14,7 +14,8 @@ import type { BookCard, BookDetail, BookFilter, BookLibraryView, BookReadStatus,
 import { useApp } from "../state/store";
 import { SourcesLibrary } from "./SourcesLibrary";
 import { Button, Chip, EmptyState, Seg } from "../ui";
-import { BookSketch, StatLine } from "../components/Undertone";
+import { StatLine } from "../components/Undertone";
+import { OpenBookPlate, PlateFigure } from "../ui/botanical";
 import { fmt } from "../lib/format";
 import "../styles/books.css";
 
@@ -714,15 +715,9 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 className="bk-empty"
                 texture="soft"
                 figure={
-                  <div className="tex-figure">
-                    <span className="tex-cap tex-figure-cap end">
-                      Formats<b>EPUB · PDF</b>
-                    </span>
-                    <BookSketch />
-                    <span className="tex-cap tex-figure-cap">
-                      Shelf<b>Nothing filed yet</b>
-                    </span>
-                  </div>
+                  <PlateFigure caption="Plate II · the open book">
+                    <OpenBookPlate />
+                  </PlateFigure>
                 }
                 title="The shelves are empty"
                 line="Add EPUB or PDF books and each one is filed into Library/Author/Title (id)/ with its cover and metadata.opf, and indexed in Library/metadata.db. Metadata comes from the EPUB OPF or the PDF Info dictionary; duplicates are caught by file fingerprint, ISBN and title + author."

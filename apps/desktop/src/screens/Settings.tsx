@@ -8,6 +8,7 @@ import { useW12, type SettingsSection } from "../sync/SyncProvider";
 import type { AccentName, GlassLevel, LexiconHighlightBand, NightStyle, ThemeMode, Visibility } from "../sync/types";
 import type { GeminiStatus, SemanticStatus, TagSuggestion } from "../lib/types";
 import { HueBar, StatPlate } from "../components/Undertone";
+import { FigLeafMark, SprigRule } from "../ui/botanical";
 import "../styles/settings.css";
 import { openExternal } from "../lib/openExternal";
 
@@ -1734,11 +1735,18 @@ export function Settings() {
                 />
               </div>
               <div className="s-card">
-                <div className="about-hero">
-                  <BrandMark size={46} />
-                  <div>
-                    <div className="about-tag">v{__APP_VERSION__} · UI rev 3 · {buildDateLabel(__BUILD_DATE__)}</div>
-                    <HueBar className="about-huebar" />
+                <div className="bot-frame">
+                  <div className="about-hero">
+                    <BrandMark size={46} />
+                    <div>
+                      <div className="about-tag">v{__APP_VERSION__} · UI rev 3 · {buildDateLabel(__BUILD_DATE__)}</div>
+                      <HueBar className="about-huebar" />
+                    </div>
+                  </div>
+                  <SprigRule className="bot-about-rule" />
+                  <div className="bot-caption-row">
+                    <FigLeafMark height={20} />
+                    <span className="bot-cap">Plate I · Ficus religiosa · Aswattha</span>
                   </div>
                 </div>
                 <div className="kv">

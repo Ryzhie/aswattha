@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EmptyState } from "../../ui";
-import { BookSketch, Dither, HueBar, StatLine, StatPlate } from "../Undertone";
+import { Dither, HueBar, StatLine, StatPlate } from "../Undertone";
+import { OpenBookPlate } from "../../ui/botanical";
 import noteEditor from "../../screens/NoteEditor.tsx?raw";
 import blockEditor from "../../editor/BlockEditor.tsx?raw";
 import thoughtEditor from "../../editor/ThoughtEditor.tsx?raw";
@@ -22,7 +23,7 @@ describe("W70 — undertones", () => {
     const plain = renderToStaticMarkup(<EmptyState icon="book" title="Nothing here" />);
     expect(plain).not.toContain("tex-soft");
     const tooth = renderToStaticMarkup(
-      <EmptyState texture="soft" figure={<BookSketch />} title="The shelves are empty" footer={<StatLine items={[["Books", 0]]} />} />,
+      <EmptyState texture="soft" figure={<OpenBookPlate />} title="The shelves are empty" footer={<StatLine items={[["Books", 0]]} />} />,
     );
     expect(tooth).toContain("tex-soft");
     expect(tooth).toContain("tex-host");

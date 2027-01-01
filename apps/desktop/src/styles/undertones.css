@@ -47,10 +47,6 @@ html[data-grain="on"] .tex { display: none; }
 .tex-sketch circle { fill: var(--tex-hairline); stroke: none; }
 .tex-sketch .tex-sketch-rule { stroke: var(--tex-hairline-soft); }
 
-.tex-figure { display: flex; align-items: center; gap: var(--s-3); margin: 0 0 var(--s-2); }
-.tex-figure-cap { display: flex; flex-direction: column; }
-.tex-figure-cap.end { text-align: right; }
-
 /* ── leader lines (the caption end carries one 45° elbow) ─────────────── */
 .tex-leaders {
   position: absolute;
