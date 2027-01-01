@@ -11,6 +11,7 @@ import { collectTagCounts, extractInlineTags, normalizeTag, normalizeTags, rewri
 import { createDemoLibrary } from "../library/demoLibrary";
 import { createDemoBooks } from "../library/booksDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
+import { analyzeVoiceBlocks, rollupVaultVoice } from "./voice";
 import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
 import type { BlockKind } from "../editor/sigils";
 import type {
@@ -3084,6 +3085,26 @@ export function createDemoBackend(): Backend {
       boards = next;
       saveBoards(boards);
       return true;
+    },
+    async voiceNote(id: string) {
+      const note = notes.find((n) => n.id === id);
+      if (!note) throw new Error(`note not found: ${id}`);
+      return analyzeVoiceBlocks(
+        note.id,
+        note.blocks.map((b) => ({ id: b.id, kind: b.kind ?? "plain", text: b.text })),
+      );
+    },
+    async voiceVault() {
+      const entries = notes.map((n) => ({
+        noteId: n.id,
+        title: n.title,
+        updatedMs: n.updated_ms,
+        report: analyzeVoiceBlocks(
+          n.id,
+          n.blocks.map((b) => ({ id: b.id, kind: b.kind ?? "plain", text: b.text })),
+        ),
+      }));
+      return rollupVaultVoice(entries);
     },
     thought,
   };

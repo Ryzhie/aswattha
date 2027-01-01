@@ -42,6 +42,7 @@ const Explore = screen(() => import("./screens/Explore"), "Explore");
 const FlowWizard = screen(() => import("./screens/FlowWizard"), "FlowWizard");
 const History = screen(() => import("./screens/History"), "History");
 const Lexicon = screen(() => import("./screens/Lexicon"), "Lexicon");
+const Voice = screen(() => import("./screens/Voice"), "Voice");
 const Library = screen(() => import("./screens/Library"), "Library");
 const NoteEditor = screen(() => import("./screens/NoteEditor"), "NoteEditor");
 const Settings = screen(() => import("./screens/Settings"), "Settings");
@@ -378,6 +379,8 @@ function renderViewInner(tab: Tab, active: boolean) {
       return <Library active={active} />;
     case "lexicon":
       return <Lexicon active={active} />;
+    case "voice":
+      return <Voice active={active} />;
     case "think":
       return <Think />;
     case "settings":
@@ -403,7 +406,7 @@ function Workspace() {
   const [visited, setVisited] = useState<Set<string>>(() => new Set(["home"]));
   useEffect(() => {
     for (const kind of [activeTab.kind, splitTab?.kind]) {
-      if (kind === "home" || kind === "explore" || kind === "library" || kind === "lexicon") {
+      if (kind === "home" || kind === "explore" || kind === "library" || kind === "lexicon" || kind === "voice") {
         setVisited((prev) => (prev.has(kind) ? prev : new Set(prev).add(kind)));
       }
     }
@@ -591,7 +594,7 @@ function Workspace() {
         >
           {tabs.map((tab) => {
             if (
-              (tab.kind === "explore" || tab.kind === "library" || tab.kind === "lexicon") &&
+              (tab.kind === "explore" || tab.kind === "library" || tab.kind === "lexicon" || tab.kind === "voice") &&
               !visited.has(tab.kind)
             ) {
               return null;

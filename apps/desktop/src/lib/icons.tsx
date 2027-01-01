@@ -194,6 +194,11 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M5.2 6.2h5.6M5.2 8.2h5.6M5.2 10.2h3.6" />
     </>
   ),
+  voice: (
+    <>
+      <path d="M3 6.4v3.2M5.8 4v8M8.6 2.8v10.4M11.4 5v6M14 6.8v2.4" />
+    </>
+  ),
   quote: (
     <>
       <path d="M3.2 9.6c0-2.6 1.3-4.4 3.6-5.2v1.5c-1.2.6-1.8 1.5-1.9 2.7h1.9v3.2H3.2z" />

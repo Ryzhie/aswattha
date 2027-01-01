@@ -102,6 +102,8 @@ import type {
   UpdateAnnotationInput,
   VaultInfo,
   VaultTree,
+  VaultVoice,
+  VoiceReport,
   WordCard,
 } from "./types";
 
@@ -303,6 +305,8 @@ function createTauriBackend(): Backend {
     lexiconSetIgnored: (input: LexiconIgnoreInput) => call<WordCard>("lexicon_set_ignored", { input }),
     lexiconGraph: () => call<LexiconGraph>("lexicon_graph"),
     lexiconIndex: () => call<LexiconIndexEntry[]>("lexicon_index"),
+    voiceNote: (noteId: string) => call<VoiceReport>("voice_note", { query: noteId }),
+    voiceVault: () => call<VaultVoice>("voice_vault"),
     sheetTemplate: (paper: SheetPaper) => call<string>("sheet_template", { paper }),
     captureOcr: (input: CaptureOcrInput) => call<CaptureSheet>("capture_ocr", { input }),
     captureCommit: (input: CaptureCommitInput) => call<CaptureCommitResult>("capture_commit", { input }),

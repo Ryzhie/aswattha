@@ -15,6 +15,7 @@ export const TAB_ICON: Record<TabKind, IconName> = {
   wizard: "spark",
   library: "library",
   lexicon: "lexicon",
+  voice: "voice",
   source: "book",
 };
 
@@ -28,6 +29,7 @@ const SURFACES: { key: TabKind; icon: IconName; label: string }[] = [
   { key: "explore", icon: "explore", label: "Explore" },
   { key: "library", icon: "library", label: "Library" },
   { key: "lexicon", icon: "lexicon", label: "Lexicon" },
+  { key: "voice", icon: "voice", label: "Voice" },
   { key: "board", icon: "frame", label: "Board" },
 ];
 

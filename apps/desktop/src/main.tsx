@@ -18,6 +18,7 @@ import App from "./App";
 import "./styles/glass.css";
 import "./styles/relations.css";
 import "./styles/align.css";
+import "./styles/voice.css";
 import { AppProvider } from "./state/store";
 
 const syncHidden = () => {

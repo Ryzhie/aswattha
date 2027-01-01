@@ -331,6 +331,7 @@ export const BASE_TABS: Tab[] = [
   { key: "explore", kind: "explore", title: "Explore", closable: false },
   { key: "library", kind: "library", title: "Library", closable: false },
   { key: "lexicon", kind: "lexicon", title: "Lexicon", closable: false },
+  { key: "voice", kind: "voice", title: "Voice", closable: false },
   { key: "board", kind: "board", title: "Board", closable: false },
 ];
 

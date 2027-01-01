@@ -3,8 +3,8 @@ import { BASE_TABS } from "../store";
 
 describe("BASE_TABS", () => {
   it("keeps the four pinned surfaces and puts Board after Lexicon", () => {
-    expect(BASE_TABS.map((t) => t.key)).toEqual(["home", "explore", "library", "lexicon", "board"]);
-    expect(BASE_TABS.map((t) => t.kind)).toEqual(["home", "explore", "library", "lexicon", "board"]);
+    expect(BASE_TABS.map((t) => t.key)).toEqual(["home", "explore", "library", "lexicon", "voice", "board"]);
+    expect(BASE_TABS.map((t) => t.kind)).toEqual(["home", "explore", "library", "lexicon", "voice", "board"]);
   });
 
   it("pins the Board tab as a non-closable top-level tab labelled Board", () => {

@@ -43,6 +43,7 @@ import { HoldButton } from "../history/HoldButton";
 import { ThoughtEditor } from "../editor/ThoughtEditor";
 import { openNoteOnBoard } from "../canvas/noteBoard";
 import { LocalGraph } from "../note/LocalGraph";
+import { VoicePanel } from "../voice/VoicePanel";
 import { lexiconHighlight, lexiconRefresh } from "../editor/lexiconCm";
 import { useLexiconHighlight } from "../editor/lexiconDeco";
 import { useApp } from "../state/store";
@@ -265,6 +266,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
   const [backlinks, setBacklinks] = useState<Backlink[]>([]);
   const [links, setLinks] = useState<LinkRef[]>([]);
   const [history, setHistory] = useState<HistoryView | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [markdown, setMarkdown] = useState("");
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -1024,6 +1026,16 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 Canopy
               </button>
               <button
+                className={`pill-ghost ${voiceOpen ? "on" : ""}`}
+                data-testid="note-voice-btn"
+                aria-pressed={voiceOpen}
+                onClick={() => setVoiceOpen((v) => !v)}
+                title="How it reads — variety, rhythm, repeats and the shape of your words"
+              >
+                <Icon name="voice" size={13} />
+                How it reads
+              </button>
+              <button
                 className={`pill-ghost ${focusMode ? "on" : ""}`}
                 data-testid="note-focus-btn"
                 aria-pressed={focusMode}
@@ -1078,6 +1090,16 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
           {mode === "source" && meta.block_count === 0 && markdown.trim() === "" && <div className="note-empty-hint">Start anywhere. Markdown, [[wikilinks]], headings — the history rail appears as history builds.</div>}
         </div>
       </div>
+
+      {voiceOpen && (
+        <VoicePanel
+          noteId={noteId}
+          onClose={() => setVoiceOpen(false)}
+          onJumpBlock={(blockId) =>
+            window.dispatchEvent(new CustomEvent("aswattha:jump-block", { detail: { noteId, blockId } }))
+          }
+        />
+      )}
 
       {app.rail.open && active && (
         <NoteRail

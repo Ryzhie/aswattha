@@ -13,6 +13,7 @@ export type TabKind =
   | "wizard"
   | "library"
   | "lexicon"
+  | "voice"
   | "source";
 
 // A note tab keeps its sub-features inside itself: Stream is the note, the
@@ -77,6 +78,7 @@ const DEFAULT_TITLES: Record<TabKind, string> = {
   wizard: "Flow wizard",
   library: "Library",
   lexicon: "Lexicon",
+  voice: "Voice",
   source: "Source",
 };
 

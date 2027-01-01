@@ -701,6 +701,8 @@ export interface Backend {
   lexiconSetIgnored(input: LexiconIgnoreInput): Promise<WordCard>;
   lexiconGraph(): Promise<LexiconGraph>;
   lexiconIndex(): Promise<LexiconIndexEntry[]>;
+  voiceNote(noteId: string): Promise<VoiceReport>;
+  voiceVault(): Promise<VaultVoice>;
   sheetTemplate(paper: SheetPaper): Promise<string>;
   captureOcr(input: CaptureOcrInput): Promise<CaptureSheet>;
   captureCommit(input: CaptureCommitInput): Promise<CaptureCommitResult>;
@@ -1744,4 +1746,144 @@ export interface ScanReport {
   marked_missing: number;
   restored: number;
   folders_scanned: number;
+}
+
+// ----- W65: writing analysis ("How it reads") --------------------------------
+
+export type Verdict = "flat" | "even" | "distinctive";
+
+export interface BandBucket {
+  label: string;
+  range: string;
+  count: number;
+  share: number;
+  baseline: number;
+}
+
+export interface FrequencyProfile {
+  buckets: BandBucket[];
+  rare_share: number;
+  tail_share: number;
+  entropy_bits: number;
+  baseline_entropy_bits: number;
+  verdict: Verdict;
+  note: string;
+}
+
+export interface LexicalDiversity {
+  unique: number;
+  ttr: number;
+  mtld: number;
+}
+
+export interface SentenceRhythm {
+  mean: number;
+  stdev: number;
+  shortest: number;
+  longest: number;
+  same_run: number;
+}
+
+export interface Repeat {
+  kind: "phrase" | "word" | "filler" | string;
+  text: string;
+  count: number;
+  block_id?: string | null;
+  excerpt: string;
+}
+
+export interface GrammarMix {
+  passive_sentences: number;
+  passive_share: number;
+  imperative_sentences: number;
+  imperative_share: number;
+}
+
+export interface PunctuationMix {
+  dashes: number;
+  semicolons: number;
+  questions: number;
+  exclamations: number;
+  colons: number;
+  ellipses: number;
+  parentheses: number;
+  kinds: number;
+}
+
+export interface Specificity {
+  nouns: number;
+  proper_nouns: number;
+  content_words: number;
+  share: number;
+}
+
+export interface KindCount {
+  kind: string;
+  count: number;
+}
+
+export interface ThoughtMix {
+  kinds: KindCount[];
+  quoted_words: number;
+  quoted_share: number;
+  voice_share: number;
+}
+
+export interface Readout {
+  title: string;
+  detail: string;
+  note_id?: string | null;
+  block_id?: string | null;
+  excerpt: string;
+}
+
+export interface VoiceReport {
+  note_id: string;
+  words: number;
+  sentences: number;
+  reading_seconds: number;
+  lexical: LexicalDiversity;
+  sentence_lengths: number[];
+  rhythm: SentenceRhythm;
+  repeats: Repeat[];
+  grammar: GrammarMix;
+  punctuation: PunctuationMix;
+  profile: FrequencyProfile;
+  specificity: Specificity;
+  thoughts: ThoughtMix;
+  works: Readout[];
+  drags: Readout[];
+}
+
+export interface VoiceStreamSummary {
+  note_id: string;
+  title: string;
+  words: number;
+  sentences: number;
+  mtld: number;
+  rare_share: number;
+  mean_sentence: number;
+  stdev: number;
+  verdict: Verdict;
+  updated_ms: number;
+  sentence_lengths: number[];
+}
+
+export interface VaultVoice {
+  streams: number;
+  words: number;
+  sentences: number;
+  reading_seconds: number;
+  mean_sentence: number;
+  mean_stdev: number;
+  mean_mtld: number;
+  rare_share: number;
+  profile: FrequencyProfile;
+  punctuation: PunctuationMix;
+  grammar: GrammarMix;
+  repeats: Repeat[];
+  thoughts: ThoughtMix;
+  works: Readout[];
+  drags: Readout[];
+  list: VoiceStreamSummary[];
 }

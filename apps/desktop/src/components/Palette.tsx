@@ -114,6 +114,7 @@ function PaletteImpl() {
       { id: "s:explore", label: "Explore", icon: "explore", run: () => app.openSurface("explore") },
       { id: "s:library", label: "Library", icon: "library", run: () => app.openSurface("library") },
       { id: "s:lexicon", label: "Lexicon", icon: "lexicon", run: () => app.openSurface("lexicon") },
+      { id: "s:voice", label: "Voice — how you write", icon: "voice", run: () => app.openSurface("voice") },
       { id: "s:think", label: "Think", icon: "think", run: () => app.openSurface("think") },
       { id: "s:settings", label: "Settings", icon: "settings", run: () => app.openSurface("settings") },
       { id: "s:board", label: "Board", icon: "frame", run: () => void app.openBoard() },

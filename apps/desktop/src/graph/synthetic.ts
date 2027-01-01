@@ -2,6 +2,7 @@
 // Enabled only with `?demoNodes=<n>` in the browser (e.g. ?demoNodes=5104); the
 // normal demo vault and the Tauri backend are untouched.
 
+import { analyzeVoiceBlocks, rollupVaultVoice } from "../lib/voice";
 import { createBoardDoc, deserializeBoard, serializeBoard, type BoardFile, type BoardSummary } from "../canvas/model";
 import { mulberry32 } from "../lib/format";
 import { emptyBooksBackend } from "../library/booksDemo";
@@ -636,6 +637,12 @@ export function createSyntheticBackend(count: number): Backend {
     },
     async suggestRelationType(): Promise<RelationSuggestion> {
       return { type_id: "extends", reason: "no strong cue — the default associative link" };
+    },
+    async voiceNote(id: string) {
+      return analyzeVoiceBlocks(id, []);
+    },
+    async voiceVault() {
+      return rollupVaultVoice([]);
     },
   };
 }
