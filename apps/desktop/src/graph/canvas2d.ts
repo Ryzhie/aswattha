@@ -1,14 +1,12 @@
 // ZettelFlow Canvas2D graph fallback — ported from the plugin's `Lee` class
-// (main.js, ZettelFlow 3.8.5) — plus the home/Vault-Pulse mini graph from
-// `RHe` / `IHe` (nebula gradients, drifting points, breathing fresh rings).
+// (main.js, ZettelFlow 3.8.5).
 //
 // The fallback reproduces the WebGL look with the same paint buffers, the same
 // ZF camera/matrix, radial glow sprites (64×64, cached per colour) and
 // additive compositing in dark mode.
 
-import { paletteColour, rgbaCss, buildTheme, type RGBA, type ZfTheme } from "./color";
+import { rgbaCss, type RGBA, type ZfTheme } from "./color";
 import { projectPoint, type Cam3 } from "./camera";
-import { hash01, type GraphLayout } from "./layout";
 import { EDGE_ARROW, EDGE_DASHED, EDGE_TRAVEL, type Nebulae, type PaintBuffers } from "./paint";
 
 export interface C2DFrame {
@@ -203,111 +201,4 @@ export function createC2dBackend(canvas: HTMLCanvasElement): Canvas2DRenderer | 
     ctx = null;
   }
   return ctx ? new Canvas2DRenderer(canvas, ctx) : null;
-}
-
-interface GlimpseRegion {
-  x: number;
-  y: number;
-  r: number;
-  slot: number;
-}
-
-interface GlimpsePoint {
-  x: number;
-  y: number;
-  slot: number;
-  fresh: boolean;
-  phase: number;
-}
-
-/** Build the home/Vault-Pulse glimpse (`RHe`): up to 8 region blobs, ≤ 600 points. */
-function buildGlimpse(layout: GraphLayout, zoom: number): { points: GlimpsePoint[]; regions: GlimpseRegion[] } {
-  const counts = new Map<number, number>();
-  for (const n of layout.nodes) counts.set(n.region, (counts.get(n.region) ?? 0) + 1);
-  const entries = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 8);
-  const maxCount = Math.max(1, ...entries.map(([, c]) => c));
-  const regMap = new Map<number, GlimpseRegion>();
-  entries.forEach(([slot, count], v) => {
-    const ang = (v / Math.max(1, entries.length)) * Math.PI * 2 + 0.6;
-    const ellipse = entries.length === 1 ? 0 : 0.28;
-    regMap.set(slot, {
-      x: 0.5 + Math.cos(ang) * ellipse,
-      y: 0.5 + Math.sin(ang) * ellipse * 0.7,
-      r: (0.07 + 0.09 * Math.sqrt(count / maxCount)) * zoom,
-      slot,
-    });
-  });
-  const fresh = layout.nodes.filter((n) => n.fresh);
-  const stale = layout.nodes.filter((n) => !n.fresh);
-  const room = Math.max(0, 600 - fresh.length);
-  const step = stale.length > room ? stale.length / Math.max(1, room) : 1;
-  const picked = fresh.slice(0, 600);
-  for (let i = 0; i < stale.length && picked.length < 600; i += step) picked.push(stale[Math.floor(i)]);
-  const points: GlimpsePoint[] = picked.map((n) => {
-    const reg = regMap.get(n.region);
-    const ang = hash01(n.id) * Math.PI * 2;
-    const rad = Math.sqrt(hash01(`${n.id}#`));
-    const base = reg ?? {
-      x: 0.5 + (hash01(`${n.id}x`) - 0.5) * 0.9,
-      y: 0.5 + (hash01(`${n.id}y`) - 0.5) * 0.8,
-      r: 0.02,
-    };
-    return {
-      x: base.x + Math.cos(ang) * rad * base.r,
-      y: base.y + Math.sin(ang) * rad * base.r * 0.8,
-      slot: reg ? n.region : -1,
-      fresh: n.fresh,
-      phase: hash01(`${n.id}~`) * Math.PI * 2,
-    };
-  });
-  return { points, regions: [...regMap.values()] };
-}
-
-/** Static additive mini graph for the sidebar Vault Pulse and Home's Explore card (`IHe`). */
-export function renderMiniGraph(canvas: HTMLCanvasElement, layout: GraphLayout, day: boolean, zoom = 1): void {
-  const rect = canvas.getBoundingClientRect();
-  const w = rect.width;
-  const h = rect.height;
-  if (!w || !h) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (canvas.width !== Math.round(w * dpr)) canvas.width = Math.round(w * dpr);
-  if (canvas.height !== Math.round(h * dpr)) canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const theme = buildTheme(day);
-  const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const time = reduced ? 0 : performance.now() / 1000;
-  const glimpse = buildGlimpse(layout, zoom);
-
-  ctx.globalCompositeOperation = theme.dark ? "lighter" : "source-over";
-  for (const reg of glimpse.regions) {
-    const r = Math.max(1, reg.r * w * 1.3);
-    const col = paletteColour(theme, reg.slot);
-    const g = ctx.createRadialGradient(reg.x * w, reg.y * h, 0, reg.x * w, reg.y * h, r);
-    g.addColorStop(0, rgbaCss(col, theme.dark ? 0.22 : 0.12));
-    g.addColorStop(1, rgbaCss(col, 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(reg.x * w, reg.y * h, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalCompositeOperation = "source-over";
-  for (const p of glimpse.points) {
-    const x = (p.x + Math.sin(time * 0.3 + p.phase) * 0.004) * w;
-    const y = (p.y + Math.cos(time * 0.27 + p.phase) * 0.006) * h;
-    const col = paletteColour(theme, p.slot);
-    ctx.fillStyle = rgbaCss(col, p.fresh ? 0.95 : 0.7);
-    ctx.beginPath();
-    ctx.arc(x, y, p.fresh ? 2.4 : 1.4, 0, Math.PI * 2);
-    ctx.fill();
-    if (!p.fresh) continue;
-    const u = 0.5 + 0.5 * Math.sin(time * 2 + p.phase);
-    ctx.strokeStyle = rgbaCss(col, 0.5 * (1 - u));
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(x, y, Math.max(0.5, 3 + u * 7), 0, Math.PI * 2);
-    ctx.stroke();
-  }
 }

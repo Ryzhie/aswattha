@@ -300,16 +300,78 @@ html[data-theme="day"] .note-row .ndot { box-shadow: none; }
 }
 .pulse:hover { border-color: var(--accent-line); box-shadow: inset 0 1px 0 var(--edge-hi); }
 html[data-theme="day"] .pulse { background: linear-gradient(180deg, #fffdf8, #f4efe4); }
-.pulse canvas {
-  position: absolute; inset: 0; width: 100%; height: 100%;
+.pulse-stage {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
   background-image: radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: 16px 16px;
 }
-.pulse-head { position: absolute; top: 8px; left: 11px; right: 7px; display: flex; align-items: center; justify-content: space-between; z-index: 2; pointer-events: none; }
+.pulse-cloud { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.pulse-bonds { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pulse-bond { stroke: var(--ink); opacity: .14; stroke-linecap: round; transition: opacity 180ms var(--ease), stroke 180ms var(--ease); }
+html[data-theme="day"] .pulse-bond { opacity: .16; }
+.pulse-bond.lit { opacity: .72; stroke: var(--accent-hi); }
+.pulse-cluster { position: absolute; width: 0; height: 0; transform-origin: 0 0; transition: transform var(--dur, 1100ms) var(--ease) var(--delay, 0ms); }
+.pulse.alive .pulse-cluster { transform: rotate(var(--spin, 2deg)) scale(1.05); }
+.pulse-dot {
+  position: absolute; display: block; border-radius: 50%; corner-shape: round; transform: translate(-50%, -50%); opacity: var(--o, .84);
+  transition: transform 180ms var(--ease), opacity 180ms var(--ease);
+}
+.pulse-dot.near { opacity: .98; }
+.pulse-dot.hot { transform: translate(-50%, -50%) scale(1.55); opacity: 1; }
+.pulse-dot.hot::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; corner-shape: round; border: 1px solid currentColor; opacity: .55; }
+.pulse-traveller {
+  position: absolute; left: 0; top: 0; width: 16px; height: 1px; transform-origin: 0 50%; border-radius: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent-hi)); opacity: 0;
+}
+.pulse-traveller.run { animation: pulse-run 2.1s var(--ease) 1 both; }
+.pulse-ripple {
+  position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; corner-shape: round;
+  border: 1px solid var(--rip, var(--accent)); pointer-events: none; animation: pulse-ripple 1.05s var(--ease) forwards;
+}
+.pulse-head { position: absolute; top: 8px; left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 3; pointer-events: none; }
 .pulse-head .pl { display: flex; align-items: center; gap: 8px; font: 600 var(--fs-label)/1 var(--font-sans); color: var(--dim); }
-.pulse-head .live { width: 5px; height: 5px; border-radius: 50%; background: var(--accent-mark); }
-.pulse-foot { position: absolute; left: 11px; right: 10px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; z-index: 2; pointer-events: none; }
+.pulse-head .live-ring { position: relative; width: 5px; height: 5px; flex: none; border-radius: 50%; corner-shape: round; background: var(--accent-mark); }
+.pulse-head .live-ring::before {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%; corner-shape: round; border: 1px solid var(--accent-line);
+  transform: scale(1); opacity: .42;
+}
+.pulse.alive .live-ring::before { animation: pulse-ring 1200ms var(--ease) 2 alternate; }
+.pulse-head .pf-n { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.pulse-foot { position: absolute; left: 12px; right: 12px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 3; pointer-events: none; }
 .pulse-foot .pf-count { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pulse-foot .pf-go { font: 600 var(--fs-label)/1 var(--font-sans); color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+.pulse-tip {
+  position: absolute; z-index: 4; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 16px);
+  padding: 4px 8px; border-radius: var(--r-sm); background: var(--panel-solid); border: 1px solid var(--edge-strong);
+  box-shadow: var(--shadow-soft); font: 500 var(--fs-label)/1.3 var(--font-sans); color: var(--ink);
+  white-space: nowrap; pointer-events: none; transform: translate(-50%, calc(-100% - 8px));
+  animation: pulse-tip-in 140ms var(--ease) both;
+}
+.pulse-tip.below { transform: translate(-50%, 8px); }
+.pulse-tip i { width: 6px; height: 6px; flex: none; border-radius: 50%; corner-shape: round; }
+.pulse-tip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pulse.flare .live-ring::before { animation: pulse-flare 900ms var(--ease) 1; }
+.pulse.paused .pulse-traveller, .pulse.paused .pulse-ripple, .pulse.paused .pulse-head .live-ring::before,
+.pulse.paused .pulse.flare .live-ring::before { animation-play-state: paused !important; }
+@keyframes pulse-run {
+  0% { opacity: 0; transform: translate(var(--pax, 0px), var(--pay, 0px)) rotate(var(--pang, 0deg)); }
+  12% { opacity: .9; transform: translate(var(--pax, 0px), var(--pay, 0px)) rotate(var(--pang, 0deg)); }
+  84% { opacity: .9; transform: translate(var(--pbx, 0px), var(--pby, 0px)) rotate(var(--pang, 0deg)); }
+  100% { opacity: 0; transform: translate(var(--pbx, 0px), var(--pby, 0px)) rotate(var(--pang, 0deg)); }
+}
+@keyframes pulse-ripple { from { transform: scale(.15); opacity: .6; } to { transform: scale(1); opacity: 0; } }
+@keyframes pulse-ring { from { transform: scale(1); opacity: .36; } to { transform: scale(1.34); opacity: .62; } }
+@keyframes pulse-flare { 0% { transform: scale(1); opacity: .85; } 55% { transform: scale(1.85); opacity: .35; } 100% { transform: scale(1.34); opacity: .55; } }
+@keyframes pulse-tip-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .pulse-traveller.run, .pulse-ripple, .pulse-head .live-ring::before, .pulse.flare .live-ring::before, .pulse.alive .live-ring::before { animation: none !important; }
+  .pulse-ripple { display: none; }
+  .pulse-cluster, .pulse-dot, .pulse-bond { transition: none !important; }
+}
+/* The glass layer lifts every direct child of a panel above its sheen; the pulse
+   keeps its own geometry on top of that rule (pinned header/foot, fill stage). */
+html[data-theme] .sidebar .pulse > .pulse-head { position: absolute; top: 8px; left: 12px; right: 12px; z-index: 3; }
+html[data-theme] .sidebar .pulse > .pulse-foot { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 3; }
+html[data-theme] .sidebar .pulse > .pulse-stage { position: absolute; inset: 0; z-index: 1; }
 
 /* ── Main + views ──────────────────────────────────────────────────────── */
 .main { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
