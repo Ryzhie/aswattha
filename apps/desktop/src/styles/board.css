@@ -570,3 +570,73 @@ html[data-theme="night"] .board-pop { background: rgba(16, 16, 16, .96);   }
   .board-hint { right: 16px; }
   .board-menu { left: 16px; }
 }
+
+/* ── W49: relation chips on connectors + the meaning picker ────────────── */
+.board-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.be-chip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  background: var(--panel-solid);
+  border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
+  color: var(--c);
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  font: 600 var(--fs-label)/1 var(--font-sans);
+  letter-spacing: .01em;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
+  transition: border-color var(--t-1) var(--ease), transform var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+html[data-theme="day"] .be-chip { box-shadow: 0 1px 6px rgba(64, 52, 24, .14); }
+.be-chip:hover { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--panel-solid)); }
+.be-chip:hover { transform: translate(-50%, -50%) scale(1.06); }
+.be-chip.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--panel-solid)); }
+.be-chip.rel-link { color: var(--ink-2); border-color: var(--edge-strong); font-weight: 500; }
+.be-chip svg { width: 11px; height: 11px; flex: none; }
+
+.board-edge-picker {
+  position: absolute;
+  z-index: 40;
+  width: 216px;
+  padding: 5px;
+  border-radius: var(--r-md);
+  background: var(--panel-solid);
+  border: 1px solid var(--edge-strong);
+  box-shadow: var(--shadow-pop);
+  animation: riseIn var(--t-2) var(--ease) both;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+html[data-theme="night"] .board-edge-picker { background: rgba(16, 16, 16, .97); }
+.board-edge-picker .bep-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-2);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.board-edge-picker .bep-row:hover,
+.board-edge-picker .bep-row:focus-visible { background: var(--raise); color: var(--ink); outline: none; }
+.board-edge-picker .bep-row.cur { background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--ink); }
+.board-edge-picker .bep-glyph { color: var(--c); display: inline-flex; flex: none; }
+.board-edge-picker .bep-glyph svg { width: 12px; height: 12px; }
+.board-edge-picker .bep-verb { font: 600 var(--fs-meta)/1 var(--font-sans); color: var(--c); flex: none; min-width: 74px; }
+.board-edge-picker .bep-row.rel-link .bep-verb { color: var(--ink-2); }
+.board-edge-picker .bep-hint { font: 400 var(--fs-label)/1.2 var(--font-sans); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-edge-picker .bep-cur { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }

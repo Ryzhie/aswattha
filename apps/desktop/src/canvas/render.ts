@@ -1,7 +1,7 @@
-// One canvas2d layer for edges, strokes, selection, handles, marquee, snap
-// guides and connector labels (ORIG-42 §2.3, plans/aswattha-ui.md §C5).
-// Cards and frames are live DOM; this layer sits above the world with
-// pointer-events:none and repaints from the board state.
+// One canvas2d layer for edges, strokes, selection, handles, marquee and
+// guides (ORIG-42 §2.3, plans/aswattha-ui.md §C5, W49). Cards and frames are
+// live DOM; relation chips are DOM too (screens/Board.tsx); this layer sits
+// above the world with pointer-events:none and repaints from the board state.
 
 import {
   RELATION_VAR,
@@ -9,7 +9,6 @@ import {
   cubicPoint,
   edgeBounds,
   edgeGeomOf,
-  edgeLabelWidth,
   itemRect,
   sideAnchor,
   worldToScreen,
@@ -59,7 +58,7 @@ export function readBoardColors(el: HTMLElement): BoardColors {
       expands: v(RELATION_VAR.expands, "#5cc8ff"),
       question: v(RELATION_VAR.question, "#b78cff"),
       example: v(RELATION_VAR.example, "#ffc857"),
-      implements: v(RELATION_VAR.implements, "#ffc857"),
+      implements: v(RELATION_VAR.implements, "#3fd4c4"),
       link: v(RELATION_VAR.link, "#a8a296"),
     },
   };
@@ -90,7 +89,6 @@ export interface DrawState {
   reducedMotion: boolean;
 }
 
-const FONT_SANS = '"Archivo", -apple-system, "Segoe UI", sans-serif';
 const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -304,31 +302,37 @@ export function drawBoard(ctx: CanvasRenderingContext2D, state: DrawState): void
       drawArrow(ctx, p2, dirFrom, sel ? colors.accentHi : relColor, sel ? 10 : 9);
     }
 
-    // midpoint label chip
-    const label = edge.payload.label || (rel !== "link" ? rel : "");
-    if (label) {
-      const w = edgeLabelWidth(label);
-      const h = 20;
+    // midpoint meaning-mark: a small glyph-node per relation so contrast vs
+    // example vs support read apart at a glance (the verb chip is DOM above)
+    if (rel === "contradicts" || rel === "example" || rel === "implements" || rel === "question") {
       ctx.save();
-      ctx.font = `600 12px ${FONT_SANS}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      if (!colors.day) {
-        ctx.shadowColor = "rgba(0,0,0,.5)";
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetY = 2;
-      }
-      roundRectPath(ctx, mid.x - w / 2, mid.y - h / 2, w, h, 999);
+      ctx.translate(mid.x, mid.y);
+      ctx.strokeStyle = relColor;
       ctx.fillStyle = colors.panelSolid;
-      ctx.fill();
-      ctx.shadowColor = "transparent";
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetY = 0;
-      ctx.strokeStyle = sel ? colors.accent : colors.edgeStrong;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = rel === "link" ? colors.ink2 : relColor;
-      ctx.fillText(label, mid.x, mid.y + 0.5);
+      ctx.lineWidth = 1.6;
+      if (rel === "contradicts") {
+        // a strike across the thread — opposition
+        ctx.rotate(Math.PI / 4);
+        ctx.beginPath();
+        ctx.moveTo(-5, 0);
+        ctx.lineTo(5, 0);
+        ctx.stroke();
+      } else if (rel === "example") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (rel === "implements") {
+        ctx.beginPath();
+        ctx.rect(-3, -3, 6, 6);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // question: an open (unfilled) ring — still seeking
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

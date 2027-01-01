@@ -43,8 +43,52 @@ export const RELATION_VAR: Record<Relation, string> = {
   expands: "--sky",
   question: "--violet",
   example: "--amber",
-  implements: "--amber",
+  implements: "--teal",
   link: "--dim",
+};
+
+/** The verb the edge chip shows — matches the note-relation palette wording. */
+export const RELATION_VERB: Record<Relation, string> = {
+  supports: "supports",
+  contradicts: "contradicts",
+  expands: "expands",
+  question: "questions",
+  example: "example of",
+  implements: "implements",
+  link: "related",
+};
+
+/** Picker order: the way a person scans for a meaning (W34 §4.4). */
+export const RELATION_PICK_ORDER: Relation[] = [
+  "supports",
+  "contradicts",
+  "question",
+  "expands",
+  "example",
+  "implements",
+  "link",
+];
+
+/** One-line plain-language hint per relation (picker rows). */
+export const RELATION_HINT: Record<Relation, string> = {
+  supports: "backs it up",
+  contradicts: "pushes against it",
+  question: "asks about it",
+  expands: "develops it",
+  example: "a case of it",
+  implements: "puts it to work",
+  link: "just connected",
+};
+
+/** Icon names from the shared set, one per relation. */
+export const RELATION_ICON: Record<Relation, "relSupports" | "relContradicts" | "relQuestions" | "expand" | "relExample" | "relImplements" | "link"> = {
+  supports: "relSupports",
+  contradicts: "relContradicts",
+  question: "relQuestions",
+  expands: "expand",
+  example: "relExample",
+  implements: "relImplements",
+  link: "link",
 };
 
 export function isRelation(value: unknown): value is Relation {

@@ -7,17 +7,23 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  RELATIONS,
+  RELATION_HINT,
+  RELATION_ICON,
+  RELATION_PICK_ORDER,
+  RELATION_VAR,
+  RELATION_VERB,
   SIDES,
   clamp,
+  chooseSides,
   clampZoom,
   copySelection,
   deleteItems,
   deserializeBoard,
   distanceToEdge,
   duplicateItems,
+  edgeBounds,
   edgeGeomOf,
-  edgeLabelWidth,
+  edgeGeometry,
   fitCamera,
   hostnameOf,
   isContainer,
@@ -55,6 +61,7 @@ import {
   type NoteItem,
   type Point,
   type Rect,
+  type Relation,
   type Side,
   type SnapGuide,
   type StrokeItem,
@@ -66,7 +73,10 @@ import { clearBoardStatus, setBoardStatus } from "../canvas/boardStatus";
 import { BoardIcon, type BoardIconName } from "../canvas/icons";
 import { drawBoard, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
 import { STATE_COLOR, STATE_LABEL, folderOf, noteState, wordsIn } from "../lib/format";
+import { Icon } from "../lib/icons";
+import { stripMarkdown } from "../lib/markdown";
 import type { NoteState } from "../lib/types";
+import { RELATION_CONFIDENCE_FLOOR, cardInferText, inferRelation } from "../canvas/relationInfer";
 import { useApp } from "../state/store";
 import "../styles/board.css";
 
@@ -253,20 +263,14 @@ function hitConnectableAt(items: ItemMap, world: Point, excludeId: string): Boar
   return null;
 }
 
-function hitEdgeAt(items: ItemMap, world: Point, zoom: number): { id: string; onLabel: boolean } | null {
+function hitEdgeAt(items: ItemMap, world: Point, zoom: number): string | null {
   const edges = sortedItems(items)
     .filter((it): it is EdgeItem => it.kind === "edge")
     .reverse();
   for (const edge of edges) {
     const geom = edgeGeomOf(items, edge);
     if (!geom) continue;
-    const label = edge.payload.label || (edge.payload.relation !== "link" ? edge.payload.relation : "");
-    if (label) {
-      const hw = edgeLabelWidth(label) / 2 / zoom;
-      const hh = 11 / zoom;
-      if (Math.abs(world.x - geom.mid.x) <= hw && Math.abs(world.y - geom.mid.y) <= hh) return { id: edge.id, onLabel: true };
-    }
-    if (distanceToEdge(geom, world) * zoom <= 8) return { id: edge.id, onLabel: false };
+    if (distanceToEdge(geom, world) * zoom <= 8) return edge.id;
   }
   return null;
 }
@@ -302,6 +306,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [popover, setPopover] = useState<PopoverState | null>(null);
+  const [edgePicker, setEdgePicker] = useState<{ edgeId: string; sx: number; sy: number } | null>(null);
   const [formImage, setFormImage] = useState({ src: "", caption: "" });
   const [formLink, setFormLink] = useState({ url: "", title: "" });
   const [noteData, setNoteData] = useState<Record<string, NoteCardData>>({});
@@ -324,8 +329,9 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     connectFrom,
     menuOpen,
     popover,
+    edgePicker,
   });
-  live.current = { selected, tool, editingId, hoveredId, hoveredHandle, marquee, guides, liveEdge, connectFrom, menuOpen, popover };
+  live.current = { selected, tool, editingId, hoveredId, hoveredHandle, marquee, guides, liveEdge, connectFrom, menuOpen, popover, edgePicker };
   toolRef.current = tool;
   editingIdRef.current = editingId;
   noteDataRef.current = noteData;
@@ -672,6 +678,18 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     };
   }, [active, applyItems, backend, boardId, focus, glideTo, loading]);
 
+  // the relation picker closes on any click outside it or its chip
+  useEffect(() => {
+    if (!edgePicker) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && t.closest(".board-edge-picker, .be-chip")) return;
+      setEdgePicker(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [edgePicker]);
+
   // theme colours
   useEffect(() => {
     const stage = stageRef.current;
@@ -908,6 +926,23 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   );
 
   // ── edit operations ─────────────────────────────────────────────────────
+  /** The text a connector infers its meaning from: the SOURCE card's words. */
+  const inferTextOf = useCallback((item: BoardItem): string => {
+    if (item.kind === "note") {
+      const nd = noteDataRef.current[item.payload.noteId];
+      const raw = nd ? `${nd.title}\n${nd.body || nd.excerpt}` : "";
+      return stripMarkdown(raw).trim();
+    }
+    return cardInferText({ kind: item.kind, payload: item.payload as Record<string, unknown> });
+  }, []);
+
+  const anchorPickerAt = useCallback((edgeId: string, worldMid: Point) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const sp = worldToScreen(worldMid.x, worldMid.y, camRef.current);
+    setEdgePicker({ edgeId, sx: sp.x, sy: sp.y });
+  }, []);
+
   const createEdge = useCallback(
     (fromId: string, toId: string, fromSide?: Side, toSide?: Side) => {
       const cur = docRef.current;
@@ -916,8 +951,9 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       const b = cur.items[toId];
       if (!a || !b || fromId === toId) return;
       pushUndo();
-      const existing = Object.values(cur.items).filter((it) => it.kind === "edge");
-      const relation = RELATIONS[existing.length % RELATIONS.length];
+      // W49: the connector's meaning is INFERRED from the source card's
+      // sentence — never drawn from a counter. Same gesture → same relation.
+      const guess = inferRelation(inferTextOf(a));
       const auto = (() => {
         const ra = itemRect(a);
         const rb = itemRect(b);
@@ -940,29 +976,33 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           to: toId,
           fromSide: fromSide ?? auto.fromSide,
           toSide: toSide ?? auto.toSide,
-          label: relation,
-          relation,
+          label: guess.relation === "link" ? "" : guess.relation,
+          relation: guess.relation,
         },
       };
       applyItems({ ...cur.items, [id]: edge });
       setSelected(new Set([id]));
-      toast(`Connector added · ${relation}`, "ok");
+      const geom = edgeGeometry(a, b, edge.payload.fromSide, edge.payload.toSide);
+      if (guess.confidence < RELATION_CONFIDENCE_FLOOR) {
+        // low confidence: show the picker with the top guess preselected —
+        // one tap adjusts, Esc keeps the inference. Never silent, never vague.
+        anchorPickerAt(id, geom.mid);
+      }
     },
-    [applyItems, pushUndo, toast],
+    [anchorPickerAt, applyItems, inferTextOf, pushUndo],
   );
 
-  const cycleRelation = useCallback(
-    (edgeId: string) => {
+  const setEdgeRelation = useCallback(
+    (edgeId: string, relation: Relation) => {
       const cur = docRef.current;
       if (!cur) return;
       const edge = cur.items[edgeId];
       if (!edge || edge.kind !== "edge") return;
       pushUndo();
-      const relation = RELATIONS[(RELATIONS.indexOf(edge.payload.relation) + 1) % RELATIONS.length];
       const label = edge.payload.label === "" || edge.payload.label === edge.payload.relation ? relation : edge.payload.label;
       const next: EdgeItem = { ...edge, payload: { ...edge.payload, relation, label } };
       applyItems({ ...cur.items, [edgeId]: next });
-      toast(`Connector · ${relation}`);
+      toast(`Connector · ${RELATION_VERB[relation]}`, "ok");
     },
     [applyItems, pushUndo, toast],
   );
@@ -1447,6 +1487,12 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       const only = cur.items[[...sel][0]];
       if (only && isConnectableItem(only) && !handleCandidates.some((c) => c.id === only.id)) handleCandidates.push(only);
     }
+    // W49: a press near a pin starts a connect even when hover missed (the
+    // outer half of the pin sits outside the card) — grab geometrically.
+    for (const it of sortedItems(cur.items)) {
+      if (!isConnectableItem(it) || handleCandidates.some((c) => c.id === it.id)) continue;
+      if (hitSideHandle(it, sx, sy, camNow)) handleCandidates.push(it);
+    }
     for (const cand of handleCandidates) {
       const side = hitSideHandle(cand, sx, sy, camNow);
       if (side) {
@@ -1520,7 +1566,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     // canvas edge hit → select connector
     const edgeHit = hitEdgeAt(cur.items, world, camNow.zoom);
     if (edgeHit) {
-      setSelected(new Set([edgeHit.id]));
+      setSelected(new Set([edgeHit]));
       return;
     }
 
@@ -1573,9 +1619,13 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         const from = cur.items[cf];
         if (from) {
           const targetCard = hoverable && hoverable !== cf && cur.items[hoverable] ? cur.items[hoverable] : null;
+          // the preview leaves from the side the finished edge will use
+          const fromSide = targetCard
+            ? chooseSides(itemRect(from), itemRect(targetCard)).fromSide
+            : nearestSide(itemRect(from), world);
           setLiveEdge({
             fromId: cf,
-            fromSide: "right",
+            fromSide,
             to: world,
             target: targetCard ? { id: targetCard.id, side: nearestSide(itemRect(targetCard), world) } : null,
           });
@@ -1817,10 +1867,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
     const edgeHit = hitEdgeAt(cur.items, world, camNow.zoom);
     if (edgeHit) {
-      const edge = cur.items[edgeHit.id];
+      const edge = cur.items[edgeHit];
       if (edge && edge.kind === "edge") {
-        if (edgeHit.onLabel) cycleRelation(edge.id);
-        else setSelected(new Set([edge.id]));
+        setSelected(new Set([edge.id]));
+        setEdgePicker({ edgeId: edge.id, sx: e.clientX - (stageRef.current?.getBoundingClientRect().left ?? 0), sy: e.clientY - (stageRef.current?.getBoundingClientRect().top ?? 0) });
       }
     }
   };
@@ -1852,6 +1902,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       if (typing) return;
       if (live.current.menuOpen) {
         setMenuOpen(false);
+        return;
+      }
+      if (live.current.edgePicker) {
+        setEdgePicker(null);
         return;
       }
       if (live.current.popover) {
@@ -2120,6 +2174,22 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   );
   const visibleContainers = containers.filter((it) => isItemVisible(it, viewport, { selected: selected.has(it.id), editing: editingId === it.id }));
   const visibleCards = cards.filter((it) => isItemVisible(it, viewport, { selected: selected.has(it.id), editing: editingId === it.id }));
+  // W49: relation chips — one DOM button per connector, drawn in screen space
+  const visibleEdges = (() => {
+    if (!doc) return [] as { edge: EdgeItem; sx: number; sy: number }[];
+    const out: { edge: EdgeItem; sx: number; sy: number }[] = [];
+    for (const it of Object.values(doc.items)) {
+      if (it.kind !== "edge") continue;
+      const geom = edgeGeomOf(doc.items, it);
+      if (!geom) continue;
+      const b = edgeBounds(geom);
+      if (b.x > viewport.x + viewport.w || b.x + b.w < viewport.x || b.y > viewport.y + viewport.h || b.y + b.h < viewport.y) continue;
+      const sp = worldToScreen(geom.mid.x, geom.mid.y, cam);
+      if (sp.x < -60 || sp.y < -40 || sp.x > size.w + 60 || sp.y > size.h + 40) continue;
+      out.push({ edge: it, sx: sp.x, sy: sp.y });
+    }
+    return out;
+  })();
   const isEmpty = !!doc && allItems.length === 0;
   const dotSize = Math.max(12, 20 * cam.zoom);
 
@@ -2325,6 +2395,75 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       )}
 
       <canvas ref={canvasRef} className="board-canvas" aria-hidden="true" />
+
+      {doc && visibleEdges.length > 0 && (
+        <div className="board-edges" data-testid="board-edges">
+          {visibleEdges.map(({ edge, sx, sy }) => {
+            const rel = edge.payload.relation;
+            const custom = edge.payload.label && edge.payload.label !== rel ? edge.payload.label : "";
+            const verb = custom || RELATION_VERB[rel];
+            const isSel = selected.has(edge.id);
+            return (
+              <button
+                key={edge.id}
+                type="button"
+                className={`be-chip rel-${rel} ${isSel ? "sel" : ""}`}
+                data-testid="edge-chip"
+                data-edge-id={edge.id}
+                style={{ left: sx, top: sy, ["--c" as string]: `var(${RELATION_VAR[rel]})` }}
+                title={`${verb} — click to change what this connector means`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelected(new Set([edge.id]));
+                  setEdgePicker({ edgeId: edge.id, sx, sy });
+                }}
+              >
+                <Icon name={RELATION_ICON[rel]} size={11} />
+                <span>{verb}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {edgePicker && doc && (() => {
+        const edge = doc.items[edgePicker.edgeId];
+        if (!edge || edge.kind !== "edge") return null;
+        const cur = edge.payload.relation;
+        const W = 216;
+        const H = RELATION_PICK_ORDER.length * 30 + 12;
+        let px = edgePicker.sx - W / 2;
+        let py = edgePicker.sy + 16;
+        if (px < 8) px = 8;
+        if (px + W > size.w - 8) px = Math.max(8, size.w - W - 8);
+        if (py + H > size.h - 8) py = Math.max(8, edgePicker.sy - H - 16);
+        return (
+          <div className="board-edge-picker" data-testid="edge-picker" role="menu" style={{ left: px, top: py }} onPointerDown={(e) => e.stopPropagation()}>
+            {RELATION_PICK_ORDER.map((rel) => (
+              <button
+                key={rel}
+                type="button"
+                role="menuitem"
+                className={`bep-row ${rel === cur ? "cur" : ""}`}
+                style={{ ["--c" as string]: `var(${RELATION_VAR[rel]})` }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEdgeRelation(edgePicker.edgeId, rel);
+                  setEdgePicker(null);
+                }}
+              >
+                <span className="bep-glyph">
+                  <Icon name={RELATION_ICON[rel]} size={12} />
+                </span>
+                <span className="bep-verb">{RELATION_VERB[rel]}</span>
+                <span className="bep-hint">{RELATION_HINT[rel]}</span>
+                {rel === cur && <span className="bep-cur" aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
 
       <div className="board-crumb" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
         <span className="bc-folder" data-testid="board-eyebrow">Board · edgeless</span>
