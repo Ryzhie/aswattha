@@ -290,6 +290,16 @@ pub struct BlockMeta {
     pub synthesis: Option<String>,
 }
 
+/// Where a deleted block sat, kept so the delete can be undone: its index in
+/// the flat order and the direct children that were promoted to its parent.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct TrashRecord {
+    #[serde(default)]
+    pub index: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<String>,
+}
+
 /// A named part of a stream: a grouping of consecutive thoughts with a name
 /// and an optional summary. Stored on the note document; projected to a
 /// Markdown heading so the file stays readable.

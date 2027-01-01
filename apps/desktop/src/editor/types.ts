@@ -139,6 +139,8 @@ export interface ThoughtBackend {
   /** W64 — set (or clear) the synthesis on a quote thought. */
   setSynthesis(noteId: string, blockId: string, text: string | null): Promise<ThoughtBlockView>;
   deleteBlock(noteId: string, blockId: string): Promise<void>;
+  /** Undo of a delete: the block returns where it sat, children and all. */
+  restoreBlock(noteId: string, blockId: string): Promise<ThoughtBlockView>;
   fold(noteId: string, blockId: string, folded: boolean): Promise<void>;
   /** `start`/`end` are UTF-8 byte offsets into the block's text. */
   markBlock(

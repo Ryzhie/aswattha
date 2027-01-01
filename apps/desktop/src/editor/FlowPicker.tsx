@@ -134,16 +134,31 @@ export function FlowPicker({ link, anchor, onPick, onRemove, onClose }: FlowPick
   );
 }
 
-/** The one line a drag-create draws: straight, from the block's lead to the pointer. */
-export function FlowDragLine({ from, x, y }: { from: { x: number; y: number }; x: number; y: number }) {
+/** The one line a drag-create draws: straight, from the grabbed glyph to the
+ *  pointer — or, once a row is under it, locked glyph-to-glyph on that row. */
+export function FlowDragLine({
+  from,
+  x,
+  y,
+  locked = false,
+}: {
+  from: { x: number; y: number };
+  x: number;
+  y: number;
+  locked?: boolean;
+}) {
   const minX = Math.min(from.x, x) - 8;
   const minY = Math.min(from.y, y) - 8;
   const w = Math.abs(x - from.x) + 16;
   const h = Math.abs(y - from.y) + 16;
   return (
-    <svg className="flow-drag-svg" style={{ left: minX, top: minY, width: w, height: h }} aria-hidden="true">
+    <svg
+      className={`flow-drag-svg ${locked ? "locked" : ""}`}
+      style={{ left: minX, top: minY, width: w, height: h }}
+      aria-hidden="true"
+    >
       <line x1={from.x - minX} y1={from.y - minY} x2={x - minX} y2={y - minY} />
-      <circle cx={x - minX} cy={y - minY} r={2.6} />
+      <circle cx={x - minX} cy={y - minY} r={locked ? 3.6 : 2.6} />
     </svg>
   );
 }

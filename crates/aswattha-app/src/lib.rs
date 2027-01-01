@@ -729,6 +729,11 @@ impl AppState {
         self.with_vault(|v| Ok(v.delete_block(query, block)?))
     }
 
+    /// Undo of a delete: the block returns where it sat, children and all.
+    pub fn thought_restore_block(&self, query: &str, block: &str) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.restore_block(query, block)?))
+    }
+
     pub fn thought_fold(&self, query: &str, block: &str, folded: bool) -> AppResult<()> {
         self.with_vault(|v| Ok(v.fold(query, block, folded)?))
     }

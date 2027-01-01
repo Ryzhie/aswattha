@@ -334,6 +334,9 @@ export function createSyntheticBackend(count: number): Backend {
     async deleteBlock() {
       return readOnly("delete block");
     },
+    async restoreBlock() {
+      return readOnly("restore block");
+    },
     async fold() {
       return readOnly("fold");
     },

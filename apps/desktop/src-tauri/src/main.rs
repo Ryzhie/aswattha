@@ -1385,6 +1385,15 @@ async fn thought_delete_block(
 }
 
 #[tauri::command]
+async fn thought_restore_block(
+    state: State<'_, AppState>,
+    query: String,
+    block: String,
+) -> Result<BlockView, String> {
+    state.thought_restore_block(&query, &block).map_err(err)
+}
+
+#[tauri::command]
 async fn thought_fold(
     state: State<'_, AppState>,
     query: String,
@@ -2442,6 +2451,7 @@ fn main() {
             thought_split_sentences,
             thought_edit_block,
             thought_delete_block,
+            thought_restore_block,
             thought_fold,
             thought_mark,
             thought_mark_link,

@@ -39,6 +39,7 @@ const MARKS: &str = "marks";
 const LENSES: &str = "lenses";
 const FORKS: &str = "forks";
 const SECTIONS: &str = "sections";
+const TRASH: &str = "trash";
 
 /// A note's CRDT document.
 #[derive(Clone)]
@@ -601,6 +602,27 @@ impl NoteDoc {
         self.remove_order_at(pos)?;
         self.clear_choice(block_id)?;
         Ok(Some(pos))
+    }
+
+    // ----- trash (undo records for deleted blocks) -----------------------
+
+    pub fn trash_put(&self, block_id: &str, record: &crate::model::TrashRecord) -> Result<()> {
+        let json = serde_json::to_string(record)?;
+        self.map(TRASH)
+            .insert(block_id, json.as_str())
+            .map_err(AswatthaError::loro)?;
+        Ok(())
+    }
+
+    pub fn trash_get(&self, block_id: &str) -> Option<crate::model::TrashRecord> {
+        read_json(&self.map(TRASH), block_id)
+    }
+
+    pub fn trash_remove(&self, block_id: &str) -> Result<()> {
+        self.map(TRASH)
+            .delete(block_id)
+            .map_err(AswatthaError::loro)?;
+        Ok(())
     }
 
     /// Move a placed block to a new index in the order list.

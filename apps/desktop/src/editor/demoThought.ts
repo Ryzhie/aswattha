@@ -97,6 +97,8 @@ export interface DemoThoughtNote {
   created_ms: number;
   updated_ms: number;
   blocks: DemoThoughtBlock[];
+  /** Deleted blocks kept for undo: where they sat and the children they leave behind. */
+  trash?: Record<string, { index: number; children: string[]; block: DemoThoughtBlock }>;
   moments: DemoThoughtMoment[];
   tags?: string[];
   /** W63 — named sections of the stream. */
@@ -1003,14 +1005,43 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     const block = resolveBlock(note, blockId);
     if (!block) throw new Error(`block not found: ${blockId}`);
     const parent = effectiveParent(note, block.id);
+    const index = note.blocks.findIndex((b) => b.id === block.id);
+    const promoted: string[] = [];
     for (const b of note.blocks) {
-      if (b.id !== block.id && (b.parent ?? null) === block.id) b.parent = parent;
+      if (b.id !== block.id && (b.parent ?? null) === block.id) {
+        b.parent = parent;
+        promoted.push(b.id);
+      }
     }
     note.blocks = note.blocks.filter((b) => b.id !== block.id);
+    note.trash = { ...(note.trash ?? {}), [block.id]: { index, children: promoted, block } };
     rebuildFlatOrder(note);
     reseedOrderKeys(note);
     captureNoteMoment(note, "delete note");
     touch(note);
+  }
+
+  function restoreBlock(noteId: string, blockId: string): ThoughtBlockView {
+    const note = findNote(noteId);
+    const placed = note.blocks.find((b) => b.id === blockId);
+    if (placed) return blockView(note, placed);
+    const record = note.trash?.[blockId];
+    if (!record) throw new Error(`block not found: ${blockId}`);
+    const at = Math.max(0, Math.min(record.index, note.blocks.length));
+    note.blocks = [...note.blocks.slice(0, at), record.block, ...note.blocks.slice(at)];
+    const parent = effectiveParent(note, blockId);
+    for (const childId of record.children) {
+      const child = note.blocks.find((b) => b.id === childId);
+      if (child && (child.parent ?? null) === parent) child.parent = blockId;
+    }
+    const trash = { ...(note.trash ?? {}) };
+    delete trash[blockId];
+    note.trash = trash;
+    rebuildFlatOrder(note);
+    reseedOrderKeys(note);
+    captureNoteMoment(note, "restore note");
+    touch(note);
+    return blockView(note, note.blocks.find((b) => b.id === blockId) ?? record.block);
   }
 
   function editBlock(noteId: string, blockId: string, text: string): ThoughtBlockView {
@@ -1418,6 +1449,9 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     },
     async deleteBlock(noteId, blockId) {
       deleteBlock(noteId, blockId);
+    },
+    async restoreBlock(noteId, blockId) {
+      return restoreBlock(noteId, blockId);
     },
     async fold(noteId, blockId, folded) {
       fold(noteId, blockId, folded);

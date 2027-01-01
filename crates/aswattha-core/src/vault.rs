@@ -2296,6 +2296,12 @@ impl Vault {
         // Children of a deleted block move up to its parent.
         let blocks = doc.blocks();
         let parent = blocks.get(&block_id).and_then(|m| m.parent.clone());
+        let index = doc
+            .order()
+            .iter()
+            .position(|b| b == &block_id)
+            .unwrap_or(0);
+        let mut promoted: Vec<String> = Vec::new();
         for (id, meta) in blocks.iter() {
             if meta.parent.as_deref() == Some(block_id.as_str()) {
                 let mut m = meta.clone();
@@ -2305,11 +2311,21 @@ impl Vault {
                     .as_deref()
                     .map(|p| new_branch_anchor(p, BranchTier::Block, None));
                 doc.put_block_meta(&m)?;
+                promoted.push(id.clone());
             }
         }
         if doc.unplace_block(&block_id)?.is_none() {
             return Err(AswatthaError::BlockNotFound(block_query.to_string()));
         }
+        // Undo record: the block's meta and text stay in the document as
+        // history, so a restore only has to re-place it where it sat.
+        doc.trash_put(
+            &block_id,
+            &crate::model::TrashRecord {
+                index,
+                children: promoted,
+            },
+        )?;
         reseed_order_keys(&doc)?;
         history::capture_note_moment(&doc, MomentKind::Auto, Some("delete note"), now)?;
         doc.touch(now)?;
@@ -2318,6 +2334,50 @@ impl Vault {
         self.project_doc_checked(&doc)?;
         self.index_doc(&doc)?;
         Ok(())
+    }
+
+    /// Undo a delete: put the block back at the index it was removed from,
+    /// hand its promoted children back, and return it to the note.
+    pub fn restore_block(&mut self, note_query: &str, block_id: &str) -> Result<BlockView> {
+        let id = self.resolve_note_id(note_query)?;
+        let doc = self.load_doc(&id)?;
+        let Some(meta) = doc.block(block_id) else {
+            return Err(AswatthaError::BlockNotFound(block_id.to_string()));
+        };
+        if doc.order().iter().any(|b| b == block_id) {
+            return self.block_view_for(&doc, block_id);
+        }
+        let now = now_ms();
+        let record = doc.trash_get(block_id).unwrap_or_default();
+        let index = record.index.min(doc.order().len());
+        doc.insert_order_at(index, block_id)?;
+        if !doc.choices().contains_key(block_id) {
+            doc.set_choice(block_id, &meta.default_take)?;
+        }
+        let parent = meta.parent.clone();
+        let placed: HashSet<String> = doc.order().into_iter().collect();
+        let mut blocks = doc.blocks();
+        for child in &record.children {
+            let Some(m) = blocks.get(child) else { continue };
+            if m.parent != parent || !placed.contains(child) {
+                continue;
+            }
+            let mut m = m.clone();
+            m.parent = Some(block_id.to_string());
+            m.branch_of = Some(new_branch_anchor(block_id, BranchTier::Block, None));
+            doc.put_block_meta(&m)?;
+            blocks.insert(child.clone(), m);
+        }
+        doc.trash_remove(block_id)?;
+        reseed_order_keys(&doc)?;
+        crate::tree::rebuild_flat_order(&doc)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("restore note"), now)?;
+        doc.touch(now)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        self.block_view_for(&doc, block_id)
     }
 
     pub fn move_block(

@@ -54,10 +54,13 @@ export function QuoteSynthesis({
   noteId,
   block,
   onSaved,
+  onEdited,
 }: {
   noteId: string;
   block: ThoughtBlockView;
   onSaved: () => void;
+  /** W95 — the panel edit is done; the note editor records how to undo it. */
+  onEdited?: (blockId: string, before: string | null, after: string | null) => void;
 }) {
   const app = useApp();
   const [editing, setEditing] = useState(false);
@@ -81,9 +84,11 @@ export function QuoteSynthesis({
   const commit = async () => {
     const value = draft.trim();
     setEditing(false);
+    const before = block.synthesis ?? null;
     if (value === (block.synthesis ?? "").trim()) return;
     try {
       await app.backend.thought.setSynthesis(noteId, block.id, value || null);
+      onEdited?.(block.id, before, value || null);
       onSaved();
     } catch (e) {
       app.toast(e instanceof Error ? e.message : String(e), "error");
@@ -168,9 +173,10 @@ export interface QuoteThoughtProps {
   ctx: InlineCtx;
   sourceTitles: Record<string, string>;
   onSaved: () => void;
+  onEdited?: (blockId: string, before: string | null, after: string | null) => void;
 }
 
-export function QuoteThought({ noteId, block, body, marker, ctx, sourceTitles, onSaved }: QuoteThoughtProps) {
+export function QuoteThought({ noteId, block, body, marker, ctx, sourceTitles, onSaved, onEdited }: QuoteThoughtProps) {
   const app = useApp();
   const refs = block.source_refs ?? [];
   return (
@@ -214,7 +220,7 @@ export function QuoteThought({ noteId, block, body, marker, ctx, sourceTitles, o
             })
           )}
         </div>
-        <QuoteSynthesis noteId={noteId} block={block} onSaved={onSaved} />
+        <QuoteSynthesis noteId={noteId} block={block} onSaved={onSaved} onEdited={onEdited} />
       </div>
     </>
   );

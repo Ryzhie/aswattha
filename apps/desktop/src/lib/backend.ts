@@ -381,6 +381,7 @@ function createTauriThought(call: <T>(cmd: string, args?: Record<string, unknown
     setSynthesis: (noteId, blockId, text) =>
       call("thought_set_synthesis", { query: noteId, block: blockId, text: text ?? null }),
     deleteBlock: (noteId, blockId) => call("thought_delete_block", { query: noteId, block: blockId }),
+    restoreBlock: (noteId, blockId) => call("thought_restore_block", { query: noteId, block: blockId }),
     fold: (noteId, blockId, folded) => call("thought_fold", { query: noteId, block: blockId, folded }),
     markBlock: (noteId, blockId, start, end, kind, color) =>
       call("thought_mark", { query: noteId, block: blockId, start, end, kind, color: color ?? null }),

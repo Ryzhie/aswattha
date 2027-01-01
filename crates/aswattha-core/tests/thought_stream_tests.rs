@@ -294,6 +294,37 @@ fn split_sentences_creates_sentence_blocks() {
 }
 
 #[test]
+fn restore_block_undoes_a_delete_in_place() {
+    let tv = TestVault::new();
+    let mut v = tv.open();
+    let note = new_note(&mut v, "Undo", "First\n\n  > Child one\n\nSecond");
+    let tree = v.tree(&note.id).unwrap();
+    let first_id = tree.roots[0].block.id.clone();
+    let child_id = tree.roots[0].children[0].block.id.clone();
+    let second_id = tree.roots[1].block.id.clone();
+
+    v.delete_block(&note.id, &first_id).unwrap();
+    let tree = v.tree(&note.id).unwrap();
+    assert_eq!(tree.roots.len(), 2);
+    assert_eq!(tree.roots[0].block.id, child_id);
+    assert_eq!(tree.roots[1].block.id, second_id);
+    assert_projection_matches(&v, &note.id);
+
+    // The undo record puts the block back where it sat and hands its
+    // children back, so the tree is exactly what it was.
+    let restored = v.restore_block(&note.id, &first_id).unwrap();
+    assert_eq!(restored.id, first_id);
+    assert_eq!(restored.text, "First");
+    let tree = v.tree(&note.id).unwrap();
+    assert_eq!(tree.roots.len(), 2);
+    assert_eq!(tree.roots[0].block.id, first_id);
+    assert_eq!(tree.roots[0].children.len(), 1);
+    assert_eq!(tree.roots[0].children[0].block.id, child_id);
+    assert_eq!(tree.roots[1].block.id, second_id);
+    assert_projection_matches(&v, &note.id);
+}
+
+#[test]
 fn insert_delete_move_keep_tree_consistent() {
     let tv = TestVault::new();
     let mut v = tv.open();

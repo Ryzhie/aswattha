@@ -1361,6 +1361,8 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .view-note .ts-row.focused { background: transparent; }
 /* W75 — hovering a relation chip lights its line and the line it points to. */
 .view-note .ts-row.flow-hl { background: var(--raise); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.view-note .ts-row.flow-source { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.view-note .ts-row.flow-target { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .view-note .ts-row.flow-hl .ts-thread { opacity: 1; }
 .view-note .ts-row.editing { background: transparent; box-shadow: none; }
 .view-note .ts-row:focus-visible { outline: 2px solid var(--focus, var(--accent-hi)); outline-offset: 2px; box-shadow: none; }
@@ -1374,15 +1376,16 @@ html[data-theme] .lib-wrap .src-card::after { content: none; display: none; }
 .view-note .ts-hist .ts-hist-dot.manual i { background: var(--accent-hi); }
 .view-note .ts-hist .ts-hist-dot.auto i { background: var(--faint); }
 .view-note .ts-hist .ts-hist-dot.fold { width: auto; height: 24px; padding: 0 4px; font: 500 var(--fs-label)/1 var(--font-mono); color: var(--dim); }
-.view-note .ts-main { padding: 8px 0 8px calc(var(--depth, 0) * 24px + 8px); gap: 4px; }
+.view-note .ts-main { padding: 8px 0 8px calc(var(--depth, 0) * 24px + 8px); gap: 4px; --guide-off: 28px; }
 .view-note .ts-guide { background: var(--violet-line); opacity: .45; }
-.view-note .ts-lead { width: 20px; min-height: 24px; padding-top: 0; align-items: center; }
+.view-note .ts-lead { width: 40px; min-height: 24px; padding-top: 0; align-items: center; }
 .view-note .ts-fold { opacity: 0; transition: opacity var(--t-1) var(--ease); }
 .view-note .ts-fold svg { width: 12px; height: 12px; }
 .view-note .ts-elbow { width: 12px; height: 12px; }
 .view-note .ts-row:hover .ts-fold,
 .view-note .ts-row:focus-within .ts-fold,
 .view-note .ts-row.focused .ts-fold,
+.view-note .ts-row.flow-source .ts-fold,
 .view-note .ts-fold.folded { opacity: 1; }
 .view-note .ts-row[data-depth="0"] .ts-lead::before { display: none; }
 .view-note .ts-node { width: 6px; height: 6px; border-radius: 1px; background: var(--ghost); }

@@ -21,7 +21,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { defaultKeymap, history as cmHistory, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history as cmHistory, historyKeymap, redo as cmRedo, undo as cmUndo } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import type { BlockLinkKind, BlockLinkView, HistoryView, Moment, QuoteMatch, SourceRef } from "../lib/types";
@@ -66,6 +66,7 @@ import {
   type BlockKind,
 } from "./sigils";
 import { splitSentences } from "./sentences";
+import { createUndoHistory, resolveAlias, type UndoEntry } from "./undoHistory";
 import {
   applyPastePlan,
   planPaste,
@@ -86,7 +87,7 @@ import type {
 } from "./types";
 import { streamMarkdown } from "../lib/cm/markdown";
 import { livePreview, livePreviewConfig, livePreviewHandlers, refreshPreview } from "../lib/cm/livePreview";
-import { linkShortcut, redoKeymap } from "../lib/cm/markdownKeys";
+import { linkShortcut } from "../lib/cm/markdownKeys";
 import "./editor.css";
 import { openExternal } from "../lib/openExternal";
 
@@ -158,6 +159,28 @@ interface CmHandlers {
   onPaste(text: string, view: EditorView): boolean;
   /** W89 — Ctrl+Z right after a smart paste puts it back as it came in. */
   onUndoPaste(): boolean;
+  /** W95 — the block's own history had nothing to undo: step the note back. */
+  appUndo(): void;
+  appRedo(): void;
+}
+
+/** One reversible core call (or a local group of them). */
+interface UndoStep {
+  redo: () => Promise<unknown>;
+  undo: () => Promise<unknown>;
+}
+
+/** Undo runs the steps backwards; redo runs them in the order they happened. */
+function runStepsBack(steps: UndoStep[]): () => Promise<void> {
+  return async () => {
+    for (let i = steps.length - 1; i >= 0; i--) await steps[i].undo();
+  };
+}
+
+function runStepsForward(steps: UndoStep[]): () => Promise<void> {
+  return async () => {
+    for (const s of steps) await s.redo();
+  };
 }
 
 const EMPTY_MARK_ACTIVE: MarkActive = {
@@ -332,7 +355,13 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const [flashId, setFlashId] = useState<string | null>(null);
   const [linkPicker, setLinkPicker] = useState<string | null>(null);
   const [linkAnchor, setLinkAnchor] = useState<FlowAnchorRect | null>(null);
-  const [dragFlow, setDragFlow] = useState<{ from: { x: number; y: number }; x: number; y: number } | null>(null);
+  const [dragFlow, setDragFlow] = useState<{
+    fromId: string;
+    from: { x: number; y: number };
+    x: number;
+    y: number;
+    targetId: string | null;
+  } | null>(null);
   const [rowMenu, setRowMenu] = useState<{ blockId: string; left: number; top: number } | null>(null);
   const [hoverLinkId, setHoverLinkId] = useState<string | null>(null);
   // W63 — sections, selection and the links that grew from these thoughts.
@@ -432,6 +461,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     openWiki: () => {},
     onPaste: () => false,
     onUndoPaste: () => false,
+    appUndo: () => {},
+    appRedo: () => {},
   });
 
   const cmExtensions = useMemo(() => {
@@ -451,8 +482,34 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         { key: "Mod-e", run: fmt("code"), preventDefault: true },
         { key: "Mod-Shift-x", run: fmt("strikethrough"), preventDefault: true },
         { key: "Mod-Shift-h", run: fmt("highlight", "amber"), preventDefault: true, stopPropagation: true },
-        { key: "Mod-z", run: () => cmHandlersRef.current.onUndoPaste() },
-        ...redoKeymap,
+        {
+          key: "Mod-z",
+          preventDefault: true,
+          run: (view) => {
+            if (cmHandlersRef.current.onUndoPaste()) return true;
+            if (cmUndo(view)) return true;
+            cmHandlersRef.current.appUndo();
+            return true;
+          },
+        },
+        {
+          key: "Mod-Shift-z",
+          preventDefault: true,
+          run: (view) => {
+            if (cmRedo(view)) return true;
+            cmHandlersRef.current.appRedo();
+            return true;
+          },
+        },
+        {
+          key: "Mod-y",
+          preventDefault: true,
+          run: (view) => {
+            if (cmRedo(view)) return true;
+            cmHandlersRef.current.appRedo();
+            return true;
+          },
+        },
         { key: "Enter", run: call(() => cmHandlersRef.current.onEnter()), preventDefault: true },
         { key: "Mod-Enter", run: call(() => cmHandlersRef.current.onTab()), preventDefault: true },
         { key: "Tab", run: call(() => cmHandlersRef.current.onTab()), preventDefault: true },
@@ -510,6 +567,38 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     }
   }, [noteId, thought]);
 
+  // W95 — note-level undo: committed text, form changes, relations, branch
+  // and delete. Text inside a block stays CodeMirror's own history.
+  const undoHistory = useRef(createUndoHistory()).current;
+  const idAliasRef = useRef<Map<string, string>>(new Map());
+  const liveId = useCallback((id: string) => resolveAlias(idAliasRef.current, id), []);
+  const recordUndo = useCallback(
+    (entry: UndoEntry) => {
+      undoHistory.push(entry);
+    },
+    [undoHistory],
+  );
+  const runUndoStep = useCallback(
+    async (dir: "undo" | "redo"): Promise<boolean> => {
+      const pending = dir === "undo" ? undoHistory.peekUndo() : undoHistory.peekRedo();
+      if (!pending) {
+        appRef.current.toast(dir === "undo" ? "Nothing to undo" : "Nothing to redo", "info");
+        return false;
+      }
+      try {
+        const entry = await enqueueSave(() => (dir === "undo" ? undoHistory.undo() : undoHistory.redo()));
+        await refresh();
+        appRef.current.toast(`${dir === "undo" ? "Undone" : "Redone"} · ${entry?.label ?? pending.label}`, "info");
+        return true;
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+        await refresh();
+        return false;
+      }
+    },
+    [enqueueSave, refresh, undoHistory],
+  );
+
   // Initial load per note.
   useEffect(() => {
     let cancelled = false;
@@ -531,6 +620,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     setLinkPicker(null);
     setLinkAnchor(null);
     setDragFlow(null);
+    undoHistory.clear();
+    idAliasRef.current.clear();
     (async () => {
       try {
         const [t, e] = await Promise.all([thought.tree(noteId), thought.embeds(noteId)]);
@@ -701,13 +792,20 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       const guess = inferFlowKind(src, dst);
       const confident = guess.confidence >= FLOW_CONFIDENCE_FLOOR;
       try {
-        const link = await appRef.current.backend.setBlockLink(
-          noteIdRef.current,
+        const api = appRef.current.backend;
+        const nid = noteIdRef.current;
+        const link = await api.setBlockLink(
+          nid,
           fromId,
           toId,
           guess.kind,
           confident ? "explicit" : "inferred",
         );
+        recordUndo({
+          label: "Relation",
+          undo: () => api.clearBlockLink(nid, liveId(fromId), guess.kind),
+          redo: () => api.setBlockLink(nid, liveId(fromId), liveId(toId), guess.kind, confident ? "explicit" : "inferred"),
+        });
         await refresh();
         if (!confident) {
           setLinkPicker(link.id);
@@ -721,7 +819,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         appRef.current.toast(errText(e), "error");
       }
     },
-    [blockFace, refresh],
+    [blockFace, liveId, recordUndo, refresh],
   );
   createFlowLinkRef.current = (fromId, toId) => void createFlowLink(fromId, toId);
 
@@ -729,9 +827,22 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     async (link: BlockLinkView, kind: BlockLinkKind) => {
       const api = appRef.current.backend;
       const nid = noteIdRef.current;
+      const from = liveId(link.from);
+      const to = liveId(link.to);
       try {
         if (link.origin === "inferred" && kind === link.type) {
           await api.confirmBlockLink(nid, link.id);
+          recordUndo({
+            label: "Relation",
+            undo: async () => {
+              await api.clearBlockLink(nid, from, link.type);
+              await api.setBlockLink(nid, from, to, link.type, "inferred");
+            },
+            redo: async () => {
+              await api.clearBlockLink(nid, from, link.type);
+              await api.setBlockLink(nid, from, to, link.type, "explicit");
+            },
+          });
           appRef.current.toast(`Confirmed · ${flowKindDef(kind).verb}`, "ok");
         } else if (link.origin === "explicit" && kind === link.type) {
           closeFlowPicker();
@@ -739,6 +850,17 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         } else {
           if (link.type !== kind) await api.clearBlockLink(nid, link.from, link.type);
           await api.setBlockLink(nid, link.from, link.to, kind, "explicit");
+          recordUndo({
+            label: "Relation",
+            undo: async () => {
+              await api.clearBlockLink(nid, from, kind);
+              await api.setBlockLink(nid, from, to, link.type, link.origin);
+            },
+            redo: async () => {
+              await api.clearBlockLink(nid, from, link.type);
+              await api.setBlockLink(nid, from, to, kind, "explicit");
+            },
+          });
           appRef.current.toast(`Connector · ${flowKindDef(kind).verb}`, "ok");
         }
         closeFlowPicker();
@@ -747,13 +869,20 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         appRef.current.toast(errText(e), "error");
       }
     },
-    [closeFlowPicker, refresh],
+    [closeFlowPicker, liveId, recordUndo, refresh],
   );
 
   const removeFlowLink = useCallback(
     async (link: BlockLinkView) => {
+      const api = appRef.current.backend;
+      const nid = noteIdRef.current;
       try {
-        await appRef.current.backend.clearBlockLink(noteIdRef.current, link.from, link.type);
+        await api.clearBlockLink(nid, link.from, link.type);
+        recordUndo({
+          label: "Relation",
+          undo: () => api.setBlockLink(nid, liveId(link.from), liveId(link.to), link.type, link.origin),
+          redo: () => api.clearBlockLink(nid, liveId(link.from), link.type),
+        });
         closeFlowPicker();
         await refresh();
         appRef.current.toast("Connector removed", "ok");
@@ -761,9 +890,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         appRef.current.toast(errText(e), "error");
       }
     },
-    [refresh],
+    [closeFlowPicker, liveId, recordUndo, refresh],
   );
 
+  // W95 — the line starts at the glyph the hand grabbed (the fold pill or the
+  // node), follows the pointer, and locks onto the row it would connect to.
   const startConnect = useCallback((e: ReactPointerEvent<HTMLDivElement>, blockId: string) => {
     if (e.button !== 0) return;
     const t = e.target as HTMLElement;
@@ -773,7 +904,9 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     if (t.closest("button") && !t.closest(".ts-fold")) return;
     // No text selection and no native row drag while a relation is drawn.
     e.preventDefault();
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const lead = e.currentTarget as HTMLElement;
+    const glyph = (t.closest(".ts-fold") as HTMLElement | null) ?? (lead.firstElementChild as HTMLElement | null) ?? lead;
+    const r = glyph.getBoundingClientRect();
     connectRef.current = {
       fromId: blockId,
       startX: e.clientX,
@@ -783,7 +916,23 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     };
   }, []);
 
+  const leadGlyphCenter = useCallback((blockId: string): { x: number; y: number } | null => {
+    const row = rowRefs.current.get(blockId);
+    if (!row) return null;
+    const lead = row.querySelector(".ts-lead");
+    if (!lead) return null;
+    const glyph = (lead.querySelector(".ts-fold") ?? lead.firstElementChild ?? lead) as HTMLElement;
+    const r = glyph.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, []);
+
   useEffect(() => {
+    const targetRowAt = (x: number, y: number, fromId: string): string | null => {
+      const el = document.elementFromPoint(x, y) as HTMLElement | null;
+      const row = el?.closest("[data-block-id]") as HTMLElement | null;
+      const id = row?.getAttribute("data-block-id");
+      return id && id !== fromId ? id : null;
+    };
     const onMove = (e: PointerEvent) => {
       const c = connectRef.current;
       if (!c) return;
@@ -792,7 +941,9 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         c.active = true;
         document.body.classList.add("flow-connecting");
       }
-      setDragFlow({ from: c.origin, x: e.clientX, y: e.clientY });
+      const targetId = targetRowAt(e.clientX, e.clientY, c.fromId);
+      const snap = targetId ? leadGlyphCenter(targetId) : null;
+      setDragFlow({ fromId: c.fromId, from: c.origin, x: snap?.x ?? e.clientX, y: snap?.y ?? e.clientY, targetId });
     };
     const finish = (e: PointerEvent) => {
       const c = connectRef.current;
@@ -800,10 +951,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       if (!c || !c.active) return;
       document.body.classList.remove("flow-connecting");
       setDragFlow(null);
-      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-      const row = el?.closest("[data-block-id]") as HTMLElement | null;
-      const toId = row?.getAttribute("data-block-id");
-      if (toId && toId !== c.fromId) createFlowLinkRef.current(c.fromId, toId);
+      const toId = targetRowAt(e.clientX, e.clientY, c.fromId);
+      if (toId) createFlowLinkRef.current(c.fromId, toId);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", finish);
@@ -813,7 +962,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
     };
-  }, []);
+  }, [leadGlyphCenter]);
 
   useEffect(() => {
     if (!rowMenu) return;
@@ -1000,25 +1149,48 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const desired = nextKind ?? currentKind;
     if (text === ed.initial && !branchDepth && desired === currentKind) return ed.blockId;
     try {
+      const steps: UndoStep[] = [];
+      const blockId = ed.blockId;
       await enqueueSave(async () => {
-        if (text !== ed.initial) await api.editBlock(nid, ed.blockId, text);
+        if (text !== ed.initial) {
+          await api.editBlock(nid, blockId, text);
+          steps.push({
+            redo: () => api.editBlock(nid, liveId(blockId), text),
+            undo: () => api.editBlock(nid, liveId(blockId), ed.initial),
+          });
+        }
+        let indented = 0;
         for (let i = 0; i < branchDepth; i++) {
           try {
-            await api.indentBlock(nid, ed.blockId);
+            await api.indentBlock(nid, blockId);
+            indented++;
           } catch {
             break;
           }
         }
+        for (let i = 0; i < indented; i++) {
+          steps.push({
+            redo: () => api.indentBlock(nid, liveId(blockId)),
+            undo: () => api.outdentBlock(nid, liveId(blockId)),
+          });
+        }
         if (desired !== currentKind) {
           try {
-            await api.setKind(nid, ed.blockId, desired);
-            if (inferred !== "plain" && desired === inferred) autoKindRef.current.set(ed.blockId, desired);
-            else autoKindRef.current.delete(ed.blockId);
+            await api.setKind(nid, blockId, desired);
+            if (inferred !== "plain" && desired === inferred) autoKindRef.current.set(blockId, desired);
+            else autoKindRef.current.delete(blockId);
+            steps.push({
+              redo: () => api.setKind(nid, liveId(blockId), desired),
+              undo: () => api.setKind(nid, liveId(blockId), currentKind),
+            });
           } catch (e) {
             appRef.current.toast(errText(e), "info");
           }
         }
       });
+      if (steps.length) {
+        recordUndo({ label: "Edit", undo: runStepsBack(steps), redo: runStepsForward(steps) });
+      }
       pasteUndoRef.current = null;
       await refresh();
       if (desired !== "quote" && text.trim().split(/\s+/).filter(Boolean).length >= 8) {
@@ -1030,7 +1202,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       await refresh();
       return null;
     }
-  }, [enqueueSave, refresh, runGuard]);
+  }, [enqueueSave, liveId, recordUndo, refresh, runGuard]);
 
   const commitDraft = useCallback(async (opts?: { asSibling?: boolean }): Promise<string | null> => {
     const d = draftStateRef.current;
@@ -1064,31 +1236,45 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       typedKind = inferred;
     }
     const isBranch = typedKind === "branch" || typedKind === "branch_span";
+    const makeBlock = async (): Promise<ThoughtBlockView> => {
+      let block: ThoughtBlockView;
+      const anchor = d.anchorId ? liveId(d.anchorId) : null;
+      if (d.mode === "root" || !anchor) {
+        block = await api.insertBlock(nid, 0, body);
+      } else if (d.mode === "child" && !opts?.asSibling) {
+        block = await api.branchBlock(nid, anchor, body);
+      } else if (isBranch) {
+        block = await api.branchBlock(nid, anchor, body);
+      } else {
+        block = await api.branchBlock(nid, anchor, body);
+        block = await api.outdentBlock(nid, block.id);
+      }
+      const createdKind = blockKind(block);
+      let desired: BlockKind | null = typedKind && typedKind !== createdKind ? typedKind : null;
+      if (desired && (desired === "branch" || desired === "branch_span") && !block.parent) desired = null;
+      if (desired) {
+        try {
+          block = await api.setKind(nid, block.id, desired);
+          if (inferred !== "plain" && desired === inferred) autoKindRef.current.set(block.id, desired);
+        } catch (e) {
+          appRef.current.toast(errText(e), "info");
+        }
+      }
+      return block;
+    };
     try {
-      const created = await enqueueSave(async () => {
-        let block: ThoughtBlockView;
-        if (d.mode === "root" || !d.anchorId) {
-          block = await api.insertBlock(nid, 0, body);
-        } else if (d.mode === "child" && !opts?.asSibling) {
-          block = await api.branchBlock(nid, d.anchorId, body);
-        } else if (isBranch) {
-          block = await api.branchBlock(nid, d.anchorId, body);
-        } else {
-          block = await api.branchBlock(nid, d.anchorId, body);
-          block = await api.outdentBlock(nid, block.id);
-        }
-        const createdKind = blockKind(block);
-        let desired: BlockKind | null = typedKind && typedKind !== createdKind ? typedKind : null;
-        if (desired && (desired === "branch" || desired === "branch_span") && !block.parent) desired = null;
-        if (desired) {
-          try {
-            block = await api.setKind(nid, block.id, desired);
-            if (inferred !== "plain" && desired === inferred) autoKindRef.current.set(block.id, desired);
-          } catch (e) {
-            appRef.current.toast(errText(e), "info");
-          }
-        }
-        return block;
+      const created = await enqueueSave(makeBlock);
+      let currentId = created.id;
+      recordUndo({
+        label: "New thought",
+        undo: async () => {
+          await api.deleteBlock(nid, currentId);
+        },
+        redo: async () => {
+          const again = await makeBlock();
+          idAliasRef.current.set(currentId, again.id);
+          currentId = again.id;
+        },
       });
       await refresh();
       if (blockKind(created) !== "quote" && body.trim().split(/\s+/).filter(Boolean).length >= 8) {
@@ -1100,7 +1286,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       await refresh();
       return null;
     }
-  }, [enqueueSave, refresh, runGuard]);
+  }, [enqueueSave, liveId, recordUndo, refresh, runGuard]);
 
   const startEdit = useCallback(async (block: ThoughtBlockView, opts?: { caret?: number }) => {
     await commitDraft();
@@ -1566,26 +1752,40 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const indentFromBlock = useCallback(async (block: ThoughtBlockView) => {
     await commitEdit();
     await commitDraft();
+    const api = appRef.current.backend.thought;
+    const nid = noteIdRef.current;
     try {
-      await appRef.current.backend.thought.indentBlock(noteIdRef.current, block.id);
+      await api.indentBlock(nid, block.id);
+      recordUndo({
+        label: "Indent",
+        undo: () => api.outdentBlock(nid, liveId(block.id)),
+        redo: () => api.indentBlock(nid, liveId(block.id)),
+      });
       await refresh();
       setFocusedId(block.id);
     } catch (e) {
       appRef.current.toast(errText(e), "info");
     }
-  }, [commitDraft, commitEdit, refresh]);
+  }, [commitDraft, commitEdit, liveId, recordUndo, refresh]);
 
   const outdentFromBlock = useCallback(async (block: ThoughtBlockView) => {
     await commitEdit();
     await commitDraft();
+    const api = appRef.current.backend.thought;
+    const nid = noteIdRef.current;
     try {
-      await appRef.current.backend.thought.outdentBlock(noteIdRef.current, block.id);
+      await api.outdentBlock(nid, block.id);
+      recordUndo({
+        label: "Outdent",
+        undo: () => api.indentBlock(nid, liveId(block.id)),
+        redo: () => api.outdentBlock(nid, liveId(block.id)),
+      });
       await refresh();
       setFocusedId(block.id);
     } catch (e) {
       appRef.current.toast(errText(e), "info");
     }
-  }, [commitDraft, commitEdit, refresh]);
+  }, [commitDraft, commitEdit, liveId, recordUndo, refresh]);
 
   const splitSentencesOfBlock = useCallback(async (block: ThoughtBlockView) => {
     await commitEdit();
@@ -1613,13 +1813,23 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       setDraft(null);
     }
     try {
-      await appRef.current.backend.thought.deleteBlock(noteIdRef.current, block.id);
+      const api = appRef.current.backend.thought;
+      const nid = noteIdRef.current;
+      await api.deleteBlock(nid, block.id);
+      recordUndo({
+        label: "Delete",
+        undo: () => api.restoreBlock(nid, liveId(block.id)),
+        redo: () => api.deleteBlock(nid, liveId(block.id)),
+      });
       await refresh();
-      appRef.current.toast("Note deleted · children moved up", "info");
+      appRef.current.toast("Note deleted · children moved up", "info", {
+        label: "Undo",
+        run: () => void runUndoStep("undo"),
+      });
     } catch (e) {
       appRef.current.toast(errText(e), "error");
     }
-  }, [refresh]);
+  }, [liveId, recordUndo, refresh, runUndoStep]);
 
   const openSigilMenuForBlock = useCallback(async (block: ThoughtBlockView, ev?: { currentTarget?: EventTarget | null }) => {
     await commitEdit();
@@ -1682,6 +1892,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const nid = noteIdRef.current;
     const api = appRef.current.backend.thought;
     try {
+      let indented = false;
       if (kind === "branch" || kind === "branch_span") {
         if (!block.parent) {
           const prev = prevSiblingOf(treeRef.current, blockId);
@@ -1690,14 +1901,27 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             return;
           }
           await api.indentBlock(nid, blockId);
+          indented = true;
         }
       }
       await api.setKind(nid, blockId, kind);
+      const steps: UndoStep[] = [];
+      if (indented) {
+        steps.push({
+          redo: () => api.indentBlock(nid, liveId(blockId)),
+          undo: () => api.outdentBlock(nid, liveId(blockId)),
+        });
+      }
+      steps.push({
+        redo: () => api.setKind(nid, liveId(blockId), kind),
+        undo: () => api.setKind(nid, liveId(blockId), currentKind),
+      });
+      recordUndo({ label: "Form", undo: runStepsBack(steps), redo: runStepsForward(steps) });
       await refresh();
     } catch (e) {
       appRef.current.toast(errText(e), "error");
     }
-  }, [refresh]);
+  }, [liveId, recordUndo, refresh]);
 
   // ---- CodeMirror handlers -------------------------------------------------
 
@@ -1743,10 +1967,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     setSuggest(null);
     setSelRect(null);
     setMarkActive(EMPTY_MARK_ACTIVE);
+    const beforeText = block ? block.text : ed.initial;
+    const charIndex = utf16ToChar(text, pos);
+    let secondId = "";
     void enqueueSave(async () => {
       try {
         await api.editBlock(nid, blockId, text);
-        const [, second] = await api.splitBlock(nid, blockId, utf16ToChar(text, pos));
+        const [, second] = await api.splitBlock(nid, blockId, charIndex);
+        secondId = second.id;
         stableRowKeys.current.set(second.id, tempId);
         const cur = editStateRef.current;
         if (cur && cur.blockId === tempId) {
@@ -1754,6 +1982,19 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           editStateRef.current = updated;
           setEdit(updated);
         }
+        recordUndo({
+          label: "Split",
+          undo: async () => {
+            await api.deleteBlock(nid, liveId(secondId));
+            await api.editBlock(nid, liveId(blockId), beforeText);
+          },
+          redo: async () => {
+            await api.editBlock(nid, liveId(blockId), text);
+            const [, again] = await api.splitBlock(nid, liveId(blockId), charIndex);
+            idAliasRef.current.set(secondId, again.id);
+            secondId = again.id;
+          },
+        });
         await refresh();
       } catch (e) {
         appRef.current.toast(errText(e), "error");
@@ -1764,7 +2005,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         await refresh();
       }
     });
-  }, [enqueueSave, refresh]);
+  }, [enqueueSave, liveId, recordUndo, refresh]);
 
   // ---- W89: smart paste ----------------------------------------------------
 
@@ -2016,7 +2257,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         await commitEdit();
         if (!block) return;
         try {
-          await enqueueSave(() => appRef.current.backend.thought.outdentBlock(noteIdRef.current, block.id));
+          const api = appRef.current.backend.thought;
+          const nid = noteIdRef.current;
+          await enqueueSave(() => api.outdentBlock(nid, block.id));
+          recordUndo({
+            label: "Outdent",
+            undo: () => api.indentBlock(nid, liveId(block.id)),
+            redo: () => api.outdentBlock(nid, liveId(block.id)),
+          });
           await refresh();
           setFocusedId(block.id);
         } catch (e) {
@@ -2095,23 +2343,47 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     },
     onPaste: onCmPaste,
     onUndoPaste: onCmUndoPaste,
+    appUndo: () => {
+      void (async () => {
+        if (editStateRef.current) await commitEdit();
+        else if (draftStateRef.current) await commitDraft();
+        await runUndoStep("undo");
+      })();
+    },
+    appRedo: () => {
+      void (async () => {
+        if (editStateRef.current) await commitEdit();
+        else if (draftStateRef.current) await commitDraft();
+        await runUndoStep("redo");
+      })();
+    },
   };
 
-  // Ctrl+Z straight after a smart paste puts it back as it came in, even
-  // though the editing surface closed when the notes split.
+  // W95 — undo / redo across the whole stream: Ctrl+Z steps back, Ctrl+Y and
+  // Ctrl+Shift+Z step forward. Inside a block CodeMirror's own history answers
+  // first (its keymap binds these); anywhere else — a focused row, a picker, a
+  // panel — the note-level history answers, and the browser never sees the key.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!activeRef.current) return;
-      if (e.key.toLowerCase() !== "z" || e.shiftKey || e.altKey || !(e.ctrlKey || e.metaKey)) return;
-      if (!pasteUndoRef.current) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return;
+      const key = e.key.toLowerCase();
+      const redo = (key === "y" && !e.shiftKey) || (key === "z" && e.shiftKey);
+      const undo = key === "z" && !e.shiftKey;
+      if (!undo && !redo) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.closest(".ts-cm") || t.closest("input, textarea, [contenteditable='true']"))) return;
       e.preventDefault();
-      void revertPasteTo("undo");
+      e.stopPropagation();
+      if (undo && pasteUndoRef.current) {
+        void revertPasteTo("undo");
+        return;
+      }
+      void runUndoStep(redo ? "redo" : "undo");
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [revertPasteTo]);
+  }, [revertPasteTo, runUndoStep]);
 
   const onRowKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>, block: ThoughtBlockView) => {
     if (e.target !== e.currentTarget) return;
@@ -2329,6 +2601,15 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           onSaved={() => {
             void refresh();
           }}
+          onEdited={(blockId, before, after) => {
+            const api = appRef.current.backend.thought;
+            const nid = noteIdRef.current;
+            recordUndo({
+              label: "Synthesis",
+              undo: () => api.setSynthesis(nid, liveId(blockId), before),
+              redo: () => api.setSynthesis(nid, liveId(blockId), after),
+            });
+          }}
         />
       );
     }
@@ -2504,7 +2785,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         </div>
         <div className="ts-main">
           {Array.from({ length: depth }).map((_, i) => (
-            <span key={i} className="ts-guide" style={{ left: 8 + i * 24 }} />
+            <span key={i} className="ts-guide" style={{ left: `calc(var(--guide-off, 20px) + ${i * 24}px)` }} />
           ))}
           <div className="ts-lead">{depth > 0 ? <ElbowGlyph /> : <span className="ts-node" aria-hidden />}</div>
           <div className="ts-content">
@@ -2684,6 +2965,12 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     const hovered = hoverLinkId ? links.find((l) => l.id === hoverLinkId) : null;
     const hlClass =
       hovered?.from === block.id ? "flow-hl flow-hl-start" : hovered?.to === block.id ? "flow-hl flow-hl-end" : "";
+    const dragClass =
+      dragFlow?.targetId === block.id
+        ? "flow-target"
+        : dragFlow?.fromId === block.id
+          ? "flow-source"
+          : "";
     const hiddenDesc = hasKids ? countDescendants(node) : 0;
     const guard = guardHints[block.id];
     const showGuard = !isEditing && kind !== "quote" && guard && guard.text.trim() === block.text.trim();
@@ -2692,7 +2979,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         <div
           className={`ts-row ${isEditing ? "editing" : ""} ${focusedId === block.id ? "focused" : ""} ${
             flashId === block.id ? "flash" : ""
-          } ${kind !== "plain" ? `kind-${kind}` : ""} ${inChain ? "chain" : ""} ${hlClass}`}
+          } ${kind !== "plain" ? `kind-${kind}` : ""} ${inChain ? "chain" : ""} ${hlClass} ${dragClass}`}
           data-block-id={block.id}
           data-depth={depth}
           data-kind={kind}
@@ -2810,7 +3097,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           </div>
           <div className="ts-main">
             {Array.from({ length: depth }).map((_, i) => (
-              <span key={i} className="ts-guide" style={{ left: 8 + i * 24 }} />
+              <span key={i} className="ts-guide" style={{ left: `calc(var(--guide-off, 20px) + ${i * 24}px)` }} />
             ))}
             <div
               className="ts-lead"
@@ -3223,7 +3510,9 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         </div>
       )}
 
-      {dragFlow && <FlowDragLine from={dragFlow.from} x={dragFlow.x} y={dragFlow.y} />}
+      {dragFlow && (
+        <FlowDragLine from={dragFlow.from} x={dragFlow.x} y={dragFlow.y} locked={!!dragFlow.targetId} />
+      )}
       <div className="ts-stream" ref={streamRef}>
         {tree.roots.length === 0 ? (
           draft && draft.mode === "root" ? (
