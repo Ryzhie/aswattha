@@ -50,6 +50,7 @@ import {
   type PaintState,
 } from "./paint";
 import { DEFAULT_OPTIONS, DEFAULT_VIEW, type GraphMode, type GraphOptions, type GraphViewState } from "./view";
+import { bindTouchPointers } from "../lib/touch";
 
 export interface GraphStats {
   fps: number;
@@ -92,6 +93,33 @@ interface DragState {
   pan: boolean;
   id: number;
 }
+
+// Pointer Events for mouse/pen; the Touch Event adapter (lib/touch.ts) calls
+// the same handlers with this shape so fingers work without Pointer Events.
+interface PtrEvt {
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  button: number;
+  shiftKey: boolean;
+  pointerType?: string;
+  target: EventTarget | null;
+  preventDefault?: () => void;
+}
+
+interface PinchState {
+  d: number;
+  dist: number;
+  midX: number;
+  midY: number;
+  from: Cam3;
+}
+
+const TAP_DELAY_MS = 280;
+const DOUBLE_TAP_MS = 340;
+const DOUBLE_TAP_SLOP = 30;
+const LONG_PRESS_MS = 480;
+const LONG_PRESS_SLOP = 6;
 
 const EMPTY_EDGE = new Uint32Array(0);
 const SPIN_WINDOW_MS = 20_000;
@@ -178,12 +206,15 @@ export class GraphRenderer {
   private attached = false;
   private drag: DragState | null = null;
   private pointers = new Map<number, { x: number; y: number }>();
-  private pinch: { d: number; dist: number } | null = null;
+  private pinch: PinchState | null = null;
   private space = false;
   private spaceUsed = false;
   private pendingPointer: { x: number; y: number } | null = null;
   private clickTimer = 0;
   private pendingClick = -1;
+  private touchTap: { t: number; x: number; y: number } | null = null;
+  private longPressTimer = 0;
+  private detachTouch: (() => void) | null = null;
 
   constructor(init: GraphRendererInit) {
     this.canvas2d = init.canvas2d;
@@ -806,8 +837,56 @@ export class GraphRenderer {
     this.requestRender();
   }
 
-  private onPointerDown = (ev: PointerEvent): void => {
+  private anchorPinch(): void {
+    const pts = [...this.pointers.values()];
+    if (pts.length < 2) {
+      this.pinch = null;
+      return;
+    }
+    this.pinch = {
+      d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1,
+      dist: this.camera.dist,
+      midX: (pts[0].x + pts[1].x) / 2,
+      midY: (pts[0].y + pts[1].y) / 2,
+      from: cloneCam(this.camera),
+    };
+  }
+
+  private clearLongPress(): void {
+    if (this.longPressTimer) {
+      window.clearTimeout(this.longPressTimer);
+      this.longPressTimer = 0;
+    }
+  }
+
+  // Long-press on a node pins its card (same as hover + click on a mouse).
+  private armLongPress(ev: PtrEvt): void {
+    this.clearLongPress();
+    const x = ev.clientX;
+    const y = ev.clientY;
+    this.longPressTimer = window.setTimeout(() => {
+      this.longPressTimer = 0;
+      const drag = this.drag;
+      if (!drag || drag.moved || this.pointers.size !== 1) return;
+      const rect = this.stage.getBoundingClientRect();
+      const hit = this.pickAt(x - rect.left, y - rect.top);
+      if (hit === null) return;
+      drag.moved = true;
+      if (this.clickTimer) {
+        window.clearTimeout(this.clickTimer);
+        this.clickTimer = 0;
+      }
+      this.pendingClick = -1;
+      this.touchTap = null;
+      this.setHoverInternal(hit);
+      this.callbacks.onClickNode?.(hit);
+    }, LONG_PRESS_MS);
+  }
+
+  private onPointerDown = (ev: PtrEvt): void => {
     if (this.inOverlay(ev.target)) return;
+    const touch = ev.pointerType === "touch";
+    if (touch && this.pointers.size >= 2) return;
     try {
       this.stage.setPointerCapture?.(ev.pointerId);
     } catch {
@@ -816,27 +895,34 @@ export class GraphRenderer {
     this.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     this.spinUntil = 0;
     this.goal = null;
-    if (this.pointers.size === 2) {
-      const pts = [...this.pointers.values()];
-      this.pinch = { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), dist: this.camera.dist };
+    if (this.pointers.size >= 2) {
+      // Two fingers always navigate: (re)anchor so a third finger or a
+      // lifted one never leaves a stale pinch distance behind.
+      this.anchorPinch();
       this.drag = null;
+      this.clearLongPress();
       return;
     }
-    const pan = ev.shiftKey || ev.button === 1 || ev.button === 2 || this.space;
+    const pan = touch ? false : ev.shiftKey || ev.button === 1 || ev.button === 2 || this.space;
     if (this.space) this.spaceUsed = true;
     this.drag = { x: ev.clientX, y: ev.clientY, from: cloneCam(this.camera), moved: false, pan, id: ev.pointerId };
+    if (touch) this.armLongPress(ev);
   };
 
-  private onPointerMove = (ev: PointerEvent): void => {
+  private onPointerMove = (ev: PtrEvt): void => {
     if (this.pointers.has(ev.pointerId)) this.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    if (this.pinch && this.pointers.size === 2) {
+    if (this.pinch && this.pointers.size >= 2) {
       const pts = [...this.pointers.values()];
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
       this.camera.dist = this.pinch.dist;
-      // W49: pinch zooms around the midpoint of the two touches.
+      // W47: two fingers pan by the midpoint delta…
+      dragCamera(this.camera, this.pinch.from, midX - this.pinch.midX, midY - this.pinch.midY, true);
+      // …and W49: pinch zooms around the midpoint of the two touches.
       const r = this.stage.getBoundingClientRect();
-      const mx = (pts[0].x + pts[1].x) / 2 - r.left;
-      const my = (pts[0].y + pts[1].y) / 2 - r.top;
+      const mx = midX - r.left;
+      const my = midY - r.top;
       zoomAtPointer(this.camera, mx, my, this.width, this.height, this.pinch.d / d, maxDistFor(this.scene?.n ?? 100));
       this.callbacks.onCameraMove?.();
       this.requestRender();
@@ -845,7 +931,13 @@ export class GraphRenderer {
     if (this.drag) {
       const dx = ev.clientX - this.drag.x;
       const dy = ev.clientY - this.drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) this.drag.moved = true;
+      if (!this.drag.moved) {
+        const slop = ev.pointerType === "touch" ? LONG_PRESS_SLOP : 3;
+        if (Math.abs(dx) + Math.abs(dy) > slop) {
+          this.drag.moved = true;
+          this.clearLongPress();
+        }
+      }
       if (this.drag.moved) {
         // W49: pan moves content 1:1 under the pointer (world-units per pixel
         // from the drag-start camera; flat mode keeps its own 1:1 scale).
@@ -869,16 +961,69 @@ export class GraphRenderer {
     this.requestRender();
   };
 
-  private onPointerUp = (ev: PointerEvent): void => {
+  private onPointerUp = (ev: PtrEvt, cancelled = false): void => {
+    const touch = ev.pointerType === "touch";
     const drag = this.drag;
-    const wasClick = !!(drag && !drag.moved && drag.id === ev.pointerId && ev.type === "pointerup" && ev.button !== 2);
+    const wasTap = !!(drag && !drag.moved && drag.id === ev.pointerId && !cancelled && ev.button !== 2);
+    this.clearLongPress();
     this.pointers.delete(ev.pointerId);
-    if (this.pointers.size < 2) this.pinch = null;
+    if (this.pointers.size >= 2) {
+      this.anchorPinch();
+    } else {
+      this.pinch = null;
+      if (touch && this.pointers.size === 1) {
+        // One finger lifted after a pinch: the remaining finger keeps panning
+        // and never turns into a tap or an orbit.
+        const [id, rest] = [...this.pointers.entries()][0];
+        this.drag = { x: rest.x, y: rest.y, from: cloneCam(this.camera), moved: true, pan: true, id };
+        this.stage.classList.remove("graph-dragging");
+        return;
+      }
+    }
     this.stage.classList.remove("graph-dragging");
     if (drag && drag.id === ev.pointerId) this.drag = null;
-    if (!wasClick) return;
+    if (!wasTap || this.pinch) return;
     const rect = this.stage.getBoundingClientRect();
     const hit = this.pickAt(ev.clientX - rect.left, ev.clientY - rect.top);
+    if (touch) {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const prev = this.touchTap;
+      const doubled = !!(
+        prev &&
+        now - prev.t <= DOUBLE_TAP_MS &&
+        Math.abs(prev.x - ev.clientX) <= DOUBLE_TAP_SLOP &&
+        Math.abs(prev.y - ev.clientY) <= DOUBLE_TAP_SLOP
+      );
+      if (this.clickTimer) {
+        window.clearTimeout(this.clickTimer);
+        this.clickTimer = 0;
+      }
+      const pending = this.pendingClick;
+      this.pendingClick = -1;
+      this.touchTap = doubled ? null : { t: now, x: ev.clientX, y: ev.clientY };
+      if (doubled) {
+        const target = pending >= 0 ? pending : hit;
+        if (target !== null) {
+          this.flyToNode(target);
+          this.callbacks.onFlyIn?.(target);
+          this.setHoverInternal(null);
+          return;
+        }
+      }
+      if (hit !== null) {
+        this.pendingClick = hit;
+        this.clickTimer = window.setTimeout(() => {
+          this.clickTimer = 0;
+          const idx = this.pendingClick;
+          this.pendingClick = -1;
+          if (idx >= 0) this.callbacks.onClickNode?.(idx);
+        }, TAP_DELAY_MS);
+        return;
+      }
+      this.touchTap = null;
+      this.emptyTap();
+      return;
+    }
     if (hit !== null) {
       this.pendingClick = hit;
       if (this.clickTimer) window.clearTimeout(this.clickTimer);
@@ -888,17 +1033,25 @@ export class GraphRenderer {
         this.pendingClick = -1;
         if (idx >= 0) this.callbacks.onClickNode?.(idx);
       }, 250);
-    } else if (this.callbacks.onEmptyClick) {
-      this.callbacks.onEmptyClick();
-    } else if (this.view.mode !== "all") {
-      this.callbacks.onClearIsolation?.();
+    } else {
+      this.emptyTap();
     }
   };
 
-  private onPointerCancel = (ev: PointerEvent): void => {
+  private emptyTap(): void {
+    if (this.callbacks.onEmptyClick) this.callbacks.onEmptyClick();
+    else if (this.view.mode !== "all") this.callbacks.onClearIsolation?.();
+  }
+
+  private onPointerCancel = (ev: PtrEvt): void => {
+    this.clearLongPress();
     this.pointers.delete(ev.pointerId);
-    this.pinch = null;
-    this.drag = null;
+    if (this.pointers.size >= 2) {
+      this.anchorPinch();
+    } else {
+      this.pinch = null;
+      this.drag = null;
+    }
     this.stage.classList.remove("graph-dragging");
   };
 
@@ -969,14 +1122,30 @@ export class GraphRenderer {
     this.spaceUsed = false;
   };
 
+  // Pointer Events with pointerType "touch" are ignored: fingers are handled
+  // through Touch Events so WebKitGTK, which ignores touch-action and may not
+  // synthesise touch pointers at all, behaves the same as Chromium.
+  private onDomPointerDown = (ev: PointerEvent): void => {
+    if (ev.pointerType !== "touch") this.onPointerDown(ev);
+  };
+  private onDomPointerMove = (ev: PointerEvent): void => {
+    if (ev.pointerType !== "touch") this.onPointerMove(ev);
+  };
+  private onDomPointerUp = (ev: PointerEvent): void => {
+    if (ev.pointerType !== "touch") this.onPointerUp(ev);
+  };
+  private onDomPointerCancel = (ev: PointerEvent): void => {
+    if (ev.pointerType !== "touch") this.onPointerCancel(ev);
+  };
+
   private attach(): void {
     if (this.attached) return;
     this.attached = true;
     const s = this.stage;
-    s.addEventListener("pointerdown", this.onPointerDown);
-    s.addEventListener("pointermove", this.onPointerMove);
-    s.addEventListener("pointerup", this.onPointerUp);
-    s.addEventListener("pointercancel", this.onPointerCancel);
+    s.addEventListener("pointerdown", this.onDomPointerDown);
+    s.addEventListener("pointermove", this.onDomPointerMove);
+    s.addEventListener("pointerup", this.onDomPointerUp);
+    s.addEventListener("pointercancel", this.onDomPointerCancel);
     s.addEventListener("pointerleave", this.onPointerLeave);
     s.addEventListener("wheel", this.onWheel, { passive: false });
     s.addEventListener("contextmenu", this.onContextMenu);
@@ -985,16 +1154,21 @@ export class GraphRenderer {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
+    this.detachTouch = bindTouchPointers(s, {
+      down: (e) => this.onPointerDown(e),
+      move: (e) => this.onPointerMove(e),
+      up: (e, cancelled) => this.onPointerUp(e, cancelled),
+    });
   }
 
   private detach(): void {
     if (!this.attached) return;
     this.attached = false;
     const s = this.stage;
-    s.removeEventListener("pointerdown", this.onPointerDown);
-    s.removeEventListener("pointermove", this.onPointerMove);
-    s.removeEventListener("pointerup", this.onPointerUp);
-    s.removeEventListener("pointercancel", this.onPointerCancel);
+    s.removeEventListener("pointerdown", this.onDomPointerDown);
+    s.removeEventListener("pointermove", this.onDomPointerMove);
+    s.removeEventListener("pointerup", this.onDomPointerUp);
+    s.removeEventListener("pointercancel", this.onDomPointerCancel);
     s.removeEventListener("pointerleave", this.onPointerLeave);
     s.removeEventListener("wheel", this.onWheel);
     s.removeEventListener("contextmenu", this.onContextMenu);
@@ -1003,6 +1177,9 @@ export class GraphRenderer {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
+    this.detachTouch?.();
+    this.detachTouch = null;
+    this.clearLongPress();
     this.drag = null;
     this.pointers.clear();
     this.pinch = null;

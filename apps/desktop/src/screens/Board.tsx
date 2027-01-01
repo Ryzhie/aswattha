@@ -5,7 +5,8 @@
 // document lives in `canvas/model.ts`; this screen owns interaction, session
 // camera, undo/redo and persistence.
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { bindTouchPointers } from "../lib/touch";
 import {
   RELATION_HINT,
   RELATION_ICON,
@@ -1321,10 +1322,41 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   }, [applyItems]);
 
   // ── pointer interactions ────────────────────────────────────────────────
+  // Mouse and pen arrive as Pointer Events; fingers arrive through the Touch
+  // Event adapter (touch.ts) which calls the same handlers with this shape.
+  type PointerLike = {
+    pointerId: number;
+    pointerType: string;
+    clientX: number;
+    clientY: number;
+    button: number;
+    shiftKey: boolean;
+    target: EventTarget | null;
+    preventDefault(): void;
+  };
+
   const stagePoint = (clientX: number, clientY: number): Point => {
     const r = stageRef.current?.getBoundingClientRect();
     if (!r) return { x: 0, y: 0 };
     return { x: clientX - r.left, y: clientY - r.top };
+  };
+
+  const cancelActiveDrag = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setMarquee(null);
+    setGuides([]);
+    setLiveEdge(null);
+    setPanning(false);
+    const cur = docRef.current;
+    if (!drag || !cur) return;
+    if (drag.type === "pen" || drag.type === "frame-draw") {
+      const next = { ...cur.items };
+      delete next[drag.id];
+      applyItems(next);
+    } else if ((drag.type === "move" || drag.type === "resize") && drag.snapshot) {
+      applyItems(JSON.parse(drag.snapshot) as ItemMap);
+    }
   };
 
   const startPinch = () => {
@@ -1354,7 +1386,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     setCameraNow({ x: mid.x - wx * zoom, y: mid.y - wy * zoom, zoom });
   };
 
-  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const handlePointerDown = (e: PointerLike) => {
     if (e.button === 2) return;
     const target = e.target as HTMLElement;
     if (!docRef.current || !stageRef.current) return;
@@ -1369,10 +1401,13 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     if (e.pointerType === "touch") {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointersRef.current.size === 2) {
-        dragRef.current = null;
+        // Two fingers always navigate: whatever the active tool was doing is
+        // rolled back so the pinch starts from a clean state.
+        cancelActiveDrag();
         startPinch();
         return;
       }
+      if (pointersRef.current.size > 2) return;
     }
     if (e.button === 1 || spaceRef.current) {
       e.preventDefault();
@@ -1591,6 +1626,19 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       return;
     }
 
+    if (e.pointerType === "touch") {
+      // One finger on empty canvas pans (a finger has no shift-drag or space).
+      if (sel.size > 0) setSelected(new Set());
+      stopGlide();
+      dragRef.current = { type: "pan", startClient: { x: e.clientX, y: e.clientY }, startCam: { ...camNow } };
+      setPanning(true);
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
     if (!e.shiftKey) setSelected(new Set());
     dragRef.current = { type: "marquee", startWorld: world, base: e.shiftKey ? new Set(sel) : new Set(), additive: e.shiftKey };
     try {
@@ -1600,7 +1648,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
   };
 
-  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const handlePointerMove = (e: PointerLike) => {
     if (e.pointerType === "touch" && pointersRef.current.has(e.pointerId)) {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
@@ -1804,9 +1852,21 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
   };
 
-  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const handlePointerUp = (e: PointerLike, cancelled = false) => {
     if (e.pointerType === "touch") {
       pointersRef.current.delete(e.pointerId);
+      if (pinchRef.current && pointersRef.current.size === 1) {
+        // One finger lifted after a pinch: the finger still down keeps panning
+        // (and never falls back into drawing).
+        pinchRef.current = null;
+        dragRef.current = null;
+        const rest = [...pointersRef.current.values()][0];
+        if (!cancelled && rest) {
+          dragRef.current = { type: "pan", startClient: { x: rest.x, y: rest.y }, startCam: { ...camRef.current } };
+          setPanning(true);
+        }
+        return;
+      }
       if (pointersRef.current.size < 2) pinchRef.current = null;
     }
     const drag = dragRef.current;
@@ -1861,6 +1921,25 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       }
     }
   };
+
+  const touchHandlersRef = useRef<{ down: (e: PointerLike) => void; move: (e: PointerLike) => void; up: (e: PointerLike, cancelled?: boolean) => void }>({
+    down: handlePointerDown,
+    move: handlePointerMove,
+    up: handlePointerUp,
+  });
+  touchHandlersRef.current = { down: handlePointerDown, move: handlePointerMove, up: handlePointerUp };
+
+  // Fingers drive the canvas through Touch Events (see lib/touch.ts); the
+  // adapter translates them into the same pointer handlers mouse and pen use.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    return bindTouchPointers(el, {
+      down: (e) => touchHandlersRef.current.down(e),
+      move: (e) => touchHandlersRef.current.move(e),
+      up: (e, cancelled) => touchHandlersRef.current.up(e, cancelled),
+    });
+  }, []);
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const cur = docRef.current;
@@ -2350,10 +2429,18 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       ref={stageRef}
       className={`board-stage tool-${tool} ${panning ? "panning" : ""} ${spaceHeld ? "space-pan" : ""} ${lodLow ? "lod-low" : ""}`}
       data-testid="board-stage"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      onPointerDown={(e) => {
+        if (e.pointerType !== "touch") handlePointerDown(e);
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "touch") handlePointerMove(e);
+      }}
+      onPointerUp={(e) => {
+        if (e.pointerType !== "touch") handlePointerUp(e);
+      }}
+      onPointerCancel={(e) => {
+        if (e.pointerType !== "touch") handlePointerUp(e, true);
+      }}
       onDoubleClick={handleDoubleClick}
       onContextMenu={(e) => e.preventDefault()}
     >

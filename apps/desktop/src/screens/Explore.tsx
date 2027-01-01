@@ -129,7 +129,9 @@ export function Explore({ active }: { active: boolean }) {
       clearHoverTimers();
       pinnedRef.current = i;
       setPinned(i);
-      const pos = nodePositions.current.get(i) ?? nodePosRef.current;
+      // A tap (or long-press) on a touchscreen has no mouse hover first, so
+      // ask the renderer where the node is when no position is cached yet.
+      const pos = nodePositions.current.get(i) ?? nodePosRef.current ?? rendererRef.current?.nodeScreenPosition(i) ?? null;
       if (pos) {
         nodePosRef.current = pos;
         setHoverPos(pos);

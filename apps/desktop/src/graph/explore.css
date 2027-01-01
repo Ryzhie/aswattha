@@ -5,7 +5,12 @@
 .explore-stage {
   user-select: none;
   -webkit-user-select: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  overscroll-behavior: contain;
 }
+.explore-stage .graph-canvas,
+.explore-stage .graph-labels { touch-action: none; }
 .explore-stage input { user-select: text; -webkit-user-select: text; }
 .explore-stage .graph-canvas {
   position: absolute;
