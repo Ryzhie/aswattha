@@ -202,7 +202,7 @@ button.ui-tag:hover { background: var(--raise-2); border-color: var(--edge); col
   display: grid; place-items: center; width: 40px; height: 40px;
   border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--edge); color: var(--dim);
 }
-.ui-empty-figure { margin: 2px 0 2px -2px; }
+.ui-empty-figure { margin: 0 0 0 -2px; }
 .ui-empty-footer { width: 100%; margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--tex-hairline-soft); }
 .ui-empty-title { font: 600 var(--fs-body)/1.3 var(--font-sans); color: var(--ink); }
 .ui-empty-line { margin: 0; max-width: 52ch; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
