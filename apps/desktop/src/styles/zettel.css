@@ -484,6 +484,44 @@ html[data-theme="day"] .zt-md-code { background: var(--raise); }
 .zt-md strong { color: var(--ink); font-weight: 600; }
 .zt-md code { font-family: var(--font-mono); font-size: .94em; font-weight: 500; line-height: 1.1; background: var(--raise-2); padding: .08em .32em; border-radius: 4px; color: var(--ink); }
 .zt-wikilink { color: var(--sky); border-bottom: 1px solid var(--sky-line); }
+a.zt-wikilink, a.zt-mlink { text-decoration: none; cursor: pointer; transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease); }
+a.zt-wikilink:hover { background: var(--sky-soft); border-bottom-color: var(--sky); }
+a.zt-mlink { color: var(--sky); border-bottom: 1px solid var(--sky-line); }
+a.zt-mlink:hover { background: var(--sky-soft); border-bottom-color: var(--sky); }
+.zt-embed-link { font-style: normal; }
+
+/* W79 — reading trail + the note's connections, kept quiet beside the read */
+.zt-trail {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px;
+  max-width: 720px; margin: 0 auto 12px; min-height: 24px;
+  font: 500 var(--fs-label)/1.2 var(--font-sans); color: var(--dim);
+}
+.zt-trail-part { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.zt-trail-sep { color: var(--ghost); padding: 0 2px; }
+.zt-trail-gap { padding: 0 4px; color: var(--ghost); }
+.zt-trail-crumb {
+  height: 24px; padding: 0 6px; border-radius: var(--r-md); color: var(--dim); font: inherit;
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.zt-trail-crumb:hover { background: var(--raise); color: var(--ink); }
+.zt-trail-current { padding: 0 6px; color: var(--ink-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.zt-read-links { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--edge-soft); }
+.zt-read-links-row { display: flex; align-items: baseline; gap: 12px; }
+.zt-read-links-label { flex: none; width: 64px; font: 500 var(--fs-label)/1.5 var(--font-sans); color: var(--dim); }
+.zt-read-links-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.zt-link-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-md);
+  border: 1px solid var(--edge); background: var(--raise);
+  font: 500 var(--fs-label)/1 var(--font-sans); color: var(--ink-2);
+  max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: border-color var(--t-1) var(--ease), color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.zt-link-chip:hover { border-color: var(--sky-line); color: var(--ink); background: var(--sky-soft); }
+.zt-link-chip-loc { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
+.zt-link-chip-src { border-color: var(--green-line); }
+.zt-link-chip-src:hover { border-color: var(--green-line); background: var(--green-soft); }
 
 /* ── Formless flow: seed box, inferred chip, chips, pickers, suggestion pill ── */
 .zt-flow-start { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; margin-top: 24px; align-items: start; }

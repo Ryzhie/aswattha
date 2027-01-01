@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { useWikiOpener } from "./wikiNav";
 import { Icon } from "../lib/icons";
 import { stripMarkdown } from "../lib/markdown";
 import type { HistoryView, Lens, NoteRead } from "../lib/types";
 import { HoldButton } from "./HoldButton";
-import { Button, Chip } from "../ui";
+import { InlineProse, Button, Chip } from "../ui";
 import {
   clockOf,
   isBracketMoment,
@@ -39,6 +40,7 @@ export function TakesLenses({
   onRestoreMoment: (blockId: string, momentId: string) => void;
   onSelectMoment: (blockId: string, takeId: string, momentId: string) => void;
 }) {
+  const onWiki = useWikiOpener();
   const [naming, setNaming] = useState(false);
   const [lensName, setLensName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -212,8 +214,8 @@ export function TakesLenses({
                         Branch
                       </button>
                     </div>
-                    <div className="take-text">
-                      {tv?.text ? tv.text : <span className="faint">— blank take —</span>}
+                    <div className="take-text" data-testid="take-text">
+                      {tv?.text ? <InlineProse text={tv.text} onWikiLink={onWiki} /> : <span className="faint">— blank take —</span>}
                     </div>
                     <div className="take-history">
                       <div className="take-history-head">

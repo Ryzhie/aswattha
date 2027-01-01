@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Seg } from "../ui";
+import { useWikiOpener } from "./wikiNav";
+import { InlineProse, Seg } from "../ui";
 import type { EditorView } from "@codemirror/view";
 import { clockTime, dayLabel, timeAgo } from "../lib/format";
 import { Icon } from "../lib/icons";
@@ -36,6 +37,7 @@ export function BlockRail({
   onReload: () => Promise<void> | void;
 }) {
   const app = useApp();
+  const onWiki = useWikiOpener();
   const [viewer, setViewer] = useState<ViewerState | null>(null);
   const [mode, setMode] = useState<"plain" | "diff">("plain");
   const [diff, setDiff] = useState<DiffResult | null>(null);
@@ -346,7 +348,7 @@ export function BlockRail({
           />
           {mode === "plain" ? (
             <div className="mread-text" data-testid="pop-text">
-              {activeMoment.text || <span className="faint">— empty take —</span>}
+              {activeMoment.text ? <InlineProse text={activeMoment.text} onWikiLink={onWiki} /> : <span className="faint">— empty take —</span>}
             </div>
           ) : diffState === "loading" ? (
             <div className="mread-text faint">Comparing…</div>

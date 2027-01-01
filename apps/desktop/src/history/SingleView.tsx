@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useWikiOpener } from "./wikiNav";
 import { wordsIn } from "../lib/format";
 import { InlineProse, Prose, Seg } from "../ui";
 import { stripMarkdown } from "../lib/markdown";
@@ -43,6 +44,7 @@ export function SingleView({
   onPaneMode: (mode: "read" | "diff") => void;
 }) {
   const nowBlocks = read.note.blocks;
+  const onWiki = useWikiOpener();
   const nowById = useMemo(() => new Map(nowBlocks.map((b) => [b.id, b])), [nowBlocks]);
 
   const noteMoment =
@@ -176,7 +178,7 @@ export function SingleView({
               <p className="hr-empty-text">Empty note.</p>
             ) : (
               nowBlocks.map((b) => (
-                <Prose key={b.id} markdown={b.text} variant="compact" className="hr-text sans hr-prose" />
+                <Prose key={b.id} markdown={b.text} variant="compact" className="hr-text sans hr-prose" onWikiLink={onWiki} />
               ))
             )}
           </div>
@@ -186,7 +188,7 @@ export function SingleView({
           <div className="hr-block-moment" data-testid="block-moment-view">
             {paneMode === "read" || !diff ? (
               blockRef.moment.text ? (
-                <Prose markdown={blockRef.moment.text} variant="compact" className="hr-text serif hr-prose" />
+                <Prose markdown={blockRef.moment.text} variant="compact" className="hr-text serif hr-prose" onWikiLink={onWiki} />
               ) : (
                 <p className="hr-text serif">— empty take —</p>
               )
@@ -197,15 +199,15 @@ export function SingleView({
                 {diff.unified_runs.map((r, i) =>
                   r.kind === "equal" ? (
                     <span key={i}>
-                      <InlineProse text={r.text} />
+                      <InlineProse text={r.text} onWikiLink={onWiki} />
                     </span>
                   ) : r.kind === "delete" ? (
                     <del key={i}>
-                      <InlineProse text={r.text} />
+                      <InlineProse text={r.text} onWikiLink={onWiki} />
                     </del>
                   ) : (
                     <ins key={i}>
-                      <InlineProse text={r.text} />
+                      <InlineProse text={r.text} onWikiLink={onWiki} />
                     </ins>
                   ),
                 )}
@@ -235,18 +237,18 @@ export function SingleView({
                     {d.new_runs.map((r, i) =>
                       r.kind === "insert" ? (
                         <ins key={i}>
-                          <InlineProse text={r.text} />
+                          <InlineProse text={r.text} onWikiLink={onWiki} />
                         </ins>
                       ) : (
                         <span key={i}>
-                          <InlineProse text={r.text} />
+                          <InlineProse text={r.text} onWikiLink={onWiki} />
                         </span>
                       ),
                     )}
                   </span>
                 ) : (
                   <span className="hr-slot-text">
-                    <InlineProse text={row.nowText ?? ""} />
+                    <InlineProse text={row.nowText ?? ""} onWikiLink={onWiki} />
                   </span>
                 )}
               </div>
@@ -261,17 +263,17 @@ export function SingleView({
                     {d.old_runs.map((r, i) =>
                       r.kind === "delete" ? (
                         <del key={i}>
-                          <InlineProse text={r.text} />
+                          <InlineProse text={r.text} onWikiLink={onWiki} />
                         </del>
                       ) : (
                         <span key={i}>
-                          <InlineProse text={r.text} />
+                          <InlineProse text={r.text} onWikiLink={onWiki} />
                         </span>
                       ),
                     )}
                   </p>
                 ) : (
-                  <Prose markdown={row.thenText ?? ""} variant="compact" className="hr-text serif hr-prose" />
+                  <Prose markdown={row.thenText ?? ""} variant="compact" className="hr-text serif hr-prose" onWikiLink={onWiki} />
                 )}
                 <span className="hr-tag rose">since removed</span>
               </div>
@@ -292,21 +294,21 @@ export function SingleView({
                   {d.unified_runs.map((r, i) =>
                     r.kind === "equal" ? (
                       <span key={i}>
-                        <InlineProse text={r.text} />
+                        <InlineProse text={r.text} onWikiLink={onWiki} />
                       </span>
                     ) : r.kind === "delete" ? (
                       <del key={i}>
-                        <InlineProse text={r.text} />
+                        <InlineProse text={r.text} onWikiLink={onWiki} />
                       </del>
                     ) : (
                       <ins key={i}>
-                        <InlineProse text={r.text} />
+                        <InlineProse text={r.text} onWikiLink={onWiki} />
                       </ins>
                     ),
                   )}
                 </p>
               ) : (
-                <Prose markdown={row.thenText ?? ""} variant="compact" className="hr-text serif hr-prose" />
+                <Prose markdown={row.thenText ?? ""} variant="compact" className="hr-text serif hr-prose" onWikiLink={onWiki} />
               )}
               {paneMode === "read" && changed && <span className="hr-tag">changed since</span>}
             </div>

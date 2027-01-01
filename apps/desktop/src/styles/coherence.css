@@ -340,6 +340,8 @@ h4.pr-h { font-size: var(--fs-body); }
 .pr-amber { color: var(--amber); font-weight: 600; }
 .pr-wikilink { color: var(--sky); font-weight: 500; text-decoration: underline; text-decoration-color: var(--sky-line); text-underline-offset: 3px; }
 .pr-link { color: var(--sky); text-decoration: underline; text-decoration-color: var(--sky-line); text-underline-offset: 3px; }
+a.pr-wikilink, a.pr-link { cursor: pointer; border-radius: 3px; transition: background var(--t-1) var(--ease); }
+a.pr-wikilink:hover, a.pr-link:hover { background: var(--sky-soft); }
 .pr-embed {
   display: flex;
   align-items: baseline;

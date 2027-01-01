@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { stripMarkdown } from "../lib/markdown";
 import { STATE_HUE, STATE_LABEL, clockTime, noteState } from "../lib/format";
 import type { NoteRead, NoteSummary, RelationInput } from "../lib/types";
 import {
@@ -200,7 +201,7 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
       </div>
 
       <div className="zt-cultivate-idea">
-        <p>{body.trim().split(/\n+/).slice(0, 2).join(" ").slice(0, 260) || "This stream has no body yet."}</p>
+        <p>{stripMarkdown(body).slice(0, 260) || "This stream has no body yet."}</p>
         <div className="zt-cultivate-facts">
           <span>
             <b>{relations.length}</b> typed relation{relations.length === 1 ? "" : "s"}
