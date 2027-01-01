@@ -785,7 +785,7 @@ function SidebarImpl() {
         <button className={`sb-tab ui-seg-item ${sidebarMode === "search" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "search"} onClick={() => app.setSidebarMode("search")}>
           Search
         </button>
-        <button className={`sb-tab ui-seg-item ${sidebarMode === "thoughts" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "thoughts"} data-testid="sb-tab-notes" title={thoughts.length > 0 ? `${thoughts.length} note${thoughts.length === 1 ? "" : "s"}` : "Notes"} onClick={() => app.setSidebarMode("thoughts")}>
+        <button className={`sb-tab ui-seg-item ${sidebarMode === "thoughts" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "thoughts"} data-testid="sb-tab-notes" title="Notes" onClick={() => app.setSidebarMode("thoughts")}>
           Notes
         </button>
         <button className={`sb-tab ui-seg-item ${sidebarMode === "tags" ? "active on" : ""}`} role="tab" aria-selected={sidebarMode === "tags"} data-testid="sb-tab-tags" onClick={() => app.setSidebarMode("tags")}>

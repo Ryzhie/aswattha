@@ -292,7 +292,7 @@ export default function App() {
   if (!vault) {
     return (
       <div className="app app-welcome">
-        <TitleBar bare />
+        <TitleBar />
         <Welcome />
         <Toasts />
         <Grain />

@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, memo } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
-import { IconButton } from "../ui";
-import { useApp, type Tab, type TabKind } from "../state/store";
+import { useApp, type SurfaceKind, type Tab, type TabKind } from "../state/store";
 import { stripRuns } from "../state/tabs";
 import { SyncPill } from "../sync/SyncPill";
-import { useW12Optional } from "../sync/SyncProvider";
+import { useW12 } from "../sync/SyncProvider";
 
 export const TAB_ICON: Record<TabKind, IconName> = {
   home: "home",
@@ -40,7 +39,7 @@ const SURFACE_KEYS = new Set<string>(SURFACES.map((s) => s.key));
 
 function TitleBarImpl() {
   const app = useApp();
-  const w12 = useW12Optional();
+  const w12 = useW12();
   const { tabs, tabGroups, activeKey, splitKey, focusedPane, theme, backend } = app;
   const tabsRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -51,14 +50,17 @@ function TitleBarImpl() {
   const [dropLine, setDropLine] = useState<number | null>(null);
   const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
   const lastSelectedRef = useRef<string | null>(null);
-  const dropIndexRef = useRef<number | null>(null);
+  const dragKeyRef = useRef<string | null>(null);
+  const refocusKeyRef = useRef<string | null>(null);
   const suppressClickRef = useRef(false);
   const touchDragRef = useRef<{ key: string; x: number; y: number; id: number; active: boolean } | null>(null);
+  const strip = tabs.filter((t) => !SURFACE_KEYS.has(t.key));
+  const surfaceCount = tabs.length - strip.length;
 
   // Where a dragged tab would land: an insertion index and the x of the line.
   const insertionAt = (clientX: number) => {
     const el = tabsRef.current;
-    if (!el) return { index: tabs.length, x: 0 };
+    if (!el) return { index: strip.length, x: 0 };
     const els = Array.from(el.querySelectorAll<HTMLElement>(".tab"));
     const box = el.getBoundingClientRect();
     let index = els.length;
@@ -79,7 +81,6 @@ function TitleBarImpl() {
   };
 
   const setDrop = (index: number | null, x: number | null) => {
-    dropIndexRef.current = index;
     setDropLine(index === null ? null : x);
   };
 
@@ -99,11 +100,8 @@ function TitleBarImpl() {
     const { index } = insertionAt(clientX);
     setDrop(null, null);
     dragKeyRef.current = null;
-    if (key) app.moveTabTo(key, index);
+    if (key) app.moveTabTo(key, surfaceCount + index);
   };
-
-  const dragKeyRef = useRef<string | null>(null);
-  const refocusKeyRef = useRef<string | null>(null);
 
   const onStripDragOver = (e: React.DragEvent<HTMLElement>) => {
     if (!dragKeyRef.current) return;
@@ -125,12 +123,17 @@ function TitleBarImpl() {
   };
 
   const onStripKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.altKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-      e.preventDefault();
-      e.stopPropagation();
-      refocusKeyRef.current = focusedTabKey;
-      app.nudgeTab(focusedTabKey, e.key === "ArrowLeft" ? -1 : 1);
-    }
+    if (!(e.altKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const dir = e.key === "ArrowLeft" ? -1 : 1;
+    const key = (e.target as HTMLElement | null)?.closest<HTMLElement>(".tab")?.dataset.tabKey ?? focusedTabKey;
+    const pos = strip.findIndex((t) => t.key === key);
+    if (pos === -1) return;
+    if (dir === 1 && pos >= strip.length - 1) return;
+    if (dir === -1 && pos <= 0) return;
+    refocusKeyRef.current = key;
+    app.moveTabTo(key, surfaceCount + pos + (dir === 1 ? 2 : -1));
   };
 
   // Touch reorder: a finger drag inside the strip moves the tab; taps still click.
@@ -219,21 +222,12 @@ function TitleBarImpl() {
       const r = t.getBoundingClientRect();
       if (r.right > box.right + 1 || r.left < box.left - 1) hidden++;
     });
-    setOverflowCount(hidden || Math.max(1, tabs.length));
+    setOverflowCount(hidden || Math.max(1, stripTabs.length));
   };
 
   useLayoutEffect(() => {
     measure();
   }, [tabs, activeKey, splitKey, focusedPane]);
-
-  // A reordered tab keeps keyboard focus even though React moves the node.
-  useEffect(() => {
-    const key = refocusKeyRef.current;
-    if (!key) return;
-    refocusKeyRef.current = null;
-    const el = tabsRef.current?.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(key)}"]`);
-    el?.focus();
-  }, [tabs]);
 
   useEffect(() => {
     const el = tabsRef.current;
@@ -276,17 +270,6 @@ function TitleBarImpl() {
   }, [menuOpen]);
 
   useEffect(() => {
-    if (selected.size === 0) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.(".tabs") || t?.closest?.(".tab-ctx")) return;
-      setSelected(new Set());
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [selected, ctxMenu, menuOpen]);
-
-  useEffect(() => {
     if (!ctxMenu) return;
     const onDown = (e: MouseEvent) => {
       if (!(e.target as HTMLElement | null)?.closest?.(".tab-ctx")) setCtxMenu(null);
@@ -302,7 +285,29 @@ function TitleBarImpl() {
     };
   }, [ctxMenu]);
 
+  // A reordered tab keeps keyboard focus even though React moves the node.
+  useEffect(() => {
+    const key = refocusKeyRef.current;
+    if (!key) return;
+    refocusKeyRef.current = null;
+    tabsRef.current?.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(key)}"]`)?.focus();
+  }, [tabs]);
+
+  useEffect(() => {
+    if (selected.size === 0) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.(".tabs") || t?.closest?.(".tab-ctx")) return;
+      setSelected(new Set());
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [selected, ctxMenu, menuOpen]);
+
   const focusedTabKey = focusedPane === "right" && splitKey !== null ? splitKey : activeKey;
+  const ctxTab = ctxMenu ? tabs.find((t) => t.key === ctxMenu.key) : null;
+  const focusedTab = tabs.find((t) => t.key === focusedTabKey);
+  const stripTabs = strip;
 
   const renderTab = (tab: Tab) => {
     const isActive = tab.key === activeKey;
@@ -353,7 +358,7 @@ function TitleBarImpl() {
         data-tab-key={tab.key}
         data-in-right={inRight ? "true" : undefined}
       >
-        <Icon name={TAB_ICON[tab.kind]} size={16} />
+        <Icon name={TAB_ICON[tab.kind]} size={13} />
         {inRight && (
           <span className="tab-rchip" aria-hidden="true">
             R
@@ -372,7 +377,7 @@ function TitleBarImpl() {
               app.setSplit(tab.key);
             }}
           >
-            <Icon name="split" size={12} />
+            <Icon name="split" size={11} />
           </span>
         )}
         {tab.closable && (
@@ -391,61 +396,73 @@ function TitleBarImpl() {
               });
             }}
           >
-            <Icon name="close" size={12} />
+            <Icon name="close" size={9} />
           </span>
         )}
       </button>
     );
   };
 
-  const ctxTab = ctxMenu ? tabs.find((t) => t.key === ctxMenu.key) : null;
-
   return (
-    <header className={`titlebar${bare ? " titlebar-bare" : ""}`} data-tauri-drag-region>
-      {!bare && (
-        <>
-          <IconButton
-            size="sm"
-            icon="sidebar"
-            label="Toggle sidebar"
-            tooltip="Toggle sidebar (Ctrl+B)"
-            group="titlebar"
-            className="ui-icon-btn-plain"
-            onClick={app.toggleSidebar}
-          />
-          <div className="nav-history" role="group" aria-label="Navigation history">
-            <IconButton
-              size="sm"
-              icon="arrowLeft"
-              label="Back"
-              tooltip="Back (Alt+←)"
-              group="titlebar"
-              className="ui-icon-btn-plain nav-btn"
-              data-testid="nav-back"
-              onClick={app.goBack}
-              disabled={!app.canGoBack}
-            />
-            <IconButton
-              size="sm"
-              icon="arrowRight"
-              label="Forward"
-              tooltip="Forward (Alt+→)"
-              group="titlebar"
-              className="ui-icon-btn-plain nav-btn"
-              data-testid="nav-forward"
-              onClick={app.goForward}
-              disabled={!app.canGoForward}
-            />
-          </div>
-        </>
-      )}
+    <header className="titlebar" data-tauri-drag-region>
+      <button className="icon-btn" onClick={app.toggleSidebar} title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
+        <Icon name="sidebar" />
+      </button>
+      <div className="nav-history" role="group" aria-label="Navigation history">
+        <button
+          className="icon-btn nav-btn"
+          data-testid="nav-back"
+          onClick={app.goBack}
+          disabled={!app.canGoBack}
+          title="Back (Alt+←)"
+          aria-label="Back"
+        >
+          <Icon name="arrowLeft" />
+        </button>
+        <button
+          className="icon-btn nav-btn"
+          data-testid="nav-forward"
+          onClick={app.goForward}
+          disabled={!app.canGoForward}
+          title="Forward (Alt+→)"
+          aria-label="Forward"
+        >
+          <Icon name="arrowRight" />
+        </button>
+      </div>
       <div className="brand" data-tauri-drag-region>
         <BrandMark size={22} />
         <span className="brand-name" data-tauri-drag-region>
           Aswattha
         </span>
       </div>
-      {!bare && (
+      <nav className="surfaces" aria-label="Primary surfaces">
+        {SURFACES.map((s) => {
+          const active =
+            focusedTab != null &&
+            (s.key === "board" ? focusedTab.kind === "board" : focusedTab.kind === s.key);
+          return (
+            <button
+              key={s.key}
+              className={`tab surface${active ? " active" : ""}`}
+              onClick={() => {
+                const tab = tabs.find((t) => t.key === s.key);
+                if (tab) selectTab(s.key);
+                else if (s.key === "board") void app.openBoard();
+                else app.openSurface(s.key as SurfaceKind);
+              }}
+              title={s.label}
+              aria-label={s.label}
+              role="tab"
+              aria-selected={active}
+              data-testid={`surface-${s.key}`}
+            >
+              <Icon name={s.icon} size={13} />
+              <span className="tab-label">{s.label}</span>
+            </button>
+          );
+        })}
+      </nav>
       <div className="tabs-wrap" ref={wrapRef}>
         <nav
           className="tabs"
@@ -461,7 +478,7 @@ function TitleBarImpl() {
           }}
         >
           {dropLine !== null && <span className="tab-drop-line" style={{ left: dropLine }} aria-hidden="true" />}
-          {stripRuns(tabs, tabGroups).map((run) => {
+          {stripRuns(strip, tabGroups).map((run) => {
             if (!run.group) return run.tabs.map(renderTab);
             const g = run.group;
             const style = { ["--g-col" as string]: `var(--${g.color})` };
@@ -553,7 +570,7 @@ function TitleBarImpl() {
           <button
             className={`tabs-more ${menuOpen ? "on" : ""}`}
             onClick={() => setMenuOpen((v) => !v)}
-            title={`All open tabs · ${tabs.length}`}
+            title={`All open tabs · ${stripTabs.length}`}
             aria-label={`All open tabs · ${overflowCount} more`}
             aria-expanded={menuOpen}
             data-testid="tabs-more"
@@ -563,8 +580,8 @@ function TitleBarImpl() {
         )}
         {menuOpen && (
           <div className="tabs-menu" role="menu" data-testid="tabs-menu">
-            <div className="tabs-menu-eyebrow">Open tabs · {tabs.length}</div>
-            {tabs.map((tab) => {
+            <div className="tabs-menu-eyebrow">Open tabs · {stripTabs.length}</div>
+            {stripTabs.map((tab) => {
               const inRight = splitKey !== null && tab.key === splitKey;
               const shown = tab.key === activeKey || inRight;
               return (
@@ -587,7 +604,7 @@ function TitleBarImpl() {
                       app.closeTab(tab.key);
                     }}
                   >
-                    <Icon name="close" size={12} />
+                    <Icon name="close" size={9} />
                   </span>
                 ) : (
                   <span className="tm-pin">pinned</span>
@@ -682,51 +699,44 @@ function TitleBarImpl() {
           </div>
         )}
       </div>
-      )}
       <div className="tb-right">
-        {!bare && <SyncPill />}
-        {!bare && (
-          <button className="palette-btn" onClick={() => app.setPaletteOpen(true)} title="Command palette (Ctrl+K)" aria-label="Search notes and commands">
-            <Icon name="search" size={16} />
-            <kbd>Ctrl</kbd>
-            <kbd>K</kbd>
-          </button>
-        )}
-        {!bare && (
-          <IconButton
-            size="sm"
-            icon="settings"
-            label="Settings"
-            tooltip="Settings (Ctrl+,)"
-            group="titlebar"
-            className="ui-icon-btn-plain"
-            data-testid="settings-btn"
-            onClick={() => app.openSurface("settings")}
-          />
-        )}
-        <IconButton
-          size="sm"
-          icon={theme === "night" ? "moon" : "sun"}
-          label={theme === "night" ? "Switch to day" : "Switch to night"}
-          tooltip={theme === "night" ? "Switch to day" : "Switch to night"}
-          group="titlebar"
-          className="ui-icon-btn-plain"
+        <SyncPill />
+        <button className="palette-btn" onClick={() => app.setPaletteOpen(true)} title="Command palette (Ctrl+K)">
+          <Icon name="search" size={12} />
+          <kbd>Ctrl</kbd>
+          <kbd>K</kbd>
+        </button>
+        <button
+          className="icon-btn"
+          data-testid="settings-btn"
+          onClick={() => app.openSurface("settings")}
+          title="Settings (Ctrl+,)"
+          aria-label="Settings"
+        >
+          <Icon name="settings" />
+        </button>
+        <button
+          className="icon-btn"
           data-testid="theme-toggle"
           onClick={() => {
             const next = theme === "night" ? "day" : "night";
             app.toggleTheme();
-            void w12?.updateSettings({ theme_mode: next });
+            void w12.updateSettings({ theme_mode: next });
           }}
-        />
+          title={theme === "night" ? "Switch to day" : "Switch to night"}
+          aria-label="Toggle day or night"
+        >
+          <Icon name={theme === "night" ? "moon" : "sun"} />
+        </button>
         <div className="win-ctrl">
           <button title="Minimize" aria-label="Minimize" onClick={() => app.windowAction("minimize")}>
-            <Icon name="minimize" size={12} />
+            <Icon name="minimize" size={11} />
           </button>
           <button title="Maximize" aria-label="Maximize" onClick={() => app.windowAction("toggle_maximize")}>
-            <Icon name="maximize" size={12} />
+            <Icon name="maximize" size={11} />
           </button>
           <button className="close" title="Close" aria-label="Close" onClick={() => app.windowAction("close")}>
-            <Icon name="close" size={12} />
+            <Icon name="close" size={11} />
           </button>
         </div>
       </div>
@@ -738,3 +748,5 @@ function TitleBarImpl() {
     </header>
   );
 }
+
+export const TitleBar = memo(TitleBarImpl);
