@@ -66,6 +66,14 @@ import {
   type BlockKind,
 } from "./sigils";
 import { splitSentences } from "./sentences";
+import {
+  applyPastePlan,
+  planPaste,
+  revertPaste,
+  type PastePlacement,
+  type PastePlan,
+  type PasteReceipt,
+} from "./smartPaste";
 import type {
   BlockTreeNode,
   BlockTreeView,
@@ -146,6 +154,10 @@ interface CmHandlers {
   applyMark(kind: MarkKind, color?: string | null): void;
   isResolved(target: string): boolean;
   openWiki(target: string): void;
+  /** W89 — a paste that splits breaks the passage into its notes; true when handled. */
+  onPaste(text: string, view: EditorView): boolean;
+  /** W89 — Ctrl+Z right after a smart paste puts it back as it came in. */
+  onUndoPaste(): boolean;
 }
 
 const EMPTY_MARK_ACTIVE: MarkActive = {
@@ -332,6 +344,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const splitSeq = useRef(0);
   const autoKindRef = useRef<Map<string, BlockKind>>(new Map());
+  // W89 — the last smart paste, so Ctrl+Z (or "Paste as one note") puts it back in one step.
+  const pasteUndoRef = useRef<{
+    receipt: PasteReceipt;
+    draft: { mode: DraftState["mode"]; anchorId: string | null } | null;
+    caret: number;
+  } | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   const editStateRef = useRef<EditState | null>(null);
   const draftStateRef = useRef<DraftState | null>(null);
@@ -398,6 +418,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     applyMark: () => {},
     isResolved: () => true,
     openWiki: () => {},
+    onPaste: () => false,
+    onUndoPaste: () => false,
   });
 
   const cmExtensions = useMemo(() => {
@@ -417,6 +439,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         { key: "Mod-e", run: fmt("code"), preventDefault: true },
         { key: "Mod-Shift-x", run: fmt("strikethrough"), preventDefault: true },
         { key: "Mod-Shift-h", run: fmt("highlight", "amber"), preventDefault: true, stopPropagation: true },
+        { key: "Mod-z", run: () => cmHandlersRef.current.onUndoPaste() },
         ...redoKeymap,
         { key: "Enter", run: call(() => cmHandlersRef.current.onEnter()), preventDefault: true },
         { key: "Mod-Enter", run: call(() => cmHandlersRef.current.onTab()), preventDefault: true },
@@ -441,6 +464,13 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       livePreviewHandlers,
       linkShortcut(() => cmHandlersRef.current.onLink()),
       EditorView.updateListener.of((u) => cmHandlersRef.current.onUpdate(u)),
+      // W89 — the paste event reaches the plan before CodeMirror inserts it.
+      EditorView.domEventHandlers({
+        paste: (event, view) => {
+          const text = (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "";
+          return text.trim() ? cmHandlersRef.current.onPaste(text, view) : false;
+        },
+      }),
     ];
   }, []);
 
@@ -977,6 +1007,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           }
         }
       });
+      pasteUndoRef.current = null;
       await refresh();
       if (desired !== "quote" && text.trim().split(/\s+/).filter(Boolean).length >= 8) {
         void runGuard(ed.blockId, text);
@@ -1063,6 +1094,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     await commitDraft();
     const cur = editStateRef.current;
     if (cur && cur.blockId === block.id) return;
+    pasteUndoRef.current = null;
     await commitEdit();
     const text = block.text;
     const caret = opts?.caret ?? text.length;
@@ -1714,6 +1746,119 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     });
   }, [enqueueSave, refresh]);
 
+  // ---- W89: smart paste ----------------------------------------------------
+
+  const revertPasteTo = useCallback(
+    async (mode: "undo" | "blob") => {
+      const rec = pasteUndoRef.current;
+      if (!rec) return;
+      pasteUndoRef.current = null;
+      try {
+        await enqueueSave(() => revertPaste(appRef.current.backend.thought, rec.receipt, mode));
+        await refresh();
+        if (mode === "undo" && rec.receipt.fresh) {
+          if (rec.draft) openDraft(rec.draft.mode, rec.draft.anchorId);
+        } else if (rec.receipt.blockId) {
+          const block = findBlock(treeRef.current, rec.receipt.blockId);
+          if (block && mode === "undo") {
+            void startEdit(block, { caret: rec.caret });
+          } else {
+            focusBlockRef.current(rec.receipt.blockId);
+          }
+        } else if (rec.draft) {
+          openDraft(rec.draft.mode, rec.draft.anchorId);
+        }
+        appRef.current.toast(mode === "undo" ? "Paste undone" : "Kept as one note", "info");
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [enqueueSave, openDraft, refresh, startEdit],
+  );
+
+  const runSmartPaste = useCallback(
+    async (rawText: string, plan: PastePlan, view: EditorView) => {
+      const docText = view.state.doc.toString();
+      const sel = view.state.selection.main;
+      const ed = editStateRef.current;
+      const d = draftStateRef.current;
+      if (!ed && !d) return;
+      const head = docText.slice(0, sel.from);
+      const tail = docText.slice(sel.to);
+      let place: PastePlacement;
+      let draftInfo: { mode: DraftState["mode"]; anchorId: string | null } | null = null;
+      if (ed) {
+        const block = findBlock(treeRef.current, ed.blockId);
+        const path = treeRef.current ? findPath(treeRef.current.roots, ed.blockId) : null;
+        const node = path ? path[path.length - 1] : null;
+        const kind = block ? blockKind(block) : "plain";
+        const nested = !!node && (node.children.length > 0 || kind === "branch" || kind === "branch_span");
+        place = {
+          mode: "edit",
+          blockId: ed.blockId,
+          head,
+          tail,
+          nested,
+          beforeText: ed.initial,
+          beforeKind: kind,
+          blob: head + rawText + tail,
+        };
+        // The old text must not be written back over the split.
+        editStateRef.current = null;
+        setEdit(null);
+        setSuggest(null);
+        setSelRect(null);
+        setMarkActive(EMPTY_MARK_ACTIVE);
+      } else if (d) {
+        place = { mode: d.mode, blockId: d.anchorId, blob: rawText };
+        draftInfo = { mode: d.mode, anchorId: d.anchorId };
+        draftStateRef.current = null;
+        setDraft(null);
+        setSuggest(null);
+        setSigilMenu(null);
+        setSelRect(null);
+        setMarkActive(EMPTY_MARK_ACTIVE);
+      } else return;
+
+      const nid = noteIdRef.current;
+      try {
+        const receipt = await enqueueSave(() => applyPastePlan(appRef.current.backend.thought, nid, plan, place));
+        pasteUndoRef.current = { receipt, draft: draftInfo, caret: sel.from };
+        await refresh();
+        const count = receipt.created.length + (place.mode === "edit" ? 1 : 0);
+        if (plan.shape === "quote") {
+          appRef.current.toast("Quoted — in your own words below", "ok", {
+            label: "Undo",
+            run: () => void revertPasteTo("undo"),
+          });
+        } else {
+          appRef.current.toast(`Pasted as ${count} note${count === 1 ? "" : "s"}`, "ok", {
+            label: "Paste as one note",
+            run: () => void revertPasteTo("blob"),
+          });
+        }
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+        await refresh();
+      }
+    },
+    [enqueueSave, refresh, revertPasteTo],
+  );
+
+  const onCmPaste = (text: string, view: EditorView): boolean => {
+    const plan = planPaste(text);
+    if (!plan.splits) return false;
+    if (!editStateRef.current && !draftStateRef.current) return false;
+    void runSmartPaste(text, plan, view);
+    return true;
+  };
+
+  const onCmUndoPaste = (): boolean => {
+    if (!pasteUndoRef.current) return false;
+    void revertPasteTo("undo");
+    return true;
+  };
+
   const onCmUpdate = (u: ViewUpdate) => {
     const view = u.view;
     const text = u.state.doc.toString();
@@ -1904,7 +2049,25 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     openWiki: (target) => {
       void openWiki(target);
     },
+    onPaste: onCmPaste,
+    onUndoPaste: onCmUndoPaste,
   };
+
+  // Ctrl+Z straight after a smart paste puts it back as it came in, even
+  // though the editing surface closed when the notes split.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!activeRef.current) return;
+      if (e.key.toLowerCase() !== "z" || e.shiftKey || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+      if (!pasteUndoRef.current) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest(".ts-cm") || t.closest("input, textarea, [contenteditable='true']"))) return;
+      e.preventDefault();
+      void revertPasteTo("undo");
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [revertPasteTo]);
 
   const onRowKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>, block: ThoughtBlockView) => {
     if (e.target !== e.currentTarget) return;
