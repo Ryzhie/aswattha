@@ -859,7 +859,7 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
-fn load_sources(root: &Path) -> Vec<Source> {
+pub(crate) fn load_sources(root: &Path) -> Vec<Source> {
     let dir = sources_dir(root);
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return Vec::new();

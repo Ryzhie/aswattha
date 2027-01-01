@@ -351,6 +351,7 @@ pub fn doc_block_views(doc: &NoteDoc) -> Vec<BlockView> {
             links: Vec::new(),
             source_refs: meta.source_refs.clone(),
             section: meta.section.clone(),
+            synthesis: meta.synthesis.clone(),
         });
     }
     out
@@ -368,6 +369,7 @@ fn kind_weight(link_kind: EdgeKind, candidate: BlockKind) -> f32 {
         BlockKind::Claim => 1.0,
         BlockKind::Definition => 0.85,
         BlockKind::Evidence => 0.8,
+        BlockKind::Quote => 0.8,
         BlockKind::Contrast => {
             if matches!(link_kind, EdgeKind::Opposes) {
                 0.85

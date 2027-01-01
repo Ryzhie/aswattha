@@ -87,6 +87,7 @@ fn parse_kind_sigil(s: &str) -> Option<(BlockKind, Option<u8>, String)> {
         ("/ ", BlockKind::Contrast),
         ("~ ", BlockKind::Fleeting),
         ("\\ ", BlockKind::Aside),
+        ("“ ", BlockKind::Quote),
     ] {
         if let Some(rest) = s.strip_prefix(pat) {
             return Some((kind, None, rest.to_string()));
@@ -108,6 +109,7 @@ fn starts_with_sigil_pattern(s: &str) -> bool {
         || s.starts_with("/ ")
         || s.starts_with("~ ")
         || s.starts_with("\\ ")
+        || s.starts_with("“ ")
         || digit_step_prefix(s).is_some()
 }
 
@@ -408,6 +410,7 @@ fn sigil_for_block(block: &OutlineBlock) -> String {
         BlockKind::Fleeting => "~ ".to_string(),
         BlockKind::Aside => "\\ ".to_string(),
         BlockKind::Step => format!("{}. ", block.step.unwrap_or(1).clamp(1, 9)),
+        BlockKind::Quote => "“ ".to_string(),
     }
 }
 

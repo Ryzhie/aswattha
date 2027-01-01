@@ -723,6 +723,10 @@ fn annotation_target_resolves_by_quote_and_by_source_refs() {
             plate: None,
             start_ms: None,
             end_ms: None,
+            book_id: None,
+            highlight_id: None,
+            location: None,
+            label: None,
         }]
     );
     let anns = vault.get_source(&source_id).unwrap().annotations;

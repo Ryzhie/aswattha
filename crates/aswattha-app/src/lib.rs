@@ -15,6 +15,7 @@ use aswattha_core::markdown::slugify;
 use aswattha_core::model::*;
 use aswattha_core::projector;
 use aswattha_core::Vault;
+use aswattha_core::quote::QuoteMatch;
 use aswattha_core::{BlockTreeView, EmbedView, LinkSuggestion, MarkKind, ResolvedReference};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -48,6 +49,40 @@ pub use sync::{
     DeviceView, GithubView, KeyView, PairingView, SyncConflictView, SyncService, SyncView,
 };
 pub use thoughts::{Thought, ThoughtPatch};
+
+/// W64 — a new quote thought for a stream.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct QuoteInsertInput {
+    pub note: String,
+    pub text: String,
+    #[serde(default)]
+    pub source: Option<SourceRef>,
+    #[serde(default)]
+    pub synthesis: Option<String>,
+    #[serde(default)]
+    pub after: Option<String>,
+    #[serde(default)]
+    pub annotation: Option<QuoteAnnotationInput>,
+}
+
+/// W64 — convert a typed block into a quote (the word-for-word guard's fix).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct QuoteConvertInput {
+    #[serde(default)]
+    pub source: Option<SourceRef>,
+    #[serde(default)]
+    pub annotation: Option<QuoteAnnotationInput>,
+}
+
+/// Where the quote sits in its source, so the source can show it was quoted.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct QuoteAnnotationInput {
+    pub block_id: String,
+    pub start: usize,
+    pub end: usize,
+    #[serde(default)]
+    pub locator: Option<aswattha_core::sources::Locator>,
+}
 
 #[derive(Debug, Error)]
 pub enum AppError {
@@ -754,6 +789,113 @@ impl AppState {
         into: &str,
     ) -> AppResult<NoteSummary> {
         self.with_vault(|v| Ok(v.promote_into(query, &blocks, into)?))
+    }
+
+    // ----- W64: quote the source, then write your synthesis ----------------
+
+    /// Insert a Quote thought into a stream: the borrowed passage, the source
+    /// it came from, and (optionally) the writer's own synthesis, never merged.
+    pub fn quote_insert(&self, input: QuoteInsertInput) -> AppResult<BlockView> {
+        self.with_vault(|v| {
+            let block = v.insert_quote(
+                &input.note,
+                aswattha_core::quote::NewQuote {
+                    text: input.text.clone(),
+                    source: input.source.clone(),
+                    synthesis: input.synthesis.clone(),
+                    after: input.after.clone(),
+                },
+            )?;
+            if let (Some(ann), Some(source)) = (&input.annotation, &input.source) {
+                if !source.source_id.is_empty() {
+                    let stream_title = v
+                        .read_note(&input.note)
+                        .map(|n| n.note.title)
+                        .unwrap_or_default();
+                    v.add_annotation(aswattha_core::sources::NewAnnotation {
+                        source_id: source.source_id.clone(),
+                        block_id: ann.block_id.clone(),
+                        start: ann.start,
+                        end: ann.end,
+                        quote: Some(input.text.clone()),
+                        kind: Some("note".into()),
+                        note: Some(format!("Quoted in [[{stream_title}]]")),
+                        color: None,
+                        relation: None,
+                        target_block_id: Some(block.id.clone()),
+                        locator: ann.locator.clone(),
+                        parent_id: None,
+                    })?;
+                }
+            }
+            Ok(block)
+        })
+    }
+
+    /// Turn a typed block into a Quote thought, attaching the source the
+    /// word-for-word guard matched (one click from the hint).
+    pub fn quote_convert(
+        &self,
+        query: &str,
+        block: &str,
+        input: QuoteConvertInput,
+    ) -> AppResult<BlockView> {
+        self.with_vault(|v| {
+            let out = v.quote_block(query, block, input.source.clone())?;
+            if let (Some(ann), Some(source)) = (&input.annotation, &input.source) {
+                if !source.source_id.is_empty() {
+                    let stream_title = v
+                        .read_note(query)
+                        .map(|n| n.note.title)
+                        .unwrap_or_default();
+                    let text = out.text.clone();
+                    v.add_annotation(aswattha_core::sources::NewAnnotation {
+                        source_id: source.source_id.clone(),
+                        block_id: ann.block_id.clone(),
+                        start: ann.start,
+                        end: ann.end,
+                        quote: Some(text),
+                        kind: Some("note".into()),
+                        note: Some(format!("Quoted in [[{stream_title}]]")),
+                        color: None,
+                        relation: None,
+                        target_block_id: Some(out.id.clone()),
+                        locator: ann.locator.clone(),
+                        parent_id: None,
+                    })?;
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    /// Set (or clear) the synthesis on a quote thought.
+    pub fn thought_set_synthesis(
+        &self,
+        query: &str,
+        block: &str,
+        text: Option<&str>,
+    ) -> AppResult<BlockView> {
+        self.with_vault(|v| Ok(v.set_synthesis(query, block, text)?))
+    }
+
+    /// W64 word-for-word guard: does this text repeat a source passage?
+    pub fn quote_match(&self, text: &str, min_words: Option<usize>) -> AppResult<Option<QuoteMatch>> {
+        let mut hit = self.with_vault(|v| Ok(v.source_match(text, min_words)?))?;
+        if let Some(h) = hit.as_mut() {
+            if h.page.is_none() && h.start_ms.is_none() {
+                if let Ok(layout) = self.source_pdf_layout(&h.source_id) {
+                    for pg in &layout {
+                        if !aswattha_core::formats::find_pdf_rects(&layout, pg.page, &h.passage).is_empty() {
+                            h.page = Some(pg.page);
+                            h.locator_label = format!("p. {}", pg.page);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(hit)
     }
 
     // ----- thought layer -------------------------------------------------

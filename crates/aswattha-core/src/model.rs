@@ -121,6 +121,9 @@ pub enum BlockKind {
     Definition,
     /// `+ ` — supporting evidence or example.
     Evidence,
+    /// `“ ` — a passage borrowed from a source, kept as a quote with the
+    /// source attached (W64). Carries a synthesis in the writer's own words.
+    Quote,
     /// `/ ` — counterpoint or contradiction.
     Contrast,
     /// `~ ` — tentative / half-formed.
@@ -143,6 +146,7 @@ impl BlockKind {
             BlockKind::Claim => "claim",
             BlockKind::Definition => "definition",
             BlockKind::Evidence => "evidence",
+            BlockKind::Quote => "quote",
             BlockKind::Contrast => "contrast",
             BlockKind::Fleeting => "fleeting",
             BlockKind::Aside => "aside",
@@ -160,6 +164,7 @@ impl BlockKind {
             "claim" => Some(BlockKind::Claim),
             "definition" | "define" | "def" => Some(BlockKind::Definition),
             "evidence" | "example" => Some(BlockKind::Evidence),
+            "quote" | "quotation" | "quoted" | "cite" => Some(BlockKind::Quote),
             "contrast" | "counter" => Some(BlockKind::Contrast),
             "fleeting" => Some(BlockKind::Fleeting),
             "aside" => Some(BlockKind::Aside),
@@ -181,6 +186,7 @@ impl BlockKind {
             BlockKind::Claim => Some("!"),
             BlockKind::Definition => Some("="),
             BlockKind::Evidence => Some("+"),
+            BlockKind::Quote => Some("“"),
             BlockKind::Contrast => Some("/"),
             BlockKind::Fleeting => Some("~"),
             BlockKind::Aside => Some("\\"),
@@ -195,6 +201,7 @@ impl BlockKind {
             "!" => Some(BlockKind::Claim),
             "=" => Some(BlockKind::Definition),
             "+" => Some(BlockKind::Evidence),
+            "“" => Some(BlockKind::Quote),
             "/" => Some(BlockKind::Contrast),
             "~" => Some(BlockKind::Fleeting),
             "\\" => Some(BlockKind::Aside),
@@ -277,6 +284,10 @@ pub struct BlockMeta {
     /// open body before the first section.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
+    /// W64 — a quote's synthesis: the writer's own words on top of the borrowed
+    /// passage. Never merged into the quote's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synthesis: Option<String>,
 }
 
 /// A named part of a stream: a grouping of consecutive thoughts with a name
@@ -308,6 +319,7 @@ impl BlockMeta {
             branch_of: None,
             source_refs: Vec::new(),
             section: None,
+            synthesis: None,
         }
     }
 
@@ -550,6 +562,18 @@ pub struct SourceRef {
     pub start_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_ms: Option<u64>,
+    /// W64 — quotes pulled from a Library book (W56 highlight) name the book
+    /// rather than a source note; `source_id` stays empty for those.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight_id: Option<i64>,
+    /// The book reader's locator string (`c3:120:200` / `p254:0:50`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// Human locator as the reader showed it ("Chapter 11", "p. 254").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// A take with its current text and moment count, for read views.
@@ -595,6 +619,9 @@ pub struct BlockView {
     /// Section this block is grouped under, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
+    /// W64 — a quote's synthesis in the writer's own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synthesis: Option<String>,
 }
 
 /// A note read out in full. `embeds` holds every embed reference in the note

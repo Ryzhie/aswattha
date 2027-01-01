@@ -3173,6 +3173,36 @@ impl Vault {
                 .entry((key, rel.target.clone(), rel.kind.clone(), None))
                 .or_insert(0) += 1;
         }
+        // W64 — a quote thought cites its source: each block's source_refs
+        // becomes an "evidence" edge from this stream to the source's note, so
+        // the graph carries the borrowed passage back to where it came from.
+        {
+            let sources = crate::sources::load_sources(self.root());
+            if !sources.is_empty() {
+                let by_id: std::collections::HashMap<&str, &str> = sources
+                    .iter()
+                    .map(|s| (s.id.as_str(), s.note_id.as_str()))
+                    .collect();
+                for block_meta in doc.blocks().values() {
+                    for r in &block_meta.source_refs {
+                        let Some(note_id) = by_id.get(r.source_id.as_str()) else {
+                            continue;
+                        };
+                        if *note_id == meta.id {
+                            continue;
+                        }
+                        *link_counts
+                            .entry((
+                                note_id.to_lowercase(),
+                                (*note_id).to_string(),
+                                "evidence".to_string(),
+                                None,
+                            ))
+                            .or_insert(0) += 1;
+                    }
+                }
+            }
+        }
         let links = link_counts
             .into_iter()
             .map(
@@ -4050,5 +4080,6 @@ fn build_block_view(
         links: crate::links::links_for_block(all_links, block_id),
         source_refs: meta.source_refs.clone(),
         section: meta.section.clone(),
+        synthesis: meta.synthesis.clone(),
     })
 }

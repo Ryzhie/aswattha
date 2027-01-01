@@ -37,6 +37,7 @@ pub mod model;
 pub mod morphology;
 pub mod parser;
 pub mod projector;
+pub mod quote;
 pub mod reference;
 pub mod semantic;
 pub mod sentences;
@@ -74,6 +75,7 @@ pub use links::{
 };
 pub use marks::{MarkKind, MarkSpan};
 pub use model::*;
+pub use quote::{NewQuote, QuoteMatch, DEFAULT_MIN_WORDS};
 pub use parser::{
     BlockAnalysis, ChainEdge, ChainLink, ChainRole, Connective, NoteParse, Pos, PosToken,
     SentenceAnalysis, TextAnalysis,

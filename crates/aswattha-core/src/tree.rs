@@ -390,6 +390,7 @@ impl Vault {
                         links: crate::links::links_for_block(&all_links, block_id),
                         source_refs: meta.source_refs.clone(),
                         section: meta.section.clone(),
+                        synthesis: meta.synthesis.clone(),
                     },
                 );
             }
