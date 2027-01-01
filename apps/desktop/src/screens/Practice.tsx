@@ -22,6 +22,7 @@ import { RELATION_TYPES, extraString } from "../zettel/states";
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
 import { PageHead, Seg } from "../ui";
+import "../styles/zettel.css";
 
 type PracticeTab = "returns" | "recall" | "collisions" | "arrows" | "record";
 

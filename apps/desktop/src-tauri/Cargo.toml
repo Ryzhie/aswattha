@@ -29,6 +29,8 @@ x11-dl = "2.21"
 
 [profile.release]
 opt-level = "s"
-lto = "thin"
+lto = true
 codegen-units = 1
+panic = "abort"
 strip = true
+incremental = false

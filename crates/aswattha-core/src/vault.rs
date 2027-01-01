@@ -55,6 +55,8 @@ pub struct Vault {
     pending_events: Vec<SyncEvent>,
     /// W55 — lazily loaded MiniLM engine (None until the model is installed).
     pub(crate) semantic: Option<crate::semantic::SemanticEngine>,
+    /// W100 — when the engine was last used, so an idle session can let it go.
+    pub(crate) semantic_used_at: Option<std::time::Instant>,
 }
 
 impl std::fmt::Debug for Vault {
@@ -131,6 +133,7 @@ impl Vault {
             index,
             pending_events: Vec::new(),
             semantic: None,
+            semantic_used_at: None,
         })
     }
 
@@ -174,6 +177,7 @@ impl Vault {
             index,
             pending_events: Vec::new(),
             semantic: None,
+            semantic_used_at: None,
         };
         let index_ok = vault.index.get_meta("vault_id")?.as_deref()
             == Some(vault.config.vault_id.as_str())

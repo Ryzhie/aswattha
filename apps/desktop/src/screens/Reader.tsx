@@ -19,6 +19,7 @@ import { buildTrail, followNote, jumpTrail as jumpTrailTo, popFollow, type Trail
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
 import { PageHead } from "../ui";
+import "../styles/zettel.css";
 
 const ROLE_CLASS: Record<ChapterRole, string> = {
   Thesis: "role-thesis",

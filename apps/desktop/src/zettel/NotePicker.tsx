@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { noteState, STATE_HUE, STATE_LABEL } from "../lib/format";
 import type { NoteSummary } from "../lib/types";
+import "../styles/zettel.css";
 
 export interface NoteSuggestion {
   title: string;

@@ -20,6 +20,10 @@ import { clearRailNote, setRailNote } from "../state/railFeed";
 import { useScrollFade } from "../lib/scrollFade";
 import { NOTE_MODE_META } from "../state/navigation";
 import type { Backlink, HistoryView, LinkRef, Moment, NoteRead, NoteSummary, NoteView } from "../lib/types";
+import "../styles/zettel.css";
+import "../styles/relations.css";
+import "../styles/editor.css";
+import "../styles/surfaces.css";
 
 export { HoldButton };
 

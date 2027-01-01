@@ -200,6 +200,8 @@ interface AppStore {
   vault: VaultInfo | null;
   bootError: string | null;
   recentVaults: string[];
+  /** W100 — true once the first snapshot of the vault has landed. */
+  notesReady: boolean;
   notes: NoteSummary[];
   boards: BoardSummary[];
   folders: string[];
@@ -478,6 +480,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bootError, setBootError] = useState<string | null>(null);
   const [recentVaults, setRecentVaults] = useState<string[]>([]);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [notesReady, setNotesReady] = useState(false);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
@@ -703,6 +706,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const snap = await backend.snapshot();
         notesReadyRef.current = true;
+          setNotesReady(true);
         setNotes(snap.notes);
         setGraph(snap.graph);
         setHome(snap.home);
@@ -722,6 +726,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]);
     if (n.status === "fulfilled") {
       notesReadyRef.current = true;
+          setNotesReady(true);
       setNotes(n.value);
     }
     if (g.status === "fulfilled") setGraph(g.value);
@@ -784,35 +789,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
       restoreSeqRef.current += 1;
       setRailRaw(readRailSession() ?? { open: readGraphPanelPref(), tab: "note" });
       notesReadyRef.current = false;
+      setNotesReady(false);
       bootPrunedRef.current = false;
       setNotes([]);
       setFolders([]);
       setGraph(null);
       setHome(null);
       setThoughts([]);
-      void refreshBoards();
       setConcepts([]);
       setConceptSuggestions([]);
-      void (async () => {
-        try {
-          const [cl, cs] = await Promise.all([backend.concepts(), backend.conceptSuggestions()]);
-          setConcepts(cl);
-          setConceptSuggestions(cs);
-          const tick = await backend.conceptsTick();
-          if (tick) {
-            const [cl2, cs2] = await Promise.all([backend.concepts(), backend.conceptSuggestions()]);
-            setConcepts(cl2);
-            setConceptSuggestions(cs2);
-            void refreshGraph();
+      // W100 — boards, concepts and the periodic concept recompute are not
+      // needed for the first screen. They take the vault lock and can wait
+      // until after the snapshot has painted.
+      const warmSecondary = () => {
+        void refreshBoards();
+        void (async () => {
+          try {
+            const [cl, cs] = await Promise.all([backend.concepts(), backend.conceptSuggestions()]);
+            setConcepts(cl);
+            setConceptSuggestions(cs);
+            const tick = await backend.conceptsTick();
+            if (tick) {
+              const [cl2, cs2] = await Promise.all([backend.concepts(), backend.conceptSuggestions()]);
+              setConcepts(cl2);
+              setConceptSuggestions(cs2);
+              void refreshGraph();
+            }
+          } catch {
+            /* concepts stay absent */
           }
-        } catch {
-          /* concepts stay absent */
-        }
-      })();
+        })();
+      };
+      const warm = window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (typeof warm.requestIdleCallback === "function") warm.requestIdleCallback(warmSecondary, { timeout: 1500 });
+      else window.setTimeout(warmSecondary, 400);
       if (backend.snapshot) {
         try {
           const snap = await backend.snapshot();
           notesReadyRef.current = true;
+          setNotesReady(true);
           setNotes(snap.notes);
           setGraph(snap.graph);
           setHome(snap.home);
@@ -833,6 +850,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ]);
       if (n.status === "fulfilled") {
         notesReadyRef.current = true;
+          setNotesReady(true);
         setNotes(n.value);
       }
       if (g.status === "fulfilled") setGraph(g.value);
@@ -883,7 +901,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setBootError(boot.boot_error);
           toast(boot.boot_error, "error");
         }
-        if (boot.vault) await loadVault(boot.vault);
+        if (boot.vault) {
+          // W100 — the shell paints as soon as the vault is open; Home shows a
+          // skeleton while the first snapshot is still arriving, so the window
+          // never sits on the boot splash for the whole round-trip.
+          const loading = loadVault(boot.vault);
+          setBooting(false);
+          await loading;
+        }
       } catch (e) {
         if (!cancelled) {
           setBootError(`Could not start: ${String(e)}`);
@@ -1989,6 +2014,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     vault,
     bootError,
     recentVaults,
+    notesReady,
     notes,
     boards,
     folders,

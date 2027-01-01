@@ -16,6 +16,7 @@ import { flowLabel, inferFlowType, inferRelationKind, inferTitle, prefillAnswers
 import { NotePicker } from "../zettel/NotePicker";
 import { useApp } from "../state/store";
 import { PageHead } from "../ui";
+import "../styles/zettel.css";
 
 interface ActiveFlow {
   draftId: string | null;

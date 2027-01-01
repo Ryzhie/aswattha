@@ -228,6 +228,14 @@ impl Vault {
         if cached.as_deref() != Some(signature.as_str()) {
             let idx = build_index(self, signature)?;
             let mut map = cache().lock().unwrap();
+            // W100 — the word-for-word index is a heavy in-memory structure;
+            // keep only the vault in use (and the one before it) so opening
+            // several vaults in one session cannot pile them up.
+            if map.len() >= 2 && !map.contains_key(&root) {
+                if let Some(stale) = map.keys().find(|k| *k != &root).cloned() {
+                    map.remove(&stale);
+                }
+            }
             map.insert(root.clone(), idx);
         }
         let map = cache().lock().unwrap();

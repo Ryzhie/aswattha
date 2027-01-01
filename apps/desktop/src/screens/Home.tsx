@@ -173,7 +173,7 @@ export function Home() {
     app.openSurface("think", `${tend.title} — `);
   };
 
-  const isEmpty = notes.length === 0;
+  const isEmpty = app.notesReady && notes.length === 0;
   const regions = useMemo(
     () => new Set(notes.map((n) => folderOf(n.path).split("/")[0] || "notes")).size,
     [notes],

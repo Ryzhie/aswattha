@@ -26,6 +26,7 @@ import {
 } from "./relationModel";
 import { relationsFromExtra, type Relation } from "./states";
 import { resolveNote } from "./ways";
+import "../styles/relations.css";
 
 interface PreviewRect {
   left: number;

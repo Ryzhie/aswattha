@@ -23,6 +23,7 @@ import { resolveNote } from "../zettel/ways";
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
 import { PageHead } from "../ui";
+import "../styles/zettel.css";
 
 const CHALLENGE_KINDS = ["contrasts", "contradicts", "questions"];
 const CONNECT_KINDS = ["supports", "expands", "contrasts", "exemplifies", "refines", "used-by", "prerequisite-of", "causes"];

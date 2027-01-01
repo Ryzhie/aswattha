@@ -22,6 +22,7 @@ import {
 } from "./states";
 import { resolveNote } from "./ways";
 import { StateChip } from "../ui";
+import "../styles/zettel.css";
 
 type NoteWithBlocks = NoteSummary & { blocks?: { moment_count?: number }[] };
 

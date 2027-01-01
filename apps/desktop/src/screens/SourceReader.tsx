@@ -9,6 +9,7 @@ import { HighlightToolbar, type HighlightColorOption } from "../components/reade
 import type { Annotation, MirrorTerm, PageImage, PdfPageLayout, ReadingState, SourceDNA, Transcript } from "../lib/types";
 import { useApp } from "../state/store";
 import { decoratePlain, useLexiconHighlight } from "../editor/lexiconDeco";
+import "../styles/library.css";
 
 function fmtMs(ms: number): string {
   const m = Math.floor(ms / 60000);

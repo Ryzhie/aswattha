@@ -22,6 +22,7 @@ import { useAfter } from "../lib/loading";
 import { peekLibrary } from "../lib/prefetch";
 import { ScreenSkeleton } from "../components/ScreenSkeleton";
 import "../styles/books.css";
+import "../styles/library.css";
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);

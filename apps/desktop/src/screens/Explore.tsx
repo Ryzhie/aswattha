@@ -14,6 +14,8 @@ import { displayMeta, isInferred, relationSentence } from "../zettel/relationMod
 import { conceptCss } from "../lib/concepts";
 import { Button, Chip, IconButton, Seg } from "../ui";
 import { Dither, StatLine } from "../components/Undertone";
+import "../styles/relations.css";
+import "../styles/surfaces.css";
 
 interface Answer {
   eyebrow: string;

@@ -25,7 +25,7 @@ import { BootScreen } from "./components/BootScreen";
 import { ScreenSkeleton } from "./components/ScreenSkeleton";
 import { prefetchBook, prefetchLexicon, prefetchLibrary, prefetchNote, prefetchVoice } from "./lib/prefetch";
 import { Icon } from "./lib/icons";
-import { PublishDialog } from "./publish/PublishDialog";
+const PublishDialog = lazy(() => import("./publish/PublishDialog").then((m) => ({ default: m.PublishDialog })));
 import { UpdateHost } from "./components/UpdateDialog";
 import { PageRail } from "./components/PageRail";
 
@@ -930,7 +930,9 @@ function Workspace() {
       </div>
       <StatusBar />
       <Palette />
-      <PublishDialog />
+      <Suspense fallback={null}>
+        <PublishDialog />
+      </Suspense>
       <UpdateHost />
       <Toasts />
       <Grain />

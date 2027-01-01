@@ -1,4 +1,5 @@
 // Thought-stream editor — sentence blocks rendered as a tree.
+import "../styles/editor.css";
 //
 // * indent guides, fold chips, branch affordance (hover + Tab), branch-path
 //   breadcrumb, copyable block-id gutter

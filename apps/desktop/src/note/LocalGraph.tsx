@@ -1,4 +1,5 @@
 // Note-side local graph panel — a compact Canvas2D view of the current note's
+import "./localgraph.css";
 // neighbourhood: centre note, direct neighbours on a ring, and the branches
 // coming off each neighbour (second hop, expanded per neighbour). Same visual
 // language as the Canopy (additive glow, thin lines, gentle pulse) but kept in
@@ -857,14 +858,17 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
 
   useEffect(() => {
     if (!active || reduced || size.w < 10 || size.h < 10) return;
+    // W100 — the grow-in is the only motion here; park the loop once it has
+    // settled (the layout effect above repaints for hover, resize and theme).
+    if (performance.now() - growStartRef.current >= 900) return;
     let raf = 0;
     const loop = () => {
       draw();
-      raf = requestAnimationFrame(loop);
+      if (performance.now() - growStartRef.current < 900) raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [active, reduced, size.w, size.h, draw]);
+  }, [active, reduced, size.w, size.h, draw, growKey]);
 
   // Draw synchronously after layout so the first paint already shows the graph.
   useLayoutEffect(() => {

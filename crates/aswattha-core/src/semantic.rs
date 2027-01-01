@@ -534,10 +534,32 @@ impl Vault {
         if self.semantic.is_none() {
             self.semantic = SemanticEngine::load_default();
         }
+        if self.semantic.is_some() {
+            self.semantic_used_at = Some(Instant::now());
+        }
         self.semantic.as_ref()
     }
 
-    pub fn semantic_status(&self) -> Result<SemanticStatus> {
+    /// W100 — the MiniLM session holds a few hundred MB of working memory.
+    /// Let it go once nothing has asked for an embedding for `idle`, so a
+    /// machine with modest RAM keeps only what the current screen needs.
+    /// Returns true when an engine was released.
+    pub fn release_idle_semantic(&mut self, idle: std::time::Duration) -> bool {
+        let stale = self
+            .semantic_used_at
+            .map(|t| t.elapsed() >= idle)
+            .unwrap_or(false);
+        if stale {
+            self.semantic = None;
+            self.semantic_used_at = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn semantic_status(&mut self) -> Result<SemanticStatus> {
+        self.release_idle_semantic(std::time::Duration::from_secs(180));
         let dir = model_dir();
         let installed = model_present_in(&dir);
         let (notes, embedded) = self.index.note_vector_count(SEMANTIC_MODEL_ID)?;

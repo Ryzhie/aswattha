@@ -22,6 +22,7 @@ import {
   shapeLabel,
 } from "../voice/VoiceBits";
 import { LengthHistogram, RhythmSparkline } from "../voice/VoiceCharts";
+import "../styles/voice.css";
 
 const SPARK_MAX = 40;
 

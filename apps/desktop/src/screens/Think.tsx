@@ -7,6 +7,8 @@ import { StateSuggestionPill } from "../zettel/NoteStatePanel";
 import { STATES, type StateSuggestion } from "../zettel/states";
 import { useApp } from "../state/store";
 import { HoldButton } from "./NoteEditor";
+import "../styles/zettel.css";
+import "../styles/surfaces.css";
 
 type Filter = "all" | "kept" | "set_aside" | "about" | "decided_against";
 

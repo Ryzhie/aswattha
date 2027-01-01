@@ -13,6 +13,7 @@ import { useApp } from "../state/store";
 import { peekLexicon } from "../lib/prefetch";
 import { useAfter } from "../lib/loading";
 import { ScreenSkeleton } from "../components/ScreenSkeleton";
+import "../styles/library.css";
 
 const MASTERY_ORDER: Mastery[] = ["owned", "used", "recognised", "looked_up", "seen"];
 const MASTERY_COLOR: Record<Mastery, string> = {

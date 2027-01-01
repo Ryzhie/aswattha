@@ -15,6 +15,7 @@ import { FigLeafMark, SprigRule } from "../ui/botanical";
 import "../styles/settings.css";
 import { openExternal } from "../lib/openExternal";
 import { checkedLabel } from "../lib/update";
+import "../styles/library.css";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

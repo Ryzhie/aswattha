@@ -1,4 +1,5 @@
 // W76 — "How it reads" as a mode of the note, not an overlay: a full surface
+import "../styles/voice.css";
 // in the note's own flow with a clear way back to Stream. Every readout still
 // links to the exact spot it came from; nothing floats over the text.
 

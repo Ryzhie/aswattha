@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -32,7 +34,7 @@ import { stripMarks } from "../editor/marks";
 import type { BlockTreeNode, BlockTreeView } from "../editor/types";
 import { VaultPulse } from "./VaultPulse";
 import { TagsPanel } from "./TagsPanel";
-import { BoardsShelf } from "../screens/BoardsShelf";
+const BoardsShelf = lazy(() => import("../screens/BoardsShelf").then((m) => ({ default: m.BoardsShelf })));
 import { ThoughtsPanel } from "./ThoughtsPanel";
 import { Chip } from "../ui";
 
@@ -1180,7 +1182,11 @@ function SidebarImpl() {
 
         {sidebarMode === "tags" && <TagsPanel filter={tagFilter} />}
 
-        {sidebarMode === "boards" && <BoardsShelf variant="sidebar" active />}
+        {sidebarMode === "boards" && (
+          <Suspense fallback={null}>
+            <BoardsShelf variant="sidebar" active />
+          </Suspense>
+        )}
       </div>
 
       {menu &&
