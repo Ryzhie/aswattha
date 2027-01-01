@@ -3,7 +3,7 @@
 // so the block editor works in the browser demo exactly as it does against the
 // Rust core in the Tauri app.
 
-import type { BlockLinkKind, BlockLinkView } from "../lib/types";
+import type { BlockLinkKind, BlockLinkView, LinkOrigin } from "../lib/types";
 import { applyLink, applyMark, stripMarks } from "./marks";
 import { headingText, parseOutline, renderOutline, type OutlineBlock } from "./outline";
 import {
@@ -123,10 +123,18 @@ function isSingleBlock(text: string): boolean {
 export type DemoThoughtBackend = ThoughtBackend & {
   /** Synchronous embed expansion for the demo readNote path. */
   embedsSync(noteId: string): EmbedView[];
+  /** W49 — demo mirror of the core's block-link operations. */
+  blockLinks(noteId: string): Promise<BlockLinkView[]>;
+  setBlockLink(noteId: string, from: string, to: string, kind: BlockLinkKind, origin?: LinkOrigin): Promise<BlockLinkView>;
+  clearBlockLink(noteId: string, from: string, kind: BlockLinkKind): Promise<boolean>;
+  confirmBlockLink(noteId: string, edgeId: string): Promise<BlockLinkView>;
 };
 
 export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
   const takeOf = (blockId: string) => demoTakeOf(blockId);
+  // W49 — explicit block links per note (the writer's decisions); inferred
+  // links are recomputed from the blocks on every tree read.
+  const explicitLinks = new Map<string, BlockLinkView[]>();
 
   function chosenTake(block: DemoThoughtBlock): DemoThoughtTake | null {
     const takes = block.takes;
@@ -631,10 +639,91 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     return byBlock;
   }
 
+  function allLinks(note: DemoThoughtNote): BlockLinkView[] {
+    const present = new Set(note.blocks.map((b) => b.id));
+    const stored = (explicitLinks.get(note.id) ?? []).filter((l) => present.has(l.from) && present.has(l.to));
+    const taken = new Set(stored.map((l) => `${l.from}:${l.type}`));
+    const inferred: BlockLinkView[] = [];
+    const seen = new Set<string>();
+    for (const list of inferLinks(note).values()) {
+      for (const l of list) {
+        if (seen.has(l.id)) continue;
+        seen.add(l.id);
+        if (taken.has(`${l.from}:${l.type}`)) continue;
+        inferred.push(l);
+      }
+    }
+    return [...stored, ...inferred];
+  }
+
+  function linksByBlock(note: DemoThoughtNote): Map<string, BlockLinkView[]> {
+    const byBlock = new Map<string, BlockLinkView[]>();
+    for (const l of allLinks(note)) {
+      for (const id of [l.from, l.to]) {
+        const list = byBlock.get(id) ?? [];
+        list.push(l);
+        byBlock.set(id, list);
+      }
+    }
+    return byBlock;
+  }
+
+  function blockLinks(noteId: string): BlockLinkView[] {
+    return allLinks(findNote(noteId));
+  }
+
+  function setBlockLink(
+    noteId: string,
+    from: string,
+    to: string,
+    kind: BlockLinkKind,
+    origin: LinkOrigin = "explicit",
+  ): BlockLinkView {
+    const note = findNote(noteId);
+    const list = (explicitLinks.get(note.id) ?? []).filter((l) => !(l.from === from && l.type === kind));
+    const link: BlockLinkView = {
+      id: host.nextId("edg"),
+      from,
+      to,
+      type: kind,
+      origin,
+      created_at: host.now(),
+      stale: false,
+    };
+    explicitLinks.set(note.id, [...list, link]);
+    return link;
+  }
+
+  function clearBlockLink(noteId: string, from: string, kind: BlockLinkKind): boolean {
+    const note = findNote(noteId);
+    const list = explicitLinks.get(note.id) ?? [];
+    const next = list.filter((l) => !(l.from === from && l.type === kind));
+    explicitLinks.set(note.id, next);
+    return next.length !== list.length;
+  }
+
+  function confirmBlockLink(noteId: string, edgeId: string): BlockLinkView {
+    const note = findNote(noteId);
+    const list = (explicitLinks.get(note.id) ?? []).slice();
+    const idx = list.findIndex((l) => l.id === edgeId);
+    if (idx >= 0) {
+      const updated: BlockLinkView = { ...list[idx], origin: "explicit", confidence: null };
+      list[idx] = updated;
+      explicitLinks.set(note.id, list);
+      return updated;
+    }
+    const inferred = allLinks(note).find((l) => l.id === edgeId);
+    if (!inferred) throw new Error(`link not found: ${edgeId}`);
+    const confirmed: BlockLinkView = { ...inferred, origin: "explicit", confidence: null };
+    const next = list.filter((l) => !(l.from === inferred.from && l.type === inferred.type));
+    explicitLinks.set(note.id, [...next, confirmed]);
+    return confirmed;
+  }
+
   function tree(noteId: string): BlockTreeView {
     const note = findNote(noteId);
     const folded = foldedSet(note.id);
-    const links = inferLinks(note);
+    const links = linksByBlock(note);
     const build = (parentId: string | null): BlockTreeNode[] =>
       childrenOf(note, parentId).map((b) => ({
         block: { ...blockView(note, b), links: links.get(b.id) ?? [] },
@@ -987,6 +1076,18 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     },
     async insertBlock(noteId, index, text) {
       return insertBlock(noteId, index, text);
+    },
+    async blockLinks(noteId) {
+      return blockLinks(noteId);
+    },
+    async setBlockLink(noteId, from, to, kind, origin = "explicit") {
+      return setBlockLink(noteId, from, to, kind, origin);
+    },
+    async clearBlockLink(noteId, from, kind) {
+      return clearBlockLink(noteId, from, kind);
+    },
+    async confirmBlockLink(noteId, edgeId) {
+      return confirmBlockLink(noteId, edgeId);
     },
   };
 }

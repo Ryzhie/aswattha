@@ -18,17 +18,20 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { defaultKeymap, history as cmHistory, historyKeymap } from "@codemirror/commands";
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
-import type { HistoryView, Moment } from "../lib/types";
+import type { BlockLinkKind, BlockLinkView, HistoryView, Moment } from "../lib/types";
 import { useApp } from "../state/store";
 import { byteToUtf16, utf16ToByte, utf16ToChar } from "./bytes";
 import { formOf, linkDef, parseDefinition, parseEvidence } from "./blockForms";
 import { BlockEditor } from "./BlockEditor";
 import { EmbedCard, shortBlockId } from "./EmbedCard";
+import { FlowLayer } from "./FlowLayer";
+import { FLOW_CONFIDENCE_FLOOR, flowKindDef, inferFlowKind, visibleBlockLinks } from "./flowLinks";
 import { consumeBlockFocus, requestBlockFocus } from "./focusBus";
 import {
   BranchGlyph,
@@ -306,9 +309,14 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
   const [linkSignal, setLinkSignal] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
+  const [linkPicker, setLinkPicker] = useState<string | null>(null);
+  const [dragFlow, setDragFlow] = useState<{ fromId: string; x: number; y: number } | null>(null);
+  const [measureTick, setMeasureTick] = useState(0);
 
   const streamRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const connectRef = useRef<{ fromId: string; startX: number; startY: number; active: boolean } | null>(null);
+  const createFlowLinkRef = useRef<(fromId: string, toId: string) => void>(() => {});
   const cmViewRef = useRef<EditorView | null>(null);
   const stateCacheRef = useRef<Map<string, EditorState>>(new Map());
   const stableRowKeys = useRef<Map<string, string>>(new Map());
@@ -439,6 +447,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     stableRowKeys.current.clear();
     autoKindRef.current.clear();
     cmViewRef.current = null;
+    setLinkPicker(null);
+    setDragFlow(null);
     (async () => {
       try {
         const [t, e] = await Promise.all([thought.tree(noteId), thought.embeds(noteId)]);
@@ -574,6 +584,143 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     [refresh],
   );
 
+  // W49 — note-side flow connectors (W34 §4). The core's block links become
+  // SVG edges in the stream's rail, each carrying a verb chip: dashed while
+  // inferred, solid once explicit. One tap on the chip opens the 5-kind
+  // picker; a drag from a block's rail pin creates a link whose kind is
+  // inferred from the source sentence (`inferFlowKind`), never from a counter.
+  const links = useMemo(() => {
+    const seen = new Map<string, BlockLinkView>();
+    if (tree) walkTree(tree.roots, (n) => {
+      for (const l of n.block.links ?? []) seen.set(l.id, l);
+    });
+    return visibleBlockLinks([...seen.values()]);
+  }, [tree]);
+
+  const blockFace = useCallback(
+    (id: string): { text: string; kind: BlockKind } | null => {
+      const b = blockIndex.get(id);
+      if (!b) return null;
+      return { text: blockBody(b), kind: blockKind(b) };
+    },
+    [blockIndex],
+  );
+
+  const createFlowLink = useCallback(
+    async (fromId: string, toId: string) => {
+      if (fromId === toId) return;
+      const src = blockFace(fromId);
+      const dst = blockFace(toId);
+      if (!src || !dst) return;
+      const guess = inferFlowKind(src, dst);
+      const confident = guess.confidence >= FLOW_CONFIDENCE_FLOOR;
+      try {
+        const link = await appRef.current.backend.setBlockLink(
+          noteIdRef.current,
+          fromId,
+          toId,
+          guess.kind,
+          confident ? "explicit" : "inferred",
+        );
+        await refresh();
+        if (!confident) setLinkPicker(link.id);
+        appRef.current.toast(`Connector · ${flowKindDef(guess.kind).verb}`, "ok");
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [blockFace, refresh],
+  );
+  createFlowLinkRef.current = (fromId, toId) => void createFlowLink(fromId, toId);
+
+  const pickFlowKind = useCallback(
+    async (link: BlockLinkView, kind: BlockLinkKind) => {
+      const api = appRef.current.backend;
+      const nid = noteIdRef.current;
+      try {
+        if (link.origin === "inferred" && kind === link.type) {
+          await api.confirmBlockLink(nid, link.id);
+          appRef.current.toast(`Confirmed · ${flowKindDef(kind).verb}`, "ok");
+        } else if (link.origin === "explicit" && kind === link.type) {
+          setLinkPicker(null);
+          return;
+        } else {
+          if (link.type !== kind) await api.clearBlockLink(nid, link.from, link.type);
+          await api.setBlockLink(nid, link.from, link.to, kind, "explicit");
+          appRef.current.toast(`Connector · ${flowKindDef(kind).verb}`, "ok");
+        }
+        setLinkPicker(null);
+        await refresh();
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [refresh],
+  );
+
+  const removeFlowLink = useCallback(
+    async (link: BlockLinkView) => {
+      try {
+        await appRef.current.backend.clearBlockLink(noteIdRef.current, link.from, link.type);
+        setLinkPicker(null);
+        await refresh();
+        appRef.current.toast("Connector removed", "ok");
+      } catch (e) {
+        appRef.current.toast(errText(e), "error");
+      }
+    },
+    [refresh],
+  );
+
+  const startConnect = useCallback((e: ReactPointerEvent<HTMLDivElement>, blockId: string) => {
+    if (e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    // The lead holds the fold button on blocks with children: a press there
+    // still starts a connect when the pointer travels, and stays a fold when
+    // it does not (a drag never lands its pointerup on the same button).
+    if (t.closest("button") && !t.closest(".ts-fold")) return;
+    connectRef.current = { fromId: blockId, startX: e.clientX, startY: e.clientY, active: false };
+  }, []);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const c = connectRef.current;
+      if (!c) return;
+      if (!c.active) {
+        if (Math.hypot(e.clientX - c.startX, e.clientY - c.startY) < 6) return;
+        c.active = true;
+        document.body.classList.add("flow-connecting");
+      }
+      const stream = streamRef.current;
+      if (!stream) return;
+      const sr = stream.getBoundingClientRect();
+      setDragFlow({ fromId: c.fromId, x: e.clientX - sr.left, y: e.clientY - sr.top });
+    };
+    const finish = (e: PointerEvent) => {
+      const c = connectRef.current;
+      connectRef.current = null;
+      if (!c || !c.active) return;
+      document.body.classList.remove("flow-connecting");
+      setDragFlow(null);
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const row = el?.closest("[data-block-id]") as HTMLElement | null;
+      const toId = row?.getAttribute("data-block-id");
+      if (toId && toId !== c.fromId) createFlowLinkRef.current(c.fromId, toId);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+  }, []);
+
+  // Re-measure the flow layer after the rows, folds, or links change.
+  useEffect(() => {
+    setMeasureTick((n) => n + 1);
+  }, [tree, folded, edit?.blockId, links]);
   const wasActive = useRef(active);
   useEffect(() => {
     if (!active) {
@@ -2081,7 +2228,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
             {Array.from({ length: depth }).map((_, i) => (
               <span key={i} className="ts-guide" style={{ left: 8 + i * 22 }} />
             ))}
-            <div className="ts-lead">
+            <div
+              className="ts-lead"
+              data-flow-pin={block.id}
+              onPointerDown={(e) => startConnect(e, block.id)}
+            >
               {hasKids ? (
                 <button
                   type="button"
@@ -2329,6 +2480,17 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       )}
 
       <div className="ts-stream" ref={streamRef}>
+        <FlowLayer
+          links={links}
+          streamRef={streamRef}
+          version={`${noteId}|${measureTick}|${[...folded].join(",")}`}
+          selectedId={linkPicker}
+          pickerId={linkPicker}
+          onTogglePicker={setLinkPicker}
+          onPick={(link, kind) => void pickFlowKind(link, kind)}
+          onRemove={(link) => void removeFlowLink(link)}
+          drag={dragFlow}
+        />
         {tree.roots.length === 0 ? (
           draft && draft.mode === "root" ? (
             renderDraftRow(0)

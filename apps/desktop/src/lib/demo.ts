@@ -982,7 +982,6 @@ export function createDemoBackend(): Backend {
   const now = () => Date.now();
 
   let thoughts: Thought[] = loadThoughts();
-  const noteLinks = new Map<string, BlockLinkView[]>();
 
   // ── boards (edgeless canvas) ────────────────────────────────────────────
   const BOARDS_KEY = "aswattha.demo.boards.v2";
@@ -2890,7 +2889,7 @@ export function createDemoBackend(): Backend {
       return setNoteExtra(id, key, value);
     },
     async blockLinks(id: string) {
-      return (noteLinks.get(id) ?? []).slice();
+      return thought.blockLinks(id);
     },
     async setBlockLink(
       id: string,
@@ -2899,36 +2898,16 @@ export function createDemoBackend(): Backend {
       kind: BlockLinkKind,
       origin: LinkOrigin = "explicit",
     ): Promise<BlockLinkView> {
-      const list = (noteLinks.get(id) ?? []).filter((l) => !(l.from === from && l.type === kind));
-      const link: BlockLinkView = {
-        id: nextId("edg"),
-        from,
-        to,
-        type: kind,
-        origin,
-        created_at: now(),
-        stale: false,
-      };
-      noteLinks.set(id, [...list, link]);
-      return link;
+      return thought.setBlockLink(id, from, to, kind, origin);
     },
     async clearBlockLink(id: string, from: string, kind: BlockLinkKind) {
-      const list = noteLinks.get(id) ?? [];
-      const next = list.filter((l) => !(l.from === from && l.type === kind));
-      noteLinks.set(id, next);
-      return next.length !== list.length;
+      return thought.clearBlockLink(id, from, kind);
     },
     async confirmBlockLink(id: string, edgeId: string) {
-      const list = (noteLinks.get(id) ?? []).slice();
-      const idx = list.findIndex((l) => l.id === edgeId);
-      if (idx < 0) throw new Error(`link not found: ${edgeId}`);
-      const updated: BlockLinkView = { ...list[idx], origin: "explicit", confidence: null };
-      list[idx] = updated;
-      noteLinks.set(id, list);
-      return updated;
+      return thought.confirmBlockLink(id, edgeId);
     },
     async inferBlockLinks(id: string) {
-      return (noteLinks.get(id) ?? []).slice();
+      return thought.blockLinks(id);
     },
     async suggestBlockTarget(): Promise<BlockSuggestion | null> {
       return null;
