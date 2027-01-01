@@ -1,6 +1,7 @@
 // Small 16×16 stroke glyphs used by the thought-stream editor chrome.
 
 import type { ReactNode } from "react";
+import { strokeForSize } from "../lib/icons";
 
 function Svg({ children, size = 13 }: { children: ReactNode; size?: number }) {
   return (
@@ -10,7 +11,7 @@ function Svg({ children, size = 13 }: { children: ReactNode; size?: number }) {
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth={strokeForSize(size)}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

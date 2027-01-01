@@ -1,4 +1,5 @@
-// Icon set — 1.5px stroke, 16×16 viewBox, currentColor. No emoji, no icon fonts.
+// Icon set — fine stroke that thins as the size drops (≈1.5px at 20px, 1.25px at 16px, 1px at 12px),
+// 16×16 viewBox, currentColor. No emoji, no icon fonts.
 
 import type { CSSProperties, ReactNode } from "react";
 import markUrl from "../assets/aswattha-mark.png";
@@ -23,8 +24,9 @@ const GLYPHS: Record<string, ReactNode> = {
   think: P("M8 2.6v10.8M3.3 5.3l9.4 5.4M12.7 5.3 3.3 10.7"),
   note: (
     <>
-      <path d="M3.6 2.4h5.3l3.5 3.5v7.7H3.6z" />
-      <path d="M8.9 2.4V6h3.5M5.8 8.6h4.4M5.8 10.9h3" />
+      <path d="M3.7 2.3h5.1l3.3 3.3v8.1H3.7z" />
+      <path d="M8.8 2.3v3.3h3.3" />
+      <path d="M5.7 8.4h4.6M5.7 10.8h3.2" />
     </>
   ),
   history: (
@@ -127,13 +129,8 @@ const GLYPHS: Record<string, ReactNode> = {
   ),
   chevronRight: P("M6 3.6 10.4 8 6 12.4"),
   chevronDown: P("M3.6 6 8 10.4 12.4 6"),
-  play: <path d="M5 3.2 12 8l-7 4.8z" fill="currentColor" stroke="none" />,
-  pause: (
-    <>
-      <rect x="4.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none" />
-      <rect x="9.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none" />
-    </>
-  ),
+  play: <path d="M5.4 3.5 12.2 8l-6.8 4.5z" />,
+  pause: <path d="M5.7 4.2v7.6M10.3 4.2v7.6" strokeWidth="2.1" />,
   frame: (
     <>
       <path d="M2.8 6V4.4a1.6 1.6 0 0 1 1.6-1.6H6M10 2.8h1.6a1.6 1.6 0 0 1 1.6 1.6V6M13.2 10v1.6a1.6 1.6 0 0 1-1.6 1.6H10M6 13.2H4.4a1.6 1.6 0 0 1-1.6-1.6V10" />
@@ -142,9 +139,9 @@ const GLYPHS: Record<string, ReactNode> = {
   ),
   more: (
     <>
-      <circle cx="3.4" cy="8" r="1.1" fill="currentColor" stroke="none" />
-      <circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none" />
-      <circle cx="12.6" cy="8" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="3.5" cy="8" r=".95" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r=".95" fill="currentColor" stroke="none" />
+      <circle cx="12.5" cy="8" r=".95" fill="currentColor" stroke="none" />
     </>
   ),
   minimize: P("M2.5 8h11"),
@@ -191,8 +188,8 @@ const GLYPHS: Record<string, ReactNode> = {
   ),
   capture: (
     <>
-      <path d="M2.8 6V4.4a1.6 1.6 0 0 1 1.6-1.6H6M10 2.8h1.6a1.6 1.6 0 0 1 1.6 1.6V6M13.2 10v1.6a1.6 1.6 0 0 1-1.6 1.6H10M6 13.2H4.4a1.6 1.6 0 0 1-1.6-1.6V10" />
-      <path d="M5.2 6.2h5.6M5.2 8.2h5.6M5.2 10.2h3.6" />
+      <path d="M2.7 5.9V4.5a1.8 1.8 0 0 1 1.8-1.8h1.4M10.1 2.7h1.4a1.8 1.8 0 0 1 1.8 1.8v1.4M13.3 10.1v1.4a1.8 1.8 0 0 1-1.8 1.8h-1.4M5.9 13.3H4.5a1.8 1.8 0 0 1-1.8-1.8v-1.4" />
+      <path d="M5.4 7h5.2M5.4 9.6h3.4" />
     </>
   ),
   voice: (
@@ -273,7 +270,7 @@ const GLYPHS: Record<string, ReactNode> = {
   relQuestions: (
     <>
       <path d="M5.7 6.1a2.35 2.35 0 1 1 3.5 2c-.8.5-1.2 1.1-1.2 2" />
-      <circle cx="8" cy="12.4" r=".65" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="12.4" r=".6" fill="currentColor" stroke="none" />
     </>
   ),
   relExample: (
@@ -377,6 +374,12 @@ const GLYPHS: Record<string, ReactNode> = {
 
 export type IconName = keyof typeof GLYPHS;
 
+/** Screen stroke in px by render size, converted to 16-unit viewBox stroke. */
+export function strokeForSize(size: number): number {
+  const target = size <= 13 ? 1.0 : size <= 17 ? 1.25 : 1.5;
+  return Math.round((target * 16) / size * 100) / 100;
+}
+
 export function Icon({ name, size = 16, style, className }: { name: IconName; size?: number; style?: CSSProperties; className?: string }) {
   return (
     <svg
@@ -385,7 +388,7 @@ export function Icon({ name, size = 16, style, className }: { name: IconName; si
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth={strokeForSize(size)}
       strokeLinecap="round"
       strokeLinejoin="round"
       style={style}
