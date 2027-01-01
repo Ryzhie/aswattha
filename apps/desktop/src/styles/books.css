@@ -13,12 +13,12 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 .bk-modebar .seg { flex: none; height: 28px; padding: 2px; }
 .bk-modebar .seg button { height: 22px; padding: 0 9px; font-size: var(--fs-label); }
 .bk-modehint { font: 400 var(--fs-mono)/1.4 var(--font-mono); color: var(--faint); text-align: right; }
-.bk-modehint code, .bk-lib code, .bk-path code, .bk-file code, .bk-facts code, .bk-location code { font-family: var(--font-mono); font-size: var(--fs-mono); color: var(--ink-2); }
+.bk-modehint code, .bk-lib code, .bk-path code, .bk-file code, .bk-facts code, .bk-location code { font-family: var(--font-mono); font-size: .94em; color: var(--ink-2); }
 .bk-modehint code { color: var(--dim); background: var(--raise); border: 1px solid var(--edge-soft); border-radius: 5px; padding: 1px 5px; }
 
 /* ── header + stats ───────────────────────────────────────────────────── */
 .bk-head h1 { margin: 8px 0 0; }
-.bk-head .lib-sub code { color: var(--ink-2); background: var(--raise); border: 1px solid var(--edge-soft); border-radius: 5px; padding: 1px 5px; font: 500 var(--fs-mono)/1.4 var(--font-mono); }
+.bk-head .lib-sub code { color: var(--ink-2); background: var(--raise); border: 1px solid var(--edge-soft); border-radius: 4px; padding: .08em .32em; font-family: var(--font-mono); font-size: .94em; font-weight: 500; line-height: 1.1; }
 .bk-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 /* ── import report ────────────────────────────────────────────────────── */
@@ -73,7 +73,7 @@ Sits on the W15 library surface; tokens from tokens.css, hues from library.css.
 html[data-theme="day"] .bk-tag, html[data-theme="day"] .bk-tag em { color: var(--ink-2); }
 html[data-theme="day"] .bk-tag.on { color: var(--ink); }
 .bk-rail-note { padding: 10px 8px 0; border-top: 1px solid var(--edge-soft); font: 400 var(--fs-label)/1.55 var(--font-sans); color: var(--faint); }
-.bk-rail-note code { font-size: var(--fs-label); color: var(--dim); }
+.bk-rail-note code { font-size: .94em; color: var(--dim); }
 
 /* ── toolbar ──────────────────────────────────────────────────────────── */
 .bk-main { min-width: 0; }
@@ -127,7 +127,7 @@ html[data-theme="day"] .bk-clear-filters { color: var(--ink-2); }
 
 /* ── empty + loading ──────────────────────────────────────────────────── */
 .bk-empty { margin-top: 22px; }
-.bk-empty .lib-empty-hint code { color: var(--ink-2); background: var(--raise); border: 1px solid var(--edge-soft); border-radius: 5px; padding: 1px 4px; font: 500 var(--fs-mono)/1.4 var(--font-mono); }
+.bk-empty .lib-empty-hint code { color: var(--ink-2); background: var(--raise); border: 1px solid var(--edge-soft); border-radius: 4px; padding: .08em .32em; font-family: var(--font-mono); font-size: .94em; font-weight: 500; line-height: 1.1; }
 
 /* ── detail ───────────────────────────────────────────────────────────── */
 .bk-detail { margin-top: 16px; animation: riseIn 320ms var(--ease) both; }
@@ -151,7 +151,7 @@ html[data-theme="day"] .bk-clear-filters { color: var(--ink-2); }
 .bk-facts-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-top: 4px; margin-top: 2px; border-top: 1px dashed var(--edge-soft); font: 400 var(--fs-label)/1.4 var(--font-sans); }
 .bk-facts-row span { color: var(--faint); flex: none; }
 .bk-facts-row b { font: 500 var(--fs-label)/1.4 var(--font-sans); color: var(--ink-2); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bk-facts-row b code { font: 500 var(--fs-mono)/1.4 var(--font-mono); color: var(--ink-2); }
+.bk-facts-row b code { font-family: var(--font-mono); font-size: .94em; font-weight: 500; line-height: 1.1; color: var(--ink-2); }
 
 .bk-detail-main { min-width: 0; }
 .bk-detail-eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

@@ -37,7 +37,7 @@ html[data-theme="day"] .zt-eyebrow i { box-shadow: none; }
 .zt-form-row input::placeholder, .zt-form-row textarea::placeholder, .zt-step-input::placeholder, .zt-step-textarea::placeholder, .zt-answer::placeholder, .zt-title-field input::placeholder { color: var(--faint); }
 .zt-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .zt-form-hint { font: 400 var(--fs-label)/1.5 var(--font-sans); color: var(--faint); }
-.zt-form-hint code, .zt-change-list code { font: 500 var(--fs-mono)/1.3 var(--font-mono); color: var(--dim); background: var(--raise); padding: 1px 4px; border-radius: 4px; }
+.zt-form-hint code, .zt-change-list code { font-family: var(--font-mono); font-size: .94em; font-weight: 500; line-height: 1.1; color: var(--dim); background: var(--raise); padding: .08em .32em; border-radius: 4px; }
 .zt-inline-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .zt-inline-actions .pill-ghost, .zt-inline-actions .pill-ink { height: 28px; font-size: var(--fs-meta); padding: 0 12px; }
 .zt-spacer { flex: 1; }
@@ -498,7 +498,7 @@ html[data-theme="day"] .zt-state-dot { box-shadow: none; }
 .zt-md-code { margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(5, 5, 5, .65); border: 1px solid var(--edge); overflow-x: auto; font: 400 var(--fs-mono)/1.55 var(--font-mono); color: var(--ink-2); }
 html[data-theme="day"] .zt-md-code { background: var(--raise); }
 .zt-md strong { color: var(--ink); font-weight: 600; }
-.zt-md code { font: 500 var(--fs-mono)/1.3 var(--font-mono); background: var(--raise-2); padding: 1px 5px; border-radius: 5px; color: var(--ink); }
+.zt-md code { font-family: var(--font-mono); font-size: .94em; font-weight: 500; line-height: 1.1; background: var(--raise-2); padding: .08em .32em; border-radius: 4px; color: var(--ink); }
 .zt-wikilink { color: var(--sky); border-bottom: 1px solid var(--sky-line); }
 
 /* ── Formless flow: seed box, inferred chip, chips, pickers, suggestion pill ── */

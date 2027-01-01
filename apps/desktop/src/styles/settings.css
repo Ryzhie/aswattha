@@ -58,7 +58,7 @@ html[data-theme="day"] .seg button.on { background: #fffdf8; box-shadow: 0 1px 3
 .switch:disabled { opacity: .5; cursor: default; }
 
 .inline-code {
-  font-family: var(--font-mono); font-size: var(--fs-mono); padding: 1px 5px; border-radius: 5px;
+  font-family: var(--font-mono); font-size: .94em; line-height: 1.1; padding: .08em .32em; border-radius: 4px;
   background: var(--raise-2); border: 1px solid var(--edge); color: var(--ink-2);
 }
 

@@ -306,7 +306,7 @@ html[data-theme="night"] .capture-modal { background: rgba(15, 15, 15, .97); }
 .cap-think-hint { font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--dim); padding: 8px 10px; border-radius: 9px; background: var(--raise); border: 1px solid var(--edge-soft); }
 .cap-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 .cap-footnote { font: 400 var(--fs-label)/1.5 var(--font-sans); color: var(--faint); }
-.cap-footnote code { font-family: var(--font-mono); font-size: var(--fs-mono); color: var(--dim); }
+.cap-footnote code { font-family: var(--font-mono); font-size: .94em; color: var(--dim); }
 .cap-committed { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; border-radius: 14px; border: 1px solid var(--green-line); background: var(--green-soft); }
 .cap-ok { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--green); background: var(--panel-solid); border: 1px solid var(--green-line); }
 .cap-committed-title { font: 600 var(--fs-heading)/1.25 var(--font-display); letter-spacing: 0; color: var(--ink); }

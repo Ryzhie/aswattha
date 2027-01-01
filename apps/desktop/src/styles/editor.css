@@ -27,8 +27,8 @@
 .cm-md-mark { color: var(--faint); font-weight: 400; }
 
 .cm-inline-code {
-  font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.5;
-  background: var(--raise-2); border: 1px solid var(--edge); border-radius: 5px; padding: 1px 5px; color: var(--ink);
+  font-family: var(--font-mono); font-size: .94em; line-height: 1.1;
+  background: var(--raise-2); border: 1px solid var(--edge); border-radius: 4px; padding: .08em .32em; color: var(--ink);
 }
 
 .cm-wl { color: var(--sky); border-bottom: 1px solid var(--sky-line); padding-bottom: 1px; cursor: pointer; transition: background var(--t-1) var(--ease); }
