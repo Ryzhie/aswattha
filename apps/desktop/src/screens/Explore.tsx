@@ -13,6 +13,7 @@ import { useApp } from "../state/store";
 import { displayMeta, isInferred, relationSentence } from "../zettel/relationModel";
 import { conceptCss } from "../lib/concepts";
 import { Button, IconButton, Seg } from "../ui";
+import { Dither, StatLine } from "../components/Undertone";
 
 interface Answer {
   eyebrow: string;
@@ -24,6 +25,18 @@ interface Answer {
 
 type Mode = "all" | "region" | "node" | "ask" | "role" | "tag";
 
+/** A branch leader (W70): a real node of a branch, named with the sidebar's count. */
+interface BranchLead {
+  name: string;
+  count: number;
+  /** the node the dot sits on */
+  x: number;
+  y: number;
+  /** the caption's corner in the right lane */
+  tx: number;
+  ty: number;
+}
+
 const ROLE_TITLES = ["Trunk & branches — concept streams", "Roots — sources & literature streams", "Leaves — outputs (evergreen, published pieces)"];
 const ROLE_COLOUR_IDS = [ROLE_CONCEPT, ROLE_SOURCE, ROLE_OUTPUT];
 
@@ -34,6 +47,9 @@ export function Explore({ active }: { active: boolean }) {
   const { graph } = app;
   const toast = app.toast;
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const leadsElRef = useRef<HTMLDivElement | null>(null);
+  const refreshLeadsRef = useRef<() => void>(() => {});
+  const leadTimerRef = useRef<number | null>(null);
   const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
   const canvas3dRef = useRef<HTMLCanvasElement | null>(null);
   const labelsRef = useRef<HTMLCanvasElement | null>(null);
@@ -741,6 +757,13 @@ export function Explore({ active }: { active: boolean }) {
       if (stateRef.current.mode !== "all") clearIsolation();
     },
     onCameraMove: () => {
+      leadsElRef.current?.setAttribute("data-moving", "");
+      if (leadTimerRef.current) window.clearTimeout(leadTimerRef.current);
+      leadTimerRef.current = window.setTimeout(() => {
+        leadTimerRef.current = null;
+        leadsElRef.current?.removeAttribute("data-moving");
+        refreshLeadsRef.current();
+      }, 420);
       if (hoverRef.current >= 0 || pinnedRef.current >= 0) hideHover();
     },
     onClearIsolation: () => clearIsolation(),
@@ -764,6 +787,8 @@ export function Explore({ active }: { active: boolean }) {
       el.style.top = `${top}px`;
     },
     onCameraSettled: () => {
+      leadsElRef.current?.removeAttribute("data-moving");
+      refreshLeadsRef.current();
       const i = pinnedRef.current >= 0 ? pinnedRef.current : hoverRef.current;
       if (i < 0) return;
       const p = rendererRef.current?.nodeScreenPosition(i);
@@ -810,6 +835,72 @@ export function Explore({ active }: { active: boolean }) {
   });
 
   glOkRef.current = glOk;
+
+  // The two branch leaders: one node from each of the two largest branches,
+  // its count straight off the sidebar. The graph idles with a short spin
+  // after a layout lands, so they anchor once it has stopped, and re-anchor
+  // whenever the camera comes to rest.
+  const [leads, setLeads] = useState<BranchLead[]>([]);
+  const refreshLeads = useCallback(() => {
+    const lay = layoutRef.current;
+    const renderer = rendererRef.current;
+    if (!lay || !renderer) {
+      setLeads([]);
+      return;
+    }
+    const size = stageSizeRef.current;
+    const top = [...lay.regions].sort((a, b) => b.count - a.count).slice(0, 2);
+    const next: BranchLead[] = [];
+    for (let k = 0; k < top.length; k++) {
+      const reg = top[k];
+      // Anchor on the branch's outer limb (the member furthest from the
+      // branch's own centre). The caption sits in the free lane at the right
+      // edge of the canvas, so it never lands on the graph's own labels.
+      let cx = 0;
+      let cy = 0;
+      let seen = 0;
+      const pts: { x: number; y: number }[] = [];
+      for (const m of reg.members) {
+        const p = renderer.nodeScreenPosition(m);
+        if (!p || p.x < 262 || p.y < 110 || p.x > size.w - 24 || p.y > size.h - 96) continue;
+        pts.push(p);
+        cx += p.x;
+        cy += p.y;
+        seen++;
+      }
+      if (!seen) continue;
+      cx /= seen;
+      cy /= seen;
+      let far = pts[0];
+      let best = -1;
+      for (const q of pts) {
+        const d = (q.x - cx) ** 2 + (q.y - cy) ** 2;
+        if (d > best) {
+          best = d;
+          far = q;
+        }
+      }
+      next.push({ name: reg.name, count: reg.count, x: far.x, y: far.y, tx: size.w - 148, ty: size.h - 300 + k * 46 });
+    }
+    setLeads(next);
+  }, [rendererRef]);
+  refreshLeadsRef.current = refreshLeads;
+
+  useEffect(() => () => {
+    if (leadTimerRef.current) window.clearTimeout(leadTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    setLeads([]);
+    if (!layout) return;
+    const t = window.setTimeout(refreshLeads, 2800);
+    return () => window.clearTimeout(t);
+  }, [layout, refreshLeads]);
+
+  useEffect(() => {
+    const t = window.setTimeout(refreshLeads, 140);
+    return () => window.clearTimeout(t);
+  }, [stageSize, refreshLeads]);
 
   // WebGL2 unavailable at boot → stay on 2D and say so once.
   useEffect(() => {
@@ -1004,8 +1095,36 @@ export function Explore({ active }: { active: boolean }) {
     <div className="explore-stage" ref={stageRef} onPointerMove={onStagePointerMove} onPointerLeave={onStagePointerLeave}>
       <canvas id="graph2d" ref={canvas2dRef} className={`graph-canvas ${graphMode === "2d" ? "show" : ""}`} />
       <canvas id="graph3d" ref={canvas3dRef} className={`graph-canvas ${graphMode === "3d" && glOk ? "show" : ""}`} />
-      <canvas id="graphLabels" ref={labelsRef} className="graph-labels" />
       <div className="graph-vignette" />
+      <Dither density="soft" field className="explore-tex" />
+      <canvas id="graphLabels" ref={labelsRef} className="graph-labels" />
+      {leads.length > 0 && (
+        <div className="tex-leaders" ref={leadsElRef} aria-hidden="true">
+          <svg>
+            {leads.map((l) => {
+              const tx = l.tx - 8;
+              const ty = l.ty + 8;
+              const d = Math.abs(ty - l.y);
+              const dir = tx < l.x ? -1 : 1;
+              const ex = dir > 0 ? Math.min(l.x + d, tx - 4) : Math.max(l.x - d, tx + 4);
+              return (
+                <g key={l.name}>
+                  <circle cx={l.x} cy={l.y} r={2} />
+                  <path d={`M${l.x} ${l.y} L${ex} ${ty} L${tx} ${ty}`} />
+                </g>
+              );
+            })}
+          </svg>
+          {leads.map((l) => (
+            <span key={l.name} className="tex-lead-cap" style={{ left: l.tx, top: l.ty, width: 120 }}>
+              {l.name}
+              <b>
+                {l.count} {l.count === 1 ? "note" : "notes"}
+              </b>
+            </span>
+          ))}
+        </div>
+      )}
 
       {isEmpty ? (
         <div className="explore-empty">
@@ -1194,6 +1313,14 @@ export function Explore({ active }: { active: boolean }) {
                   <em>{fmt(roleCounts[k])}</em>
                 </button>
               ))}
+            </div>
+            <div className="tex-legend">
+              <StatLine
+                items={[
+                  ["Notes", fmt(graph?.nodes.length ?? nodes.length)],
+                  ["Bonds", fmt(graph?.edges.length ?? 0)],
+                ]}
+              />
             </div>
             <div className="regions-eyebrow regions-sub">Branches</div>
             <div>

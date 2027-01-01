@@ -14,6 +14,8 @@ import type { BookCard, BookDetail, BookFilter, BookLibraryView, BookReadStatus,
 import { useApp } from "../state/store";
 import { SourcesLibrary } from "./SourcesLibrary";
 import { Button, EmptyState, Seg } from "../ui";
+import { BookSketch, StatLine } from "../components/Undertone";
+import { fmt } from "../lib/format";
 import "../styles/books.css";
 
 function errText(e: unknown): string {
@@ -709,7 +711,18 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
             ) : (stats?.books ?? 0) === 0 ? (
               <EmptyState
                 className="bk-empty"
-                icon="book"
+                texture="soft"
+                figure={
+                  <div className="tex-figure">
+                    <span className="tex-cap tex-figure-cap end">
+                      Formats<b>EPUB · PDF</b>
+                    </span>
+                    <BookSketch />
+                    <span className="tex-cap tex-figure-cap">
+                      Shelf<b>Nothing filed yet</b>
+                    </span>
+                  </div>
+                }
                 title="The shelves are empty"
                 line="Add EPUB or PDF books and each one is filed into Library/Author/Title (id)/ with its cover and metadata.opf, and indexed in Library/metadata.db. Metadata comes from the EPUB OPF or the PDF Info dictionary; duplicates are caught by file fingerprint, ISBN and title + author."
                 action={
@@ -723,6 +736,17 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                       {busyImport ? "Importing…" : "Add books"}
                     </Button>
                   </>
+                }
+                footer={
+                  <StatLine
+                    className="bk-empty-stats"
+                    items={[
+                      ["Books", fmt(stats?.books ?? 0)],
+                      ["Authors", fmt(stats?.authors ?? 0)],
+                      ["Series", fmt(stats?.series ?? 0)],
+                      ["Highlights", fmt(stats?.highlights ?? 0)],
+                    ]}
+                  />
                 }
               />
             ) : books.length === 0 ? (

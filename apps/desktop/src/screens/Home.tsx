@@ -4,6 +4,8 @@ import { Icon, type IconName } from "../lib/icons";
 import { parseBlockSpans, stripMarkdown } from "../lib/markdown";
 import type { NoteRead } from "../lib/types";
 import { Button, Card, EmptyState, ErrorState, SectionHead, Skeleton } from "../ui";
+import { Dither, StatLine } from "../components/Undertone";
+import { roleOf } from "../graph/layout";
 import { useApp } from "../state/store";
 
 const DAY = 86_400_000;
@@ -179,6 +181,7 @@ export function Home() {
     () => (graph?.edges ?? []).reduce((sum, e) => sum + (e.count || 1), 0),
     [graph],
   );
+  const sourceCount = useMemo(() => notes.filter((n) => roleOf(n, n) === "source").length, [notes]);
   const series = useMemo(() => {
     const now = Date.now();
     const pts: number[] = [];
@@ -380,13 +383,26 @@ export function Home() {
                     ))}
                   </div>
                 </section>
+
+                <div className="home-index">
+                  <StatLine
+                    items={[
+                      ["Notes", fmt(home?.notes ?? notes.length)],
+                      ["Bonds", fmt(linkCount)],
+                      ["Regions", fmt(regions)],
+                      ["Sources", fmt(sourceCount)],
+                    ]}
+                  />
+                  <span className="tex-cap">Vault index</span>
+                </div>
               </>
             )}
           </div>
 
           {!isEmpty && (
             <aside className="home-side">
-              <div className="pulse-card">
+              <div className="pulse-card tex-host">
+                <Dither density="soft" />
                 <div className="pc-head">
                   <span className="t-eyebrow">Vault pulse</span>
                 </div>

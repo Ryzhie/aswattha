@@ -78,6 +78,7 @@ import { BoardIcon, type BoardIconName } from "../canvas/icons";
 import { drawBoard, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
 import { STATE_COLOR, STATE_LABEL, folderOf, noteState, wordsIn } from "../lib/format";
 import { Icon } from "../lib/icons";
+import { Dither } from "../components/Undertone";
 import { stripMarkdown } from "../lib/markdown";
 import type { NoteState, ThoughtEntry } from "../lib/types";
 import { requestBlockFocus } from "../editor/focusBus";
@@ -2382,6 +2383,19 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     (it) => it.kind !== "edge" && !isContainer(it) && it.kind !== "stroke",
   );
   const visibleContainers = containers.filter((it) => isItemVisible(it, viewport, { selected: selected.has(it.id), editing: editingId === it.id }));
+  // W70 undertone: one frame leader naming the largest frame and how many cards it holds.
+  const leadFrame = visibleContainers.reduce<BoardItem | null>((best, it) => (!best || it.w * it.h > best.w * best.h ? it : best), null);
+  const leadAnchor = leadFrame ? worldToScreen(leadFrame.x + leadFrame.w, leadFrame.y, cam) : null;
+  const leadCards = leadFrame
+    ? cards.filter(
+        (c) =>
+          c.x + c.w / 2 >= leadFrame.x &&
+          c.x + c.w / 2 <= leadFrame.x + leadFrame.w &&
+          c.y + c.h / 2 >= leadFrame.y &&
+          c.y + c.h / 2 <= leadFrame.y + leadFrame.h,
+      ).length
+    : 0;
+  const showLead = !!leadAnchor && leadAnchor.x > 0 && leadAnchor.y > 0 && leadAnchor.x < size.w - 150 && leadAnchor.y < size.h - 40;
   const visibleCards = cards.filter((it) => isItemVisible(it, viewport, { selected: selected.has(it.id), editing: editingId === it.id }));
   // W49: relation chips — one DOM button per connector, drawn in screen space
   const visibleEdges = (() => {
@@ -2623,6 +2637,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         aria-hidden="true"
         style={{ backgroundSize: `${dotSize}px ${dotSize}px`, backgroundPosition: `${cam.x}px ${cam.y}px` }}
       />
+      <Dither density="soft" field className="board-tex" />
       <div className="board-vignette" aria-hidden="true" />
 
       {doc && (
@@ -2847,6 +2862,19 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         ))}
       </div>
 
+      {showLead && leadAnchor && (
+        <div className="tex-leaders board-leader" aria-hidden="true">
+          <svg>
+            <path
+              d={`M${leadAnchor.x} ${leadAnchor.y} H${leadAnchor.x + 20} L${leadAnchor.x + 34} ${leadAnchor.y - 14}`}
+            />
+            <circle cx={leadAnchor.x} cy={leadAnchor.y} r={2} />
+          </svg>
+          <span className="tex-lead-cap" style={{ left: leadAnchor.x + 40, top: leadAnchor.y - 22 }}>
+            Frame<b>{leadCards} {leadCards === 1 ? "card" : "cards"}</b>
+          </span>
+        </div>
+      )}
       <div className="board-zoom" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
         <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out (−)" aria-label="Zoom out">
           <BoardIcon name="minus" size={16} />

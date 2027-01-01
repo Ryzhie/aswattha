@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../lib/icons";
+import { Dither, type DitherDensity } from "../components/Undertone";
 
 export { Prose, InlineProse } from "./Prose";
 
@@ -531,22 +532,39 @@ export function EmptyState({
   title,
   line,
   action,
+  figure,
+  footer,
+  texture,
   className,
 }: {
-  icon: IconName;
+  icon?: IconName;
   title: ReactNode;
   line?: ReactNode;
   action?: ReactNode;
+  /** A hairline sketch that stands in for the icon tile. */
+  figure?: ReactNode;
+  /** A closing stat row under the action. */
+  footer?: ReactNode;
+  /** Paper tooth behind the panel (W70) — absent behind prose surfaces. */
+  texture?: DitherDensity;
   className?: string;
 }) {
   return (
-    <div className={cx("ui-empty", className)}>
-      <span className="ui-empty-icon">
-        <Icon name={icon} size={20} />
-      </span>
+    <div className={cx("ui-empty", texture && "tex-host", className)}>
+      {texture && <Dither density={texture} />}
+      {figure ? (
+        <div className="ui-empty-figure">{figure}</div>
+      ) : (
+        icon && (
+          <span className="ui-empty-icon">
+            <Icon name={icon} size={20} />
+          </span>
+        )
+      )}
       <div className="ui-empty-title">{title}</div>
       {line && <p className="ui-empty-line">{line}</p>}
       {action && <div className="ui-empty-action">{action}</div>}
+      {footer && <div className="ui-empty-footer">{footer}</div>}
     </div>
   );
 }

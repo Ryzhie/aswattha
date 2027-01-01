@@ -135,6 +135,29 @@ html[data-theme="day"] {
   --glass-shadow: 0 22px 50px -28px rgba(32, 28, 22, .30), 0 2px 8px rgba(32, 28, 22, .07);
 }
 
+/* Undertones (W70) — an ordered 4×4 Bayer dither (4px pitch, 1px dots, one ink
+   per theme), hairlines for sketches and leader captions, and the quiet
+   instrument row. Text over any texture stays ≥ 4.5:1 (worst: faint on a
+   textured panel, 4.60 night / 5.09 day). */
+:root {
+  --tex-dither-tooth: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2716%27%20height%3D%2716%27%20shape-rendering%3D%27crispEdges%27%3E%3Cpath%20fill%3D%27%23f1efea%27%20d%3D%27M0%200h1v1h-1zM8%200h1v1h-1zM8%208h1v1h-1z%27%2F%3E%3C%2Fsvg%3E");
+  --tex-dither-soft: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2716%27%20height%3D%2716%27%20shape-rendering%3D%27crispEdges%27%3E%3Cpath%20fill%3D%27%23f1efea%27%20d%3D%27M0%200h1v1h-1zM8%208h1v1h-1z%27%2F%3E%3C%2Fsvg%3E");
+  --tex-dither-dense: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2712%27%20height%3D%2712%27%20shape-rendering%3D%27crispEdges%27%3E%3Cpath%20fill%3D%27%23f1efea%27%20d%3D%27M0%200h1v1h-1zM6%200h1v1h-1zM0%206h1v1h-1zM6%206h1v1h-1z%27%2F%3E%3C%2Fsvg%3E");
+  --tex-dither-op: .055;
+  --tex-dither-op-field: .04;
+  --tex-hairline: rgba(255, 250, 240, .32);
+  --tex-hairline-soft: rgba(255, 250, 240, .11);
+}
+html[data-theme="day"] {
+  --tex-dither-tooth: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2716%27%20height%3D%2716%27%20shape-rendering%3D%27crispEdges%27%3E%3Cpath%20fill%3D%27%231c1914%27%20d%3D%27M0%200h1v1h-1zM8%200h1v1h-1zM8%208h1v1h-1z%27%2F%3E%3C%2Fsvg%3E");
+  --tex-dither-soft: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2716%27%20height%3D%2716%27%20shape-rendering%3D%27crispEdges%27%3E%3Cpath%20fill%3D%27%231c1914%27%20d%3D%27M0%200h1v1h-1zM8%208h1v1h-1z%27%2F%3E%3C%2Fsvg%3E");
+  --tex-dither-dense: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2712%27%20height%3D%2712%27%20shape-rendering%3D%27crispEdges%27%3E%3Cpath%20fill%3D%27%231c1914%27%20d%3D%27M0%200h1v1h-1zM6%200h1v1h-1zM0%206h1v1h-1zM6%206h1v1h-1z%27%2F%3E%3C%2Fsvg%3E");
+  --tex-dither-op: .04;
+  --tex-dither-op-field: .03;
+  --tex-hairline: rgba(60, 48, 30, .44);
+  --tex-hairline-soft: rgba(60, 48, 30, .16);
+}
+
 /* Accent presets (Settings → Appearance) — the six muted hues of palette B.
    Dusty indigo is the house accent (:root and day). Night carries a quiet glow. */
 html[data-theme="night"][data-accent="sky"] { --accent: #7ea3b4; --accent-hi: #a2bcc8; --accent-soft: rgba(126, 163, 180, .14); --accent-line: rgba(126, 163, 180, .4); --accent-glow: rgba(126, 163, 180, .26); --accent-bloom: rgba(126, 163, 180, .13); }

@@ -1,0 +1,141 @@
+/* Undertones (W70) — the paper tooth, hairline sketches and leader captions,
+   and the quiet instrument row. Static CSS only: no JS loop, no animation. */
+
+/* ── the dither layer ─────────────────────────────────────────────────── */
+.tex {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: repeat;
+  background-position: 0 0;
+}
+.tex-tooth { background-image: var(--tex-dither-tooth); opacity: var(--tex-dither-op); }
+.tex-soft { background-image: var(--tex-dither-soft); opacity: var(--tex-dither-op); }
+.tex-dense { background-image: var(--tex-dither-dense); opacity: var(--tex-dither-op); }
+.tex-field.tex-tooth, .tex-field.tex-soft { opacity: var(--tex-dither-op-field); }
+
+/* One texture per surface: the window film grain is the whole-window tooth, so
+   a surface carrying the dither's own tooth yields to it instead of stacking. */
+html[data-grain="on"] .tex { display: none; }
+
+/* ── captions: mono key in faint, value in ink ────────────────────────── */
+.tex-cap {
+  font: 500 var(--fs-label)/1.4 var(--font-mono);
+  letter-spacing: 0;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.tex-cap b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ── the quiet stat row ───────────────────────────────────────────────── */
+.tex-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  font: 500 var(--fs-label)/1.4 var(--font-mono);
+  color: var(--faint);
+}
+.tex-stat-item { display: inline-flex; align-items: baseline; gap: 6px; }
+.tex-stat b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ── hairline sketches ────────────────────────────────────────────────── */
+.tex-sketch { display: block; flex: none; overflow: visible; }
+.tex-sketch path,
+.tex-sketch line,
+.tex-sketch polyline { fill: none; stroke: var(--tex-hairline); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+.tex-sketch circle { fill: var(--tex-hairline); stroke: none; }
+.tex-sketch .tex-sketch-rule { stroke: var(--tex-hairline-soft); }
+
+.tex-figure { display: flex; align-items: center; gap: 12px; margin: 2px 0 8px; }
+.tex-figure-cap { display: flex; flex-direction: column; gap: 1px; }
+.tex-figure-cap.end { text-align: right; }
+
+/* ── leader lines (the caption end carries one 45° elbow) ─────────────── */
+.tex-leaders {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  transition: opacity var(--t-2) var(--ease);
+}
+.tex-leaders[data-moving] { opacity: 0; }
+.tex-leaders svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tex-leaders path { fill: none; stroke: var(--tex-hairline); stroke-width: 1; }
+.tex-leaders circle { fill: var(--tex-hairline); }
+.tex-lead-cap {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+  font: 500 var(--fs-label)/1.35 var(--font-mono);
+  letter-spacing: 0;
+  color: var(--faint);
+}
+.tex-lead-cap b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.tex-lead-cap.end { align-items: flex-end; text-align: right; }
+
+/* ── the three-row plate ──────────────────────────────────────────────── */
+.tex-plate { display: flex; flex-direction: column; min-width: 176px; }
+.tex-plate-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0 5px;
+  border-bottom: 1px solid var(--tex-hairline-soft);
+  font: 500 var(--fs-label)/1.4 var(--font-mono);
+  color: var(--faint);
+}
+.tex-plate-row b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ── the six-hue bar (About only) ─────────────────────────────────────── */
+.tex-huebar { display: inline-flex; gap: 2px; height: 3px; }
+.tex-huebar i { display: block; width: 11px; height: 3px; border-radius: 1px; background: var(--c); }
+
+/* ── surfaces that carry a texture keep their content above it ───────── */
+.tex-host { position: relative; overflow: hidden; }
+.tex-host > :not(.tex) { position: relative; z-index: 1; }
+
+/* ── the five surfaces ────────────────────────────────────────────────── */
+
+/* Home — the vault index closes the main column */
+.home-index {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tex-hairline-soft);
+}
+
+/* Board — the field sits over the dot grid, under the vignette and cards */
+.board-tex { z-index: 0; }
+.board-leader { z-index: 4; }
+
+/* Settings · About — the three-row plate beside the intro, the bar under the wordmark */
+.about-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 28px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.about-intro .sdesc { margin-bottom: 0; }
+.about-plate { margin-top: 4px; }
+.about-huebar { margin-top: 10px; }
+
+/* Explore — the field sits under the graph; the legend closes on a hairline caption */
+.explore-tex { z-index: 5; }
+.tex-legend {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--tex-hairline-soft);
+}
+.explore-stage .regions .role-legend { border-bottom: 0; margin-bottom: 2px; padding-bottom: 6px; }

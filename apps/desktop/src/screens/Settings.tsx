@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dayLabel, fmt, shortAgo, timeAgo } from "../lib/format";
 import { BrandMark, Icon } from "../lib/icons";
 import { useApp, ZOOM_STEPS } from "../state/store";
+import { roleOf } from "../graph/layout";
 import { siteDisplay } from "../sync/defaults";
 import { useW12, type SettingsSection } from "../sync/SyncProvider";
 import type { AccentName, GlassLevel, LexiconHighlightBand, NightStyle, ThemeMode, Visibility } from "../sync/types";
 import type { GeminiStatus, SemanticStatus, TagSuggestion } from "../lib/types";
+import { HueBar, StatPlate } from "../components/Undertone";
 import "../styles/settings.css";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -287,6 +289,14 @@ export function Settings() {
   const vault = app.vault;
   const notes = app.notes;
   const graph = app.graph;
+  const aboutCounts = useMemo(
+    () => ({
+      notes: notes.length,
+      bonds: (graph?.edges ?? []).reduce((sum, e) => sum + (e.count || 1), 0),
+      sources: notes.filter((n) => roleOf(n, n) === "source").length,
+    }),
+    [notes, graph],
+  );
   const site = siteDisplay(settings.publish_site);
   const gh = sync?.github;
   const keys = sync?.keys;
@@ -1230,7 +1240,7 @@ export function Settings() {
               <div className="s-card">
                 <ToggleRow
                   title="Film grain"
-                  desc="One static grain overlay over the whole window."
+                  desc="One static grain overlay over the whole window; the surface textures yield to it while it is on."
                   checked={settings.grain}
                   testId="set-grain"
                   onChange={(v) => void updateSettings({ grain: v })}
@@ -1696,11 +1706,23 @@ export function Settings() {
 
           {section === "about" && (
             <>
-              <h2>About</h2>
-              <p className="sdesc">
-                Aswattha is a thinking system: streams that argue, a graph that shows the shape of them, and a thought stream that
-                can branch.
-              </p>
+              <div className="about-intro">
+                <div>
+                  <h2>About</h2>
+                  <p className="sdesc">
+                    Aswattha is a thinking system: streams that argue, a graph that shows the shape of them, and a thought stream
+                    that can branch.
+                  </p>
+                </div>
+                <StatPlate
+                  className="about-plate"
+                  items={[
+                    ["Notes", fmt(aboutCounts.notes)],
+                    ["Bonds", fmt(aboutCounts.bonds)],
+                    ["Sources", fmt(aboutCounts.sources)],
+                  ]}
+                />
+              </div>
               <div className="s-card">
                 <div className="about-hero">
                   <span className="brand-mark" style={{ width: 46, height: 46, borderRadius: 14 }}>
@@ -1709,6 +1731,7 @@ export function Settings() {
                   <div>
                     <div className="about-name">Aswattha</div>
                     <div className="about-tag">v{__APP_VERSION__} · UI rev 3 · {buildDateLabel(__BUILD_DATE__)}</div>
+                    <HueBar className="about-huebar" />
                   </div>
                 </div>
                 <div className="kv">
