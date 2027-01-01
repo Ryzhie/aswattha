@@ -1979,8 +1979,11 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       }
     }
 
-    if (kind === "evidence") {
+    const srcRefs = block.source_refs ?? [];
+    if (kind === "evidence" || srcRefs.length > 0) {
       const ev = parseEvidence(body);
+      const citeLabel = (r: { page?: number | null; plate?: number | null; start_ms?: number | null; spine_index?: number | null }) =>
+        r.page ? `p. ${r.page}` : r.plate ? `plate ${r.plate}` : r.start_ms != null ? `${Math.floor(r.start_ms / 60000)}:${String(Math.floor((r.start_ms % 60000) / 1000)).padStart(2, "0")}` : r.spine_index ? `ch. ${r.spine_index}` : "passage";
       return (
         <>
           {marker}
@@ -1993,6 +1996,22 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 <InlineText text={`— ${ev.cite}`} ctx={ctx} />
               </span>
             )}
+            {srcRefs.map((r, i) => (
+              <button
+                key={i}
+                type="button"
+                className="ts-ev-src"
+                data-testid="block-source"
+                title="Open the source at this passage"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  appRef.current.openSource(r.source_id);
+                }}
+              >
+                {citeLabel(r)} ↗
+              </button>
+            ))}
           </span>
         </>
       );
