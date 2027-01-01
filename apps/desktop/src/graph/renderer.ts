@@ -160,6 +160,8 @@ export class GraphRenderer {
   private width = 1;
   private height = 1;
   private dpr = 1;
+  private glDpr = 1;
+  private software = false;
   private reduced = false;
   private active = false;
   private raf = 0;
@@ -190,6 +192,7 @@ export class GraphRenderer {
     this.labels = new LabelRenderer(init.labels);
     this.c2 = createC2dBackend(init.canvas2d);
     this.gl = createGlBackend(init.canvas3d);
+    this.software = !!this.gl?.software;
     this.glOk = !!this.gl;
     this.mode = this.glOk ? "3d" : "2d";
     this.camera = defaultCamera(this.mode === "2d");
@@ -404,10 +407,12 @@ export class GraphRenderer {
     const rect = this.stage.getBoundingClientRect();
     this.width = Math.max(1, Math.round(rect.width));
     this.height = Math.max(1, Math.round(rect.height));
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.c2?.resize(this.width, this.height, this.dpr);
-    this.gl?.resize(this.width, this.height, this.dpr);
-    this.labels.resize(this.width, this.height, this.dpr);
+    const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = rawDpr;
+    this.glDpr = this.software ? Math.min(rawDpr, 0.3) : rawDpr;
+    this.c2?.resize(this.width, this.height, rawDpr);
+    this.gl?.resize(this.width, this.height, this.glDpr);
+    this.labels.resize(this.width, this.height, rawDpr);
     this.fontFamilyCache = "";
     this.requestRender();
   }

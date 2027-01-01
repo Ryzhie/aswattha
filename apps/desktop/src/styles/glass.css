@@ -277,15 +277,10 @@ html[data-serif="1"] .ts-edit { font-family: var(--font-poster); font-size: var(
 .ol-row .oldot.k-step { background: var(--kind-step); }
 .ol-row.h .oldot { background: var(--accent); }
 .ol-row .olt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-<<<<<<< HEAD
 .ol-row .olfold { margin-left: auto; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); flex: none; }
 .ol-empty { padding: 2px 6px 4px; font: 400 var(--fs-label)/1.4 var(--font-sans); color: var(--faint); }
-=======
-.ol-row .olfold { margin-left: auto; font: 500 9px/1 var(--font-mono); color: var(--faint); flex: none; }
-.ol-empty { padding: 2px 6px 4px; font: 400 11.5px/1.4 var(--font-sans); color: var(--faint); }
 
 /* Hidden window / minimised: stop every CSS animation so the compositor idles. */
 html[data-hidden="1"] *, html[data-hidden="1"] *::before, html[data-hidden="1"] *::after {
   animation-play-state: paused !important;
 }
->>>>>>> 19df76d (W36: performance pass — proxy store slices, lazy screens, virtual sidebar, editor keystroke split, graph LOD/rAF gating, CSS cost cuts, Rust index/save and IPC batching)

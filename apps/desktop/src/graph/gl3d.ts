@@ -284,10 +284,23 @@ function compileProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string
   return { program, uniforms };
 }
 
+function detectSoftwareGl(gl: WebGL2RenderingContext): boolean {
+  let name = "";
+  try {
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    if (ext) name = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "");
+    if (!name) name = String(gl.getParameter(gl.RENDERER) || "");
+  } catch {
+    name = "";
+  }
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
 export class Gl3dRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext;
   readonly kind = "webgl2" as const;
+  readonly software: boolean;
   drawCalls = 0;
   private buffers: WebGLBuffer[] = [];
   private vaos: WebGLVertexArrayObject[] = [];
@@ -317,6 +330,8 @@ export class Gl3dRenderer {
   private seen = { positions: -1, paint: -1, edges: -1, nebulae: -1, n: -1 };
   private edgeA = new Float32Array(0);
   private edgeB = new Float32Array(0);
+  private nodeDrawCount = 0;
+  private edgeDrawCount = 0;
   private lost = false;
   private onLost = (ev: Event) => {
     ev.preventDefault();
@@ -327,6 +342,7 @@ export class Gl3dRenderer {
   constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.canvas = canvas;
     this.gl = gl;
+    this.software = detectSoftwareGl(gl);
     this.nodes = compileProgram(gl, VS_NODE, FS_NODE, ["u_m", "u_view", "u_focal", "u_flat", "u_glowPass", "u_dark"]);
     this.edges = compileProgram(gl, VS_EDGE, FS_EDGE, ["u_m", "u_view", "u_flat", "u_time", "u_light"]);
     this.nebula = compileProgram(gl, VS_NEBULA, FS_NEBULA, ["u_m", "u_view", "u_focal", "u_flat", "u_dark"]);
@@ -418,6 +434,12 @@ export class Gl3dRenderer {
     const { gl } = this;
     const { n, positions, paint, edgeIndex } = e;
     const s = edgeIndex.length / 2;
+    if (this.software) {
+      this.uploadSoftware(e);
+      return;
+    }
+    this.nodeDrawCount = n;
+    this.edgeDrawCount = s;
     const layoutChanged = this.seen.n !== n || this.seen.edges !== e.edgeVersion;
     if (this.edgeA.length !== s * 3) {
       this.edgeA = new Float32Array(s * 3);
@@ -469,6 +491,87 @@ export class Gl3dRenderer {
     this.seen.edges = e.edgeVersion;
   }
 
+  private uploadSoftware(e: GlFrame): void {
+    const { gl } = this;
+    const { n, positions, paint, edgeIndex } = e;
+    const s = edgeIndex.length / 2;
+    const changed =
+      this.seen.n !== n ||
+      this.seen.positions !== e.positionsVersion ||
+      this.seen.paint !== e.paintVersion ||
+      this.seen.edges !== e.edgeVersion;
+    if (!changed) return;
+    const put = (buf: WebGLBuffer, data: Float32Array) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    };
+    // CPU rasterisers pay per instance: keep a representative subset of the
+    // graph (high-degree hubs + evenly spaced nodes/edges) at low resolution.
+    const nodeStride = n > 4000 ? 24 : n > 1500 ? 8 : n > 800 ? 2 : 1;
+    const pos = new Float32Array(n * 3);
+    const col = new Float32Array(n * 4);
+    const size = new Float32Array(n);
+    const glow = new Float32Array(n);
+    let nc = 0;
+    for (let i = 0; i < n; i++) {
+      if (paint.nodeColor[i * 4 + 3] < 0.004) continue;
+      if (nodeStride > 1 && i % nodeStride !== 0 && paint.nodeSize[i] <= 10) continue;
+      pos[nc * 3] = positions[i * 3];
+      pos[nc * 3 + 1] = positions[i * 3 + 1];
+      pos[nc * 3 + 2] = positions[i * 3 + 2];
+      col[nc * 4] = paint.nodeColor[i * 4];
+      col[nc * 4 + 1] = paint.nodeColor[i * 4 + 1];
+      col[nc * 4 + 2] = paint.nodeColor[i * 4 + 2];
+      col[nc * 4 + 3] = paint.nodeColor[i * 4 + 3];
+      size[nc] = paint.nodeSize[i];
+      glow[nc] = paint.nodeGlow[i];
+      nc++;
+    }
+    put(this.bPos, pos.subarray(0, nc * 3));
+    put(this.bColor, col.subarray(0, nc * 4));
+    put(this.bSize, size.subarray(0, nc));
+    put(this.bGlow, glow.subarray(0, nc));
+    this.nodeDrawCount = nc;
+
+    const edgeStride = Math.max(1, Math.ceil(s / 90));
+    const ea = new Float32Array(s * 3);
+    const eb = new Float32Array(s * 3);
+    const ec = new Float32Array(s * 4);
+    const ew = new Float32Array(s);
+    const ef = new Float32Array(s);
+    let kc = 0;
+    for (let c = 0; c < s; c++) {
+      const a = edgeIndex[c * 2];
+      const b = edgeIndex[c * 2 + 1];
+      const alpha = paint.edgeColor[c * 4 + 3];
+      if (alpha < 0.004 || paint.edgeWidth[c] <= 0) continue;
+      if (edgeStride > 1 && c % edgeStride !== 0) continue;
+      ea[kc * 3] = positions[a * 3];
+      ea[kc * 3 + 1] = positions[a * 3 + 1];
+      ea[kc * 3 + 2] = positions[a * 3 + 2];
+      eb[kc * 3] = positions[b * 3];
+      eb[kc * 3 + 1] = positions[b * 3 + 1];
+      eb[kc * 3 + 2] = positions[b * 3 + 2];
+      ec[kc * 4] = paint.edgeColor[c * 4];
+      ec[kc * 4 + 1] = paint.edgeColor[c * 4 + 1];
+      ec[kc * 4 + 2] = paint.edgeColor[c * 4 + 2];
+      ec[kc * 4 + 3] = alpha;
+      ew[kc] = paint.edgeWidth[c];
+      ef[kc] = paint.edgeFlags[c];
+      kc++;
+    }
+    put(this.bEdgeA, ea.subarray(0, kc * 3));
+    put(this.bEdgeB, eb.subarray(0, kc * 3));
+    put(this.bEdgeColor, ec.subarray(0, kc * 4));
+    put(this.bEdgeWidth, ew.subarray(0, kc));
+    put(this.bEdgeFlags, ef.subarray(0, kc));
+    this.edgeDrawCount = kc;
+    this.seen.n = n;
+    this.seen.positions = e.positionsVersion;
+    this.seen.paint = e.paintVersion;
+    this.seen.edges = e.edgeVersion;
+  }
+
   render(e: GlFrame): void {
     if (this.lost) return;
     const { gl } = this;
@@ -478,7 +581,8 @@ export class Gl3dRenderer {
     const focal = focalForView(camera, e.width, e.height);
     const flat = camera.flat ? 1 : 0;
     const dark = theme.dark ? 1 : 0;
-    const edgeCount = e.edgeIndex.length / 2;
+    const edgeCount = this.software ? this.edgeDrawCount : e.edgeIndex.length / 2;
+    const nodeCount = this.software ? this.nodeDrawCount : e.n;
     let d = 0;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1);
@@ -489,7 +593,8 @@ export class Gl3dRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.DEPTH_TEST);
 
-    if (e.nebulae.count > 0) {
+    const soft = this.software;
+    if (!soft && e.nebulae.count > 0) {
       gl.useProgram(this.nebula.program);
       gl.uniformMatrix4fv(this.nebula.uniforms.u_m, false, matrix);
       gl.uniform2f(this.nebula.uniforms.u_view, view[0], view[1]);
@@ -501,7 +606,7 @@ export class Gl3dRenderer {
       d++;
     }
 
-    if (e.stars && dark && !flat) {
+    if (!soft && e.stars && dark && !flat) {
       if (this.starCount === 0) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.bStars);
         gl.bufferData(gl.ARRAY_BUFFER, makeStars(STAR_COUNT, 1500), gl.STATIC_DRAW);
@@ -529,7 +634,7 @@ export class Gl3dRenderer {
       d++;
     }
 
-    if (e.n > 0) {
+    if (nodeCount > 0) {
       gl.useProgram(this.nodes.program);
       gl.uniformMatrix4fv(this.nodes.uniforms.u_m, false, matrix);
       gl.uniform2f(this.nodes.uniforms.u_view, view[0], view[1]);
@@ -537,13 +642,15 @@ export class Gl3dRenderer {
       gl.uniform1f(this.nodes.uniforms.u_flat, flat);
       gl.uniform1f(this.nodes.uniforms.u_dark, dark);
       gl.bindVertexArray(this.vaoNodes);
-      gl.uniform1f(this.nodes.uniforms.u_glowPass, 1);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, e.n);
-      d++;
+      if (!soft) {
+        gl.uniform1f(this.nodes.uniforms.u_glowPass, 1);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nodeCount);
+        d++;
+      }
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.uniform1f(this.nodes.uniforms.u_glowPass, 0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, e.n);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nodeCount);
       d++;
       gl.disable(gl.DEPTH_TEST);
     }
@@ -565,15 +672,30 @@ export class Gl3dRenderer {
   }
 }
 
+function probeSoftwareGl(): boolean {
+  try {
+    const probe = document.createElement("canvas");
+    const gl = probe.getContext("webgl2");
+    if (!gl) return false;
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || "");
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
 /** Create the WebGL2 backend; returns null when WebGL2 is unavailable (`F2e`). */
 export function createGlBackend(canvas: HTMLCanvasElement): Gl3dRenderer | null {
   let gl: WebGL2RenderingContext | null = null;
+  const soft = probeSoftwareGl();
   try {
     gl = canvas.getContext("webgl2", {
-      antialias: true,
+      antialias: !soft,
       alpha: false,
       premultipliedAlpha: true,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: !soft,
     }) as WebGL2RenderingContext | null;
   } catch {
     gl = null;
