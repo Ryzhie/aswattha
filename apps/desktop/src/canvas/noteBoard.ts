@@ -1,10 +1,12 @@
 // Per-note Edgeless (W24): open a note as a card on the edgeless Board.
-// Reuses the last board (or creates one when the vault has none), adds a note
-// card when the note is not already on that board, persists through the
-// backend, opens the board tab and asks the Board to select and centre it.
+// The note's own board is the one that already holds its card (W53: no
+// arbitrary pick — a note that lives on a board always reopens that board,
+// otherwise the last board used, otherwise a new one), adds a note card when
+// the note is not already on that board, persists through the backend, opens
+// the board tab and asks the Board to select and centre it.
 
 import type { Backend } from "../lib/types";
-import { deserializeBoard, ensureNoteCard, serializeBoard } from "./model";
+import { deserializeBoard, ensureNoteCard, findNoteCard, serializeBoard } from "./model";
 import { requestBoardFocus } from "./boardFocus";
 
 export const LAST_BOARD_KEY = "aswattha.board.last";
@@ -26,24 +28,42 @@ export interface NoteBoardResult {
 export async function openNoteOnBoard(host: NoteBoardHost, noteId: string): Promise<NoteBoardResult | null> {
   try {
     const boards = await host.backend.listBoards();
-    let last: string | null = null;
-    try {
-      last = localStorage.getItem(LAST_BOARD_KEY);
-    } catch {
-      /* storage unavailable */
+    let boardId: string | undefined;
+    let boardTitle: string | undefined;
+    let file: Awaited<ReturnType<NoteBoardHost["backend"]["readBoard"]>> | undefined;
+    // A note that already sits on a board always reopens that board.
+    for (const b of boards) {
+      try {
+        const candidate = await host.backend.readBoard(b.id);
+        if (findNoteCard(deserializeBoard(candidate).items, noteId)) {
+          boardId = b.id;
+          boardTitle = b.title;
+          file = candidate;
+          break;
+        }
+      } catch {
+        /* unreadable board — try the next one */
+      }
     }
-    const pick = boards.find((b) => b.id === last) ?? boards[0];
-    let boardId: string;
-    let boardTitle: string;
-    if (pick) {
-      boardId = pick.id;
-      boardTitle = pick.title;
-    } else {
-      const created = await host.backend.createBoard("Argument map");
-      boardId = created.id;
-      boardTitle = created.title;
+    if (!boardId) {
+      let last: string | null = null;
+      try {
+        last = localStorage.getItem(LAST_BOARD_KEY);
+      } catch {
+        /* storage unavailable */
+      }
+      const pick = boards.find((b) => b.id === last) ?? boards[0];
+      if (pick) {
+        boardId = pick.id;
+        boardTitle = pick.title;
+      } else {
+        const created = await host.backend.createBoard("Argument map");
+        boardId = created.id;
+        boardTitle = created.title;
+      }
     }
-    const file = await host.backend.readBoard(boardId);
+    if (!boardId || !boardTitle) throw new Error("no board available");
+    if (!file) file = await host.backend.readBoard(boardId);
     const doc = deserializeBoard(file);
     const placed = ensureNoteCard(doc, noteId);
     if (placed.created) {

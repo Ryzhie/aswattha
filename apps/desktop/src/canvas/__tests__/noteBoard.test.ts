@@ -147,6 +147,22 @@ describe("openNoteOnBoard", () => {
     expect(Object.values(savedAgain.items).filter((it) => it.kind === "note")).toHaveLength(1);
   });
 
+  it("reopens the board that already holds the note, even when another board was used last", async () => {
+    const seedA = ensureNoteCard(createBoardDoc("brd_a", "Argument map"), "n_spec").doc;
+    const seedB = createBoardDoc("brd_b", "Field notes");
+    const { backend, saves } = makeBackend([seedA, seedB]);
+    const { host, opened } = makeHost(backend);
+    Object.defineProperty(globalThis, "localStorage", {
+      value: { getItem: (k: string) => (k === LAST_BOARD_KEY ? "brd_b" : null), setItem: () => {} },
+      configurable: true,
+    });
+
+    const res = await openNoteOnBoard(host, "n_spec");
+    expect(res).toMatchObject({ boardId: "brd_a", boardTitle: "Argument map", created: false });
+    expect(opened).toEqual([["brd_a", "Argument map"]]);
+    expect(saves).toHaveLength(0);
+  });
+
   it("creates a board when the vault has none", async () => {
     const { backend, saves } = makeBackend([]);
     const { host, opened } = makeHost(backend);

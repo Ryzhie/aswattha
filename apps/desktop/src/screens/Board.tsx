@@ -68,7 +68,8 @@ import {
   type TextItem,
 } from "../canvas/model";
 import { canvasFileName, fromJsonCanvas, parseJsonCanvas, toJsonCanvas } from "../canvas/jsoncanvas";
-import { clearBoardFocus, useBoardFocus } from "../canvas/boardFocus";
+import { clearBoardFocus, requestBoardFocus, useBoardFocus } from "../canvas/boardFocus";
+import { rankNoteChoices } from "../canvas/notePicker";
 import { clearBoardStatus, setBoardStatus } from "../canvas/boardStatus";
 import { BoardIcon, type BoardIconName } from "../canvas/icons";
 import { drawBoard, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
@@ -123,7 +124,7 @@ interface NoteCardData {
 }
 
 interface PopoverState {
-  kind: "image" | "link";
+  kind: "image" | "link" | "note";
   sx: number;
   sy: number;
   world: Point;
@@ -309,6 +310,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   const [edgePicker, setEdgePicker] = useState<{ edgeId: string; sx: number; sy: number } | null>(null);
   const [formImage, setFormImage] = useState({ src: "", caption: "" });
   const [formLink, setFormLink] = useState({ url: "", title: "" });
+  const [noteQuery, setNoteQuery] = useState("");
   const [noteData, setNoteData] = useState<Record<string, NoteCardData>>({});
   const noteDataRef = useRef(noteData);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -936,6 +938,20 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     return cardInferText({ kind: item.kind, payload: item.payload as Record<string, unknown> });
   }, []);
 
+  /** Open a note card's note. A card whose note is gone says so in place —
+   *  it never navigates to some other note or board. */
+  const openCardNote = useCallback(
+    (noteId: string) => {
+      const nd = noteDataRef.current[noteId];
+      if (nd?.missing) {
+        toast("This note is not in the vault — the card points at a missing note", "error");
+        return;
+      }
+      openNote(noteId);
+    },
+    [openNote, toast],
+  );
+
   const anchorPickerAt = useCallback((edgeId: string, worldMid: Point) => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -1007,27 +1023,18 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     [applyItems, pushUndo, toast],
   );
 
-  const placeNote = useCallback(
-    async (world: Point) => {
+  /** Place a card for the note the person picked. A note that is already on
+   *  this board is brought into view instead of being duplicated. */
+  const placeNoteCard = useCallback(
+    (noteId: string, world: Point) => {
       const cur = docRef.current;
       if (!cur) return;
-      const used = new Set<string>();
-      for (const it of Object.values(cur.items)) if (it.kind === "note") used.add(it.payload.noteId);
-      let noteId: string | undefined;
-      const unused = notes.find((n) => !used.has(n.id));
-      if (unused) noteId = unused.id;
-      else {
-        try {
-          const created = await backend.createNote({ title: "Untitled", body: "", folder: "03 ANALYSIS", note_type: "fleeting", tags: [] });
-          upsertNote(created);
-          noteId = created.id;
-        } catch (e) {
-          toast(`Could not create a note: ${String(e)}`, "error");
-          return;
-        }
+      const existing = Object.values(cur.items).find((it) => it.kind === "note" && it.payload.noteId === noteId);
+      if (existing) {
+        requestBoardFocus(boardId, existing.id);
+        setToolState("select");
+        return;
       }
-      const now = docRef.current;
-      if (!now) return;
       pushUndo();
       const id = makeId("crd");
       const card: NoteItem = {
@@ -1037,14 +1044,27 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         y: Math.round(world.y - 75),
         w: 284,
         h: 150,
-        z: nextZ(now.items),
+        z: nextZ(cur.items),
         payload: { noteId },
       };
-      applyItems({ ...now.items, [id]: card });
+      applyItems({ ...cur.items, [id]: card });
       setSelected(new Set([id]));
       setToolState("select");
     },
-    [applyItems, backend, notes, pushUndo, toast, upsertNote],
+    [applyItems, boardId, pushUndo],
+  );
+
+  const placeNewNoteCard = useCallback(
+    async (world: Point) => {
+      try {
+        const created = await backend.createNote({ title: "Untitled", body: "", folder: "03 ANALYSIS", note_type: "fleeting", tags: [] });
+        upsertNote(created);
+        placeNoteCard(created.id, world);
+      } catch (e) {
+        toast(`Could not create a note: ${String(e)}`, "error");
+      }
+    },
+    [backend, placeNoteCard, toast, upsertNote],
   );
 
   const placeText = useCallback(
@@ -1072,10 +1092,11 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     [applyItems, pushUndo],
   );
 
-  const openPopover = useCallback((kind: "image" | "link", sx: number, sy: number, world: Point) => {
+  const openPopover = useCallback((kind: "image" | "link" | "note", sx: number, sy: number, world: Point) => {
     setPopover({ kind, sx, sy, world });
     setFormImage({ src: "", caption: "" });
     setFormLink({ url: "", title: "" });
+    setNoteQuery("");
     setToolState("select");
   }, []);
 
@@ -1414,7 +1435,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       return;
     }
     if (curTool === "note") {
-      void placeNote(world);
+      openPopover("note", sx, sy, world);
       return;
     }
     if (curTool === "text") {
@@ -1853,7 +1874,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     const it = (hitEl?.dataset.itemId ? cur.items[hitEl.dataset.itemId] : undefined) ?? hitItemAtPoint(cur.items, world);
     if (it) {
       if (it.kind === "note") {
-        openNote(it.payload.noteId);
+        openCardNote(it.payload.noteId);
       } else if (it.kind === "text" || it.kind === "frame" || it.kind === "stack") {
         enterEdit(it.id);
       } else if (it.kind === "link" && it.payload.url) {
@@ -2033,7 +2054,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         const sel = [...live.current.selected];
         if (sel.length === 1) {
           const it = docRef.current?.items[sel[0]];
-          if (it?.kind === "note") openNote(it.payload.noteId);
+          if (it?.kind === "note") openCardNote(it.payload.noteId);
           else if (it?.kind === "text" || it?.kind === "frame" || it?.kind === "stack") enterEdit(it.id);
         }
         break;
@@ -2191,6 +2212,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     return out;
   })();
   const isEmpty = !!doc && allItems.length === 0;
+  const noteChoices = popover?.kind === "note" ? rankNoteChoices(notes, noteQuery) : [];
   const dotSize = Math.max(12, 20 * cam.zoom);
 
   const updateBoardTitle = (title: string) => {
@@ -2223,7 +2245,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                openNote(item.payload.noteId);
+                openCardNote(item.payload.noteId);
               }}
               title="Open note (Enter)"
               aria-label="Open note"
@@ -2633,11 +2655,69 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           data-board-ui
           style={{
             left: clamp(popover.sx + 12, 12, Math.max(12, size.w - 296)),
-            top: clamp(popover.sy + 12, 12, Math.max(12, size.h - 220)),
+            top: clamp(popover.sy + 12, 12, Math.max(12, size.h - (popover.kind === "note" ? 372 : 220))),
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {popover.kind === "image" ? (
+          {popover.kind === "note" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const top = noteChoices[0];
+                if (top) {
+                  placeNoteCard(top.id, popover.world);
+                  setPopover(null);
+                }
+              }}
+            >
+              <div className="bp-title">Note card</div>
+              <input
+                value={noteQuery}
+                placeholder="Search notes…"
+                autoFocus
+                data-testid="note-picker-input"
+                aria-label="Search notes"
+                onChange={(e) => setNoteQuery(e.target.value)}
+              />
+              <div className="bp-notes" role="listbox" aria-label="Notes">
+                {noteChoices.length === 0 && <div className="bp-empty">No note matches “{noteQuery}”. Make a new one below.</div>}
+                {noteChoices.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="option"
+                    className="bp-note"
+                    data-testid="note-picker-option"
+                    data-note-id={c.id}
+                    onClick={() => {
+                      placeNoteCard(c.id, popover.world);
+                      setPopover(null);
+                    }}
+                  >
+                    <span className="bp-note-title">{c.title}</span>
+                    <span className="bp-note-folder">{c.folder}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="bp-actions">
+                <button type="button" className="pill-ghost" onClick={() => setPopover(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="pill-ink"
+                  data-testid="note-picker-new"
+                  onClick={() => {
+                    const world = popover.world;
+                    setPopover(null);
+                    void placeNewNoteCard(world);
+                  }}
+                >
+                  New note card
+                </button>
+              </div>
+            </form>
+          ) : popover.kind === "image" ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
