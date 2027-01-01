@@ -113,7 +113,7 @@ const ROW_OVERSCAN = 10;
 
 function SidebarImpl() {
   const app = useApp();
-  const { sidebarMode, thoughts, activeTab } = app;
+  const { sidebarMode, activeTab } = app;
   const notes = useMemo(
     () => app.notes.filter((n) => n.note_type !== "source" && !n.path.startsWith("notes/sources/")),
     [app.notes],
@@ -787,10 +787,15 @@ function SidebarImpl() {
           <Icon name="search" size={12} />
           Search
         </button>
-        <button className={`sb-tab ${sidebarMode === "thoughts" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "thoughts"} onClick={() => app.setSidebarMode("thoughts")}>
-          <Icon name="think" size={12} />
-          Thoughts
-          {thoughts.length > 0 && <span className="sb-count">{thoughts.length}</span>}
+        <button
+          className={`sb-tab ${sidebarMode === "thoughts" ? "active" : ""}`}
+          role="tab"
+          aria-selected={sidebarMode === "thoughts"}
+          data-testid="sb-tab-notes"
+          onClick={() => app.setSidebarMode("thoughts")}
+        >
+          <Icon name="note" size={12} />
+          Notes
         </button>
         <button className={`sb-tab ${sidebarMode === "tags" ? "active" : ""}`} role="tab" aria-selected={sidebarMode === "tags"} data-testid="sb-tab-tags" onClick={() => app.setSidebarMode("tags")}>
           <Icon name="tag" size={12} />

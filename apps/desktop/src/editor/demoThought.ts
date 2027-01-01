@@ -1106,7 +1106,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     const blocks = blockIds
       .map((q) => resolveBlock(note, q))
       .filter((b): b is DemoThoughtBlock => Boolean(b));
-    if (!blocks.length) throw new Error("a section needs at least one thought");
+    if (!blocks.length) throw new Error("a section needs at least one note");
     const at = host.now();
     const sec: DemoSection = {
       id: host.nextId("sec"),
@@ -1198,7 +1198,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
     const blocks = blockIds
       .map((q) => resolveBlock(note, q))
       .filter((b): b is DemoThoughtBlock => Boolean(b));
-    if (!blocks.length) throw new Error("no thoughts to synthesise");
+    if (!blocks.length) throw new Error("no notes to synthesise");
     const parts = blocks.map((b) => `${blockText(b)}\n\nGrew from [[${note.title}#^${b.id}]]`);
     const first = blockText(blocks[0]);
     const body = `${parts.join("\n\n")}\n`;
@@ -1225,7 +1225,7 @@ export function createDemoThought(host: DemoThoughtHost): DemoThoughtBackend {
         added++;
       }
     }
-    if (!added) throw new Error("no thoughts to promote");
+    if (!added) throw new Error("no notes to promote");
     rebuildFlatOrder(target);
     reseedOrderKeys(target);
     touch(target);

@@ -702,7 +702,7 @@ impl Vault {
             parts.push(format!("{text}\n\nGrew from [[{}#^{block_id}]]", meta_summary.title));
         }
         if parts.is_empty() {
-            return Err(AswatthaError::Other("no thoughts to synthesise".into()));
+            return Err(AswatthaError::Other("no notes to synthesise".into()));
         }
         let title = title
             .map(|t| t.trim().to_string())
@@ -760,7 +760,7 @@ impl Vault {
             }
         }
         if added == 0 {
-            return Err(AswatthaError::Other("no thoughts to promote".into()));
+            return Err(AswatthaError::Other("no notes to promote".into()));
         }
         target.touch(now)?;
         target.commit();

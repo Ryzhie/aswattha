@@ -2291,7 +2291,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
       try {
         const created = await thought.synthesizeThoughts(noteId, ids, null);
         setSelected(new Set());
-        appRef.current.toast(`Synthesised ${ids.length} thought${ids.length === 1 ? "" : "s"} into “${created.title}”`, "ok");
+        appRef.current.toast(`Synthesised ${ids.length} note${ids.length === 1 ? "" : "s"} into “${created.title}”`, "ok");
         appRef.current.openNote(created.id, created.title);
       } catch (e) {
         appRef.current.toast(errText(e), "error");
@@ -2697,8 +2697,8 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 className="ts-act ts-act-promote"
                 data-action="promote"
                 data-testid="block-promote"
-                title="This thought deserves its own stream"
-                aria-label="Promote this thought"
+                title="This note deserves its own stream"
+                aria-label="Promote this note"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -2916,7 +2916,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                             type="button"
                             className="ts-sec-name"
                             data-testid="section-name"
-                            title="Double-click to rename · drag a thought here to add it"
+                            title="Double-click to rename · drag a note here to add it"
                             onDoubleClick={(e) => {
                               e.stopPropagation();
                               setSectionEdit({ id: sec.id, name: sec.name });
@@ -2930,7 +2930,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                           type="button"
                           className="ts-sec-del"
                           data-testid="section-delete"
-                          title="Remove this section (its thoughts stay)"
+                          title="Remove this section (its notes stay)"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -3013,7 +3013,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 onClick={() => void promoteOwn(promoteMenu.blockId)}
               >
                 Its own stream
-                <span>this thought deserves a stream of its own</span>
+                <span>this note deserves a stream of its own</span>
               </button>
               <button
                 type="button"
@@ -3023,7 +3023,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                 onClick={() => setPromoteMenu({ ...promoteMenu, step: "into" })}
               >
                 Fold into another stream…
-                <span>keep the link to this thought</span>
+                <span>keep the link to this note</span>
               </button>
               <button type="button" role="menuitem" className="ts-pm-item ghost" onClick={() => setPromoteMenu(null)}>
                 Cancel

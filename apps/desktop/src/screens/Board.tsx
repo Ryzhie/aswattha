@@ -96,7 +96,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: BoardIconName }[] = [
   { id: "image", label: "Image card", key: "I", icon: "image" },
   { id: "link", label: "Link card", key: "L", icon: "link" },
   { id: "board", label: "Board card", key: "B", icon: "frame" },
-  { id: "thought", label: "Thought card", key: "H", icon: "note" },
+  { id: "thought", label: "Note card", key: "H", icon: "note" },
   { id: "frame", label: "Frame", key: "R", icon: "frame" },
   { id: "connect", label: "Connector", key: "C", icon: "connect" },
   { id: "pen", label: "Pen", key: "P", icon: "pen" },
@@ -109,7 +109,7 @@ const TOOL_HINTS: Record<Tool, string> = {
   image: "Image tool · click the board to place an image",
   link: "Link tool · click the board to place a link",
   board: "Board card tool · click the board to link another board",
-  thought: "Thought card tool · click the board to place a thought",
+  thought: "Note card tool · click the board to place a note",
   frame: "Frame tool · drag to draw a frame",
   connect: "Connector tool · click the source card, then the target",
   pen: "Pen tool · drag to draw a stroke",
@@ -2472,7 +2472,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         <div key={item.id} {...common}>
           <div className="bc-top">
             <i style={{ background: "var(--accent)" }} />
-            <span>Thought</span>
+            <span>Note</span>
             <button
               className="bc-open"
               data-no-drag
@@ -2482,8 +2482,8 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 e.stopPropagation();
                 openThoughtCard(item.payload.noteId, item.payload.blockId);
               }}
-              title="Open the stream at this thought (Enter)"
-              aria-label="Open thought"
+              title="Open the stream at this note (Enter)"
+              aria-label="Open note"
             >
               <BoardIcon name="open" size={11} />
             </button>
@@ -2931,19 +2931,19 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 }
               }}
             >
-              <div className="bp-title">Thought card</div>
+              <div className="bp-title">Note card</div>
               <input
                 value={thoughtQuery}
-                placeholder="Search thoughts…"
+                placeholder="Search notes…"
                 autoFocus
                 data-testid="thought-picker-input"
-                aria-label="Search thoughts"
+                aria-label="Search notes"
                 onChange={(e) => setThoughtQuery(e.target.value)}
               />
-              <div className="bp-notes" role="listbox" aria-label="Thoughts">
+              <div className="bp-notes" role="listbox" aria-label="Notes">
                 {thoughtChoicesShown.length === 0 && (
                   <div className="bp-empty">
-                    {thoughtChoices.length === 0 ? "No thoughts yet — write some in a stream." : `No thought matches “${thoughtQuery}”.`}
+                    {thoughtChoices.length === 0 ? "No notes yet — write some in a stream." : `No note matches “${thoughtQuery}”.`}
                   </div>
                 )}
                 {thoughtChoicesShown.map((e) => (

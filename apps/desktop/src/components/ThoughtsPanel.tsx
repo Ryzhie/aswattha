@@ -229,8 +229,8 @@ export function ThoughtsPanel() {
           <input
             type="search"
             value={query}
-            placeholder="Search thoughts…"
-            aria-label="Search thoughts"
+            placeholder="Search notes…"
+            aria-label="Search notes"
             data-testid="thoughts-search"
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -252,10 +252,10 @@ export function ThoughtsPanel() {
           </button>
         </div>
         <div className="tp-bar">
-          <span className="tp-count" data-testid="thoughts-count">
-            {entries === null ? "Gathering thoughts…" : `${filteredCount} of ${totalCount}`}
+          <span className="tp-count" data-testid="thoughts-count" title={`${filteredCount} of ${totalCount} notes`}>
+            {entries === null ? "Gathering notes…" : `${filteredCount} of ${totalCount}`}
           </span>
-          <div className="tp-groupseg" role="group" aria-label="Group thoughts by">
+          <div className="tp-groupseg" role="group" aria-label="Group notes by">
             {(["stream", "section", "kind", "date"] as GroupBy[]).map((g) => (
               <button
                 key={g}
@@ -332,12 +332,12 @@ export function ThoughtsPanel() {
 
       <div className="tp-list" ref={listRef} onScroll={onScroll} data-testid="thoughts-list" onMouseLeave={() => setHover(null)}>
         {entries === null ? (
-          <div className="tp-empty">Gathering thoughts…</div>
+          <div className="tp-empty">Gathering notes…</div>
         ) : rows.length === 0 ? (
           <div className="tp-empty">
             {totalCount === 0
-              ? "No thoughts yet. Write one in a stream and it lands here."
-              : "No thought matches these filters."}
+              ? "No notes yet. Write one in a stream and it lands here."
+              : "No note matches these filters."}
           </div>
         ) : (
           <div className="tp-vlist" style={{ height: total }}>
