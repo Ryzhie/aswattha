@@ -807,7 +807,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 onClick={() => void openNoteOnBoard(app, noteId)}
                 title="Open this stream on an edgeless board"
               >
-                <Icon name="frame" size={13} />
+                <Icon name="frame" size={16} />
                 Edgeless
               </button>
               <button
@@ -817,15 +817,15 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 onClick={() => app.toggleRail("graph")}
                 title="Local graph (Ctrl+Shift+G)"
               >
-                <Icon name="explore" size={13} />
+                <Icon name="explore" size={16} />
                 Graph
               </button>
               <button className="pill-ghost" onClick={() => app.openSurface("reader", noteId)} title="Read over streams from here">
-                <Icon name="frame" size={13} />
+                <Icon name="frame" size={16} />
                 Read
               </button>
               <button className="pill-ghost" onClick={() => app.openSurface("cultivate", noteId)} title="Develop this stream">
-                <Icon name="sprout" size={13} />
+                <Icon name="sprout" size={16} />
                 Develop
               </button>
               <button
@@ -834,7 +834,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 onClick={() => app.showInCanopy(noteId)}
                 title="Show in Canopy — focus this stream's neighbourhood"
               >
-                <Icon name="explore" size={13} />
+                <Icon name="explore" size={16} />
                 Canopy
               </button>
               <button
@@ -844,7 +844,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 onClick={() => setVoiceOpen((v) => !v)}
                 title="How it reads — variety, rhythm, repeats and the shape of your words"
               >
-                <Icon name="voice" size={13} />
+                <Icon name="voice" size={16} />
                 How it reads
               </button>
               <button
@@ -854,11 +854,11 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 onClick={toggleFocusMode}
                 title="Focus mode — dim everything but the active chain"
               >
-                <Icon name="spark" size={13} />
+                <Icon name="spark" size={16} />
                 Focus
               </button>
               <button className="pill-ghost" data-testid="open-history" onClick={() => app.openHistory(noteId)} title="History (Ctrl+H)">
-                <Icon name="history" size={13} />
+                <Icon name="history" size={16} />
                 History
               </button>
               <button
@@ -866,7 +866,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 data-testid="note-publish-btn"
                 onClick={() => w12.openPublish(noteId)}
               >
-                <Icon name="publish" size={13} />
+                <Icon name="publish" size={16} />
                 Publish
               </button>
               <button
@@ -878,7 +878,7 @@ export function NoteEditor({ noteId, active }: { noteId: string; active: boolean
                 data-testid="note-rail-toggle"
                 onClick={() => app.toggleRail(app.rail.tab)}
               >
-                <Icon name="rail" size={13} />
+                <Icon name="rail" size={16} />
               </button>
             </span>
           </div>

@@ -69,7 +69,7 @@ export function ReaderShell({
       <header className="rdr-head">
         <div className="rdr-head-main">
           <button className="rdr-back" onClick={onClose} data-testid="reader-close">
-            <Icon name="chevronLeft" size={13} />
+            <Icon name="chevronLeft" size={16} />
             {closeLabel}
           </button>
           <div className="rdr-titles">
@@ -103,13 +103,13 @@ export function ReaderShell({
             {hasPager && (
               <div className="rdr-pager">
                 <button className="rdr-pager-btn" onClick={onPrev} disabled={!canPrev} data-testid="reader-prev" aria-label={prevLabel}>
-                  <Icon name="chevronLeft" size={13} />
+                  <Icon name="chevronLeft" size={16} />
                 </button>
                 <span className="rdr-pager-label" data-testid="reader-pager-label">
                   {chapters && chapters[current] ? chapters[current].title : `${current + 1}`}
                 </span>
                 <button className="rdr-pager-btn" onClick={onNext} disabled={!canNext} data-testid="reader-next" aria-label={nextLabel}>
-                  <Icon name="chevronRight" size={13} />
+                  <Icon name="chevronRight" size={16} />
                 </button>
               </div>
             )}

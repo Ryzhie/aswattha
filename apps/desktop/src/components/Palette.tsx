@@ -331,7 +331,7 @@ function PaletteImpl() {
                     onMouseMove={() => setSel((s) => (s === i ? s : i))}
                     onClick={() => runItem(item)}
                   >
-                    {item.icon ? <Icon name={item.icon} size={14} /> : <span className="pi-dot" style={{ ["--c" as string]: item.dot ?? "var(--faint)" }} />}
+                    {item.icon ? <Icon name={item.icon} size={16} /> : <span className="pi-dot" style={{ ["--c" as string]: item.dot ?? "var(--faint)" }} />}
                     <span className="pi-label">{item.label}</span>
                     <span className="pi-sub">
                       {item.sub && <span>{item.sub}</span>}

@@ -19,6 +19,7 @@ import type {
   NoteSummary,
 } from "../lib/types";
 import { useApp } from "../state/store";
+import { Button, EmptyState, ErrorState, PageHead, Skeleton } from "../ui";
 import "../styles/history.css";
 
 function defaultAim(h: HistoryView): Aim {
@@ -435,64 +436,85 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
   return (
     <div className="hist-scroll">
       <div className="hist-wrap hist-screen" data-testid="history-screen">
-        <div className="hist-head">
-          <div>
-            <button type="button" className="crumb hist-back" onClick={() => app.setNoteMode(noteId, "stream")}>
-              <b>← {read?.note.title ?? "stream"}</b>
+        <PageHead
+          className="hist-head"
+          eyebrow={
+            <button type="button" className="hist-back" onClick={() => app.setNoteMode(noteId, "stream")}>
+              <Icon name="arrowLeft" size={12} />
+              {read?.note.title ?? "stream"}
             </button>
-            <div className="micro hist-micro">History · Variorum</div>
-            <h1>How this idea changed</h1>
-            <div className="hist-sub">
-              {read
-                ? (() => {
-                    const versionCount = history?.note_moments.length ?? 0;
-                    const wordCount = wordsIn(stripMarkdown(read.markdown));
-                    return `${read.note.title} · ${versionCount} ${versionCount === 1 ? "version" : "versions"} · ${fmt(wordCount)} ${wordCount === 1 ? "word" : "words"} now`;
-                  })()
-                : "loading…"}
-            </div>
-          </div>
-          <div className="hist-actions">
-            <button
-              type="button"
-              className="pill-ghost"
-              data-testid="toggle-compare"
-              onClick={() => (viewMode === "compare" ? setViewMode("single") : enterCompare())}
-            >
-              {viewMode === "compare" ? "Single view" : "Compare"}
-            </button>
-            <button
-              type="button"
-              className="pill-ghost"
-              data-testid="save-version"
-              disabled={savingVersion}
-              onClick={() => void saveVersion()}
-            >
-              {savingVersion ? "Saving…" : "Save version"}
-            </button>
-            <button
-              type="button"
-              className="pill-ink"
-              data-testid="history-publish"
-              onClick={() =>
-                app.toast("Publishing lands in W7 — the diff dialog is specced in §C.7 of the UI plan")
-              }
-            >
-              <Icon name="publish" size={13} />
-              Publish
-            </button>
-          </div>
-        </div>
+          }
+          title="How this idea changed"
+          sub={
+            read
+              ? (() => {
+                  const versionCount = history?.note_moments.length ?? 0;
+                  const wordCount = wordsIn(stripMarkdown(read.markdown));
+                  return `${read.note.title} · ${versionCount} ${versionCount === 1 ? "version" : "versions"} · ${fmt(wordCount)} ${wordCount === 1 ? "word" : "words"} now`;
+                })()
+              : "Loading…"
+          }
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="toggle-compare"
+                onClick={() => (viewMode === "compare" ? setViewMode("single") : enterCompare())}
+              >
+                {viewMode === "compare" ? "Single view" : "Compare"}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="save-version"
+                disabled={savingVersion}
+                onClick={() => void saveVersion()}
+              >
+                {savingVersion ? "Saving…" : "Save version"}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon="publish"
+                data-testid="history-publish"
+                onClick={() =>
+                  app.toast("Publishing lands in W7 — the diff dialog is specced in §C.7 of the UI plan")
+                }
+              >
+                Publish
+              </Button>
+            </>
+          }
+        />
 
-        {error && <div className="hist-error">Could not load history: {error}</div>}
-        {!loaded && <div className="hist-loading t-mono faint">opening history…</div>}
+        {error && (
+          <ErrorState
+            className="hist-error"
+            title="Could not load history"
+            body={error}
+            actions={
+              <Button variant="secondary" size="sm" onClick={() => void reload()}>
+                Try again
+              </Button>
+            }
+          />
+        )}
+        {!loaded && (
+          <div className="hist-loading" aria-busy="true">
+            <Skeleton w={180} h={14} />
+            <Skeleton h={120} r="lg" />
+          </div>
+        )}
 
         {loaded && read && history && (
           !hasHistory ? (
-            <div className="hist-empty" data-testid="history-empty">
-              <div className="he-title">No earlier versions yet.</div>
-              <div className="he-sub">Save one before your next big edit.</div>
-            </div>
+            <EmptyState
+              className="hist-empty"
+              icon="history"
+              title="No earlier versions yet"
+              line="Save one before your next big edit."
+            />
           ) : (
             <>
               <NoteTimeline
@@ -527,14 +549,14 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
                     </span>
                     <div className="hf-actions">
                       {savedDiffNote && (
-                        <button
-                          type="button"
-                          className="pill-ghost"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           data-testid="open-diff-note"
                           onClick={() => app.openNote(savedDiffNote.id)}
                         >
                           Open diff note
-                        </button>
+                        </Button>
                       )}
                       {selected && selected.kind !== "now" && (
                         <HoldButton
@@ -543,34 +565,34 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
                           onComplete={() => void restoreAim(selected)}
                         />
                       )}
-                      <button
-                        type="button"
-                        className="pill-ghost"
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon="branch"
                         data-testid="fork-copy"
                         onClick={() => void forkSelected()}
                       >
-                        <Icon name="branch" size={11} />
                         {selected?.kind === "note-moment" ? "Fork copy" : "Fork stream"}
-                      </button>
+                      </Button>
                       {selected && selected.kind === "note-moment" && (
-                        <button
-                          type="button"
-                          className="pill-ghost"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           data-testid="save-diff"
                           disabled={savingDiff}
                           onClick={() => void saveDiff()}
                         >
                           {savingDiff ? "Saving…" : "Save diff as stream"}
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        type="button"
-                        className="pill-ghost"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         data-testid="open-note"
                         onClick={() => app.setNoteMode(noteId, "stream")}
                       >
                         Open note
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </>

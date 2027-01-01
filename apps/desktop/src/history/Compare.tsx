@@ -281,7 +281,7 @@ export function Compare({
           onClick={addColumn}
           title={aims.length >= 3 ? "Up to 4 columns including Now" : "Add a column"}
         >
-          <Icon name="plus" size={11} />
+          <Icon name="plus" size={12} />
           Add column
         </button>
       </div>
@@ -341,7 +341,7 @@ export function Compare({
                   >
                     <span className="cmp-kicker">{col.kicker}</span>
                     <span className="cmp-name">{col.name}</span>
-                    <Icon name="chevronDown" size={10} />
+                    <Icon name="chevronDown" size={12} />
                   </button>
                 )}
                 {!isNow && aims.length > 1 && (
@@ -356,7 +356,7 @@ export function Compare({
                       onAims(aims.filter((_, i) => i !== ci));
                     }}
                   >
-                    <Icon name="close" size={9} />
+                    <Icon name="close" size={12} />
                   </button>
                 )}
               </div>

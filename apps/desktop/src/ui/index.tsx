@@ -166,6 +166,7 @@ export interface SegOption<T extends string = string> {
   label: string;
   icon?: IconName;
   count?: number;
+  testId?: string;
 }
 
 export function Seg<T extends string = string>({
@@ -190,6 +191,7 @@ export function Seg<T extends string = string>({
           role="tab"
           aria-selected={value === o.value}
           className={cx("ui-seg-item", value === o.value && "on")}
+          data-testid={o.testId}
           onClick={() => onChange(o.value)}
         >
           {o.icon && <Icon name={o.icon} size={16} />}

@@ -131,7 +131,7 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
       <div className="bsh-shelf" data-testid="boards-shelf">
         <div className="sb-filter-row">
           <div className="sb-filter">
-            <Icon name="search" size={13} className="fi" />
+            <Icon name="search" size={16} className="fi" />
             <input
               type="text"
               placeholder="Filter boards…"
@@ -167,7 +167,7 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
       <header className="bsh-head">
         <div>
           <div className="t-eyebrow">
-            <Icon name="frame" size={13} />
+            <Icon name="frame" size={16} />
             Boards · edgeless canvases
           </div>
           <h1>The boards you have made</h1>
@@ -177,7 +177,7 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
         </div>
         <div className="bsh-actions">
           <div className="bsh-search">
-            <Icon name="search" size={13} />
+            <Icon name="search" size={16} />
             <input
               type="text"
               placeholder="Filter boards…"

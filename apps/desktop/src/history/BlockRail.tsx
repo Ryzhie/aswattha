@@ -227,7 +227,7 @@ export function BlockRail({
                     void saveMoment(b.blockId);
                   }}
                 >
-                  <Icon name="plus" size={8} />
+                  <Icon name="plus" size={12} />
                 </button>
                 {b.entries.map((entry, k) => {
                   if (entry.kind === "fold") {
@@ -327,7 +327,7 @@ export function BlockRail({
               onClick={() => setViewer(null)}
               aria-label="Close moment"
             >
-              <Icon name="close" size={10} />
+              <Icon name="close" size={12} />
             </button>
           </div>
           <div className="mread-sub">

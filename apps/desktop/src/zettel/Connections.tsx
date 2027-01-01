@@ -317,7 +317,7 @@ export function ConnectionsPanel({
       ) : null}
       {total > 0 && (
         <div className="conn-foot">
-          <Icon name="link" size={10} />
+          <Icon name="link" size={12} />
           <span>Tap a glyph to change a connection's type.</span>
         </div>
       )}

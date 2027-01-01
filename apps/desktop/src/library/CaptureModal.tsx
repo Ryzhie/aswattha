@@ -268,7 +268,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close capture">
-            <Icon name="close" size={14} />
+            <Icon name="close" size={16} />
           </button>
         </header>
 
@@ -323,7 +323,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
               <span>Capture the page</span>
               {capture && (
                 <button className="cap-reset" onClick={() => { setCapture(null); setBlocks([]); setCommitted(null); setError(null); }}>
-                  <Icon name="refresh" size={11} />
+                  <Icon name="refresh" size={12} />
                   Start over
                 </button>
               )}
@@ -332,7 +332,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
             {committed ? (
               <div className="cap-committed">
                 <span className="cap-ok">
-                  <Icon name="check" size={18} />
+                  <Icon name="check" size={20} />
                 </span>
                 <div className="cap-committed-title">
                   {committed.target_kind === "think" ? "Kept as a thought" : `Committed to “${committed.note_title ?? "note"}”`}
@@ -475,7 +475,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                   </div>
                   {capture.facsimile && (
                     <span className="cap-facsimile-chip" title="Low-confidence blocks stay facsimiles until you edit them">
-                      <Icon name="marker" size={11} />
+                      <Icon name="marker" size={12} />
                       facsimile
                     </span>
                   )}
@@ -485,7 +485,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                   <div className="cap-warnings">
                     {warnings.map((w, i) => (
                       <div key={i} className="cap-warning">
-                        <Icon name="spark" size={11} />
+                        <Icon name="spark" size={12} />
                         {w}
                       </div>
                     ))}
@@ -539,14 +539,14 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                             </button>
                             {low ? (
                               <span className="cap-fac-badge">
-                                <Icon name="marker" size={10} />
+                                <Icon name="marker" size={12} />
                                 facsimile · {Math.round(b.confidence)}% — edit to confirm
                               </span>
                             ) : (
                               <span className="cap-block-conf">{Math.round(b.confidence)}%</span>
                             )}
                             <button className="cap-block-del" onClick={() => removeBlock(i)} aria-label="Remove block">
-                              <Icon name="trash" size={11} />
+                              <Icon name="trash" size={12} />
                             </button>
                           </div>
                         </div>
@@ -591,7 +591,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                         <Icon name="note" size={12} />
                         <span>{noteTitle}</span>
                         <button className="icon-btn sm" onClick={() => { setNoteId(null); setNoteTitle(null); }} aria-label="Clear note">
-                          <Icon name="close" size={10} />
+                          <Icon name="close" size={12} />
                         </button>
                       </div>
                     ) : (
@@ -614,7 +614,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                                   setNoteTitle(n.title);
                                 }}
                               >
-                                <Icon name="note" size={11} />
+                                <Icon name="note" size={12} />
                                 <span>{n.title}</span>
                               </button>
                             ))}

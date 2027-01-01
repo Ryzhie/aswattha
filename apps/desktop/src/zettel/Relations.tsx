@@ -61,7 +61,7 @@ function WhoPopover({ group, onPick }: { group: IncomingGroup; onPick: (id: stri
       style={{ ["--c" as string]: group.meta.hue }}
     >
       <div className="rel-who-head">
-        <Icon name={group.meta.icon} size={11} />
+        <Icon name={group.meta.icon} size={12} />
         <span>
           {group.count} {group.count === 1 ? "note" : "notes"} · {group.meta.inverse}
         </span>
@@ -69,7 +69,7 @@ function WhoPopover({ group, onPick }: { group: IncomingGroup; onPick: (id: stri
       {group.sources.map((s) => (
         <button key={s.noteId} className="rel-who-row" data-testid="rel-who-row" onClick={() => onPick(s.noteId)}>
           <span className="rel-who-ic">
-            <Icon name={group.meta.icon} size={11} />
+            <Icon name={group.meta.icon} size={12} />
           </span>
           <span className="rel-who-title">{s.title}</span>
           <span className="rel-who-verb">{group.meta.verb}</span>
@@ -509,7 +509,7 @@ export function Relations({
                   title="Remove relation"
                   onClick={() => void removeRelation(r)}
                 >
-                  <Icon name="close" size={9} />
+                  <Icon name="close" size={12} />
                 </button>
                 {editingKind === `${r.kind}|${r.target}` && (
                   <div className="rel-chip-picker">
@@ -527,14 +527,14 @@ export function Relations({
             );
           })}
           <button className="rel-add-chip" data-testid="relate-add" onClick={openAdd} aria-label="Relate this stream">
-            <Icon name="plus" size={11} />
+            <Icon name="plus" size={12} />
             <span>Relate</span>
           </button>
         </div>
       ) : (
         <>
           <button className="rel-quiet" data-testid="relate-empty" onClick={openAdd}>
-            <Icon name="plus" size={11} />
+            <Icon name="plus" size={12} />
             <span>Relate this stream</span>
           </button>
           {!hasAny && (
@@ -548,7 +548,7 @@ export function Relations({
       {incoming.length > 0 && (
         <div className="rel-in" data-testid="rel-incoming" aria-label="Incoming relations">
           <span className="rel-in-mark" aria-hidden="true">
-            <Icon name="arrowLeft" size={11} />
+            <Icon name="arrowLeft" size={12} />
           </span>
           {incoming.map((g) => (
             <span className="rel-in-wrap" key={g.id}>
@@ -564,7 +564,7 @@ export function Relations({
                 <span className="rel-in-glyph" aria-hidden="true">
                   {g.meta.glyph}
                 </span>
-                <Icon name={g.meta.icon} size={11} />
+                <Icon name={g.meta.icon} size={12} />
                 <span>
                   {g.meta.inverse} {g.count}
                 </span>
@@ -586,7 +586,7 @@ export function Relations({
       {adding && (
         <div className="rel-add" data-testid="relate-popover" role="dialog" aria-label="Relate this stream">
           <div className="rel-add-head">
-            <Icon name="search" size={13} />
+            <Icon name="search" size={16} />
             <input
               ref={inputRef}
               className="rel-add-input"
@@ -701,7 +701,7 @@ export function RelationsRailSection({
       {outgoing.map((g) => (
         <div className="rel-rail-group" key={`out-${g.id}`} data-kind={g.id} data-testid="rail-rel-group">
           <div className="rel-rail-head" style={{ ["--c" as string]: g.meta.hue }}>
-            <Icon name={g.meta.icon} size={11} />
+            <Icon name={g.meta.icon} size={12} />
             <b>{g.meta.verb}</b>
             <em>{g.count}</em>
           </div>
@@ -733,7 +733,7 @@ export function RelationsRailSection({
       {incoming.map((g) => (
         <div className="rel-rail-group" key={`in-${g.id}`} data-kind={g.id} data-testid="rail-rel-group">
           <div className="rel-rail-head in" style={{ ["--c" as string]: g.meta.hue }}>
-            <Icon name={g.meta.icon} size={11} />
+            <Icon name={g.meta.icon} size={12} />
             <b>{g.meta.inverse}</b>
             <em>{g.count}</em>
           </div>

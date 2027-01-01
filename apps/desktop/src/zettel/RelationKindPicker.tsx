@@ -94,7 +94,7 @@ export function RelationKindPicker({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setQuery("")}
           >
-            <Icon name="close" size={9} />
+            <Icon name="close" size={12} />
           </button>
         )}
       </div>

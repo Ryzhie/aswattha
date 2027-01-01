@@ -224,7 +224,7 @@ export function NoteTimeline({
                         aria-label={`Fold ${item.moments.length} quiet saves`}
                         title="Fold quiet saves"
                       >
-                        <Icon name="chevronDown" size={9} />
+                        <Icon name="chevronDown" size={12} />
                       </button>
                     </>
                   ) : (
@@ -240,7 +240,7 @@ export function NoteTimeline({
                       title={`Expand ${item.moments.length} quiet saves`}
                     >
                       <span>{item.moments.length} quiet saves</span>
-                      <Icon name="chevronRight" size={9} />
+                      <Icon name="chevronRight" size={12} />
                     </button>
                   )}
                 </span>
@@ -319,7 +319,7 @@ export function NoteTimeline({
               onClick={() => onOpenFork(fork.note_id)}
               title={`Open fork · ${fork.title}`}
             >
-              <Icon name="branch" size={10} />
+              <Icon name="branch" size={12} />
               <span>{fork.title}</span>
             </button>
           ))}

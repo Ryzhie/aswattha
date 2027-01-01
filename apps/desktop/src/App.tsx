@@ -27,6 +27,7 @@ import { clampSplitRatio, SPLIT_MIN_PANE, type Pane } from "./state/split";
 import { useApp, type NoteMode, type Tab } from "./state/store";
 import "./styles/note-modes.css";
 import { SyncProvider } from "./sync/SyncProvider";
+import { Seg } from "./ui";
 import { installRubberBand } from "./lib/rubberBand";
 
 // Heavy surfaces are split into their own chunks and mounted on first visit:
@@ -366,22 +367,13 @@ function NoteTab({ noteId, active }: { noteId: string; active: boolean }) {
     <div className="note-tab" data-note-mode={mode} data-testid="note-tab">
       <div className="note-modebar" data-rail={railOpen ? "true" : undefined}>
         <div className="note-modebar-inner">
-        <div className="seg note-mode-seg" role="tablist" aria-label="Stream mode">
-          {NOTE_MODES.map((m) => (
-            <button
-              key={m.mode}
-              type="button"
-              role="tab"
-              aria-selected={mode === m.mode}
-              className={mode === m.mode ? "on" : ""}
-              data-testid={`note-mode-${m.mode}`}
-              title={m.title}
-              onClick={() => app.setNoteMode(noteId, m.mode)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <Seg
+          className="note-mode-seg"
+          ariaLabel="Stream mode"
+          value={mode}
+          onChange={(m) => app.setNoteMode(noteId, m as NoteMode)}
+          options={NOTE_MODES.map((m) => ({ value: m.mode, label: m.label, testId: `note-mode-${m.mode}` }))}
+        />
         {mode !== "stream" && (
           <button
             type="button"
@@ -390,7 +382,7 @@ function NoteTab({ noteId, active }: { noteId: string; active: boolean }) {
             onClick={() => app.setNoteMode(noteId, "stream")}
             title="Back to the stream (Esc)"
           >
-            <Icon name="arrowLeft" size={11} />
+            <Icon name="arrowLeft" size={12} />
             Stream
             <kbd>Esc</kbd>
           </button>
@@ -708,7 +700,7 @@ function Workspace() {
                   title="Close right pane"
                   aria-label="Close right pane"
                 >
-                  <Icon name="close" size={10} />
+                  <Icon name="close" size={12} />
                 </button>
               </div>
               <div

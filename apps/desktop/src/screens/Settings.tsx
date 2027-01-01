@@ -746,7 +746,7 @@ export function Settings() {
                   {[...activeDevices, ...revokedDevices].map((d) => (
                     <div className={`dev-row ${d.revoked_at_ms ? "revoked" : ""}`} key={d.device_id} data-device={d.name}>
                       <span className="dev-ico">
-                        <Icon name="vault" size={15} />
+                        <Icon name="vault" size={16} />
                       </span>
                       <div className="dev-body">
                         <div className="dev-name">
@@ -778,7 +778,7 @@ export function Settings() {
                   <div className="pair-sheet show" data-testid="pair-sheet">
                     {!pairing || pairing.state === "idle" || pairing.state === "cancelled" ? (
                       <>
-                        <div className="ps-label">PAIR A DEVICE · SAS KEY HANDOFF</div>
+                        <div className="ps-label">Pair a device · SAS key handoff</div>
                         <div className="ps-hint">
                           Both devices show the same short code. Only after both confirm does the vault key get wrapped for
                           the new device. No third party ever sees it.
@@ -810,7 +810,7 @@ export function Settings() {
                       </>
                     ) : pairing.state === "error" ? (
                       <>
-                        <div className="ps-label">PAIRING FAILED</div>
+                        <div className="ps-label">Pairing failed</div>
                         <div className="ps-error" data-testid="pair-error">{pairing.error ?? "Pairing failed"}</div>
                         <div className="ps-actions">
                           <button className="pill-ink" onClick={() => void startPairHost()}>
@@ -823,7 +823,7 @@ export function Settings() {
                       </>
                     ) : pairing.state === "paired" ? (
                       <>
-                        <div className="ps-label">PAIRED · KEY HANDED OVER</div>
+                        <div className="ps-label">Paired · key handed over</div>
                         <div className="ps-hint">
                           {pairing.peer_name ? `Paired with ${pairing.peer_name}.` : "Pairing complete."} The new device holds
                           the vault key for epoch {keys?.epoch ?? 1}.
@@ -836,7 +836,7 @@ export function Settings() {
                       </>
                     ) : pairing.state === "confirm" ? (
                       <>
-                        <div className="ps-label">PAIRING CODE · COMPARE ON BOTH SCREENS</div>
+                        <div className="ps-label">Pairing code · compare on both screens</div>
                         <div className="ps-code" data-testid="pair-sas">{pairing.sas ?? "····-····"}</div>
                         <div className="ps-hint">
                           Compare this code on the other device. Only confirm when both screens show the same code — a
@@ -895,7 +895,7 @@ export function Settings() {
               <div className="s-card">
                 <div className="gh-hero">
                   <span className="gh-ico">
-                    <Icon name="branch" size={18} />
+                    <Icon name="branch" size={20} />
                   </span>
                   <div className="gh-meta">
                     <div className="gh-repo">{gh?.connected ? gh.repo : settings.github_repo || "no repository yet"}</div>
@@ -1126,7 +1126,7 @@ export function Settings() {
                   </div>
                   <div className="sc">
                     <span className="theme-glyph" aria-hidden="true">
-                      <Icon name={app.theme === "night" ? "moon" : "sun"} size={14} />
+                      <Icon name={app.theme === "night" ? "moon" : "sun"} size={16} />
                     </span>
                     <Seg<ThemeMode>
                       label="Theme"

@@ -7,7 +7,8 @@ import { useEffect, useRef } from "react";
 import { Icon } from "../lib/icons";
 import type { VaultVoice } from "../lib/types";
 import { fmtReadingTime } from "../lib/voice";
-import { EmptyState, errorText, fmtNum, useLoader } from "../library/ui";
+import { Button, EmptyState, PageHead, Skeleton } from "../ui";
+import { errorText, fmtNum, useLoader } from "../library/ui";
 import { useApp } from "../state/store";
 import { ProfileBlock, ReadoutList, ThoughtMixBlock, VerdictChip } from "../voice/VoiceBits";
 import { RhythmSparkline } from "../voice/VoiceCharts";
@@ -53,29 +54,44 @@ export function Voice({ active }: { active: boolean }) {
   if (loader.loading && !data) {
     return (
       <div className="voice-page">
-        <div className="t-mono faint">reading your streams…</div>
+        <div className="vp-page-wrap" aria-busy="true">
+          <Skeleton w={220} h={28} />
+          <div className="vp-page-skel">
+            <Skeleton h={184} r="lg" />
+            <Skeleton h={160} r="lg" />
+          </div>
+        </div>
       </div>
     );
   }
   if (loader.error) {
     return (
       <div className="voice-page">
-        <EmptyState icon="voice" title="Could not read the vault" hint={errorText(loader.error)}>
-          <button className="pill-ghost sm" onClick={loader.reload}>
-            Try again
-          </button>
-        </EmptyState>
+        <div className="vp-page-wrap">
+          <EmptyState
+            icon="voice"
+            title="Could not read the vault"
+            line={errorText(loader.error)}
+            action={
+              <Button variant="secondary" size="sm" onClick={loader.reload}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
       </div>
     );
   }
   if (!data || data.streams === 0) {
     return (
       <div className="voice-page">
-        <EmptyState
-          icon="voice"
-          title="Nothing to read yet"
-          hint="Write a stream of thoughts and this page shows how it reads — its variety, rhythm, repeats and how its words sit against the flat average."
-        />
+        <div className="vp-page-wrap">
+          <EmptyState
+            icon="voice"
+            title="Nothing to read yet"
+            line="Write a stream of thoughts and this page shows how it reads — its variety, rhythm, repeats and how its words sit against the flat average."
+          />
+        </div>
       </div>
     );
   }
@@ -92,17 +108,17 @@ export function Voice({ active }: { active: boolean }) {
   return (
     <div className="voice-page" data-testid="voice-page">
       <div className="vp-page-wrap">
-        <header className="vp-page-head">
-          <span className="vp-page-eyebrow">
-            <Icon name="voice" size={13} />
-            Voice
-          </span>
-          <h1>How your streams read</h1>
-          <p className="vp-page-sub">
-            {data.streams} streams · {fmtNum(data.words)} words · {fmtReadingTime(data.reading_seconds)} of reading.
-            All local, nothing graded.
-          </p>
-        </header>
+        <PageHead
+          className="vp-page-head"
+          eyebrow={
+            <>
+              <Icon name="voice" size={12} />
+              Voice
+            </>
+          }
+          title="How your streams read"
+          sub={`${data.streams} streams · ${fmtNum(data.words)} words · ${fmtReadingTime(data.reading_seconds)} of reading. All local, nothing graded.`}
+        />
 
         <div className="vp-page-grid">
           <div className="vp-page-main">

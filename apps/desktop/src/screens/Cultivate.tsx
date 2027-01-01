@@ -21,6 +21,7 @@ import { keyTerms } from "../zettel/practice";
 import { resolveNote } from "../zettel/ways";
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
+import { PageHead } from "../ui";
 
 const CHALLENGE_KINDS = ["contrasts", "contradicts", "questions"];
 const CONNECT_KINDS = ["supports", "expands", "contrasts", "exemplifies", "refines", "used-by", "prerequisite-of", "causes"];
@@ -131,15 +132,11 @@ export function Cultivate({ noteId: seedNoteId }: { noteId?: string } = {}) {
     const tends = app.home?.tends ?? [];
     return (
       <div className="zt-screen cultivate">
-        <div className="zt-eyebrow zt-eyebrow-amber">
-          <i />
-          CULTIVATE
-        </div>
-        <h1 className="zt-h1">Develop an idea</h1>
-        <p className="zt-sub">
-          A guided session on one stream with five moves: advance, challenge, connect, question, source. Friction first — you write your
-          reading before the vault reveals its own. No AI required.
-        </p>
+        <PageHead
+          eyebrow="Develop"
+          title="Develop an idea"
+          sub="A guided session on one stream with five moves: advance, challenge, connect, question, source. Friction first — you write your reading before the vault reveals its own. No AI required."
+        />
 
         {tends.length > 0 && (
           <section className="zt-section">
@@ -592,7 +589,7 @@ function ChallengeMove({
           {active && (
             <>
               <div className="zt-proposal-head">
-                <span className="zt-eyebrow zt-eyebrow-amber">PROPOSAL</span>
+                <span className="zt-eyebrow zt-eyebrow-amber">Proposal</span>
                 <span className="zt-meta-chip">found by: {active.reason}</span>
               </div>
               <div className="zt-bridge-row">

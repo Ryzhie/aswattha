@@ -136,7 +136,7 @@ export function TakesLenses({
                 setLensName(`Lens ${lenses.length + 1}`);
               }}
             >
-              <Icon name="plus" size={10} />
+              <Icon name="plus" size={12} />
               Save lens
             </button>
           )}
@@ -163,7 +163,7 @@ export function TakesLenses({
                 onClick={() => onNewBlankTake(block.id)}
                 title="Start a new blank take for this note"
               >
-                <Icon name="plus" size={10} />
+                <Icon name="plus" size={12} />
                 New blank take
               </button>
             </div>
@@ -206,7 +206,7 @@ export function TakesLenses({
                         onClick={() => onBranchTake(block.id, th.take_id)}
                         title="Branch a new take that inherits this text"
                       >
-                        <Icon name="branch" size={10} />
+                        <Icon name="branch" size={12} />
                         Branch
                       </button>
                     </div>

@@ -38,34 +38,6 @@
    pointer so the card stays reachable between the node and its buttons. */
 .explore-stage .hover-card { pointer-events: auto; }
 
-.explore-stage .view-toggle {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 38px;
-  padding: 3px;
-  border-radius: 11px;
-  background: var(--panel);
-  
-  
-  border: 1px solid var(--edge);
-  box-shadow: inset 0 1px 0 var(--edge-hi);
-}
-.explore-stage .view-toggle button {
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font: 600 var(--fs-mono)/1 var(--font-mono);
-  letter-spacing: .02em;
-  color: var(--dim);
-  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
-}
-.explore-stage .view-toggle button:hover { color: var(--ink-2); }
-.explore-stage .view-toggle button.on {
-  background: var(--accent-soft);
-  color: var(--accent-hi);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
 
 .explore-stage .zoom-ctl {
   position: absolute;
@@ -94,10 +66,10 @@
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .explore-stage .zoom-ctl button:hover { background: var(--raise); color: var(--ink); }
-.explore-stage .zoom-ctl button svg { width: 13px; height: 13px; }
+.explore-stage .zoom-ctl button svg { width: 16px; height: 16px; }
 .explore-stage .zoom-ctl .zread {
   font: 500 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
   text-align: center;
   padding: 4px 0 3px;
   min-width: 32px;
@@ -130,8 +102,6 @@ html[data-theme="night"] .explore-stage .graph-menu {
 }
 .explore-stage .pop-title {
   font: 600 var(--fs-label)/1 var(--font-sans);
-  letter-spacing: .1em;
-  text-transform: uppercase;
   color: var(--dim);
   margin-bottom: 9px;
 }
@@ -150,7 +120,7 @@ html[data-theme="night"] .explore-stage .graph-menu {
   gap: 2px;
   height: 28px;
   padding: 3px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   background: var(--raise);
   border: 1px solid var(--edge);
   box-shadow: inset 0 1px 0 var(--edge-hi);
@@ -158,7 +128,7 @@ html[data-theme="night"] .explore-stage .graph-menu {
 .explore-stage .seg button {
   height: 22px;
   padding: 0 9px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   font: 500 var(--fs-label)/1 var(--font-sans);
   color: var(--dim);
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
@@ -170,12 +140,12 @@ html[data-theme="night"] .explore-stage .graph-menu {
   box-shadow: inset 0 1px 0 var(--edge-hi), 0 2px 6px rgba(0, 0, 0, .35);
   font-weight: 600;
 }
-html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgba(15, 23, 42, .14); }
+html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgba(20, 22, 26, .14); }
 .explore-stage .switch {
   position: relative;
   width: 34px;
   height: 20px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   background: var(--raise-2);
   border: 1px solid var(--edge);
   transition: background var(--t-2) var(--ease), border-color var(--t-2) var(--ease);
@@ -210,8 +180,8 @@ html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgb
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
 .explore-stage .pop-item:hover { background: var(--raise); color: var(--ink); }
-.explore-stage .pop-item svg { width: 13px; height: 13px; color: var(--faint); }
-.explore-stage .pop-item .pi-r { margin-left: auto; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--faint); }
+.explore-stage .pop-item svg { width: 16px; height: 16px; color: var(--dim); }
+.explore-stage .pop-item .pi-r { margin-left: auto; font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); }
 
 @media (max-width: 1280px) {
   .explore-stage .zoom-ctl { bottom: 86px; }
@@ -248,7 +218,7 @@ html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgb
   margin-left: auto;
   font: 500 var(--fs-mono)/1 var(--font-mono);
   font-style: normal;
-  color: var(--faint);
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 .explore-stage .role-row.on em { color: var(--accent-hi); }
@@ -261,8 +231,7 @@ html[data-theme="day"] .explore-stage .seg button.on { box-shadow: 0 1px 3px rgb
   box-sizing: border-box;
 }
 .explore-stage .role-glyph.role-source { border: 1.5px solid var(--c); border-radius: 50%; }
-.explore-stage .role-glyph.role-concept { background: var(--c); border-radius: 50%; box-shadow: 0 0 8px var(--c); }
-html[data-theme="day"] .explore-stage .role-glyph.role-concept { box-shadow: none; }
+.explore-stage .role-glyph.role-concept { background: var(--c); border-radius: 50%; }
 .explore-stage .role-glyph.role-output { border: 1.5px solid var(--c); transform: rotate(45deg); width: 7px; height: 7px; margin: 0 1px; }
 .explore-stage .regions-sub { padding-top: 1px; padding-bottom: 7px; }
 

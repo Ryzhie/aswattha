@@ -170,7 +170,7 @@ export function MarkToolbar({
           {...stateAttr(linkOpen || active.link)}
           onClick={() => setLinkOpen((v) => !v)}
         >
-          <LinkGlyph size={13} />
+          <LinkGlyph size={16} />
         </button>
         {onClear && (
           <button

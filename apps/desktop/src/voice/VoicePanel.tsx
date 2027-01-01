@@ -98,10 +98,10 @@ export function VoicePanel({
           title="Refresh"
           disabled={busy}
         >
-          <Icon name="refresh" size={13} />
+          <Icon name="refresh" size={16} />
         </button>
         <button className="icon-btn sm" onClick={onClose} aria-label="Close how it reads">
-          <Icon name="close" size={13} />
+          <Icon name="close" size={16} />
         </button>
       </header>
 

@@ -127,7 +127,7 @@ function RowView({ row }: { row: DiffRow }) {
   if (row.type === "removed") {
     return (
       <div className="pd-row removed" data-row="removed">
-        <span className="pd-tag">REMOVED</span>
+        <span className="pd-tag">Removed</span>
         <p>{row.old}</p>
       </div>
     );
@@ -508,7 +508,7 @@ export function PublishDialog() {
                   <>
                     {unchangedCount > 0 && !showUnchanged && (
                       <button className="pd-unchanged" data-testid="publish-fold" onClick={() => setShowUnchanged(true)}>
-                        <Icon name="chevronDown" size={11} />
+                        <Icon name="chevronDown" size={12} />
                         <span>
                           {unchangedCount} unchanged {unchangedCount === 1 ? "paragraph" : "paragraphs"}
                         </span>
@@ -545,7 +545,7 @@ export function PublishDialog() {
                       disabled={busy !== null}
                       onClick={() => setMenuOpen((v) => !v)}
                     >
-                      <Icon name="more" size={14} />
+                      <Icon name="more" size={16} />
                     </button>
                     {menuOpen && (
                       <div className="pd-menu" data-testid="publish-menu">

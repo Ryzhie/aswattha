@@ -21,6 +21,7 @@ import {
 import { RELATION_TYPES, extraString } from "../zettel/states";
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
+import { PageHead, Seg } from "../ui";
 
 type PracticeTab = "returns" | "recall" | "collisions" | "arrows" | "record";
 
@@ -123,29 +124,20 @@ export function Practice() {
 
   return (
     <div className="zt-screen practice">
-      <div className="zt-eyebrow zt-eyebrow-green">
-        <i />
-        PRACTICE
-      </div>
-      <h1 className="zt-h1">Practice</h1>
-      <p className="zt-sub">
-        First brain, not second brain. Every loop works offline with no AI — a proposal, your verdict, and a record either way.
-      </p>
+      <PageHead
+        eyebrow="Practice"
+        title="Practice"
+        sub="First brain, not second brain. Every loop works offline with no AI — a proposal, your verdict, and a record either way."
+      />
 
-      <div className="zt-tabs" role="tablist" aria-label="Practice loops">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            className={`zt-tab ${tab === t.id ? "on" : ""}`}
-            onClick={() => setTab(t.id)}
-          >
-            <span>{t.label}</span>
-            <em>{t.blurb}</em>
-          </button>
-        ))}
-      </div>
+      <Seg
+        className="zt-tabs"
+        ariaLabel="Practice loops"
+        value={tab}
+        onChange={(t) => setTab(t as PracticeTab)}
+        options={TABS.map((t) => ({ value: t.id, label: t.label }))}
+      />
+      <p className="zt-tab-blurb">{TABS.find((t) => t.id === tab)?.blurb}</p>
 
       <div className="zt-stat-row">
         <div>
@@ -836,7 +828,7 @@ function RecallTab({
       {!hidden && suggested && !suggestionSkipped && (
         <div className="zt-proposal">
           <div className="zt-proposal-head">
-            <span className="zt-eyebrow zt-eyebrow-green">PROPOSAL</span>
+            <span className="zt-eyebrow zt-eyebrow-green">Proposal</span>
             <span className="zt-meta-chip">found by: state &amp; last recall</span>
           </div>
           <div className="zt-proposal-title">Recall “{suggested.title}” from memory</div>
@@ -894,7 +886,7 @@ function RecallTab({
         <div className="zt-card zt-recall-card">
           <div className="zt-recall-head">
             <div>
-              <div className="zt-eyebrow zt-eyebrow-green">BLIND RECALL</div>
+              <div className="zt-eyebrow zt-eyebrow-green">Blind recall</div>
               <div className="zt-recall-title">{note.title}</div>
             </div>
             <span className="zt-veil">stream hidden</span>
@@ -1180,7 +1172,7 @@ function CollisionsTab({
       </div>
 
       <div className="zt-proposal-head">
-        <span className="zt-eyebrow zt-eyebrow-green">PROPOSAL</span>
+        <span className="zt-eyebrow zt-eyebrow-green">Proposal</span>
         <span className="zt-meta-chip">found by: {pair.reason.toLowerCase()}</span>
       </div>
 

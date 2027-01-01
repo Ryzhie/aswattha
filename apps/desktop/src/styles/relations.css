@@ -5,15 +5,15 @@
   z-index: 30;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 9px 0 10px;
+  gap: 8px;
+  padding: 8px 0 12px;
   border-bottom: 1px solid var(--edge-soft);
 }
 .rel-strip-empty {
   flex-direction: row;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 12px;
 }
 
 /* Outgoing chips */
@@ -21,17 +21,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .rel-chip {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 26px;
+  height: 28px;
   min-width: 0;
   max-width: 100%;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   background: color-mix(in srgb, var(--c) 11%, transparent);
   border: 1px solid color-mix(in srgb, var(--c) 34%, transparent);
   color: var(--ink-2);
@@ -45,10 +45,10 @@
 .rel-chip-main {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 100%;
   min-width: 0;
-  padding: 0 4px 0 9px;
+  padding: 0 4px 0 8px;
   font: 500 var(--fs-label)/1 var(--font-sans);
   color: var(--ink-2);
   text-align: left;
@@ -77,14 +77,14 @@
   text-underline-offset: 3px;
 }
 .rel-chip-x {
-  width: 20px;
-  height: 20px;
-  margin-right: 3px;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--faint);
+  color: var(--dim);
   opacity: 0;
   transition: opacity var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease);
 }
@@ -100,9 +100,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
-  padding: 0 10px 0 8px;
-  border-radius: var(--r-pill);
+  height: 28px;
+  padding: 0 12px 0 8px;
+  border-radius: var(--r-md);
   border: 1px dashed var(--edge-strong);
   font: 500 var(--fs-label)/1 var(--font-sans);
   color: var(--dim);
@@ -118,17 +118,17 @@
 .rel-quiet {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 26px;
-  padding: 0 9px 0 7px;
-  margin-left: -7px;
-  border-radius: var(--r-pill);
+  padding: 0 8px 0 8px;
+  margin-left: -8px;
+  border-radius: var(--r-md);
   font: 500 var(--fs-meta)/1 var(--font-sans);
   color: var(--dim);
   transition: color var(--t-1) var(--ease), background var(--t-1) var(--ease);
 }
 .rel-quiet svg {
-  color: var(--faint);
+  color: var(--dim);
   transition: color var(--t-1) var(--ease);
 }
 .rel-quiet:hover {
@@ -140,7 +140,7 @@
 }
 .rel-quiet-hint {
   font: 400 var(--fs-label)/1.3 var(--font-sans);
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-quiet-hint em {
   font-style: normal;
@@ -154,14 +154,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .rel-in-mark {
   display: inline-grid;
   place-items: center;
   width: 15px;
   height: 16px;
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-in-wrap {
   position: relative;
@@ -170,10 +170,10 @@
 .rel-in-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 23px;
-  padding: 0 9px 0 7px;
-  border-radius: var(--r-pill);
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px 0 8px;
+  border-radius: var(--r-md);
   background: transparent;
   border: 1px solid color-mix(in srgb, var(--c) 26%, transparent);
   font: 500 var(--fs-label)/1 var(--font-sans);
@@ -209,12 +209,10 @@ html[data-theme="night"] .rel-who {
 .rel-who-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 5px 7px;
+  gap: 8px;
+  padding: 2px 4px 8px;
   font: 600 var(--fs-label)/1.2 var(--font-sans);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-who-head svg {
   color: var(--c);
@@ -225,7 +223,7 @@ html[data-theme="night"] .rel-who {
   gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 6px;
+  padding: 8px;
   border-radius: 8px;
   font: 500 var(--fs-meta)/1.3 var(--font-sans);
   color: var(--ink-2);
@@ -254,7 +252,7 @@ html[data-theme="night"] .rel-who {
 }
 .rel-who-verb {
   font: 500 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
   flex: none;
 }
 
@@ -265,8 +263,8 @@ html[data-theme="night"] .rel-who {
   left: 0;
   z-index: 48;
   width: min(452px, calc(100vw - 48px));
-  padding: 10px;
-  border-radius: 14px;
+  padding: 12px;
+  border-radius: var(--r-sm);
   background: var(--panel-solid);
   border: 1px solid var(--edge-strong);
   box-shadow: var(--shadow-pop);
@@ -280,8 +278,8 @@ html[data-theme="night"] .rel-add {
   align-items: center;
   gap: 8px;
   height: 36px;
-  padding: 0 8px 0 10px;
-  border-radius: 10px;
+  padding: 0 8px 0 12px;
+  border-radius: var(--r-sm);
   background: var(--raise);
   border: 1px solid var(--edge);
   transition: border-color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
@@ -304,7 +302,7 @@ html[data-theme="night"] .rel-add {
   color: var(--ink);
 }
 .rel-add-input::placeholder {
-  color: var(--faint);
+  color: var(--dim);
   font-weight: 400;
 }
 .rel-add-target {
@@ -319,8 +317,8 @@ html[data-theme="night"] .rel-add {
 .rel-kbd {
   flex: none;
   font: 500 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
-  padding: 3px 5px;
+  color: var(--dim);
+  padding: 4px 4px;
   border-radius: 5px;
   border: 1px solid var(--edge);
   background: var(--raise);
@@ -328,16 +326,16 @@ html[data-theme="night"] .rel-add {
 .rel-add-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  padding-top: 9px;
+  gap: 4px;
+  padding-top: 8px;
 }
 .rel-kind-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 25px;
+  height: 28px;
   padding: 0 8px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
   background: color-mix(in srgb, var(--c) 8%, transparent);
   font: 500 var(--fs-label)/1 var(--font-sans);
@@ -367,8 +365,8 @@ html[data-theme="night"] .rel-add {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  margin-top: 7px;
-  padding-top: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--edge-soft);
   max-height: 208px;
   overflow-y: auto;
@@ -379,7 +377,7 @@ html[data-theme="night"] .rel-add {
   gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 7px 8px;
+  padding: 8px 8px;
   border-radius: 8px;
   font: 500 var(--fs-meta)/1.3 var(--font-sans);
   color: var(--ink-2);
@@ -429,15 +427,15 @@ html[data-theme="night"] .rel-add {
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 400 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-add-empty {
-  padding: 10px 4px 2px;
+  padding: 12px 4px 2px;
   font: 400 var(--fs-label)/1.4 var(--font-sans);
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-error {
-  margin-top: 7px;
+  margin-top: 8px;
   padding: 0 4px;
   font: 500 var(--fs-label)/1.4 var(--font-sans);
   color: var(--rose);
@@ -449,7 +447,7 @@ html[data-theme="night"] .rel-add {
   z-index: 90;
   width: 318px;
   pointer-events: none;
-  padding: 12px 13px 10px;
+  padding: 12px 12px 12px;
   border-radius: 14px;
   background: var(--panel-solid);
   border: 1px solid var(--edge-strong);
@@ -466,13 +464,13 @@ html[data-theme="night"] .rel-preview {
 }
 .rel-preview-path {
   font: 400 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .rel-preview-title {
-  margin: 8px 0 5px;
+  margin: 8px 0 4px;
   font: 600 var(--fs-body)/1.22 var(--font-display);
   letter-spacing: 0;
   color: var(--ink);
@@ -486,17 +484,17 @@ html[data-theme="night"] .rel-preview {
   overflow: hidden;
 }
 .rel-preview-excerpt.rel-loading {
-  color: var(--faint);
+  color: var(--dim);
   font-family: var(--font-sans);
 }
 .rel-preview-meta {
   margin-top: 8px;
   font: 500 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-preview-foot {
   margin-top: 8px;
-  padding-top: 7px;
+  padding-top: 8px;
   border-top: 1px solid var(--edge-soft);
   font: 500 var(--fs-label)/1 var(--font-sans);
   color: var(--dim);
@@ -506,11 +504,11 @@ html[data-theme="night"] .rel-preview {
 .rel-rail-total {
   margin-left: 4px;
   font: 500 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
   letter-spacing: 0;
 }
 .rel-rail-group {
-  margin-bottom: 9px;
+  margin-bottom: 8px;
 }
 .rel-rail-group:last-child {
   margin-bottom: 0;
@@ -518,9 +516,9 @@ html[data-theme="night"] .rel-preview {
 .rel-rail-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 6px 3px;
-  margin: 0 -6px;
+  gap: 8px;
+  padding: 0 8px 4px;
+  margin: 0 -8px;
   font: 600 var(--fs-label)/1.2 var(--font-sans);
   color: var(--c);
 }
@@ -535,9 +533,9 @@ html[data-theme="night"] .rel-preview {
   margin-left: auto;
   font: 500 var(--fs-mono)/1 var(--font-mono);
   font-style: normal;
-  color: var(--faint);
+  color: var(--dim);
   background: var(--raise);
-  padding: 2px 5px;
+  padding: 2px 4px;
   border-radius: 5px;
 }
 .rel-rail-head.in {
@@ -549,7 +547,7 @@ html[data-theme="night"] .rel-preview {
 .rel-rail-create {
   margin-left: auto;
   font-size: var(--fs-label);
-  color: var(--faint);
+  color: var(--dim);
 }
 
 /* Canopy hover card relation rows */
@@ -557,18 +555,18 @@ html[data-theme="night"] .rel-preview {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  margin-top: 9px;
+  margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--edge-soft);
 }
 .hc-rel {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 4px 5px;
-  margin: 0 -5px;
+  padding: 4px 4px;
+  margin: 0 -4px;
   border-radius: 6px;
   font: 500 var(--fs-label)/1.25 var(--font-sans);
   color: var(--ink-2);
@@ -595,9 +593,9 @@ html[data-theme="night"] .rel-preview {
   white-space: nowrap;
 }
 .hc-rel-more {
-  padding: 3px 5px 0;
+  padding: 4px 4px 0;
   font: 500 var(--fs-mono)/1 var(--font-mono);
-  color: var(--faint);
+  color: var(--dim);
 }
 
 /* ── W67 — the typed relation list, chip type change, Connections panel ── */
@@ -607,8 +605,8 @@ html[data-theme="night"] .rel-preview {
   align-items: center;
   gap: 4px;
   height: 100%;
-  padding: 0 3px 0 8px;
-  border-radius: var(--r-pill) 0 0 var(--r-pill);
+  padding: 0 4px 0 8px;
+  border-radius: var(--r-md) 0 0 var(--r-pill);
   font: 600 var(--fs-label)/1 var(--font-sans);
   color: var(--c);
   white-space: nowrap;
@@ -621,8 +619,8 @@ html[data-theme="night"] .rel-preview {
 .rel-chip-glyph {
   display: inline-grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
   font: 600 10px/1 var(--font-mono);
@@ -642,15 +640,15 @@ html[data-theme="night"] .rel-preview {
 .rel-kinds {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .rel-kinds-search {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 34px;
-  padding: 0 8px 0 10px;
+  padding: 0 8px 0 12px;
   border-radius: 10px;
   background: var(--raise);
   border: 1px solid var(--edge);
@@ -674,16 +672,16 @@ html[data-theme="night"] .rel-preview {
   color: var(--ink);
 }
 .rel-kinds-input::placeholder {
-  color: var(--faint);
+  color: var(--dim);
   font-weight: 400;
 }
 .rel-kinds-clear {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: var(--faint);
+  color: var(--dim);
   flex: none;
 }
 .rel-kinds-clear:hover {
@@ -702,17 +700,17 @@ html[data-theme="night"] .rel-preview {
   border: 1px solid var(--edge-soft);
 }
 .rel-kinds-empty {
-  padding: 9px 8px;
+  padding: 8px 8px;
   font: 400 var(--fs-label)/1.4 var(--font-sans);
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-kind-row {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border-radius: 8px;
   color: var(--ink-2);
   transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
@@ -765,8 +763,8 @@ html[data-theme="night"] .rel-preview {
 .rel-add-kinds {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-top: 9px;
+  gap: 8px;
+  padding-top: 8px;
 }
 .rel-add-how {
   display: flex;
@@ -785,9 +783,9 @@ html[data-theme="night"] .rel-preview {
   color: var(--accent-hi);
 }
 .rel-add-hint {
-  padding: 9px 2px 0;
+  padding: 8px 2px 0;
   font: 400 var(--fs-label)/1.3 var(--font-sans);
-  color: var(--faint);
+  color: var(--dim);
 }
 .rel-in-glyph {
   display: inline-grid;
@@ -812,7 +810,7 @@ html[data-theme="night"] .rel-preview {
 .conn-group-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0 2px 2px;
   font: 600 var(--fs-label)/1.2 var(--font-sans);
   color: var(--c);
@@ -836,9 +834,9 @@ html[data-theme="night"] .rel-preview {
   margin-left: auto;
   font: 500 var(--fs-mono)/1 var(--font-mono);
   font-style: normal;
-  color: var(--faint);
+  color: var(--dim);
   background: var(--raise);
-  padding: 2px 5px;
+  padding: 2px 4px;
   border-radius: 5px;
 }
 .conn-row {
@@ -847,7 +845,7 @@ html[data-theme="night"] .rel-preview {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  padding: 3px 4px;
+  padding: 4px 4px;
   margin: 0 -4px;
   border-radius: 8px;
   transition: background var(--t-1) var(--ease);
@@ -859,17 +857,17 @@ html[data-theme="night"] .rel-preview {
 .conn-row.inferred {
   border: 1px dashed var(--edge-strong);
   border-radius: 9px;
-  padding: 3px 5px;
+  padding: 4px 4px;
 }
 .conn-kind {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--c) 42%, transparent);
-  background: color-mix(in srgb, var(--c) 9%, transparent);
-  font: 600 10px/1 var(--font-mono);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--edge);
+  background: var(--raise);
+  font: 500 var(--fs-mono)/1 var(--font-mono);
   color: var(--c);
   flex: none;
   transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
@@ -881,7 +879,7 @@ html[data-theme="night"] .rel-preview {
 .conn-main {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
   text-align: left;
@@ -910,7 +908,7 @@ html[data-theme="night"] .rel-preview {
   flex: none;
   height: 22px;
   padding: 0 8px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   border: 1px dashed var(--edge-strong);
   font: 600 var(--fs-label)/1 var(--font-sans);
   color: var(--dim);
@@ -925,7 +923,7 @@ html[data-theme="night"] .rel-preview {
   max-height: 0;
   overflow: hidden;
   opacity: 0;
-  padding-left: 26px;
+  padding-left: 24px;
   font: 400 var(--fs-label)/1.35 var(--font-mono);
   color: var(--dim);
   transition: max-height 140ms var(--ease), opacity 140ms var(--ease);
@@ -938,21 +936,21 @@ html[data-theme="night"] .rel-preview {
 }
 .conn-picker {
   flex-basis: 100%;
-  padding: 5px 0 3px 26px;
+  padding: 4px 0 4px 24px;
 }
 .conn-foot {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font: 400 var(--fs-label)/1.3 var(--font-sans);
-  color: var(--faint);
+  color: var(--dim);
 }
 
 /* Local tree tooltip sentence */
 .lg-tip-sentence {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   font-family: var(--font-mono);
   font-size: var(--fs-label);
   line-height: 1.3;
@@ -979,8 +977,8 @@ html[data-theme="night"] .rel-preview {
   min-width: 0;
 }
 .conn-picker {
-  margin-left: 26px;
-  padding: 5px 0 3px;
+  margin-left: 24px;
+  padding: 4px 0 4px;
   min-width: 0;
   max-width: calc(100% - 26px);
 }

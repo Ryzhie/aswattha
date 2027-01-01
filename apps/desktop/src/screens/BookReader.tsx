@@ -346,13 +346,13 @@ export function BookReader({
             </button>
             <div className="br-hl-tools">
               <button className="br-hl-tool" data-testid="br-hl-quote" onClick={() => void quoteHighlight(h)} aria-label="Quote this passage" title="Quote this — into your stream">
-                <Icon name="quote" size={11} />
+                <Icon name="quote" size={12} />
               </button>
               <button className={`br-hl-tool ${h.starred ? "on" : ""}`} onClick={() => void toggleStar(h)} aria-label={h.starred ? "Unstar highlight" : "Star highlight"} title="Star">
-                <Icon name="spark" size={11} />
+                <Icon name="spark" size={12} />
               </button>
               <button className="br-hl-tool danger" onClick={() => void deleteHighlight(h)} aria-label="Delete highlight" title="Delete highlight" data-testid="br-hl-delete">
-                <Icon name="trash" size={11} />
+                <Icon name="trash" size={12} />
               </button>
             </div>
           </div>
@@ -373,7 +373,7 @@ export function BookReader({
     return (
       <div className="br br-center" data-testid="book-reader">
         <div className="br-missing">
-          <Icon name="book" size={18} />
+          <Icon name="book" size={20} />
           <b>This book can’t open in the reader yet</b>
           <p>{error ?? "The file could not be read."}</p>
           <button className="pill-ghost" onClick={onClose}>

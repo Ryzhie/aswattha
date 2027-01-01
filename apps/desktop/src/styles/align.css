@@ -11,14 +11,14 @@
 .brand-name,
 .about-name { transform: translateY(.166em); }
 
-.titlebar .brand { gap: 4px; padding: 0 6px 0 0; }
+.titlebar .brand { gap: 4px; padding: 0 8px 0 0; }
 .titlebar .nav-history { gap: 4px; margin-left: 0; }
 .tb-right .win-ctrl { margin-left: 8px; }
-.welcome-brand { gap: 9px; }
-.about-hero { gap: 10px; }
+.welcome-brand { gap: 8px; }
+.about-hero { gap: 12px; }
 
 /* About hero: the mark aligns with the wordmark ink; the version tag hangs below. */
-.about-hero { align-items: flex-start; padding: 10px 0 12px; }
+.about-hero { align-items: flex-start; padding: 12px 0 12px; }
 .about-hero > div { display: flex; flex-direction: column; align-items: flex-start; padding-top: .5px; }
 .about-name { line-height: normal; }
 .about-tag { margin-top: 4px; }
@@ -52,7 +52,7 @@ html[data-zoom="125"] .about-name { transform: translateY(.183em); }
 .rail-tabs .rail-tab { padding-top: 2px; }
 .rail-tabs .rail-close { padding: 0; justify-content: center; margin-bottom: 0; }
 /* sidebar tabs: keep the 23px tab height while the line box grows to the font box */
-.sb-tab { line-height: normal; padding-bottom: 6px; }
+.sb-tab { line-height: normal; padding-bottom: 8px; }
 
 /* GitHub status line: the dot becomes a flex item instead of a baseline-aligned
    inline-block, so its centre shares the text's centre. */
@@ -63,22 +63,22 @@ html[data-zoom="125"] .about-name { transform: translateY(.183em); }
 .lex-due { align-self: flex-start; margin-top: 5.5px; }
 
 /* Thought rows: the dot attaches to the first line of the thought. */
-.thought .tdot { margin-top: 7px; }
+.thought .tdot { margin-top: 8px; }
 
 /* Stream rows: lead marker and hover actions share the first line's centre. */
 .ts-lead { margin-top: 2.5px; }
 .ts-actions { padding-top: 2.5px; }
 
 /* ── 4/6/8 gap rhythm ───────────────────────────────────────────────────── */
-.tab { gap: 6px; flex-shrink: 0; }
-.sync-pill { gap: 6px; }
-.t-eyebrow { gap: 6px; }
-.chip { gap: 6px; }
-.mterm-head { gap: 6px; }
+.tab { gap: 8px; flex-shrink: 0; }
+.sync-pill { gap: 8px; }
+.t-eyebrow { gap: 8px; }
+.chip { gap: 8px; }
+.mterm-head { gap: 8px; }
 .lex-row { gap: 8px; }
 .region { gap: 8px; }
-.crumb-kind { gap: 6px; }
+.crumb-kind { gap: 8px; }
 .tend-card { gap: 12px; }
-.sr-top { gap: 6px; }
-.mastery-chip, .fam-chip, .legend-chip { gap: 6px; }
+.sr-top { gap: 8px; }
+.mastery-chip, .fam-chip, .legend-chip { gap: 8px; }
 .statusbar .sitem { gap: 4px; }

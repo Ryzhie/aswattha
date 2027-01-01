@@ -466,7 +466,7 @@ function CrystallizeSheet({
       <div className="zt-modal" onClick={(e) => e.stopPropagation()}>
         <div className="zt-modal-head">
           <div>
-            <div className="zt-eyebrow">CRYSTALLIZE</div>
+            <div className="zt-eyebrow">Crystallize</div>
             <h2>The only path from Think to the graph</h2>
           </div>
           <button className="zt-x" onClick={onClose} aria-label="Close">

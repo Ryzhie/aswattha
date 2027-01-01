@@ -798,7 +798,7 @@ function SidebarImpl() {
       {sidebarMode === "files" && (
         <div className="sb-filter-row">
           <div className="sb-filter">
-            <Icon name="search" size={13} className="fi" />
+            <Icon name="search" size={16} className="fi" />
             <input
               ref={filterRef}
               type="text"
@@ -832,7 +832,7 @@ function SidebarImpl() {
       )}
       {sidebarMode === "search" && (
         <div className="sb-filter">
-          <Icon name="search" size={13} className="fi" />
+          <Icon name="search" size={16} className="fi" />
           <input
             ref={searchRef}
             type="text"
@@ -856,7 +856,7 @@ function SidebarImpl() {
       {sidebarMode === "tags" && (
         <div className="sb-filter-row">
           <div className="sb-filter">
-            <Icon name="search" size={13} className="fi" />
+            <Icon name="search" size={16} className="fi" />
             <input
               ref={tagFilterRef}
               type="text"
@@ -968,7 +968,7 @@ function SidebarImpl() {
                         style={style}
                       >
                         <span className="tw">
-                          <Icon name="chevronRight" size={10} className="chev" />
+                          <Icon name="chevronRight" size={12} className="chev" />
                         </span>
                         <input
                           ref={renameInputRef}
@@ -1004,7 +1004,7 @@ function SidebarImpl() {
                       onDrop={(e) => onFolderDrop(e, f.path)}
                     >
                       <span className="tw">
-                        <Icon name="chevronRight" size={10} className="chev" />
+                        <Icon name="chevronRight" size={12} className="chev" />
                       </span>
                       <span className="fname">{f.name}</span>
                       <span className="fcount">{fmt(f.count)}</span>
@@ -1118,16 +1118,16 @@ function SidebarImpl() {
                   {menu.folderPath}
                 </div>
                 <button className="sbm-item" role="menuitem" onClick={() => void newNoteIn(menu.folderPath ?? "")}>
-                  <Icon name="note" size={13} />
+                  <Icon name="note" size={16} />
                   New stream here
                 </button>
                 <button className="sbm-item" role="menuitem" onClick={() => void newFolderIn(menu.folderPath ?? "")}>
-                  <Icon name="folder" size={13} />
+                  <Icon name="folder" size={16} />
                   New folder here
                 </button>
                 <div className="sbm-sep" />
                 <button className="sbm-item" role="menuitem" onClick={() => beginFolderRename(menu.folderPath ?? "")}>
-                  <Icon name="edit" size={13} />
+                  <Icon name="edit" size={16} />
                   Rename…
                   <kbd>F2</kbd>
                 </button>
@@ -1135,7 +1135,7 @@ function SidebarImpl() {
             )}
             {menu.kind === "note" && (
               <button className="sbm-item" role="menuitem" onClick={() => menu.noteId && startRenameNote(menu.noteId)}>
-                <Icon name="edit" size={13} />
+                <Icon name="edit" size={16} />
                 Rename…
                 <kbd>F2</kbd>
               </button>
@@ -1143,11 +1143,11 @@ function SidebarImpl() {
             {menu.kind === "root" && (
               <>
                 <button className="sbm-item" role="menuitem" onClick={() => void newNoteIn("")}>
-                  <Icon name="note" size={13} />
+                  <Icon name="note" size={16} />
                   New stream
                 </button>
                 <button className="sbm-item" role="menuitem" onClick={() => void newFolderIn("")}>
-                  <Icon name="folder" size={13} />
+                  <Icon name="folder" size={16} />
                   New folder
                 </button>
               </>
@@ -1159,7 +1159,7 @@ function SidebarImpl() {
       {outlineOpen && outline && (
         <div className="sb-outline show" data-testid="sb-outline" aria-label="Stream outline">
           <div className="ol-head">
-            <span>OUTLINE</span>
+            <span>Outline</span>
             <b>
               {outline.title.toUpperCase()} · {outline.rows.length} {outline.rows.length === 1 ? "note" : "notes"}
             </b>

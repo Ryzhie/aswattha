@@ -335,7 +335,7 @@ export function BookDetailView({
     <div className="bk-detail" data-testid="book-detail">
       <div className="bk-detail-top">
         <button className="bk-back" onClick={onBack} data-testid="detail-back">
-          <Icon name="chevronLeft" size={13} />
+          <Icon name="chevronLeft" size={16} />
           All books
         </button>
         <div className="bk-detail-top-actions">
@@ -391,7 +391,7 @@ export function BookDetailView({
           <div className="bk-facts">
             <div className="bk-facts-h">On disk</div>
             <div className="bk-path" title={detail.absolute_path}>
-              <Icon name="folder" size={11} />
+              <Icon name="folder" size={12} />
               <code>{detail.relative_path}/</code>
             </div>
             {detail.files.map((f) => (
@@ -493,7 +493,7 @@ export function BookDetailView({
           <div className="bk-detail-meta">
             {book.series && (
               <button className="bk-link bk-series-link" onClick={() => onFilter({ series: book.series! })} title={`Filter by series ${book.series}`}>
-                <Icon name="layers" size={11} />
+                <Icon name="layers" size={12} />
                 {book.series}
                 {book.series_index != null ? ` · book ${fmtIndex(book.series_index)}` : ""}
               </button>
@@ -588,7 +588,7 @@ export function BookDetailView({
               </div>
               {detail.progress.location && (
                 <div className="bk-location">
-                  <Icon name="marker" size={11} />
+                  <Icon name="marker" size={12} />
                   <code>{detail.progress.location}</code>
                 </div>
               )}
@@ -626,7 +626,7 @@ export function BookDetailView({
                     aria-pressed={on}
                     data-testid={`collection-pick-${c.id}`}
                   >
-                    <span className="bk-check">{on && <Icon name="check" size={10} />}</span>
+                    <span className="bk-check">{on && <Icon name="check" size={12} />}</span>
                     {c.name}
                     <em>{c.book_count}</em>
                   </button>
@@ -650,7 +650,7 @@ export function BookDetailView({
                 />
               ) : (
                 <button className="bk-collection-add" onClick={() => setAddingCollection(true)}>
-                  <Icon name="plus" size={10} />
+                  <Icon name="plus" size={12} />
                   New collection
                 </button>
               )}
@@ -669,7 +669,7 @@ export function BookDetailView({
                   </button>
                 )}
                 <button className="pill-ghost sm" onClick={() => setHlOpen((v) => !v)} data-testid="add-highlight-toggle">
-                  <Icon name="plus" size={11} />
+                  <Icon name="plus" size={12} />
                   {hlOpen ? "Close" : "Add highlight"}
                 </button>
               </div>
@@ -768,7 +768,7 @@ export function BookDetailView({
                           <span className="bk-star-btn">★</span>
                         </button>
                         <button className="icon-btn sm danger" onClick={() => deleteHighlight(h)} aria-label="Delete highlight" title="Delete highlight" data-testid={`delete-highlight-${h.id}`}>
-                          <Icon name="trash" size={11} />
+                          <Icon name="trash" size={12} />
                         </button>
                       </div>
                     </div>

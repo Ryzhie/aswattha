@@ -168,7 +168,7 @@ export function TagsPanel({ filter }: { filter: string }) {
                 data-testid="tag-row-rename-save"
                 disabled={busy}
               >
-                <Icon name="check" size={11} />
+                <Icon name="check" size={12} />
               </button>
               <button
                 type="button"
@@ -177,7 +177,7 @@ export function TagsPanel({ filter }: { filter: string }) {
                 aria-label="Cancel rename"
                 onClick={() => setRenaming(null)}
               >
-                <Icon name="close" size={11} />
+                <Icon name="close" size={12} />
               </button>
             </form>
           ) : confirmDelete === c.tag ? (
@@ -230,7 +230,7 @@ export function TagsPanel({ filter }: { filter: string }) {
                     setRenaming({ tag: c.tag, value: c.tag });
                   }}
                 >
-                  <Icon name="pencil" size={11} />
+                  <Icon name="pencil" size={12} />
                 </button>
                 <button
                   type="button"
@@ -243,7 +243,7 @@ export function TagsPanel({ filter }: { filter: string }) {
                     setConfirmDelete(c.tag);
                   }}
                 >
-                  <Icon name="trash" size={11} />
+                  <Icon name="trash" size={12} />
                 </button>
               </span>
             </>

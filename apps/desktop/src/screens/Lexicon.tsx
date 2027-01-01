@@ -3,8 +3,9 @@
 // a 2D link map, review queue and a how-to-use guide grounded in your notes.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EmptyState, errorText, fmtAgo, fmtDue, fmtNum, GrowthChart, masteryLabel, MasteryRing, useLoader } from "../library/ui";
+import { errorText, fmtAgo, fmtDue, fmtNum, GrowthChart, masteryLabel, MasteryRing, useLoader } from "../library/ui";
 import { Icon } from "../lib/icons";
+import { Button, Chip, EmptyState, ErrorState, IconButton, PageHead, Seg } from "../ui";
 import type { FrequencyBand, LexiconGraph, LexiconGraphEdge, LexiconGraphNode, Mastery, Pos, WordCard, WordSummary } from "../lib/types";
 import { BAND_HINT, BAND_LABEL, FREQUENCY_BANDS, bestRank, fmtRank } from "../library/frequency";
 import { useApp } from "../state/store";
@@ -311,49 +312,41 @@ export function Lexicon({ active }: { active: boolean }) {
 
   return (
     <div className="lexicon">
-      <header className="lex-head">
-        <div>
-          <div className="t-eyebrow">
-            <Icon name="lexicon" size={13} />
+      <PageHead
+        className="lex-head"
+        eyebrow={
+          <>
+            <Icon name="lexicon" size={12} />
             Lexicon · vocabulary
-          </div>
-          <h1>The words you think with</h1>
-          <p className="lex-sub">
-            Words arrive on their own from your streams and sources. Open one to see where it came from, what it travels with, and where you have
-            already used it — then make it yours.
-          </p>
-        </div>
-        <div className="lex-actions">
-          <div className="lib-search lex-search">
-            <Icon name="search" size={13} />
-            <input
-              type="text"
-              placeholder="Find or look up a word…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void lookupQuery();
-              }}
-            />
-            {query && (
-              <button className="icon-btn sm" onClick={() => setQuery("")} aria-label="Clear search">
-                <Icon name="close" size={10} />
-              </button>
-            )}
-          </div>
-          <button className="pill-ink" onClick={() => setAddOpen((v) => !v)}>
-            <Icon name="plus" size={13} />
-            Add word
-          </button>
-        </div>
-      </header>
+          </>
+        }
+        title="The words you think with"
+        sub="Words arrive on their own from your streams and sources. Open one to see where it came from, what it travels with, and where you have already used it — then make it yours."
+        actions={
+          <>
+            <div className="lib-search lex-search">
+              <Icon name="search" size={16} />
+              <input
+                type="text"
+                placeholder="Find or look up a word…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void lookupQuery();
+                }}
+              />
+              {query && (
+                <IconButton icon="close" label="Clear search" size="sm" tooltip={false} onClick={() => setQuery("")} />
+              )}
+            </div>
+            <Button variant="primary" icon="plus" onClick={() => setAddOpen((v) => !v)}>
+              Add word
+            </Button>
+          </>
+        }
+      />
 
-      {error && (
-        <div className="lib-error">
-          <Icon name="spark" size={13} />
-          {error}
-        </div>
-      )}
+      {error && <ErrorState className="lex-error" title="The lexicon could not load" body={error} />}
 
       {addOpen && (
         <div className="lex-add">
@@ -368,12 +361,12 @@ export function Lexicon({ active }: { active: boolean }) {
             </label>
           </div>
           <div className="lex-add-actions">
-            <button className="pill-ghost sm" onClick={() => setAddOpen(false)}>
+            <Button variant="secondary" size="sm" onClick={() => setAddOpen(false)}>
               Cancel
-            </button>
-            <button className="pill-ink sm" disabled={addBusy || !addWord.trim()} onClick={() => void submitAdd()}>
+            </Button>
+            <Button variant="primary" size="sm" disabled={addBusy || !addWord.trim()} onClick={() => void submitAdd()}>
               {addBusy ? "Adding…" : "Add to lexicon"}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -424,74 +417,66 @@ export function Lexicon({ active }: { active: boolean }) {
 
       {overview.error && (
         <div className="lib-error">
-          <Icon name="spark" size={13} />
+          <Icon name="spark" size={16} />
           {overview.error}
         </div>
       )}
 
-      <nav className="subnav lex-tabs" aria-label="Lexicon views">
-        <button className={`subnav-tab ${tab === "words" ? "active" : ""}`} onClick={() => openTab("words")}>
-          Words
-          <span className="tab-n">{fmtNum(stats?.total_words ?? 0)}</span>
-        </button>
-        <button className={`subnav-tab ${tab === "review" ? "active" : ""}`} onClick={() => openTab("review")}>
-          Review
-          {due.length > 0 && <span className="tab-badge">{due.length}</span>}
-        </button>
-        <button className={`subnav-tab ${tab === "families" ? "active" : ""}`} onClick={() => openTab("families")}>
-          Families
-          <span className="tab-n">{fmtNum(stats?.total_families ?? 0)}</span>
-        </button>
-        <button className={`subnav-tab ${tab === "links" ? "active" : ""}`} onClick={() => openTab("links")}>
-          Links
-          {graphLoader.data && <span className="tab-n">{fmtNum(graphLoader.data.nodes.filter((n) => n.kind === "word").length)}</span>}
-        </button>
-        <button className={`subnav-tab ${tab === "guide" ? "active" : ""}`} onClick={() => openTab("guide")}>
-          Guide
-        </button>
-      </nav>
+      <Seg
+        className="lex-tabs"
+        ariaLabel="Lexicon views"
+        value={tab}
+        onChange={(t) => openTab(t)}
+        options={[
+          { value: "words", label: "Words", count: stats?.total_words ?? 0 },
+          { value: "review", label: "Review", count: due.length },
+          { value: "families", label: "Families", count: stats?.total_families ?? 0 },
+          { value: "links", label: "Links", count: graphLoader.data ? graphLoader.data.nodes.filter((n) => n.kind === "word").length : undefined },
+          { value: "guide", label: "Guide" },
+        ]}
+      />
 
       {tab === "words" && (
         <div className="lex-grid">
           <section className="lex-list-panel">
             <div className="chip-row lex-filters">
-              <button className={`chip subtle ${masteryFilter === "all" ? "on" : ""}`} onClick={() => setMasteryFilter("all")}>
-                {showIgnored ? "Ignored" : "All"} <b>{pool.length}</b>
-              </button>
+              <Chip active={masteryFilter === "all"} count={pool.length} onClick={() => setMasteryFilter("all")}>
+                {showIgnored ? "Ignored" : "All"}
+              </Chip>
               {MASTERY_ORDER.map((m) => (
-                <button key={m} className={`chip subtle ${masteryFilter === m ? "on" : ""}`} onClick={() => setMasteryFilter(m)}>
-                  <i className="chip-dot" style={{ background: MASTERY_COLOR[m] }} />
-                  {masteryLabel(m)} <b>{byMastery[m] ?? 0}</b>
-                </button>
+                <Chip key={m} active={masteryFilter === m} count={byMastery[m] ?? 0} dot={MASTERY_COLOR[m]} onClick={() => setMasteryFilter(m)}>
+                  {masteryLabel(m)}
+                </Chip>
               ))}
             </div>
             {!showIgnored && (
               <div className="chip-row lex-bands" data-testid="lex-bands">
-                <button className={`chip subtle ${bandFilter === "all" ? "on" : ""}`} onClick={() => setBandFilter("all")} data-band="all">
-                  Worth learning <b>{fmtNum((byBand.uncommon ?? 0) + (byBand.rare ?? 0))}</b>
-                </button>
+                <Chip active={bandFilter === "all"} count={fmtNum((byBand.uncommon ?? 0) + (byBand.rare ?? 0))} onClick={() => setBandFilter("all")}>
+                  Worth learning
+                </Chip>
                 {FREQUENCY_BANDS.slice()
                   .reverse()
                   .map((b) => (
-                    <button
+                    <Chip
                       key={b}
-                      className={`chip subtle band-${b} ${bandFilter === b ? "on" : ""}`}
+                      active={bandFilter === b}
+                      count={fmtNum(byBand[b] ?? 0)}
                       onClick={() => setBandFilter(b)}
-                      data-band={b}
                       title={BAND_HINT[b]}
+                      data-band={b}
                     >
-                      {BAND_LABEL[b]} <b>{fmtNum(byBand[b] ?? 0)}</b>
-                    </button>
+                      {BAND_LABEL[b]}
+                    </Chip>
                   ))}
-                <button
-                  className={`chip subtle lex-show-common ${showCommon ? "on" : ""}`}
+                <Chip
+                  className="lex-show-common"
+                  active={showCommon}
                   data-testid="lex-show-common"
-                  aria-pressed={showCommon}
                   title="Core and Common words are the words you already know — they are hidden by default."
                   onClick={() => setShowCommon((v) => !v)}
                 >
                   {showCommon ? "Hide common words" : "Show common words"}
-                </button>
+                </Chip>
               </div>
             )}
             {!showIgnored && (
@@ -560,7 +545,7 @@ export function Lexicon({ active }: { active: boolean }) {
                         void toggleIgnored(w, !showIgnored);
                       }}
                     >
-                      <Icon name={showIgnored ? "refresh" : "close"} size={9} />
+                      <Icon name={showIgnored ? "refresh" : "close"} size={12} />
                     </button>
                   </div>
                 ))
@@ -577,7 +562,7 @@ export function Lexicon({ active }: { active: boolean }) {
             {cardLoading && !card ? (
               <div className="rail-loading">Opening the word…</div>
             ) : !card ? (
-              <EmptyState icon="lexicon" title="Pick a word" hint="Choose a word on the left, or search for one to look it up." />
+              <EmptyState icon="lexicon" title="Pick a word" line="Choose a word on the left, or search for one to look it up." />
             ) : (
               <WordCardView
                 card={card}
@@ -606,17 +591,17 @@ export function Lexicon({ active }: { active: boolean }) {
             <EmptyState
               icon="check"
               title={reviewedCount > 0 ? "Review finished for now" : "Nothing due right now"}
-              hint={
+              line={
                 reviewedCount > 0
                   ? `You reviewed ${reviewedCount} word${reviewedCount === 1 ? "" : "s"}. Graded cards come back when their interval ends — again in 10 minutes, good in a day, easy in three.`
                   : "Words enter review when they appear in a source or you add them by hand, and leave once you own them (used in two notes or recalled)."
               }
-            >
-              <button className="pill-ghost" onClick={() => openTab("words")}>
-                Browse words
-                <Icon name="arrowRight" size={12} />
-              </button>
-            </EmptyState>
+              action={
+                <Button variant="secondary" size="sm" iconRight="arrowRight" onClick={() => openTab("words")}>
+                  Browse words
+                </Button>
+              }
+            />
           ) : (
             currentDue && (
               <>
@@ -718,7 +703,7 @@ export function Lexicon({ active }: { active: boolean }) {
       {tab === "families" && (
         <div className="fam-wrap">
           {filteredFamilies.length === 0 ? (
-            <EmptyState icon="layers" title="No families yet" hint="Families form from shared roots — write a word and its inflections show up here." />
+            <EmptyState icon="layers" title="No families yet" line="Families form from shared roots — write a word and its inflections show up here." />
           ) : (
             <>
               <div className="fam-grid">
@@ -838,15 +823,15 @@ function WordCardView({
         </div>
         <div className="wcard-actions">
           <button className="pill-ghost sm" onClick={onUseInNote} title="Drop a prompt into Think">
-            <Icon name="think" size={11} />
+            <Icon name="think" size={12} />
            Use in a stream
           </button>
           <button className="pill-ghost sm" onClick={onStartGloss}>
-            <Icon name="marker" size={11} />
+            <Icon name="marker" size={12} />
             {w.gloss ? "Edit gloss" : "Add gloss"}
           </button>
           <button className="pill-ghost sm" onClick={onToggleIgnored} title={w.ignored ? "Bring it back into the lexicon" : "Hide it from the lexicon, review and links"}>
-            <Icon name={w.ignored ? "refresh" : "close"} size={11} />
+            <Icon name={w.ignored ? "refresh" : "close"} size={12} />
             {w.ignored ? "Restore" : "Ignore"}
           </button>
         </div>
@@ -882,7 +867,7 @@ function WordCardView({
         {w.mastery !== "owned" && (
           <button className="pill-ink sm" onClick={onUseInNote}>
             Use it
-            <Icon name="arrowRight" size={11} />
+            <Icon name="arrowRight" size={12} />
           </button>
         )}
       </div>
@@ -1053,7 +1038,7 @@ function WordCardView({
                     <span className="occ-kind">your note</span>
                     <span className="occ-title">{o.note_title}</span>
                     {o.count > 1 && <b className="occ-count">×{o.count}</b>}
-                    <Icon name="arrowRight" size={10} />
+                    <Icon name="arrowRight" size={12} />
                   </span>
                   <span className="occ-snippet">{o.snippet}</span>
                 </button>
@@ -1078,7 +1063,7 @@ function WordCardView({
                     <span className="occ-kind">{o.note_kind === "own" ? "your stream" : o.note_kind === "literature" ? "literature" : "source"}</span>
                     <span className="occ-title">{o.note_title}</span>
                     {o.count > 1 && <b className="occ-count">×{o.count}</b>}
-                    {clickable && <Icon name="arrowRight" size={10} />}
+                    {clickable && <Icon name="arrowRight" size={12} />}
                   </span>
                   <span className="occ-snippet">{o.snippet}</span>
                 </button>
@@ -1090,7 +1075,7 @@ function WordCardView({
 
       {w.review_enabled && (
         <div className="wcard-review">
-          <Icon name="refresh" size={11} />
+          <Icon name="refresh" size={12} />
           Review card active · {fmtDue(card.review.due_at)} · ease {card.review.ease.toFixed(2)} · reps {card.review.reps}
           {card.review.lapses > 0 ? ` · lapses ${card.review.lapses}` : ""}
           {card.review.last_grade ? ` · last ${card.review.last_grade}` : ""}
@@ -1169,18 +1154,13 @@ function LinksView({
           <span><i className="lg-dot cooccur" /> co-occurs · {counts.cooccur}</span>
         </div>
       </div>
-      {error && (
-        <div className="lib-error">
-          <Icon name="spark" size={13} />
-          {error}
-        </div>
-      )}
+      {error && <ErrorState className="lex-error" title="The lexicon could not load" body={error} />}
       <div className="lx-map-grid">
         <section className="lx-map-canvas">
           {loading && !graph ? (
             <div className="rail-loading">Drawing the links…</div>
           ) : !graph || graph.nodes.length === 0 ? (
-            <EmptyState icon="link" title="No links yet" hint="Write a few words in your streams — the map grows as words meet each other." />
+            <EmptyState icon="link" title="No links yet" line="Write a few words in your streams — the map grows as words meet each other." />
           ) : (
             <svg className="lx-graph" viewBox="0 0 900 520" role="img" aria-label="Lexicon word-link map">
               <g className="lx-edges">
@@ -1247,7 +1227,7 @@ function LinksView({
                 </div>
                 <button className="pill-ghost sm" onClick={() => onOpenCard(card.word.id)}>
                   Open card
-                  <Icon name="arrowRight" size={11} />
+                  <Icon name="arrowRight" size={12} />
                 </button>
               </div>
               {card.etymology?.root_form && (
@@ -1467,11 +1447,11 @@ function GuideView({
           </div>
           <div className="lx-guide-actions">
             <button className="pill-ghost sm" onClick={onGoLinks}>
-              <Icon name="link" size={11} />
+              <Icon name="link" size={12} />
               See the link map
             </button>
             <button className="pill-ghost sm" onClick={onGoReview}>
-              <Icon name="refresh" size={11} />
+              <Icon name="refresh" size={12} />
               Open review
             </button>
           </div>
@@ -1488,7 +1468,7 @@ function GuideView({
                   <span className="lx-guide-card-top">
                     <b>{c.word.lemma}</b>
                     <span className="lx-guide-card-hint">{c.word.gloss ?? c.word.origin_hint ?? ""}</span>
-                    <Icon name="arrowRight" size={10} />
+                    <Icon name="arrowRight" size={12} />
                   </span>
                   <span className="lx-guide-card-snip">“{occ.snippet}”</span>
                   <span className="lx-guide-card-note">{occ.note_title}</span>

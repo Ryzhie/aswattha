@@ -2507,7 +2507,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
               }}
             >
               {copiedId === block.id ? (
-                <CopyGlyph size={11} />
+                <CopyGlyph size={12} />
               ) : (
                 <>
                   <span className="ts-id-caret">^</span>
@@ -2573,7 +2573,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                     void toggleFold(block.id);
                   }}
                 >
-                  <ChevronGlyph dir={isFolded ? "right" : "down"} size={10} />
+                  <ChevronGlyph dir={isFolded ? "right" : "down"} size={12} />
                   <span className="ts-fold-count">{node.children.length}</span>
                 </button>
               ) : depth > 0 ? (
@@ -2632,7 +2632,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                       void toggleFold(block.id);
                     }}
                   >
-                    <ChevronGlyph dir="down" size={10} />
+                    <ChevronGlyph dir="down" size={12} />
                     <span>
                       {hiddenDesc} deeper · folded
                     </span>
@@ -2997,7 +2997,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
                             });
                           }}
                         >
-                          <ChevronGlyph dir={collapsed ? "right" : "down"} size={10} />
+                          <ChevronGlyph dir={collapsed ? "right" : "down"} size={12} />
                         </button>
                         {sectionEdit && sectionEdit.id === sec.id ? (
                           <input

@@ -13,7 +13,7 @@ import { Icon, type IconName } from "../lib/icons";
 import type { BookCard, BookDetail, BookFilter, BookLibraryView, BookReadStatus, ImportReport, ImportResult } from "../lib/types";
 import { useApp } from "../state/store";
 import { SourcesLibrary } from "./SourcesLibrary";
-import { Seg } from "../ui";
+import { Button, EmptyState, Seg } from "../ui";
 import "../styles/books.css";
 
 function errText(e: unknown): string {
@@ -397,7 +397,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
       <header className="lib-head bk-head">
         <div>
           <div className="t-eyebrow">
-            <Icon name="book" size={13} />
+            <Icon name="book" size={16} />
             Library · books
           </div>
           <h1>The library</h1>
@@ -408,7 +408,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
         </div>
         <div className="lib-actions">
           <button className="pill-ghost" onClick={() => void rescan()} disabled={rescanning} data-testid="rescan-books" title="Adopt folders dropped into Library/ and flag missing files">
-            <Icon name="refresh" size={13} />
+            <Icon name="refresh" size={16} />
             {rescanning ? "Scanning…" : "Rescan"}
           </button>
           {busyImport && (
@@ -417,7 +417,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
             </button>
           )}
           <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport} data-testid="add-books">
-            <Icon name="upload" size={13} />
+            <Icon name="upload" size={16} />
             {busyImport ? "Importing…" : "Add books"}
           </button>
           <input
@@ -459,20 +459,20 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
 
       {loadError && (
         <div className="lib-error" role="alert">
-          <Icon name="spark" size={13} />
+          <Icon name="spark" size={16} />
           {loadError}
         </div>
       )}
 
       {addError && (
         <div className="bk-error" role="alert" data-testid="import-error">
-          <Icon name="spark" size={13} />
+          <Icon name="spark" size={16} />
           <span style={{ flex: 1 }}>{addError}</span>
           <button className="pill-ghost" onClick={() => void addBooks()} data-testid="import-retry">
             Try again
           </button>
           <button className="icon-btn sm" onClick={() => setAddError(null)} aria-label="Dismiss import error">
-            <Icon name="close" size={11} />
+            <Icon name="close" size={12} />
           </button>
         </div>
       )}
@@ -495,7 +495,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 </button>
               )}
               <button className="icon-btn sm" onClick={() => setReport(null)} aria-label="Dismiss import report">
-                <Icon name="close" size={11} />
+                <Icon name="close" size={12} />
               </button>
             </div>
           </div>
@@ -554,7 +554,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                       title={c.description ?? c.name}
                     />
                     <button className="bk-rail-del" aria-label={`Delete collection ${c.name}`} title="Delete collection (books stay)" onClick={() => void deleteCollection(c.id, c.name)}>
-                      <Icon name="close" size={9} />
+                      <Icon name="close" size={12} />
                     </button>
                   </div>
                 ))}
@@ -577,7 +577,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                   />
                 ) : (
                   <button className="bk-rail-add" onClick={() => setNewCollection(true)} data-testid="new-collection">
-                    <Icon name="plus" size={11} />
+                    <Icon name="plus" size={12} />
                     New collection
                   </button>
                 )}
@@ -662,7 +662,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
           <main className="bk-main">
             <div className="bk-toolbar">
               <div className="lib-search bk-search">
-                <Icon name="search" size={13} />
+                <Icon name="search" size={16} />
                 <input
                   type="text"
                   placeholder="Search title, author, series, tag, ISBN…"
@@ -672,7 +672,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 />
                 {query && (
                   <button className="icon-btn sm" onClick={() => setQuery("")} aria-label="Clear search">
-                    <Icon name="close" size={10} />
+                    <Icon name="close" size={12} />
                   </button>
                 )}
               </div>
@@ -695,7 +695,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 {activeFilters.map((f) => (
                   <button key={f.key} className="bk-filter-chip" onClick={f.clear} title="Remove filter">
                     {f.label}
-                    <Icon name="close" size={9} />
+                    <Icon name="close" size={12} />
                   </button>
                 ))}
                 <button className="bk-clear-filters" onClick={clearAll}>
@@ -707,39 +707,36 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
             {loading && !view ? (
               <div className="lib-loading">Opening the library…</div>
             ) : (stats?.books ?? 0) === 0 ? (
-              <div className="lib-empty bk-empty">
-                <span className="lib-empty-icon">
-                  <Icon name="book" size={18} />
-                </span>
-                <div className="lib-empty-title">The shelves are empty</div>
-                <div className="lib-empty-hint">
-                  Add EPUB or PDF books and each one is filed into <code>Library/Author/Title (id)/</code> with its cover and <code>metadata.opf</code>, and indexed in{" "}
-                  <code>Library/metadata.db</code>. Metadata comes from the EPUB OPF or the PDF Info dictionary; duplicates are caught by file fingerprint, ISBN and
-                  title + author.
-                </div>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                  {busyImport && (
-                    <button className="pill-ghost" onClick={() => void cancelImport()} disabled={cancelling}>
-                      {cancelling ? "Cancelling…" : "Cancel"}
-                    </button>
-                  )}
-                  <button className="pill-ink" onClick={() => void addBooks()} disabled={busyImport}>
-                    <Icon name="upload" size={12} />
-                    {busyImport ? "Importing…" : "Add books"}
-                  </button>
-                </div>
-              </div>
+              <EmptyState
+                className="bk-empty"
+                icon="book"
+                title="The shelves are empty"
+                line="Add EPUB or PDF books and each one is filed into Library/Author/Title (id)/ with its cover and metadata.opf, and indexed in Library/metadata.db. Metadata comes from the EPUB OPF or the PDF Info dictionary; duplicates are caught by file fingerprint, ISBN and title + author."
+                action={
+                  <>
+                    {busyImport && (
+                      <Button variant="secondary" size="sm" onClick={() => void cancelImport()} disabled={cancelling}>
+                        {cancelling ? "Cancelling…" : "Cancel"}
+                      </Button>
+                    )}
+                    <Button variant="primary" size="sm" icon="upload" onClick={() => void addBooks()} disabled={busyImport}>
+                      {busyImport ? "Importing…" : "Add books"}
+                    </Button>
+                  </>
+                }
+              />
             ) : books.length === 0 ? (
-              <div className="lib-empty bk-empty">
-                <span className="lib-empty-icon">
-                  <Icon name="filter" size={18} />
-                </span>
-                <div className="lib-empty-title">Nothing matches those filters</div>
-                <div className="lib-empty-hint">Clear a filter or widen the search to see books again.</div>
-                <button className="pill-ghost" onClick={clearAll}>
-                  Clear filters
-                </button>
-              </div>
+              <EmptyState
+                className="bk-empty"
+                icon="filter"
+                title="Nothing matches those filters"
+                line="Clear a filter or widen the search to see books again."
+                action={
+                  <Button variant="secondary" size="sm" onClick={clearAll}>
+                    Clear filters
+                  </Button>
+                }
+              />
             ) : (
               <>
                 <div className="bk-count-line">
@@ -748,7 +745,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                     {isFiltered ? " match" : ""}
                   </span>
                   <span className="bk-libpath" title={view?.library_path}>
-                    <Icon name="folder" size={11} />
+                    <Icon name="folder" size={12} />
                     <code>{view?.library_path ?? "Library"}</code>
                   </span>
                 </div>
@@ -777,10 +774,9 @@ function BookCardView({ book, covers, onOpen }: { book: BookCard; covers: Record
     >
       <div className="bk-card-cover">
         <BookCover book={book} covers={covers} size="grid" />
-        {book.primary_format && <span className="bk-fmt bk-fmt-corner">{book.primary_format.toUpperCase()}</span>}
         {book.highlight_count > 0 && (
           <span className="bk-hl-badge" title={`${book.highlight_count} highlight${book.highlight_count === 1 ? "" : "s"}`}>
-            <Icon name="quote" size={10} />
+            <Icon name="quote" size={12} />
             {book.highlight_count}
           </span>
         )}
@@ -796,6 +792,7 @@ function BookCardView({ book, covers, onOpen }: { book: BookCard; covers: Record
         <div className="bk-card-author">{book.authors.length > 0 ? book.authors.join(", ") : "Unknown author"}</div>
         <div className="bk-card-meta">
           <StatusChip status={book.status} source={book.status_source} compact />
+          {book.primary_format && <span className="bk-card-fmt">{book.primary_format.toUpperCase()}</span>}
           {book.series && (
             <span className="bk-card-series" title={book.series}>
               {book.series}

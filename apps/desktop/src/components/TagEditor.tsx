@@ -468,7 +468,7 @@ export function NoteTags({
         onClick={() => void askGemini()}
         title="Ask Gemini for tags — sends this stream’s title and first 4,000 characters to Google with your key"
       >
-        <Icon name="spark" size={11} />
+        <Icon name="spark" size={12} />
         {gemBusy ? "Asking…" : "Ask Gemini"}
       </button>
 

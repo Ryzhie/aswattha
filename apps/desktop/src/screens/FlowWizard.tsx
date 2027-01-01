@@ -15,6 +15,7 @@ import {
 import { flowLabel, inferFlowType, inferRelationKind, inferTitle, prefillAnswers, suggestRelationTarget } from "../zettel/infer";
 import { NotePicker } from "../zettel/NotePicker";
 import { useApp } from "../state/store";
+import { PageHead } from "../ui";
 
 interface ActiveFlow {
   draftId: string | null;
@@ -329,9 +330,11 @@ export function FlowWizard() {
     const article = /^[aeiou]/i.test(chosenLabel) ? "an" : "a";
     return (
       <div className="zt-screen wizard zt-formless">
-        <div className="zt-eyebrow zt-eyebrow-accent">GUIDED FLOW</div>
-        <h1 className="zt-h1">What's on your mind?</h1>
-        <p className="zt-sub">Write it as it comes. The flow is inferred from your words, the note takes shape beside you, and nothing is written until you say so.</p>
+        <PageHead
+          eyebrow="Guided flow"
+          title="What's on your mind?"
+          sub="Write it as it comes. The flow is inferred from your words, the note takes shape beside you, and nothing is written until you say so."
+        />
 
         <div className="zt-flow-start">
           <div className="zt-flow-start-main">

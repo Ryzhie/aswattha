@@ -115,13 +115,13 @@ function StatusBarImpl() {
       onClick={() => w12.openSettings("github")}
       title={sync?.github.connected ? `GitHub · ${sync.github.repo} · ${sync.github.branch}` : "GitHub bridge — connect in Settings → GitHub"}
     >
-      <Icon name="branch" size={11} />
+      <Icon name="branch" size={12} />
       {sync?.github.connected ? sync.github.branch : "main"}
     </button>
   );
   const indexedItem = (
     <button className="sitem sink" onClick={() => w12.openSettings("vault")} title={vault?.index_path ?? "Vault index"}>
-      <Icon name="clock" size={11} />
+      <Icon name="clock" size={12} />
       indexed {shortAgo(indexedAt, now)}
     </button>
   );
@@ -284,7 +284,7 @@ function StatusBarImpl() {
     left = (
       <>
         <button className="sitem" onClick={() => app.toggleRail("note")} title="Open “This stream”">
-          <Icon name="backlinks" size={11} />
+          <Icon name="backlinks" size={12} />
           {backlinks} {backlinks === 1 ? "backlink" : "backlinks"} <span className="sink">·</span> {folder}
         </button>
         {note && (
@@ -309,7 +309,7 @@ function StatusBarImpl() {
             data-state={state?.failed ? "failed" : state?.dirty || state?.saving ? "saving" : "saved"}
             aria-hidden="true"
           />
-          <Icon name="save" size={11} />
+          <Icon name="save" size={12} />
           {saved}
         </span>
         {syncItem}
@@ -322,7 +322,7 @@ function StatusBarImpl() {
           title="Toggle side panel (Ctrl+.)"
           data-testid="statusbar-rail-toggle"
         >
-          <Icon name="rail" size={11} />
+          <Icon name="rail" size={12} />
           Panel
         </button>
       </>

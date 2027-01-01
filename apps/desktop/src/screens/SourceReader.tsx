@@ -636,10 +636,10 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
             ))}
           </div>
           <button className="icon-btn" title="Rebuild DNA" aria-label="Rebuild DNA" onClick={() => void rebuildDna()} disabled={busy}>
-            <Icon name="refresh" size={14} />
+            <Icon name="refresh" size={16} />
           </button>
           <button className="icon-btn danger" title="Remove source" aria-label="Remove source" onClick={() => void deleteSource()}>
-            <Icon name="trash" size={14} />
+            <Icon name="trash" size={16} />
           </button>
           <div className="src-progress" title="Drag to record where you stopped">
             <input
@@ -662,15 +662,15 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
           <div className="rail-tabs">
             <div className="rail-seg ui-seg" role="tablist" aria-label="Source panel">
               <button className={`rail-tab ui-seg-item ${tab === "mirror" ? "on active" : ""}`} role="tab" aria-selected={tab === "mirror"} onClick={() => setTab("mirror")}>
-                <Icon name="spark" size={14} />
+                <Icon name="spark" size={16} />
                 Mirror
               </button>
               <button className={`rail-tab ui-seg-item ${tab === "dna" ? "on active" : ""}`} role="tab" aria-selected={tab === "dna"} onClick={() => setTab("dna")}>
-                <Icon name="layers" size={14} />
+                <Icon name="layers" size={16} />
                 DNA
               </button>
               <button className={`rail-tab ui-seg-item ${tab === "notes" ? "on active" : ""}`} role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>
-                <Icon name="marker" size={14} />
+                <Icon name="marker" size={16} />
                 Annotations
                 {annotations.length > 0 && <span className="rtab-count ui-seg-count">{annotations.length}</span>}
               </button>
@@ -767,7 +767,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                 {t.encountered_count > 0 && <b className="enc">×{t.encountered_count} met</b>}
                                 <em>src ×{t.source_count}</em>
                               </span>
-                              <Icon name={open ? "chevronUp" : "chevronDown"} size={10} />
+                              <Icon name={open ? "chevronUp" : "chevronDown"} size={12} />
                             </button>
                             {open && (
                               <div className="mterm-body">
@@ -787,7 +787,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                     <div className="mctx-snippet">{c.snippet}</div>
                                     <button className="mctx-open" onClick={() => app.openNote(c.note_id)}>
                                       Open note
-                                      <Icon name="arrowRight" size={10} />
+                                      <Icon name="arrowRight" size={12} />
                                     </button>
                                   </div>
                                 ))}
@@ -819,7 +819,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                 </div>
                                 <button className="pill-ghost sm" onClick={() => useTerm(t)}>
                                   Use it
-                                  <Icon name="arrowRight" size={10} />
+                                  <Icon name="arrowRight" size={12} />
                                 </button>
                               </div>
                             ))}
@@ -894,7 +894,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                 {ann.note && <div className="ann-note">{ann.note}</div>}
                                 <div className="ann-actions">
                                   <button className="ann-act" onClick={() => startEditNote(ann)}>
-                                    <Icon name="note" size={11} />
+                                    <Icon name="note" size={12} />
                                     {ann.note ? "Edit comment" : "Add comment"}
                                   </button>
                                   <button
@@ -902,11 +902,11 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                                     data-testid="ann-quote"
                                     onClick={() => void quotePassage(ann.block_id, ann.start, ann.end, ann.quote)}
                                   >
-                                    <Icon name="quote" size={11} />
+                                    <Icon name="quote" size={12} />
                                     Quote to stream
                                   </button>
                                   <button className="ann-act danger" aria-label="Delete annotation" onClick={() => void deleteAnnotation(ann.id)}>
-                                    <Icon name="trash" size={11} />
+                                    <Icon name="trash" size={12} />
                                   </button>
                                 </div>
                               </>
@@ -1006,7 +1006,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                     title="Quote this into your stream"
                     onClick={() => void quoteSegment(seg)}
                   >
-                    <Icon name="quote" size={11} />
+                    <Icon name="quote" size={12} />
                     Quote
                   </button>
                 </div>
@@ -1083,8 +1083,8 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                 onPick={(c) => void saveHighlight(c)}
                 onCancel={() => setSel(null)}
                 actions={[
-                  { id: "note", label: "Comment", icon: <Icon name="note" size={11} />, onRun: () => setSel({ ...sel, mode: "note" }) },
-                  { id: "quote", label: "Quote to stream", icon: <Icon name="quote" size={11} />, onRun: () => void quotePassage(sel.blockId, sel.startByte, sel.endByte, sel.quote) },
+                  { id: "note", label: "Comment", icon: <Icon name="note" size={12} />, onRun: () => setSel({ ...sel, mode: "note" }) },
+                  { id: "quote", label: "Quote to stream", icon: <Icon name="quote" size={12} />, onRun: () => void quotePassage(sel.blockId, sel.startByte, sel.endByte, sel.quote) },
                 ]}
               />
             </div>
@@ -1116,7 +1116,7 @@ export function SourceReader({ sourceId, active }: { sourceId: string; active: b
                     Back
                   </button>
                   <button className="sel-btn accent" onClick={() => void saveNoteAnnotation()}>
-                    <Icon name="check" size={11} />
+                    <Icon name="check" size={12} />
                     Save comment
                   </button>
                 </div>

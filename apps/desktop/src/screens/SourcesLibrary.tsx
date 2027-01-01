@@ -622,7 +622,7 @@ function AddSourceModal({
             <h2>Bring something onto the shelf</h2>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={14} />
+            <Icon name="close" size={16} />
           </button>
         </header>
 
@@ -693,7 +693,7 @@ function AddSourceModal({
         ) : (
           <div className="cap-drop add-drop" onClick={() => fileRef.current?.click()}>
             <span className="cap-drop-icon">
-              <Icon name="upload" size={18} />
+              <Icon name="upload" size={20} />
             </span>
             <div className="cap-drop-title">{file ? file.name : "Choose a file"}</div>
             <div className="cap-drop-hint">Markdown, text, HTML or PDF. PDF extraction uses pdftotext locally in the desktop app.</div>
@@ -712,7 +712,7 @@ function AddSourceModal({
 
         <footer className="add-foot">
           <span className="add-hint">
-            <Icon name="spark" size={11} />
+            <Icon name="spark" size={12} />
             Phrases, key passages and links are indexed on import.
           </span>
           <div className="add-foot-actions">

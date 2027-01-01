@@ -13,6 +13,7 @@ import {
 } from "../zettel/ways";
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
+import { PageHead } from "../ui";
 
 const ROLE_CLASS: Record<ChapterRole, string> = {
   Thesis: "role-thesis",
@@ -74,15 +75,11 @@ export function Reader({ noteId: seedNoteId }: { noteId?: string } = {}) {
   if (!seed) {
     return (
       <div className="zt-screen reader">
-        <div className="zt-eyebrow zt-eyebrow-sky">
-          <i />
-          READER
-        </div>
-        <h1 className="zt-h1">Read over notes</h1>
-        <p className="zt-sub">
-          Read any stream as a book. Five ways through, up to {MAX_CHAPTERS} chapters, each with a role. Reading is read-only — it never
-          writes into your notes.
-        </p>
+        <PageHead
+          eyebrow="Reader"
+          title="Read over notes"
+          sub={`Read any stream as a book. Five ways through, up to ${MAX_CHAPTERS} chapters, each with a role. Reading is read-only — it never writes into your notes.`}
+        />
 
         {places.length > 0 && (
           <section className="zt-section">

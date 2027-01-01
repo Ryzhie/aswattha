@@ -358,7 +358,7 @@ function TitleBarImpl() {
         data-tab-key={tab.key}
         data-in-right={inRight ? "true" : undefined}
       >
-        <Icon name={TAB_ICON[tab.kind]} size={13} />
+        <Icon name={TAB_ICON[tab.kind]} size={16} />
         {inRight && (
           <span className="tab-rchip" aria-hidden="true">
             R
@@ -377,7 +377,7 @@ function TitleBarImpl() {
               app.setSplit(tab.key);
             }}
           >
-            <Icon name="split" size={11} />
+            <Icon name="split" size={12} />
           </span>
         )}
         {tab.closable && (
@@ -396,7 +396,7 @@ function TitleBarImpl() {
               });
             }}
           >
-            <Icon name="close" size={9} />
+            <Icon name="close" size={12} />
           </span>
         )}
       </button>
@@ -431,7 +431,7 @@ function TitleBarImpl() {
         </button>
       </div>
       <div className="brand" data-tauri-drag-region>
-        <BrandMark size={22} />
+        <BrandMark size={20} />
         <span className="brand-name" data-tauri-drag-region>
           Aswattha
         </span>
@@ -457,7 +457,7 @@ function TitleBarImpl() {
               aria-selected={active}
               data-testid={`surface-${s.key}`}
             >
-              <Icon name={s.icon} size={13} />
+              <Icon name={s.icon} size={16} />
               <span className="tab-label">{s.label}</span>
             </button>
           );
@@ -604,7 +604,7 @@ function TitleBarImpl() {
                       app.closeTab(tab.key);
                     }}
                   >
-                    <Icon name="close" size={9} />
+                    <Icon name="close" size={12} />
                   </span>
                 ) : (
                   <span className="tm-pin">pinned</span>
@@ -730,13 +730,13 @@ function TitleBarImpl() {
         </button>
         <div className="win-ctrl">
           <button title="Minimize" aria-label="Minimize" onClick={() => app.windowAction("minimize")}>
-            <Icon name="minimize" size={11} />
+            <Icon name="minimize" size={12} />
           </button>
           <button title="Maximize" aria-label="Maximize" onClick={() => app.windowAction("toggle_maximize")}>
-            <Icon name="maximize" size={11} />
+            <Icon name="maximize" size={12} />
           </button>
           <button className="close" title="Close" aria-label="Close" onClick={() => app.windowAction("close")}>
-            <Icon name="close" size={11} />
+            <Icon name="close" size={12} />
           </button>
         </div>
       </div>

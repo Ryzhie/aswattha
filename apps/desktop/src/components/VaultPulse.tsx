@@ -48,7 +48,7 @@ function VaultPulseImpl() {
       <div className="pulse-foot">
         <span className="pf-count">{fmt(count)} streams</span>
         <span className="pf-go">
-          Explore <Icon name="arrowRight" size={10} />
+          Explore <Icon name="arrowRight" size={12} />
         </span>
       </div>
     </div>

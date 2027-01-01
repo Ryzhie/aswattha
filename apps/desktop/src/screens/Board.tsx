@@ -2448,7 +2448,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
               title="Open stream (Enter)"
               aria-label="Open stream"
             >
-              <BoardIcon name="open" size={11} />
+              <BoardIcon name="open" size={12} />
             </button>
           </div>
           <div className="bc-title">{nd?.title ?? fallbackTitle ?? "Stream"}</div>
@@ -2485,7 +2485,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
               title="Open the stream at this note (Enter)"
               aria-label="Open note"
             >
-              <BoardIcon name="open" size={11} />
+              <BoardIcon name="open" size={12} />
             </button>
           </div>
           <div className="bc-text bc-thought">{stripMarkdown(item.payload.text) || "…"}</div>
@@ -2553,7 +2553,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       return (
         <div key={item.id} {...common}>
           <div className="bc-top">
-            <BoardIcon name="frame" size={11} />
+            <BoardIcon name="frame" size={12} />
             <span>Board</span>
             <button
               className="bc-open"
@@ -2567,7 +2567,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
               title="Open board (Enter)"
               aria-label="Open board"
             >
-              <BoardIcon name="open" size={11} />
+              <BoardIcon name="open" size={12} />
             </button>
           </div>
           <div className="bc-title">{target ? target.title : "Missing board"}</div>
@@ -2579,7 +2579,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       return (
         <div key={item.id} {...common}>
           <div className="bc-top">
-            <BoardIcon name="link" size={11} />
+            <BoardIcon name="link" size={12} />
             <span className="bc-domain">{hostnameOf(item.payload.url)}</span>
           </div>
           <div className="bc-title">{item.payload.title || hostnameOf(item.payload.url)}</div>
@@ -2702,7 +2702,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                   setEdgePicker({ edgeId: edge.id, sx, sy });
                 }}
               >
-                <Icon name={RELATION_ICON[rel]} size={11} />
+                <Icon name={RELATION_ICON[rel]} size={12} />
                 <span>{verb}</span>
               </button>
             );
@@ -2761,7 +2761,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           aria-haspopup="menu"
           aria-expanded={menuOpen}
         >
-          {doc?.title ?? "Board"} <BoardIcon name="chevronDown" size={11} />
+          {doc?.title ?? "Board"} <BoardIcon name="chevronDown" size={12} />
         </button>
         <span className="bc-mode">{(doc?.mode ?? "board").toUpperCase()}</span>
         {saveState === "saving" && <span className="bc-save">saving…</span>}
@@ -2809,24 +2809,24 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           </div>
           <div className="bm-sep" />
           <button className="bm-action" role="menuitem" onClick={() => void handleNewBoard()}>
-            <BoardIcon name="plus" size={13} /> New board
+            <BoardIcon name="plus" size={16} /> New board
           </button>
           <button className="bm-action" role="menuitem" onClick={handleImportClick}>
-            <BoardIcon name="upload" size={13} /> Import JSON Canvas…
+            <BoardIcon name="upload" size={16} /> Import JSON Canvas…
           </button>
           <button className="bm-action" role="menuitem" onClick={handleExport}>
-            <BoardIcon name="download" size={13} /> Export JSON Canvas
+            <BoardIcon name="download" size={16} /> Export JSON Canvas
           </button>
           <div className="bm-sep" />
           <button className="bm-action" role="menuitem" onClick={undo}>
-            <BoardIcon name="undo" size={13} /> Undo <kbd>Ctrl Z</kbd>
+            <BoardIcon name="undo" size={16} /> Undo <kbd>Ctrl Z</kbd>
           </button>
           <button className="bm-action" role="menuitem" onClick={redo}>
-            <BoardIcon name="redo" size={13} /> Redo <kbd>Ctrl ⇧ Z</kbd>
+            <BoardIcon name="redo" size={16} /> Redo <kbd>Ctrl ⇧ Z</kbd>
           </button>
           <div className="bm-sep" />
           <button className="bm-action danger" role="menuitem" onClick={() => void handleDeleteBoard()}>
-            <BoardIcon name="trash" size={13} /> Delete board
+            <BoardIcon name="trash" size={16} /> Delete board
           </button>
         </div>
       )}
@@ -2842,23 +2842,23 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
             title={`${t.label} (${t.key})`}
             onClick={() => chooseTool(t.id)}
           >
-            <BoardIcon name={t.icon} size={15} />
+            <BoardIcon name={t.icon} size={16} />
           </button>
         ))}
       </div>
 
       <div className="board-zoom" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
         <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out (−)" aria-label="Zoom out">
-          <BoardIcon name="minus" size={13} />
+          <BoardIcon name="minus" size={16} />
         </button>
         <span className="zval" data-testid="board-zoom">
           {Math.round(cam.zoom * 100)}%
         </span>
         <button onClick={() => zoomBy(1.2)} title="Zoom in (+)" aria-label="Zoom in">
-          <BoardIcon name="plus" size={13} />
+          <BoardIcon name="plus" size={16} />
         </button>
         <button onClick={fit} title="Fit (F)" aria-label="Fit board">
-          <BoardIcon name="fit" size={13} />
+          <BoardIcon name="fit" size={16} />
         </button>
       </div>
 

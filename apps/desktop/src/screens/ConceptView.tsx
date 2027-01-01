@@ -210,7 +210,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
     return (
       <div className="concept-view" data-testid="concept-view">
         <div className="cv-missing">
-          <div className="cv-eyebrow">BRANCH</div>
+          <div className="cv-eyebrow">Branch</div>
           <h2>This branch has dissolved.</h2>
           <p>Its notes are still in the vault — dissolve never touches a note.</p>
           <button className="pill-ink" onClick={() => app.openSurface("explore")}>
@@ -224,7 +224,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
     return (
       <div className="concept-view" data-testid="concept-view">
         <div className="cv-missing">
-          <div className="cv-eyebrow">BRANCH</div>
+          <div className="cv-eyebrow">Branch</div>
           <p>Opening the branch…</p>
         </div>
       </div>
@@ -324,7 +324,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
       </section>
 
       <section className="cv-diagram-wrap" aria-label="Notes laid out by their relations">
-        <div className="cv-section-eyebrow">LAID OUT BY THEIR RELATIONS</div>
+        <div className="cv-section-eyebrow">Laid out by their relations</div>
         <svg
           className="cv-diagram"
           data-testid="concept-diagram"
@@ -396,7 +396,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
 
       <div className="cv-cols">
         <section className="cv-panel" aria-label="Relations that hold it together">
-          <div className="cv-section-eyebrow">HOLDING IT TOGETHER</div>
+          <div className="cv-section-eyebrow">Holding it together</div>
           {detail.holding.length === 0 ? (
             <p className="cv-empty">
               No direct ties yet — this branch was made by hand. Add notes or link them and the ties will show here.
@@ -424,7 +424,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
         </section>
 
         <section className="cv-panel" aria-label="Members of this branch">
-          <div className="cv-section-eyebrow">MEMBERS</div>
+          <div className="cv-section-eyebrow">Members</div>
           <ul className="cv-members" data-testid="concept-members">
             {detail.members.map((m) => (
               <li key={m.id} className="cv-member">
@@ -442,7 +442,7 @@ export function ConceptView({ conceptId, active }: { conceptId: string; active: 
                   aria-label={`Remove ${m.title} from the branch`}
                   onClick={() => void removeNote(m.id)}
                 >
-                  <Icon name="close" size={10} />
+                  <Icon name="close" size={12} />
                 </button>
               </li>
             ))}

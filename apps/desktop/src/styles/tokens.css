@@ -22,7 +22,7 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
   /* one type scale — 7 text roles + mono; every font-size in the app maps here */
   --fs-display: 40px; --fs-title: 28px; --fs-heading: 20px; --fs-body: 16px;
   --fs-small: 14px; --fs-meta: 12px; --fs-label: 11.5px; --fs-mono: 12px;
-  --tr-poster: -.012em; --tr-display: -.01em; --tr-heading: 0; --tr-body: 0;
+  --tr-poster: -.012em; --tr-display: -.01em; --tr-title: -.008em; --tr-heading: 0; --tr-body: 0;
 
   /* night — Onyx (palette B): neutral black, warm-neutral inks, dusty accents */
   --bg-0: #070707; --bg-1: #0b0b0c; --bg-2: #141416;
@@ -51,10 +51,12 @@ to soft charcoal. Accent presets are hue accents on the neutral base. The
   --kind-aside: var(--dim); --kind-step: var(--teal);
 
   --r-xs: 5px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 20px; --r-pill: 999px;
+  --sq-sm: var(--r-sm); --sq-md: var(--r-md); --sq-lg: var(--r-lg);
   --h-sm: 28px; --h-md: 32px; --h-lg: 36px;
   --z-sidebar: 20; --z-dropdown: 60; --z-scrim: 9000; --z-modal: 9200; --z-toast: 9600;
   --ease: cubic-bezier(.22, 1, .36, 1); --ease-move: cubic-bezier(.45, 0, .15, 1);
   --t-1: 120ms; --t-2: 180ms; --t-3: 240ms; --t-4: 400ms;
+  --t-fast: var(--t-1); --t-base: var(--t-2);
   --shadow-pop: 0 28px 70px -24px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 250, 240, .06);
   --shadow-card: 0 12px 34px -18px rgba(0, 0, 0, .8);
   --shadow-soft: 0 8px 22px -12px rgba(0, 0, 0, .8);
@@ -116,9 +118,9 @@ html[data-theme="day"] {
   --charm-hotpink: #653b3b; --charm-coral: #684338; --charm-amber: #6d5b33; --charm-lime: #4c643d;
   --charm-mint: #3d644d; --charm-teal: #3b6561; --charm-sky: #385968; --charm-electric: #3a4d67;
   --charm-indigo: #353a6c; --charm-violet: #493b66; --charm-magenta: #5c3b65; --charm-rose: #683847;
-  --shadow-pop: 0 28px 70px -28px rgba(70, 55, 35, .26), 0 0 0 1px rgba(70, 55, 35, .05);
-  --shadow-card: 0 12px 30px -18px rgba(70, 55, 35, .20);
-  --shadow-soft: 0 6px 16px -10px rgba(70, 55, 35, .18);
+  --shadow-pop: 0 28px 70px -28px rgba(32, 28, 22, .26), 0 0 0 1px rgba(32, 28, 22, .05);
+  --shadow-card: 0 12px 30px -18px rgba(32, 28, 22, .20);
+  --shadow-soft: 0 6px 16px -10px rgba(32, 28, 22, .18);
   --dot: rgba(60, 48, 30, .12); --grain-op: .035;
   /* paper: warm stock, no washes; richness from tone + grain */
   --chrome: rgba(247, 243, 235, .94); --sb-bg: rgba(247, 243, 235, .68); --scrim: rgba(28, 24, 18, .45);
@@ -130,7 +132,7 @@ html[data-theme="day"] {
   --glass-rim: rgba(96, 78, 50, .14); --glass-rim-2: rgba(96, 78, 50, .06);
   --glass-spec: rgba(255, 253, 247, .95); --glass-glow: rgba(255, 252, 244, .6); --glass-spec-2: rgba(255, 253, 247, .55);
   --glass-inset: inset 0 1px 0 rgba(255, 253, 247, .9), inset 0 -1px 0 rgba(96, 78, 50, .06);
-  --glass-shadow: 0 22px 50px -28px rgba(70, 55, 35, .30), 0 2px 8px rgba(70, 55, 35, .07);
+  --glass-shadow: 0 22px 50px -28px rgba(32, 28, 22, .30), 0 2px 8px rgba(32, 28, 22, .07);
 }
 
 /* Accent presets (Settings → Appearance) — the six muted hues of palette B.

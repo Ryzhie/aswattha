@@ -197,18 +197,6 @@ export function StateChip({ state }: { state: ReadingState }) {
   );
 }
 
-export function EmptyState({ icon, title, hint, children }: { icon: IconName; title: string; hint?: string; children?: ReactNode }) {
-  return (
-    <div className="lib-empty">
-      <span className="lib-empty-icon">
-        <Icon name={icon} size={18} />
-      </span>
-      <div className="lib-empty-title">{title}</div>
-      {hint && <div className="lib-empty-hint">{hint}</div>}
-      {children}
-    </div>
-  );
-}
 
 // ----- growth chart ---------------------------------------------------------
 

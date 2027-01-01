@@ -12,6 +12,7 @@ import { Icon } from "../lib/icons";
 import { useApp } from "../state/store";
 import { displayMeta, isInferred, relationSentence } from "../zettel/relationModel";
 import { conceptCss } from "../lib/concepts";
+import { Button, IconButton, Seg } from "../ui";
 
 interface Answer {
   eyebrow: string;
@@ -1043,28 +1044,28 @@ export function Explore({ active }: { active: boolean }) {
                 }}
               />
               <kbd>/</kbd>
-              <button className="pill-ink" onClick={() => void runTextAsk(query)}>
+              <Button variant="primary" size="sm" onClick={() => void runTextAsk(query)}>
                 Ask
-              </button>
+              </Button>
             </div>
             <div className="ex-tools">
-              <div className="view-toggle" id="viewToggle" role="group" aria-label="Graph view">
-                <button data-mode="2d" title="2D map (1)" className={graphMode === "2d" ? "on" : ""} onClick={() => setGraphMode("2d")}>
-                  2D
-                </button>
-                <button data-mode="3d" title="Canopy — 3D map (2)" className={graphMode === "3d" ? "on" : ""} onClick={() => setGraphMode("3d")}>
-                  Canopy
-                </button>
-              </div>
-              <button className="glass-btn" id="frameBtn" title="Frame all (F)" aria-label="Frame graph" onClick={resetView}>
-                <Icon name="frame" size={15} />
-              </button>
-              <button
-                ref={moreRef}
-                className="glass-btn"
-                id="moreBtn"
-                title="Graph options"
-                aria-label="Graph options"
+              <Seg
+                className="ex-view-seg"
+                ariaLabel="Graph view"
+                value={graphMode === "2d" ? "2d" : "3d"}
+                onChange={(v) => setGraphMode(v === "2d" ? "2d" : "3d")}
+                options={[
+                  { value: "2d", label: "2D" },
+                  { value: "3d", label: "Canopy" },
+                ]}
+              />
+              <IconButton icon="frame" label="Frame graph" tooltip="Frame all (F)" onClick={resetView} className="ex-tool-btn" />
+              <span ref={moreRef} className="ex-tool-wrap">
+              <IconButton
+                icon="more"
+                label="Graph options"
+                tooltip="Graph options"
+                className="ex-tool-btn"
                 aria-expanded={menuOpen}
                 onClick={() => {
                   const stage = stageRef.current;
@@ -1076,9 +1077,8 @@ export function Explore({ active }: { active: boolean }) {
                   }
                   setMenuOpen((v) => !v);
                 }}
-              >
-                <Icon name="more" size={15} />
-              </button>
+              />
+              </span>
             </div>
           </div>
 
@@ -1087,38 +1087,41 @@ export function Explore({ active }: { active: boolean }) {
               <div className="pop-title">Graph options</div>
               <div className="pop-row">
                 <span>Layout</span>
-                <div className="seg" id="gmLayout">
-                  <button className={graphOpts.layout === "tree" ? "on" : ""} onClick={() => chooseLayout("tree")}>
-                    Tree
-                  </button>
-                  <button className={graphOpts.layout === "force" ? "on" : ""} onClick={() => chooseLayout("force")}>
-                    Force
-                  </button>
-                </div>
+                <Seg
+                  ariaLabel="Layout"
+                  value={graphOpts.layout === "force" ? "force" : "tree"}
+                  onChange={(v) => chooseLayout(v)}
+                  options={[
+                    { value: "tree", label: "Tree" },
+                    { value: "force", label: "Force" },
+                  ]}
+                />
               </div>
               <div className="pop-row">
                 <span>Colour by</span>
-                <div className="seg" id="gmColour">
-                  <button className={graphOpts.colourBy === "role" ? "on" : ""} onClick={() => setGraphOpts((o) => ({ ...o, colourBy: "role" }))}>
-                    Role
-                  </button>
-                  <button className={graphOpts.colourBy === "region" ? "on" : ""} onClick={() => setGraphOpts((o) => ({ ...o, colourBy: "region" }))}>
-                    Region
-                  </button>
-                  <button className={graphOpts.colourBy === "state" ? "on" : ""} onClick={() => setGraphOpts((o) => ({ ...o, colourBy: "state" }))}>
-                    State
-                  </button>
-                </div>
+                <Seg
+                  ariaLabel="Colour by"
+                  value={graphOpts.colourBy}
+                  onChange={(v) => setGraphOpts((o) => ({ ...o, colourBy: v as GraphOptions["colourBy"] }))}
+                  options={[
+                    { value: "role", label: "Role" },
+                    { value: "region", label: "Region" },
+                    { value: "state", label: "State" },
+                  ]}
+                />
               </div>
               <div className="pop-row">
                 <span>Labels</span>
-                <div className="seg" id="gmLabels">
-                  {(["few", "more", "off"] as const).map((l) => (
-                    <button key={l} className={graphOpts.labels === l ? "on" : ""} onClick={() => setGraphOpts((o) => ({ ...o, labels: l }))}>
-                      {l === "few" ? "Fewer" : l === "more" ? "More" : "Off"}
-                    </button>
-                  ))}
-                </div>
+                <Seg
+                  ariaLabel="Labels"
+                  value={graphOpts.labels}
+                  onChange={(v) => setGraphOpts((o) => ({ ...o, labels: v as GraphOptions["labels"] }))}
+                  options={[
+                    { value: "few", label: "Fewer" },
+                    { value: "more", label: "More" },
+                    { value: "off", label: "Off" },
+                  ]}
+                />
               </div>
               <div className="pop-row">
                 <span>Edges</span>
@@ -1142,9 +1145,9 @@ export function Explore({ active }: { active: boolean }) {
               </div>
               <div className="pop-sep" />
               <button className="pop-item" id="gmExport" onClick={exportPng}>
-                <Icon name="save" size={13} />
+                <Icon name="save" size={16} />
                 <span>Export PNG</span>
-                <span className="pi-r">{graphMode.toUpperCase()}</span>
+                <span className="pi-r">{graphMode === "2d" ? "2D" : "Canopy"}</span>
               </button>
               <button
                 className="pop-item"
@@ -1154,7 +1157,7 @@ export function Explore({ active }: { active: boolean }) {
                   resetView();
                 }}
               >
-                <Icon name="frame" size={13} />
+                <Icon name="frame" size={16} />
                 <span>Reset view</span>
                 <span className="pi-r">F</span>
               </button>
@@ -1175,7 +1178,7 @@ export function Explore({ active }: { active: boolean }) {
 
           <div className="regions">
             <div className="regions-eyebrow">
-              CANOPY <i /> <b>{fmt(nodes.filter((n) => !n.id.startsWith("concept:")).length)}</b> NOTES
+              Canopy <i /> <b>{fmt(nodes.filter((n) => !n.id.startsWith("concept:")).length)}</b> notes
             </div>
             <div className="role-legend">
               {ROLE_IDS.map((r, k) => (
@@ -1192,7 +1195,7 @@ export function Explore({ active }: { active: boolean }) {
                 </button>
               ))}
             </div>
-            <div className="regions-eyebrow regions-sub">BRANCHES</div>
+            <div className="regions-eyebrow regions-sub">Branches</div>
             <div>
               {layout?.regions.map((reg, i) => (
                 <button key={reg.name} className={`region ${mode === "region" && region === i ? "on" : ""}`} onClick={() => selectRegion(i)}>
@@ -1203,7 +1206,7 @@ export function Explore({ active }: { active: boolean }) {
               ))}
             </div>
             <div className="ex-branches" data-testid="canopy-concepts">
-              <div className="regions-eyebrow regions-sub">CONCEPTS</div>
+              <div className="regions-eyebrow regions-sub">Concepts</div>
               {concepts.map((c) => (
                 <button
                   key={c.id}
@@ -1234,12 +1237,12 @@ export function Explore({ active }: { active: boolean }) {
                       {titles.length > 4 ? ` +${titles.length - 4}` : ""}
                     </div>
                     <div className="ex-suggest-btns">
-                      <button className="pick" data-testid="concept-accept" onClick={() => void app.conceptAcceptSuggestion(sg)}>
+                      <Button variant="primary" size="sm" data-testid="concept-accept" onClick={() => void app.conceptAcceptSuggestion(sg)}>
                         Accept
-                      </button>
-                      <button data-testid="concept-dismiss" onClick={() => void app.conceptDismissSuggestion(sg.members)}>
+                      </Button>
+                      <Button variant="secondary" size="sm" data-testid="concept-dismiss" onClick={() => void app.conceptDismissSuggestion(sg.members)}>
                         Dismiss
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -1251,7 +1254,7 @@ export function Explore({ active }: { active: boolean }) {
               </div>
               {promoting && (
                 <div className="ex-promoter" data-testid="concept-promoter">
-                  <div className="ex-pr-title">PICK NOTES</div>
+                  <div className="ex-pr-title">Pick notes</div>
                   <input
                     className="ex-pr-name"
                     placeholder="Name (optional)"
@@ -1271,14 +1274,15 @@ export function Explore({ active }: { active: boolean }) {
                       ))}
                   </div>
                   <div className="ex-pr-actions">
-                    <button
-                      className="pick"
+                    <Button
+                      variant="primary"
+                      size="sm"
                       data-testid="concept-new-create"
                       disabled={promoteSel.size < 2}
                       onClick={() => void createBranch()}
                     >
                       Make branch ({promoteSel.size})
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1299,7 +1303,7 @@ export function Explore({ active }: { active: boolean }) {
                 )}
               </span>
               <button aria-label="Clear focus" onClick={clearIsolation}>
-                <Icon name="close" size={9} />
+                <Icon name="close" size={12} />
               </button>
             </div>
           )}
@@ -1375,7 +1379,7 @@ export function Explore({ active }: { active: boolean }) {
                       title="Close (Esc)"
                       onClick={() => hideHover()}
                     >
-                      <Icon name="close" size={11} />
+                      <Icon name="close" size={12} />
                     </button>
                   )}
                 </span>
@@ -1425,7 +1429,7 @@ export function Explore({ active }: { active: boolean }) {
                         <span className="hc-rel-glyph" aria-hidden="true">
                           {rel.glyph}
                         </span>
-                        <Icon name={rel.icon} size={11} />
+                        <Icon name={rel.icon} size={12} />
                         <span className="hc-rel-verb">{incoming ? rel.inverse : rel.verb}</span>
                         <span className="hc-rel-title">{nb.title}</span>
                       </button>
@@ -1467,7 +1471,7 @@ export function Explore({ active }: { active: boolean }) {
 
           <div className="scrub">
             <button className="play" title="Play time (Space)" aria-label={playing ? "Pause time" : "Play time"} onClick={() => setPlaying((p) => !p)}>
-              <Icon name={playing ? "pause" : "play"} size={10} />
+              <Icon name={playing ? "pause" : "play"} size={12} />
             </button>
             <div
               className="track"
@@ -1496,7 +1500,7 @@ export function Explore({ active }: { active: boolean }) {
               −
             </button>
             <button title="Fit (F)" aria-label="Fit" onClick={resetView}>
-              <Icon name="frame" size={13} />
+              <Icon name="frame" size={16} />
             </button>
             <div className="zread" ref={zoomRef} />
           </div>
