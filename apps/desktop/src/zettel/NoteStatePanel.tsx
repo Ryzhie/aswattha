@@ -21,6 +21,7 @@ import {
   type StateSuggestion,
 } from "./states";
 import { resolveNote } from "./ways";
+import { StateChip } from "../ui";
 
 type NoteWithBlocks = NoteSummary & { blocks?: { moment_count?: number }[] };
 
@@ -154,34 +155,28 @@ export function StateChipEditor({
     }
   };
 
+  const auto = suggestion.state === current || !note.note_type;
+
   return (
     <div className="zt-chip-wrap" ref={wrapRef}>
-      <div className="zt-state-row">
-        <button
-          className="state-chip zt-state-btn"
-          data-s={STATE_HUE[current]}
-          data-testid="state-chip-btn"
-          onClick={() => {
-            setOpen((v) => !v);
-            setError(null);
-          }}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          title="Change lifecycle state"
-        >
-          <i />
-          <span>{STATE_LABEL[current]}</span>
-          <em>▾</em>
-        </button>
-        {suggestion.state !== current && (
-          <StateSuggestionPill suggestion={suggestion} current={current} busy={busy} onApply={(to, reason) => void transition(to, reason)} />
-        )}
-      </div>
+      <StateChip
+        hue={STATE_HUE[current]}
+        auto={auto}
+        onClick={() => {
+          setOpen((v) => !v);
+          setError(null);
+        }}
+        title="Inferred from how this note is written — click to change"
+        className="zt-state-btn"
+        testId="state-chip-btn"
+      >
+        {STATE_LABEL[current]}
+      </StateChip>
       {open && (
-        <div className="zt-pop zt-state-pop" role="menu" aria-label="Lifecycle states">
+        <div className="zt-pop zt-state-pop" role="menu" aria-label="Note states">
           <div className="zt-pop-head">
-            <span className="zt-pop-title">Lifecycle</span>
-            <span className="zt-pop-sub">One tap moves it. Promotion is deliberate; demotion is always allowed; archived is not deletion.</span>
+            <span className="zt-pop-title">State</span>
+            <span className="zt-pop-sub">Inferred from how this note is written. Pick another to override.</span>
           </div>
           <div className="zt-state-list">
             {STATES.map((s) => {
@@ -204,10 +199,7 @@ export function StateChipEditor({
                   title={check.rule}
                 >
                   <span className="zt-state-opt-top">
-                    <span className="state-chip" data-s={STATE_HUE[s]}>
-                      <i />
-                      <span>{STATE_LABEL[s]}</span>
-                    </span>
+                    <StateChip hue={STATE_HUE[s]}>{STATE_LABEL[s]}</StateChip>
                     {isCurrent && <em>current</em>}
                     {!isCurrent && !check.allowed && <em className="blocked-tag">needs more</em>}
                     {!isCurrent && check.allowed && s === suggestion.state && <em className="suggested-tag">suggested</em>}

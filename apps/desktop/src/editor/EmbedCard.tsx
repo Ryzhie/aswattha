@@ -134,7 +134,7 @@ export function EmbedCard({ embed, onOpen, onWikiClick, onLinkClick, depth = 0 }
         </button>
         <span className="ts-embed-live" title="Live transclusion — updates when the source changes">
           <i />
-          live
+          Live
         </span>
       </div>
       <div

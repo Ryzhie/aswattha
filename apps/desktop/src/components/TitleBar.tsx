@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, memo } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandMark, Icon, type IconName } from "../lib/icons";
-import { useApp, type SurfaceKind, type TabKind } from "../state/store";
+import { IconButton } from "../ui";
+import { useApp, type TabKind } from "../state/store";
 import { SyncPill } from "../sync/SyncPill";
-import { useW12 } from "../sync/SyncProvider";
+import { useW12Optional } from "../sync/SyncProvider";
 
 export const TAB_ICON: Record<TabKind, IconName> = {
   home: "home",
@@ -22,6 +23,7 @@ export const TAB_ICON: Record<TabKind, IconName> = {
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";
 
+<<<<<<< HEAD
 // Fixed primary surfaces: always visible in the title bar, never scroll away
 // with the tab strip. Everything else (notes, boards, reader, settings…) is a
 // content tab that lives in the scrollable strip.
@@ -37,8 +39,11 @@ const SURFACES: { key: TabKind; icon: IconName; label: string }[] = [
 const SURFACE_KEYS = new Set<string>(SURFACES.map((s) => s.key));
 
 function TitleBarImpl() {
+=======
+export function TitleBar({ bare = false }: { bare?: boolean }) {
+>>>>>>> b68d07b (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
   const app = useApp();
-  const w12 = useW12();
+  const w12 = useW12Optional();
   const { tabs, activeKey, splitKey, focusedPane, theme, backend } = app;
   const tabsRef = useRef<HTMLElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -78,7 +83,7 @@ function TitleBarImpl() {
       const r = t.getBoundingClientRect();
       if (r.right > box.right + 1 || r.left < box.left - 1) hidden++;
     });
-    setOverflowCount(hidden || Math.max(1, stripTabs.length));
+    setOverflowCount(hidden || Math.max(1, tabs.length));
   };
 
   useLayoutEffect(() => {
@@ -143,69 +148,53 @@ function TitleBarImpl() {
 
   const focusedTabKey = focusedPane === "right" && splitKey !== null ? splitKey : activeKey;
   const ctxTab = ctxMenu ? tabs.find((t) => t.key === ctxMenu.key) : null;
-  const focusedTab = tabs.find((t) => t.key === focusedTabKey);
-  const stripTabs = tabs.filter((t) => !SURFACE_KEYS.has(t.key));
 
   return (
-    <header className="titlebar" data-tauri-drag-region>
-      <button className="icon-btn" onClick={app.toggleSidebar} title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
-        <Icon name="sidebar" />
-      </button>
-      <div className="nav-history" role="group" aria-label="Navigation history">
-        <button
-          className="icon-btn nav-btn"
-          data-testid="nav-back"
-          onClick={app.goBack}
-          disabled={!app.canGoBack}
-          title="Back (Alt+←)"
-          aria-label="Back"
-        >
-          <Icon name="arrowLeft" />
-        </button>
-        <button
-          className="icon-btn nav-btn"
-          data-testid="nav-forward"
-          onClick={app.goForward}
-          disabled={!app.canGoForward}
-          title="Forward (Alt+→)"
-          aria-label="Forward"
-        >
-          <Icon name="arrowRight" />
-        </button>
-      </div>
+    <header className={`titlebar${bare ? " titlebar-bare" : ""}`} data-tauri-drag-region>
+      {!bare && (
+        <>
+          <IconButton
+            size="sm"
+            icon="sidebar"
+            label="Toggle sidebar"
+            tooltip="Toggle sidebar (Ctrl+B)"
+            group="titlebar"
+            className="ui-icon-btn-plain"
+            onClick={app.toggleSidebar}
+          />
+          <div className="nav-history" role="group" aria-label="Navigation history">
+            <IconButton
+              size="sm"
+              icon="arrowLeft"
+              label="Back"
+              tooltip="Back (Alt+←)"
+              group="titlebar"
+              className="ui-icon-btn-plain nav-btn"
+              data-testid="nav-back"
+              onClick={app.goBack}
+              disabled={!app.canGoBack}
+            />
+            <IconButton
+              size="sm"
+              icon="arrowRight"
+              label="Forward"
+              tooltip="Forward (Alt+→)"
+              group="titlebar"
+              className="ui-icon-btn-plain nav-btn"
+              data-testid="nav-forward"
+              onClick={app.goForward}
+              disabled={!app.canGoForward}
+            />
+          </div>
+        </>
+      )}
       <div className="brand" data-tauri-drag-region>
         <BrandMark size={22} />
         <span className="brand-name" data-tauri-drag-region>
           Aswattha
         </span>
       </div>
-      <nav className="surfaces" aria-label="Primary surfaces">
-        {SURFACES.map((s) => {
-          const active =
-            focusedTab != null &&
-            (s.key === "board" ? focusedTab.kind === "board" : focusedTab.kind === s.key);
-          return (
-            <button
-              key={s.key}
-              className={`tab surface${active ? " active" : ""}`}
-              onClick={() => {
-                const tab = tabs.find((t) => t.key === s.key);
-                if (tab) selectTab(s.key);
-                else if (s.key === "board") void app.openBoard();
-                else app.openSurface(s.key as SurfaceKind);
-              }}
-              title={s.label}
-              aria-label={s.label}
-              role="tab"
-              aria-selected={active}
-              data-testid={`surface-${s.key}`}
-            >
-              <Icon name={s.icon} size={13} />
-              <span className="tab-label">{s.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {!bare && (
       <div className="tabs-wrap" ref={wrapRef}>
         <nav
           className="tabs"
@@ -216,7 +205,7 @@ function TitleBarImpl() {
             if (tabsRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) tabsRef.current.scrollLeft += e.deltaY;
           }}
         >
-          {stripTabs.map((tab) => {
+          {tabs.map((tab) => {
             const isActive = tab.key === activeKey;
             const inRight = splitKey !== null && tab.key === splitKey;
             const shown = isActive || inRight;
@@ -245,7 +234,7 @@ function TitleBarImpl() {
                 data-tab-key={tab.key}
                 data-in-right={inRight ? "true" : undefined}
               >
-                <Icon name={TAB_ICON[tab.kind]} size={13} />
+                <Icon name={TAB_ICON[tab.kind]} size={16} />
                 {inRight && (
                   <span className="tab-rchip" aria-hidden="true">
                     R
@@ -264,7 +253,7 @@ function TitleBarImpl() {
                       app.setSplit(tab.key);
                     }}
                   >
-                    <Icon name="split" size={11} />
+                    <Icon name="split" size={12} />
                   </span>
                 )}
                 {tab.closable && (
@@ -277,7 +266,7 @@ function TitleBarImpl() {
                       app.closeTab(tab.key);
                     }}
                   >
-                    <Icon name="close" size={9} />
+                    <Icon name="close" size={12} />
                   </span>
                 )}
               </button>
@@ -288,7 +277,7 @@ function TitleBarImpl() {
           <button
             className={`tabs-more ${menuOpen ? "on" : ""}`}
             onClick={() => setMenuOpen((v) => !v)}
-            title={`All open tabs · ${stripTabs.length}`}
+            title={`All open tabs · ${tabs.length}`}
             aria-label={`All open tabs · ${overflowCount} more`}
             aria-expanded={menuOpen}
             data-testid="tabs-more"
@@ -298,8 +287,8 @@ function TitleBarImpl() {
         )}
         {menuOpen && (
           <div className="tabs-menu" role="menu" data-testid="tabs-menu">
-            <div className="tabs-menu-eyebrow">Open tabs · {stripTabs.length}</div>
-            {stripTabs.map((tab) => {
+            <div className="tabs-menu-eyebrow">Open tabs · {tabs.length}</div>
+            {tabs.map((tab) => {
               const inRight = splitKey !== null && tab.key === splitKey;
               const shown = tab.key === activeKey || inRight;
               return (
@@ -322,7 +311,7 @@ function TitleBarImpl() {
                       app.closeTab(tab.key);
                     }}
                   >
-                    <Icon name="close" size={9} />
+                    <Icon name="close" size={12} />
                   </span>
                 ) : (
                   <span className="tm-pin">pinned</span>
@@ -388,44 +377,51 @@ function TitleBarImpl() {
           </div>
         )}
       </div>
+      )}
       <div className="tb-right">
-        <SyncPill />
-        <button className="palette-btn" onClick={() => app.setPaletteOpen(true)} title="Command palette (Ctrl+K)">
-          <Icon name="search" size={12} />
-          <kbd>Ctrl</kbd>
-          <kbd>K</kbd>
-        </button>
-        <button
-          className="icon-btn"
-          data-testid="settings-btn"
-          onClick={() => app.openSurface("settings")}
-          title="Settings (Ctrl+,)"
-          aria-label="Settings"
-        >
-          <Icon name="settings" />
-        </button>
-        <button
-          className="icon-btn"
+        {!bare && <SyncPill />}
+        {!bare && (
+          <button className="palette-btn" onClick={() => app.setPaletteOpen(true)} title="Command palette (Ctrl+K)" aria-label="Search notes and commands">
+            <Icon name="search" size={16} />
+            <kbd>Ctrl</kbd>
+            <kbd>K</kbd>
+          </button>
+        )}
+        {!bare && (
+          <IconButton
+            size="sm"
+            icon="settings"
+            label="Settings"
+            tooltip="Settings (Ctrl+,)"
+            group="titlebar"
+            className="ui-icon-btn-plain"
+            data-testid="settings-btn"
+            onClick={() => app.openSurface("settings")}
+          />
+        )}
+        <IconButton
+          size="sm"
+          icon={theme === "night" ? "moon" : "sun"}
+          label={theme === "night" ? "Switch to day" : "Switch to night"}
+          tooltip={theme === "night" ? "Switch to day" : "Switch to night"}
+          group="titlebar"
+          className="ui-icon-btn-plain"
           data-testid="theme-toggle"
           onClick={() => {
             const next = theme === "night" ? "day" : "night";
             app.toggleTheme();
-            void w12.updateSettings({ theme_mode: next });
+            void w12?.updateSettings({ theme_mode: next });
           }}
-          title={theme === "night" ? "Switch to day" : "Switch to night"}
-          aria-label="Toggle day or night"
-        >
-          <Icon name={theme === "night" ? "moon" : "sun"} />
-        </button>
+        />
         <div className="win-ctrl">
           <button title="Minimize" aria-label="Minimize" onClick={() => app.windowAction("minimize")}>
-            <Icon name="minimize" size={11} />
+            <Icon name="minimize" size={12} />
           </button>
           <button title="Maximize" aria-label="Maximize" onClick={() => app.windowAction("toggle_maximize")}>
-            <Icon name="maximize" size={11} />
+            <Icon name="maximize" size={12} />
           </button>
           <button className="close" title="Close" aria-label="Close" onClick={() => app.windowAction("close")}>
-            <Icon name="close" size={11} />
+            <Icon name="close" size={12} />
           </button>
         </div>
       </div>
@@ -437,5 +433,3 @@ function TitleBarImpl() {
     </header>
   );
 }
-
-export const TitleBar = memo(TitleBarImpl);

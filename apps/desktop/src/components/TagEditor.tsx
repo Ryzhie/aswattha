@@ -348,65 +348,38 @@ export function NoteTags({
   return (
     <span className="note-tags" data-testid="note-tags">
       {explicit.map((tag) => (
-        <span className={`tag tag-editable ${menu?.tag === tag && !menu.derived ? "open" : ""}`} key={tag} data-testid={`tag-chip-${tag}`}>
-          <button
-            type="button"
-            className="tag-btn"
-            onClick={(e) => openChipMenu(e, tag, false)}
-            title={`#${tag} — click for actions`}
-            aria-haspopup="menu"
-            aria-expanded={menu?.tag === tag && !menu.derived}
-          >
-            #{tag}
-          </button>
-          <button
-            type="button"
-            className="tag-x"
-            data-testid={`tag-remove-${tag}`}
-            aria-label={`Remove tag ${tag}`}
-            title={`Remove #${tag}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu(null);
-              void removeExplicit(tag);
-            }}
-          >
-            ×
-          </button>
-        </span>
+        <button
+          key={tag}
+          type="button"
+          className={`ui-tag tag-editable ${menu?.tag === tag && !menu.derived ? "open" : ""}`}
+          data-testid={`tag-chip-${tag}`}
+          onClick={(e) => openChipMenu(e, tag, false)}
+          title={`#${tag} — click to edit or remove`}
+          aria-haspopup="menu"
+          aria-expanded={menu?.tag === tag && !menu.derived}
+        >
+          #{tag}
+        </button>
       ))}
       {derived.map((tag) => (
-        <span
-          className={`tag tag-derived ${menu?.tag === tag && menu.derived ? "open" : ""}`}
+        <button
           key={`inline:${tag}`}
+          type="button"
+          className={`ui-tag ui-tag-auto tag-derived ${menu?.tag === tag && menu.derived ? "open" : ""}`}
           data-testid={`tag-chip-inline-${tag}`}
+<<<<<<< HEAD
           title={`#${tag} comes from the stream text — type #${tag} in the body, edit the text to remove it`}
+=======
+          title={`#${tag} comes from the note text — click to edit or remove`}
+          aria-haspopup="menu"
+          aria-expanded={menu?.tag === tag && menu.derived}
+          onClick={(e) => openChipMenu(e, tag, true)}
+>>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
         >
-          <button
-            type="button"
-            className="tag-btn"
-            onClick={(e) => openChipMenu(e, tag, true)}
-            aria-haspopup="menu"
-            aria-expanded={menu?.tag === tag && menu.derived}
-          >
-            #{tag}
-          </button>
-          <button
-            type="button"
-            className="tag-x"
-            data-testid={`tag-remove-inline-${tag}`}
-            aria-label={`Remove inline tag ${tag} from the text`}
-            title={`Remove #${tag} from the text`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu(null);
-              void removeInline(tag);
-            }}
-          >
-            ×
-          </button>
-        </span>
+          #{tag}
+        </button>
       ))}
+<<<<<<< HEAD
       {derived.length > 0 && (
         <span
           className="tag-derived-hint"
@@ -416,6 +389,8 @@ export function NoteTags({
           from the text
         </span>
       )}
+=======
+>>>>>>> eb4abab (WIP Pass 1 coherence: design system, shell, Welcome/Home/Note/Library/Reader rebuild)
       {adding ? (
         <span className="tag-picker">
           <input
@@ -466,16 +441,14 @@ export function NoteTags({
                 onMouseEnter={() => setActiveIndex(suggestions.length)}
                 onClick={() => void addTag(qNorm)}
               >
-                <Icon name="plus" size={11} />
+                <Icon name="plus" size={12} />
                 <span>
                   Create tag <b>#{qNorm}</b>
                 </span>
               </button>
             )}
             {rowCount === 0 && (
-              <div className="tag-suggest-empty">
-                {query.trim() ? "Type a tag name" : "Type to find or create a tag"}
-              </div>
+              <div className="tag-suggest-empty">{query.trim() ? "Type a tag name" : "Type to find or create a tag"}</div>
             )}
           </div>
         </span>
@@ -493,7 +466,7 @@ export function NoteTags({
           }}
           title="Add a tag"
         >
-          <Icon name="plus" size={11} />
+          <Icon name="plus" size={12} />
           Tag
         </button>
       )}
@@ -569,7 +542,7 @@ export function NoteTags({
                     else void removeExplicit(m.tag);
                   }}
                 >
-                  <Icon name="close" size={11} />
+                  <Icon name="close" size={12} />
                   {menu.derived ? "Remove from text" : "Remove"}
                 </button>
                 <button
@@ -579,7 +552,7 @@ export function NoteTags({
                   data-testid="tag-menu-filter"
                   onClick={() => filterGraph(menu.tag)}
                 >
-                  <Icon name="filter" size={11} />
+                  <Icon name="filter" size={12} />
                   Filter graph by this tag
                 </button>
                 <button
@@ -589,7 +562,7 @@ export function NoteTags({
                   data-testid="tag-menu-rename"
                   onClick={() => setRenaming({ tag: menu.tag, value: menu.tag })}
                 >
-                  <Icon name="pencil" size={11} />
+                  <Icon name="pencil" size={12} />
                   Rename tag…
                 </button>
               </>

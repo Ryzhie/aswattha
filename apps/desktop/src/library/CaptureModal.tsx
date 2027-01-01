@@ -67,6 +67,15 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
 
   useEffect(() => {
     if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     if (!templates[paper]) {
       app.backend
@@ -198,11 +207,11 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
       .map((b) => ({ ...b, text: b.text.trim() }))
       .filter((b) => b.text.length > 0);
     if (!clean.length) {
-      setError("Every note is empty — add or fix at least one before committing.");
+      setError("Every block is empty — add or fix at least one before committing.");
       return;
     }
     if (target === "note" && !noteId) {
-      setError("Pick the stream to append to.");
+      setError("Pick the note to append to.");
       return;
     }
     setBusy(true);
@@ -220,7 +229,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
       onChanged?.();
       void app.refreshAll();
       app.toast(
-        target === "think" ? `Kept ${res.blocks_added} notes as a thought` : `Committed ${res.blocks_added} notes into “${res.note_title}”`,
+        target === "think" ? `Kept ${res.blocks_added} blocks as a thought` : `Committed ${res.blocks_added} blocks into “${res.note_title}”`,
         "ok",
       );
     } catch (e) {
@@ -255,7 +264,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
             </span>
             <div>
               <div className="t-eyebrow">Field sheet capture</div>
-              <h2>Paper in, notes out — nothing lands until you say so.</h2>
+              <h2>Paper in, blocks out — nothing lands until you say so.</h2>
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close capture">
@@ -326,15 +335,15 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                   <Icon name="check" size={18} />
                 </span>
                 <div className="cap-committed-title">
-                  {committed.target_kind === "think" ? "Kept as a thought" : `Committed to “${committed.note_title ?? "stream"}”`}
+                  {committed.target_kind === "think" ? "Kept as a thought" : `Committed to “${committed.note_title ?? "note"}”`}
                 </div>
                 <div className="cap-committed-sub">
-                  {committed.blocks_added} note{committed.blocks_added === 1 ? "" : "s"} written
-                  {committed.target_kind === "note" ? " — existing note ids preserved" : committed.target_kind === "think" ? " — sigils kept as Markdown" : " — new fleeting stream"}
+                  {committed.blocks_added} block{committed.blocks_added === 1 ? "" : "s"} written
+                  {committed.target_kind === "note" ? " — existing block ids preserved" : committed.target_kind === "think" ? " — sigils kept as Markdown" : " — new quick note"}
                 </div>
                 <div className="cap-committed-actions">
                   <button className="pill-ink" onClick={finishOpen}>
-                    {committed.target_kind === "think" ? "Open Think" : "Open stream"}
+                    {committed.target_kind === "think" ? "Open Think" : "Open note"}
                     <Icon name="arrowRight" size={12} />
                   </button>
                   <button className="pill-ghost" onClick={onClose}>
@@ -366,7 +375,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                       rows={7}
                     />
                     <button className="pill-ink" disabled={busy || !pasteText.trim()} onClick={() => void runOcr({ text: pasteText })}>
-                      {busy ? "Parsing…" : "Parse into notes"}
+                      {busy ? "Parsing…" : "Parse into blocks"}
                       <Icon name="arrowRight" size={12} />
                     </button>
                   </>
@@ -406,7 +415,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                 {mode === "sample" && (
                   <div className="cap-sample">
                     <div className="cap-sample-text">
-                      A filled A5 sheet from the planner thread: a question, a branch with a nested fleeting line, a claim with evidence and contrast,
+                      A filled A5 sheet from the planner thread: a question, a branch with a nested quick note line, a claim with evidence and contrast,
                       a definition, and a low-confidence line the demo marks as a facsimile so you can see the correction flow.
                     </div>
                     <button
@@ -465,7 +474,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                     </label>
                   </div>
                   {capture.facsimile && (
-                    <span className="cap-facsimile-chip" title="Low-confidence notes stay facsimiles until you edit them">
+                    <span className="cap-facsimile-chip" title="Low-confidence blocks stay facsimiles until you edit them">
                       <Icon name="marker" size={11} />
                       facsimile
                     </span>
@@ -497,7 +506,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                           <select
                             className="cap-kind"
                             value={b.kind}
-                            aria-label="Note kind"
+                            aria-label="Block kind"
                             onChange={(e) => {
                               const kind = e.target.value;
                               updateBlock(i, { kind, sigil: kind === "plain" ? null : blockKindSigil(kind, b.step) });
@@ -517,7 +526,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                             className="cap-block-text"
                             value={b.text}
                             rows={Math.max(1, Math.min(4, Math.ceil(b.text.length / 58)))}
-                            aria-label={`Note ${i + 1} text`}
+                            aria-label={`Block ${i + 1} text`}
                             onChange={(e) => editText(i, e.target.value)}
                           />
                           <div className="cap-block-meta">
@@ -536,7 +545,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                             ) : (
                               <span className="cap-block-conf">{Math.round(b.confidence)}%</span>
                             )}
-                            <button className="cap-block-del" onClick={() => removeBlock(i)} aria-label="Remove note">
+                            <button className="cap-block-del" onClick={() => removeBlock(i)} aria-label="Remove block">
                               <Icon name="trash" size={11} />
                             </button>
                           </div>
@@ -547,7 +556,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                 </div>
                 <button className="cap-add" onClick={addBlock}>
                   <Icon name="plus" size={12} />
-                  Add a note
+                  Add a block
                 </button>
 
                 <div className="cap-step cap-verdict-step">
@@ -557,11 +566,11 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                 <div className="seg cap-targets" role="tablist" aria-label="Commit target">
                   <button className={target === "new_note" ? "on" : ""} onClick={() => setTarget("new_note")}>
                     <Icon name="note" size={12} />
-                    New stream
+                    New note
                   </button>
                   <button className={target === "note" ? "on" : ""} onClick={() => setTarget("note")}>
                     <Icon name="plus" size={12} />
-                    Append to stream
+                    Append to note
                   </button>
                   <button className={target === "think" ? "on" : ""} onClick={() => setTarget("think")}>
                     <Icon name="think" size={12} />
@@ -571,7 +580,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
 
                 {target === "new_note" && (
                   <label className="cap-field">
-                    <span>Stream title</span>
+                    <span>Note title</span>
                     <input type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Field sheet" />
                   </label>
                 )}
@@ -581,7 +590,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                       <div className="cap-notepick-sel">
                         <Icon name="note" size={12} />
                         <span>{noteTitle}</span>
-                        <button className="icon-btn sm" onClick={() => { setNoteId(null); setNoteTitle(null); }} aria-label="Clear stream">
+                        <button className="icon-btn sm" onClick={() => { setNoteId(null); setNoteTitle(null); }} aria-label="Clear note">
                           <Icon name="close" size={10} />
                         </button>
                       </div>
@@ -590,7 +599,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                         <input
                           type="text"
                           className="cap-note-search"
-                          placeholder="Search streams to append to…"
+                          placeholder="Search notes to append to…"
                           value={noteQuery}
                           onChange={(e) => setNoteQuery(e.target.value)}
                         />
@@ -617,7 +626,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                 )}
                 {target === "think" && (
                   <div className="cap-think-hint">
-                    The notes go into the thought stream as sigil Markdown — branches, questions, claims and all.
+                    The blocks go into the thought stream as sigil Markdown — branches, questions, claims and all.
                   </div>
                 )}
                 {error && <div className="cap-error">{error}</div>}
@@ -627,7 +636,7 @@ export function CaptureModal({ open, initial, onClose, onChanged }: Props) {
                     Discard
                   </button>
                   <button className="pill-ink" onClick={() => void commit()} disabled={busy || blocks.length === 0}>
-                    {busy ? "Committing…" : `Commit ${blocks.length} notes`}
+                    {busy ? "Committing…" : `Commit ${blocks.length} blocks`}
                     <Icon name="check" size={12} />
                   </button>
                 </div>

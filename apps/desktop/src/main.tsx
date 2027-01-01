@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import "./styles/fonts.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./ui/ui.css";
 import "./styles/shell.css";
 import "./styles/split.css";
 import "./styles/surfaces.css";
@@ -20,6 +21,7 @@ import "./styles/relations.css";
 import "./styles/align.css";
 import "./styles/voice.css";
 import "./styles/thoughts.css";
+import "./styles/coherence.css";
 import { AppProvider } from "./state/store";
 
 const syncHidden = () => {

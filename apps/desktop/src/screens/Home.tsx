@@ -1,50 +1,79 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { renderMiniGraph } from "../graph/canvas2d";
-import { useGraphLayout } from "../graph/useLayout";
-import { clockTime, fmt, greetingFor, longDate, STATE_COLOR, STATE_LABEL, timeAgo } from "../lib/format";
-import { Icon } from "../lib/icons";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { folderOf, fmt, longDate, STATE_LABEL, timeAgo, wordsIn } from "../lib/format";
+import { Icon, type IconName } from "../lib/icons";
+import { parseBlockSpans, stripMarkdown } from "../lib/markdown";
+import type { NoteRead } from "../lib/types";
+import { Button, Card, EmptyState, ErrorState, SectionHead, Skeleton } from "../ui";
 import { useApp } from "../state/store";
 
-function HomeExploreCard() {
-  const app = useApp();
-  const layout = useGraphLayout();
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+const DAY = 86_400_000;
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !layout) return;
-    const draw = () => renderMiniGraph(canvas, layout, app.theme === "day", 1.12);
-    draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(canvas);
-    return () => ro.disconnect();
-  }, [layout, app.theme]);
-
-  if (!layout || layout.nodes.length < 2) return null;
-
-  return (
-    <aside className="home-side">
-      <button className="explore-card" onClick={() => app.openSurface("explore")} aria-label="Open Explore">
-        <canvas ref={canvasRef} />
-        <div className="ec-foot">
-          <span className="ec-count">{fmt(app.home?.new_this_week ?? 0)} new this week</span>
-          <span className="ec-go">Explore →</span>
-        </div>
-      </button>
-    </aside>
-  );
+function plainProse(markdown: string): string {
+  const lines = markdown
+    .split("\n")
+    .map((l) => l.replace(/^\s*(?:>>?|[!?=+/~\\]|\d+\.)\s+/, ""))
+    .join("\n");
+  return stripMarkdown(lines)
+    .replace(/==([^=]+)==/g, "$1")
+    .replace(/\{amber:([^}]+)\}/g, "$1")
+    .trim();
 }
+
+function excerpt(markdown: string, max = 150): string {
+  const plain = plainProse(markdown);
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 60 ? cut.slice(0, space) : cut).replace(/[,.;:]$/, "")}…`;
+}
+
+function sparkPaths(points: number[], width = 256, height = 52) {
+  if (points.length < 2) return { line: "", area: "" };
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = Math.max(1, max - min);
+  const x0 = 6;
+  const x1 = width - 6;
+  const top = 6;
+  const bottom = height - 2;
+  const coords = points.map((v, i) => {
+    const x = x0 + ((x1 - x0) * i) / (points.length - 1);
+    const y = bottom - ((v - min) / span) * (bottom - top);
+    return [x, y] as const;
+  });
+  let line = `M${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+  for (let i = 1; i < coords.length; i++) {
+    const [px, py] = coords[i - 1];
+    const [cx, cy] = coords[i];
+    const mx = (px + cx) / 2;
+    line += ` C${mx.toFixed(1)} ${py.toFixed(1)} ${mx.toFixed(1)} ${cy.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)}`;
+  }
+  const last = coords[coords.length - 1];
+  const area = `${line} L${last[0].toFixed(1)} ${height} L${coords[0][0].toFixed(1)} ${height} Z`;
+  return { line, area, last };
+}
+
+const RITUALS: { title: string; line: string; icon: IconName; action: "think" | "cultivate" | "practice" | "wizard" }[] = [
+  { title: "Think", line: "A private place to think out loud.", icon: "think", action: "think" },
+  { title: "Interrogate", line: "One idea, five questions.", icon: "sprout", action: "cultivate" },
+  { title: "Practice", line: "Recall what you've learned, before you forget it.", icon: "loop", action: "practice" },
+  { title: "Flow", line: "Write a note step by step with prompts.", icon: "wand", action: "wizard" },
+];
 
 export function Home() {
   const app = useApp();
-  const { home, notes } = app;
+  const { home, notes, graph } = app;
   const [text, setText] = useState("");
   const [keptMsg, setKeptMsg] = useState("");
   const [tendIdx, setTendIdx] = useState(0);
   const [swapping, setSwapping] = useState(false);
   const [tendHidden, setTendHidden] = useState(false);
+  const [lastRead, setLastRead] = useState<NoteRead | null>(null);
+  const [tendRead, setTendRead] = useState<NoteRead | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const keptTimer = useRef<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const sparkId = useId().replace(/:/g, "");
 
   useEffect(() => {
     const handler = () => inputRef.current?.focus();
@@ -52,9 +81,63 @@ export function Home() {
     return () => window.removeEventListener("aswattha:focus-think", handler);
   }, []);
 
-  useEffect(() => () => {
-    if (keptTimer.current) window.clearTimeout(keptTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (keptTimer.current) window.clearTimeout(keptTimer.current);
+    },
+    [],
+  );
+
+  const tends = home?.tends ?? [];
+  const tend = tends.length ? tends[tendIdx % tends.length] : null;
+  const lastNote = home?.last_note ?? null;
+
+  useEffect(() => {
+    if (!lastNote) {
+      setLastRead(null);
+      return;
+    }
+    let cancelled = false;
+    app.backend
+      .readNote(lastNote.id)
+      .then((r) => {
+        if (!cancelled) setLastRead(r);
+      })
+      .catch(() => {
+        if (!cancelled) setLastRead(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [app.backend, lastNote?.id]);
+
+  useEffect(() => {
+    if (!tend) {
+      setTendRead(null);
+      return;
+    }
+    let cancelled = false;
+    app.backend
+      .readNote(tend.id)
+      .then((r) => {
+        if (!cancelled) setTendRead(r);
+      })
+      .catch(() => {
+        if (!cancelled) setTendRead(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [app.backend, tend?.id]);
+
+  const retry = async () => {
+    setLoadError(false);
+    try {
+      await app.refreshHome();
+    } catch {
+      setLoadError(true);
+    }
+  };
 
   const keep = async () => {
     const value = text.trim();
@@ -65,13 +148,10 @@ export function Home() {
     const thought = await app.keepThought(value);
     if (!thought) return;
     setText("");
-    setKeptMsg(`Kept in Think · ${clockTime(thought.at)}`);
+    setKeptMsg("Kept in Quick note");
     if (keptTimer.current) window.clearTimeout(keptTimer.current);
     keptTimer.current = window.setTimeout(() => setKeptMsg(""), 3200);
   };
-
-  const tends = home?.tends ?? [];
-  const tend = tends.length ? tends[tendIdx % tends.length] : null;
 
   const notNow = () => {
     if (tends.length <= 1) {
@@ -91,174 +171,294 @@ export function Home() {
   };
 
   const isEmpty = notes.length === 0;
-  const writtenLine = useMemo(() => {
-    if (!home) return "";
-    const parts = [`${fmt(home.notes)} streams`];
-    if (home.written_this_week > 0) parts.push(`${fmt(home.written_this_week)} written this week`);
-    else parts.push("Nothing written this week");
-    parts.push(`${fmt(home.thoughts_kept)} thoughts kept`);
-    return parts.join(" · ");
-  }, [home]);
+  const regions = useMemo(
+    () => new Set(notes.map((n) => folderOf(n.path).split("/")[0] || "notes")).size,
+    [notes],
+  );
+  const linkCount = useMemo(
+    () => (graph?.edges ?? []).reduce((sum, e) => sum + (e.count || 1), 0),
+    [graph],
+  );
+  const series = useMemo(() => {
+    const now = Date.now();
+    const pts: number[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const t = now - i * 7 * DAY;
+      pts.push(notes.filter((n) => n.note_type !== "source" && n.updated_ms <= t).length);
+    }
+    return pts;
+  }, [notes]);
+  const spark = useMemo(() => sparkPaths(series), [series]);
+  const sparkDelta = series.length ? series[series.length - 1] - series[0] : 0;
+
+  const lastPlain = lastRead ? plainProse(lastRead.markdown) : "";
+  const lastBlocks = lastRead ? parseBlockSpans(lastRead.markdown).length : 0;
+  const lastLinks = (lastRead?.links.length ?? 0) + (lastNote?.backlinks ?? 0);
+
+  const tendPlain = tendRead ? plainProse(tendRead.markdown) : "";
+  const tendWords = tendPlain ? wordsIn(tendPlain) : 0;
 
   return (
     <div className="home">
-      <nav className="subnav" aria-label="Home views">
-        <button className="subnav-tab active">Home</button>
-        <button className="subnav-tab" onClick={() => app.openSurface("cultivate")}>
-          Cultivate
-        </button>
-        <button className="subnav-tab" onClick={() => app.openSurface("practice")}>
-          Practice
-        </button>
-        <button className="subnav-tab" onClick={() => app.openSurface("wizard")} title="Guided flow wizard">
-          Flow
-        </button>
-        <button className="subnav-tab" onClick={() => app.openSurface("think")}>
-          Think
-        </button>
-      </nav>
-      <div className="home-grid">
-        <div className="home-main">
-          <header className="greet">
-            <h1>{greetingFor()}</h1>
-            <p className="greet-sub">
-              {longDate()}
+      <div className="wrap home-wrap">
+        <header className="home-head">
+          <div>
+            <h1 className="t-display-l">Today</h1>
+            <div className="home-sub">
+              <span>{longDate()}</span>
+              <span className="sep">·</span>
+              <span>
+                <b>{fmt(home?.notes ?? notes.length)}</b> notes
+              </span>
               {home && (
                 <>
                   <span className="sep">·</span>
-                  {writtenLine}
+                  <span>
+                    <b>{fmt(home.written_this_week)}</b> written this week
+                  </span>
                 </>
               )}
-            </p>
-          </header>
-
-          <div className="thinkbar">
-            <textarea
-              id="home-think-input"
-              ref={inputRef}
-              rows={2}
-              placeholder="What's on your mind?"
-              spellCheck={false}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                  e.preventDefault();
-                  void keep();
-                }
-              }}
-            />
-            <div className="thinkbar-foot">
-              <span className="hint-line">Kept in Think. None of it has to become a note.</span>
-              <div className="thinkbar-actions">
-                <span className={`kept-msg ${keptMsg ? "show" : ""}`}>{keptMsg}</span>
-                <button className="pill-ink" onClick={() => void keep()}>
-                  Keep it
-                </button>
-                <span className="keys">
-                  <kbd>Ctrl</kbd>
-                  <kbd>↵</kbd>
-                </span>
-              </div>
             </div>
           </div>
+        </header>
 
-          {isEmpty ? (
-            <div className="home-empty-line">
-              <span>No streams yet. Write one, or let a thought sit in Think first.</span>
-              <button className="pill-ink" onClick={() => void app.newNote()}>
-               New stream
-              </button>
+        <div className="home-grid">
+          <div className="home-main">
+            <div className="thinkbar">
+              <textarea
+                id="home-think-input"
+                ref={inputRef}
+                rows={2}
+                placeholder="What's on your mind?"
+                aria-label="Quick thought"
+                spellCheck={false}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    void keep();
+                  }
+                }}
+              />
+              <div className="thinkbar-foot">
+                <span className="hint">
+                  {keptMsg ? (
+                    <span className="kept-msg show" role="status">
+                      {keptMsg}
+                    </span>
+                  ) : (
+                    "A private scratchpad — nothing here becomes a note unless you ask."
+                  )}
+                </span>
+                <div className="thinkbar-actions">
+                  <Button variant="primary" onClick={() => void keep()}>
+                    Keep it
+                  </Button>
+                  <span className="keys">
+                    <kbd>Ctrl</kbd>
+                    <kbd>↵</kbd>
+                  </span>
+                </div>
+              </div>
             </div>
-          ) : (
-            <>
-              {home?.last_note && (
-                <section className="sec">
-                  <div className="t-eyebrow">
-                    <Icon name="loop" size={13} />
-                    Where you left off
-                  </div>
-                  <button className="note-card" onClick={() => app.openNote(home.last_note!.id)}>
-                    <div className="nc-top">
-                      <Icon name="note" size={12} />
-                     Stream
-                    </div>
-                    <div className="nc-title">{home.last_note.title}</div>
-                    <div className="nc-meta">
-                      Edited {timeAgo(home.last_note.updated_ms)} · {home.last_note.backlinks} {home.last_note.backlinks === 1 ? "backlink" : "backlinks"}
-                    </div>
-                  </button>
-                </section>
-              )}
 
-              {tend && !tendHidden && (
-                <section className="sec">
-                  <div className="t-eyebrow">
-                    <Icon name="sprout" size={13} />
-                    One idea to tend
-                  </div>
-                  <div className={`tend-card ${swapping ? "swapping" : ""}`}>
-                    <div className="tend-tile">
-                      <Icon name="sprout" size={18} />
+            {loadError ? (
+              <div className="home-sec">
+                <ErrorState
+                  title="Couldn't load your home summary"
+                  body="The vault index didn't answer. Your notes are untouched."
+                  actions={
+                    <Button variant="secondary" size="sm" icon="refresh" onClick={() => void retry()}>
+                      Try again
+                    </Button>
+                  }
+                />
+              </div>
+            ) : isEmpty ? (
+              <div className="home-sec">
+                <EmptyState
+                  icon="note"
+                  title="Nothing here yet"
+                  line="Write a note, or let a thought sit in Quick note first."
+                  action={
+                    <Button variant="primary" icon="plus" onClick={() => void app.newNote()}>
+                      New note
+                    </Button>
+                  }
+                />
+              </div>
+            ) : !home ? (
+              <>
+                <div className="home-sec">
+                  <SectionHead title="Pick up where you left off" />
+                  <Card className="pick-card pick-skeleton">
+                    <Skeleton w={40} h={40} r="md" />
+                    <div className="pick-sk-lines">
+                      <Skeleton w="42%" h={16} />
+                      <Skeleton w="88%" h={12} />
+                      <Skeleton w="30%" h={12} />
                     </div>
-                    <div className="tend-body">
-                      <div className="tend-title">{tend.title}</div>
-                      <div className="tend-meta">
-                        <span style={{ color: STATE_COLOR[tend.state] }}>●</span> {STATE_LABEL[tend.state]} · {tend.links} {tend.links === 1 ? "link" : "links"}
+                  </Card>
+                </div>
+                <div className="home-sec">
+                  <SectionHead title="One idea to tend" />
+                  <Card className="tend-card">
+                    <Skeleton w={40} h={40} r="md" />
+                    <div className="pick-sk-lines">
+                      <Skeleton w="34%" h={16} />
+                      <Skeleton w="76%" h={12} />
+                    </div>
+                  </Card>
+                </div>
+              </>
+            ) : (
+              <>
+                {lastNote && (
+                  <section className="home-sec">
+                    <SectionHead title="Pick up where you left off" count="1 note open" />
+                    <button type="button" className="pick-card" onClick={() => app.openNote(lastNote.id)}>
+                      <span className="pick-tile">
+                        <Icon name="note" size={20} />
+                      </span>
+                      <span className="pick-body">
+                        <span className="pt">{lastNote.title}</span>
+                        {lastPlain && <span className="ps">{excerpt(lastRead?.markdown ?? "", 140) || lastPlain.slice(0, 140)}</span>}
+                        <span className="pm">
+                          Edited {timeAgo(lastNote.updated_ms)}
+                          {lastBlocks > 0 ? ` · ${lastBlocks} ${lastBlocks === 1 ? "block" : "blocks"}` : ""}
+                          {lastLinks > 0 ? ` · ${lastLinks} ${lastLinks === 1 ? "link" : "links"}` : ""}
+                        </span>
+                      </span>
+                      <span className="pick-go">
+                        Open
+                        <Icon name="arrowRight" size={12} />
+                      </span>
+                    </button>
+                  </section>
+                )}
+
+                {tend && !tendHidden && (
+                  <section className="home-sec">
+                    <SectionHead title="One idea to tend" />
+                    <div className={`tend-card${swapping ? " swapping" : ""}`}>
+                      <span className="tend-tile">
+                        <Icon name="sprout" size={20} />
+                      </span>
+                      <div className="tend-body">
+                        <div className="tend-title">{tend.title}</div>
+                        {tendPlain && <div className="tend-line">{excerpt(tendRead?.markdown ?? "", 190) || tendPlain.slice(0, 190)}</div>}
+                        <div className="tend-meta">
+                          <span className="dot" />
+                          {STATE_LABEL[tend.state]} · {tend.links} {tend.links === 1 ? "link" : "links"}
+                          {tendWords > 0 ? ` · ${fmt(tendWords)} words` : ""}
+                        </div>
+                      </div>
+                      <div className="tend-actions">
+                        <Button variant="ghost" size="sm" onClick={notNow}>
+                          Not now
+                        </Button>
+                        <Button variant="secondary" size="sm" onClick={tendWithIt} iconRight="arrowRight">
+                          Spend 5 minutes
+                        </Button>
                       </div>
                     </div>
-                    <div className="tend-actions">
-                      <button className="tend-notnow" onClick={notNow}>
-                        Not now
+                  </section>
+                )}
+
+                <section className="home-sec">
+                  <SectionHead title="More ways to work" />
+                  <div className="rituals">
+                    {RITUALS.map((r) => (
+                      <button key={r.title} type="button" className="ritual" onClick={() => app.openSurface(r.action)}>
+                        <span className="rt">
+                          <Icon name={r.icon} size={16} />
+                          {r.title}
+                        </span>
+                        <span>{r.line}</span>
                       </button>
-                      <button className="pill-ink" onClick={tendWithIt}>
-                        Spend five minutes with it →
-                      </button>
-                    </div>
+                    ))}
                   </div>
                 </section>
-              )}
+              </>
+            )}
+          </div>
 
-              {home && (
-                <section className="stats" aria-label="This week">
-                  <div className="stat">
-                    <b>{fmt(home.written_this_week)}</b>
-                    <span>streams written</span>
+          {!isEmpty && (
+            <aside className="home-side">
+              <div className="pulse-card">
+                <div className="pc-head">
+                  <span className="t-eyebrow">Vault pulse</span>
+                </div>
+                <div className="pulse-stats">
+                  <div>
+                    <b>{fmt(home?.notes ?? notes.length)}</b>
+                    <span>notes</span>
                   </div>
-                  <div className="stat">
-                    <b>{fmt(home.thoughts_kept)}</b>
+                  <div>
+                    <b>{fmt(linkCount)}</b>
+                    <span>links</span>
+                  </div>
+                  <div>
+                    <b>{fmt(regions)}</b>
+                    <span>{regions === 1 ? "region" : "regions"}</span>
+                  </div>
+                </div>
+                <svg className="spark" viewBox="0 0 256 52" aria-hidden="true">
+                  <defs>
+                    <linearGradient id={sparkId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" style={{ stopColor: "var(--accent)", stopOpacity: 0.2 }} />
+                      <stop offset="1" style={{ stopColor: "var(--accent)", stopOpacity: 0 }} />
+                    </linearGradient>
+                  </defs>
+                  {spark.area && <path d={spark.area} fill={`url(#${sparkId})`} />}
+                  {spark.line && (
+                    <path
+                      d={spark.line}
+                      fill="none"
+                      stroke="var(--accent-hi)"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {"last" in spark && spark.last && <circle cx={spark.last[0]} cy={spark.last[1]} r="2.6" fill="var(--accent-hi)" />}
+                </svg>
+                <div className="spark-cap">
+                  <span>Notes over 12 weeks</span>
+                  <span>+{fmt(Math.max(0, sparkDelta))}</span>
+                </div>
+                <div className="pc-div" />
+                <div className="pc-sub">This week</div>
+                <div className="week-grid">
+                  <div>
+                    <b>{fmt(home?.written_this_week ?? 0)}</b>
+                    <span>notes written</span>
+                  </div>
+                  <div>
+                    <b>{fmt(home?.thoughts_kept ?? 0)}</b>
                     <span>thoughts kept</span>
                   </div>
-                  <div className="stat">
-                    <b>{fmt(home.versions_this_week)}</b>
+                  <div>
+                    <b>{fmt(home?.versions_this_week ?? 0)}</b>
                     <span>versions saved</span>
                   </div>
-                  <div className="stat">
-                    <b>{fmt(home.streak_days)}</b>
-                    <span>day writing streak</span>
+                  <div>
+                    <b>{fmt(home?.streak_days ?? 0)}</b>
+                    <span>{home?.streak_days === 1 ? "day in a row" : "days in a row"}</span>
                   </div>
-                </section>
-              )}
-
-              <div className="keyhints">
-                <span>
-                  <kbd>N</kbd> new stream
-                </span>
-                <span>
-                  <kbd>T</kbd> think
-                </span>
-                <span>
-                  <kbd>/</kbd> search
-                </span>
-                <span>
-                  <kbd>Ctrl</kbd>
-                  <kbd>K</kbd> command
-                </span>
+                </div>
+                <div className="pc-foot">
+                  <span>{(home?.written_this_week ?? 0) > 0 ? "Growing steadily" : "A quiet week"}</span>
+                  <button type="button" className="go" onClick={() => app.openSurface("explore")}>
+                    Explore
+                    <Icon name="arrowRight" size={12} />
+                  </button>
+                </div>
               </div>
-            </>
+            </aside>
           )}
         </div>
-        {!isEmpty && <HomeExploreCard />}
       </div>
     </div>
   );

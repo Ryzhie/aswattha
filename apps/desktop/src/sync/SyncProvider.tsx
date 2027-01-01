@@ -501,3 +501,8 @@ export function useW12(): W12ContextValue {
   }, [runtime]);
   return proxyRef.current;
 }
+
+export function useW12Optional(): W12ContextValue | null {
+  const runtime = useContext(Ctx);
+  return runtime ? runtime.value : null;
+}

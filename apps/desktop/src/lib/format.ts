@@ -98,7 +98,7 @@ export function readingMinutes(words: number): number {
 }
 
 export const STATE_LABEL: Record<NoteState, string> = {
-  fleeting: "Fleeting",
+  fleeting: "Quick note",
   literature: "Literature",
   developing: "Developing",
   permanent: "Permanent",

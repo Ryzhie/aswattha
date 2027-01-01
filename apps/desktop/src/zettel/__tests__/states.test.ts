@@ -6,7 +6,7 @@ describe("suggestState", () => {
     const s = suggestState({ body: "just a thought about graphs", extra: {}, tags: [] });
     expect(s.state).toBe("fleeting");
     expect(s.reason).toBe("5 words, no links yet");
-    expect(s.label).toBe("Fleeting — 5 words, no links yet");
+    expect(s.label).toBe("Quick note — 5 words, no links yet");
   });
 
   it("suggests literature when a source is recorded with a gloss", () => {

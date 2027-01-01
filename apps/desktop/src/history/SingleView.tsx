@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { wordsIn } from "../lib/format";
+import { InlineProse, Prose } from "../ui";
 import { stripMarkdown } from "../lib/markdown";
 import type { DiffResult, HistoryView, NoteAtView, NoteRead } from "../lib/types";
 import { aimKey, type Aim } from "./aim";
@@ -187,9 +188,7 @@ export function SingleView({
               <p className="hr-empty-text">Empty note.</p>
             ) : (
               nowBlocks.map((b) => (
-                <p className="hr-text sans" key={b.id}>
-                  {b.text}
-                </p>
+                <Prose key={b.id} markdown={b.text} variant="compact" className="hr-text sans hr-prose" />
               ))
             )}
           </div>
@@ -198,18 +197,28 @@ export function SingleView({
         {selected.kind === "block-moment" && blockRef && (
           <div className="hr-block-moment" data-testid="block-moment-view">
             {paneMode === "read" || !diff ? (
-              <p className="hr-text serif">{blockRef.moment.text || "— empty take —"}</p>
+              blockRef.moment.text ? (
+                <Prose markdown={blockRef.moment.text} variant="compact" className="hr-text serif hr-prose" />
+              ) : (
+                <p className="hr-text serif">— empty take —</p>
+              )
             ) : diff.change_count === 0 ? (
               <p className="hr-text serif">Same as now.</p>
             ) : (
               <p className="hr-text serif">
                 {diff.unified_runs.map((r, i) =>
                   r.kind === "equal" ? (
-                    <span key={i}>{r.text}</span>
+                    <span key={i}>
+                      <InlineProse text={r.text} />
+                    </span>
                   ) : r.kind === "delete" ? (
-                    <del key={i}>{r.text}</del>
+                    <del key={i}>
+                      <InlineProse text={r.text} />
+                    </del>
                   ) : (
-                    <ins key={i}>{r.text}</ins>
+                    <ins key={i}>
+                      <InlineProse text={r.text} />
+                    </ins>
                   ),
                 )}
               </p>
@@ -236,11 +245,21 @@ export function SingleView({
                 {paneMode === "diff" && d ? (
                   <span className="hr-slot-text">
                     {d.new_runs.map((r, i) =>
-                      r.kind === "insert" ? <ins key={i}>{r.text}</ins> : <span key={i}>{r.text}</span>,
+                      r.kind === "insert" ? (
+                        <ins key={i}>
+                          <InlineProse text={r.text} />
+                        </ins>
+                      ) : (
+                        <span key={i}>
+                          <InlineProse text={r.text} />
+                        </span>
+                      ),
                     )}
                   </span>
                 ) : (
-                  <span className="hr-slot-text">{row.nowText}</span>
+                  <span className="hr-slot-text">
+                    <InlineProse text={row.nowText ?? ""} />
+                  </span>
                 )}
               </div>
             );
@@ -249,15 +268,23 @@ export function SingleView({
             const d = rowDiffs[row.blockId];
             return (
               <div key={row.blockId} className="hr-row removed" data-testid="read-row" data-state="removed">
-                <p className="hr-text serif">
-                  {paneMode === "diff" && d ? (
-                    d.old_runs.map((r, i) =>
-                      r.kind === "delete" ? <del key={i}>{r.text}</del> : <span key={i}>{r.text}</span>,
-                    )
-                  ) : (
-                    row.thenText
-                  )}
-                </p>
+                {paneMode === "diff" && d ? (
+                  <p className="hr-text serif">
+                    {d.old_runs.map((r, i) =>
+                      r.kind === "delete" ? (
+                        <del key={i}>
+                          <InlineProse text={r.text} />
+                        </del>
+                      ) : (
+                        <span key={i}>
+                          <InlineProse text={r.text} />
+                        </span>
+                      ),
+                    )}
+                  </p>
+                ) : (
+                  <Prose markdown={row.thenText ?? ""} variant="compact" className="hr-text serif hr-prose" />
+                )}
                 <span className="hr-tag rose">since removed</span>
               </div>
             );
@@ -272,21 +299,27 @@ export function SingleView({
               data-state="present"
               data-changed={changed ? "true" : "false"}
             >
-              <p className="hr-text serif">
-                {paneMode === "diff" && d ? (
-                  d.unified_runs.map((r, i) =>
+              {paneMode === "diff" && d ? (
+                <p className="hr-text serif">
+                  {d.unified_runs.map((r, i) =>
                     r.kind === "equal" ? (
-                      <span key={i}>{r.text}</span>
+                      <span key={i}>
+                        <InlineProse text={r.text} />
+                      </span>
                     ) : r.kind === "delete" ? (
-                      <del key={i}>{r.text}</del>
+                      <del key={i}>
+                        <InlineProse text={r.text} />
+                      </del>
                     ) : (
-                      <ins key={i}>{r.text}</ins>
+                      <ins key={i}>
+                        <InlineProse text={r.text} />
+                      </ins>
                     ),
-                  )
-                ) : (
-                  row.thenText
-                )}
-              </p>
+                  )}
+                </p>
+              ) : (
+                <Prose markdown={row.thenText ?? ""} variant="compact" className="hr-text serif hr-prose" />
+              )}
               {paneMode === "read" && changed && <span className="hr-tag">changed since</span>}
             </div>
           );

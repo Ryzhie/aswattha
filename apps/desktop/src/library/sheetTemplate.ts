@@ -32,7 +32,7 @@ export const SIGILS: SigilInfo[] = [
   { sigil: "=", kind: "definition", label: "Definition", meaning: "definition or equivalence", hue: "violet" },
   { sigil: "+", kind: "evidence", label: "Evidence", meaning: "supporting evidence or example", hue: "green" },
   { sigil: "/", kind: "contrast", label: "Contrast", meaning: "counterpoint or contradiction", hue: "rose" },
-  { sigil: "~", kind: "fleeting", label: "Fleeting", meaning: "tentative, half-formed", hue: "dim" },
+  { sigil: "~", kind: "fleeting", label: "Quick note", meaning: "tentative, half-formed", hue: "dim" },
   { sigil: "\\", kind: "aside", label: "Aside", meaning: "tangent, parked thread", hue: "dim" },
   { sigil: "1–9", kind: "step", label: "Step", meaning: "ordered step in a chain", hue: "sky" },
 ];
@@ -54,7 +54,7 @@ export function blockKindLabel(kind: string): string {
     case "contrast":
       return "Contrast";
     case "fleeting":
-      return "Fleeting";
+      return "Quick note";
     case "aside":
       return "Aside";
     case "step":
@@ -124,7 +124,7 @@ export function renderTemplateSvg(paper: SheetPaper): string {
   parts.push(`    <text x="${m + 2.4}" y="${headerTop + 3.2}" font-size="2.3" fill="#6b6357" stroke="none" letter-spacing=".4">ID / ADDRESS</text>`);
   parts.push(`    <text x="${(w - m - boxW + 2.4).toFixed(2)}" y="${headerTop + 3.2}" font-size="2.3" fill="#6b6357" stroke="none" letter-spacing=".4">DATE</text>`);
   parts.push(`    <text x="${(w / 2).toFixed(2)}" y="${headerTop}" text-anchor="middle" font-size="2.6" fill="#1a1712" stroke="none" letter-spacing=".9" font-weight="600">ASWATTHA · FIELD SHEET</text>`);
-  const legend = "> branch   ? question   ! claim   = definition   + evidence   / contrast   ~ fleeting   \\ aside   1–9 step";
+  const legend = "> branch   ? question   ! claim   = definition   + evidence   / contrast   ~ quick note   \\ aside   1–9 step";
   parts.push(`    <text x="${m}" y="${(headerBottom + 3.4).toFixed(2)}" font-size="2.15" fill="#7e7466" stroke="none">${legend.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`);
   const bodyTop = headerBottom + 6;
   const bodyBottom = footerTop - 2;

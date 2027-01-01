@@ -7,12 +7,14 @@ import { useApp } from "../state/store";
 export function useAllReads(notes: NoteSummary[]) {
   const app = useApp();
   const [reads, setReads] = useState<Map<string, NoteRead>>(new Map());
+  const [loading, setLoading] = useState(notes.length > 0);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const noteKey = notes.map((n) => `${n.id}:${n.updated_ms}:${n.note_type ?? ""}`).join("|");
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(notes.length > 0);
     (async () => {
       const entries = await Promise.all(
         notes.map(async (n) => {
@@ -29,11 +31,12 @@ export function useAllReads(notes: NoteSummary[]) {
         if (e) map.set(e[0], e[1]);
       }
       setReads(map);
+      setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
   }, [app.backend, noteKey, tick]);
 
-  return { reads, reload };
+  return { reads, reload, loading };
 }

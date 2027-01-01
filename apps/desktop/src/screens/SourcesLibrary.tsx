@@ -1,19 +1,41 @@
 // Sources & field sheets — the W15 library: shelves of sources, reading state,
-// mirror coverage and field-sheet captures. Rendered inside the Library surface
-// beside the book library.
+// coverage and field-sheet captures. Rebuilt to the coherence prototype; the
+// book library sits beside it under the Books mode switch.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CaptureModal } from "../library/CaptureModal";
-import { CoverTile, EmptyState, errorText, fmtAgo, fmtNum, kindMeta, pct, READING_HUE, READING_LABEL, StateChip, useLoader } from "../library/ui";
+import { errorText, fmtNum, kindMeta, pct, READING_LABEL, useLoader } from "../library/ui";
 import { Icon } from "../lib/icons";
 import type { CaptureSheet, ReadingState, Source, SourceDetail, SourceKind } from "../lib/types";
+import { Button, Chip, EmptyState, ErrorState, PageHead, SectionHead, Seg, Skeleton, StateChip, Tag } from "../ui";
 import { useApp } from "../state/store";
 
 const KIND_OPTIONS: SourceKind[] = ["book", "essay", "article", "lecture", "paper", "video", "talk", "podcast", "spec", "url", "pdf", "epub", "other"];
 const STATES: ReadingState[] = ["unread", "reading", "finished", "abandoned"];
 
-export function SourcesLibrary({ active }: { active: boolean }) {
+const READ_HUE: Record<ReadingState, "amber" | "sky" | "green" | "dim"> = {
+  unread: "amber",
+  reading: "sky",
+  finished: "green",
+  abandoned: "dim",
+};
+
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+function countWord(n: number): string {
+  return n >= 0 && n < NUMBER_WORDS.length ? NUMBER_WORDS[n] : fmtNum(n);
+}
+
+export function SourcesLibrary({
+  active,
+  mode,
+  onMode,
+}: {
+  active: boolean;
+  mode: "books" | "sources";
+  onMode: (mode: "books" | "sources") => void;
+}) {
   const app = useApp();
   const [shelf, setShelf] = useState<string>("all");
   const [kind, setKind] = useState<string>("all");
@@ -115,248 +137,346 @@ export function SourcesLibrary({ active }: { active: boolean }) {
   };
 
   const openSource = (s: Source) => app.openSource(s.id, s.title);
-
   const capList = (captures.data ?? []).slice(0, 5);
+  const subCopy =
+    sources.length === 0
+      ? "Sources live beside your notes. Add an essay, a lecture or a book to start."
+      : `${countWord(sources.length)} ${sources.length === 1 ? "source" : "sources"}, linked to the notes you write.`;
+
+  const clearFilters = () => {
+    setShelf("all");
+    setKind("all");
+    setStateFilter("all");
+    setQuery("");
+  };
 
   return (
     <div className="library">
-      <header className="lib-head">
-        <div>
-          <div className="t-eyebrow">
-            <Icon name="library" size={13} />
-            Library · sources
+      <div className="wrap lib-wrap">
+        <PageHead
+          eyebrow={<span className="t-eyebrow">Library</span>}
+          title="What you're reading"
+          sub={subCopy}
+          actions={
+            <>
+              <Seg
+                ariaLabel="Library view"
+                value={mode}
+                onChange={onMode}
+                options={[
+                  { value: "sources", label: "Sources" },
+                  { value: "books", label: "Books" },
+                ]}
+              />
+              <Button variant="secondary" size="sm" icon="plus" onClick={() => setAddOpen(true)}>
+                Add source
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon="capture"
+                onClick={() => {
+                  setCaptureInitial(null);
+                  setCaptureOpen(true);
+                }}
+              >
+                Capture sheet
+              </Button>
+            </>
+          }
+        />
+
+        <div className="lib-stats">
+          <div className="lib-stat">
+            <b>{fmtNum(counts?.total ?? 0)}</b>
+            <span>sources on the shelf</span>
           </div>
-          <h1>What you&apos;re reading</h1>
-          <p className="lib-sub">
-            Sources live beside your notes. Each one gets a DNA — phrases, fingerprint, clusters, chains — and a mirror that shows which of its
-            phrases have already reached your own writing.
-          </p>
+          <div className="lib-stat">
+            <b>{fmtNum(counts?.reading ?? 0)}</b>
+            <span>being read right now</span>
+          </div>
+          <div className="lib-stat">
+            <b>{fmtNum(counts?.finished ?? 0)}</b>
+            <span>finished</span>
+          </div>
+          <div className="lib-stat">
+            <b>{pct(avgCoverage)}</b>
+            <span>already in your notes</span>
+          </div>
         </div>
-        <div className="lib-actions">
-          <button className="pill-ghost" onClick={() => setAddOpen(true)}>
-            <Icon name="plus" size={13} />
-            Add source
-          </button>
-          <button className="pill-ink" onClick={() => { setCaptureInitial(null); setCaptureOpen(true); }}>
-            <Icon name="capture" size={13} />
-            Capture sheet
-          </button>
-        </div>
-      </header>
 
-      <div className="lib-stats">
-        <div className="lib-stat">
-          <b>{fmtNum(counts?.total ?? 0)}</b>
-          <span>sources on the shelves</span>
-        </div>
-        <div className="lib-stat">
-          <b>{fmtNum(counts?.reading ?? 0)}</b>
-          <span>being read right now</span>
-        </div>
-        <div className="lib-stat">
-          <b>{fmtNum(counts?.finished ?? 0)}</b>
-          <span>finished</span>
-        </div>
-        <div className="lib-stat">
-          <b>{pct(avgCoverage)}</b>
-          <span>average mirror coverage</span>
-        </div>
-      </div>
-
-      {overview.error && (
-        <div className="lib-error">
-          <Icon name="spark" size={13} />
-          {overview.error}
-        </div>
-      )}
-
-      <div className="lib-body">
-        <aside className="lib-shelves" aria-label="Shelves">
-          <div className="t-eyebrow">Shelves</div>
-          <button className={`shelf-row ${shelf === "all" ? "on" : ""}`} onClick={() => setShelf("all")}>
-            <Icon name="layers" size={12} />
-            <span>All sources</span>
-            <em>{sources.length}</em>
-          </button>
-          {shelves.map((sh) => (
-            <div key={sh.id} className={`shelf-row-wrap ${shelf === sh.id ? "on" : ""}`}>
-              <button className={`shelf-row ${shelf === sh.id ? "on" : ""}`} onClick={() => setShelf(sh.id)}>
-                <Icon name="folder" size={12} />
-                <span>{sh.name}</span>
-                <em>{shelfCounts.get(sh.id) ?? 0}</em>
-              </button>
-              <button className="shelf-del" aria-label={`Remove shelf ${sh.name}`} title="Remove shelf (sources stay)" onClick={() => void removeShelf(sh.id, sh.name)}>
-                <Icon name="close" size={9} />
-              </button>
-            </div>
-          ))}
-          {newShelf ? (
-            <input
-              className="shelf-input"
-              autoFocus
-              placeholder="Shelf name…"
-              value={shelfName}
-              onChange={(e) => setShelfName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void createShelf();
-                if (e.key === "Escape") {
-                  setNewShelf(false);
-                  setShelfName("");
-                }
-              }}
-              onBlur={() => void createShelf()}
+        {overview.error && (
+          <div className="lib-error-wrap">
+            <ErrorState
+              title="Couldn't open the library"
+              body={overview.error}
+              actions={
+                <Button variant="secondary" size="sm" icon="refresh" onClick={() => overview.reload()}>
+                  Try again
+                </Button>
+              }
             />
-          ) : (
-            <button className="shelf-add" onClick={() => setNewShelf(true)}>
-              <Icon name="plus" size={11} />
-              New shelf
+          </div>
+        )}
+
+        <div className="lib-body">
+          <aside className="shelves" aria-label="Shelves">
+            <button type="button" className={`shelf-row ${shelf === "all" ? "on" : ""}`} onClick={() => setShelf("all")}>
+              <Icon name="layers" size={16} />
+              <span className="sl">All sources</span>
+              <em>{sources.length}</em>
             </button>
-          )}
-          <div className="lib-shelves-note">
-            A shelf is a place on the desk, not a folder. Removing it never deletes a source.
-          </div>
-        </aside>
-
-        <main className="lib-main">
-          <div className="lib-filters">
-            <div className="lib-search">
-              <Icon name="search" size={13} />
-              <input type="text" placeholder="Filter by title, author or tag…" value={query} onChange={(e) => setQuery(e.target.value)} />
-              {query && (
-                <button className="icon-btn sm" onClick={() => setQuery("")} aria-label="Clear filter">
-                  <Icon name="close" size={10} />
+            {shelves.map((sh) => (
+              <div key={sh.id} className="shelf-row-wrap">
+                <button type="button" className={`shelf-row ${shelf === sh.id ? "on" : ""}`} onClick={() => setShelf(sh.id)}>
+                  <Icon name="folder" size={16} />
+                  <span className="sl">{sh.name}</span>
+                  <em>{shelfCounts.get(sh.id) ?? 0}</em>
                 </button>
-              )}
-            </div>
-            <div className="chip-row" role="tablist" aria-label="Filter by kind">
-              <button className={`chip ${kind === "all" ? "on" : ""}`} onClick={() => setKind("all")}>
-                All kinds <b>{sources.length}</b>
-              </button>
-              {[...kindCounts.entries()].map(([k, c]) => (
-                <button key={k} className={`chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>
-                  {kindMeta(k).label} <b>{c}</b>
+                <button
+                  type="button"
+                  className="shelf-del"
+                  aria-label={`Remove shelf ${sh.name}`}
+                  title="Remove shelf (sources stay)"
+                  onClick={() => void removeShelf(sh.id, sh.name)}
+                >
+                  <Icon name="close" size={12} />
                 </button>
-              ))}
-            </div>
-            <div className="chip-row" role="tablist" aria-label="Filter by reading state">
-              <button className={`chip subtle ${stateFilter === "all" ? "on" : ""}`} onClick={() => setStateFilter("all")}>
-                Any state
-              </button>
-              {STATES.map((st) => (
-                <button key={st} className={`chip subtle ${stateFilter === st ? "on" : ""}`} data-hue={READING_HUE[st]} onClick={() => setStateFilter(st)}>
-                  <i className="chip-dot" />
-                  {READING_LABEL[st]} <b>{counts?.[st] ?? 0}</b>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {overview.loading && !data ? (
-            <div className="lib-loading">Opening the library…</div>
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon="library"
-              title={sources.length === 0 ? "The shelves are empty" : "Nothing matches those filters"}
-              hint={sources.length === 0 ? "Add an essay, a paper or a book chapter — paste the text or drop a Markdown, text, HTML or PDF file." : "Clear a filter or add a source to see it here."}
-            >
-              {sources.length === 0 && (
-                <button className="pill-ink" onClick={() => setAddOpen(true)}>
-                  <Icon name="plus" size={12} />
-                  Add the first source
-                </button>
-              )}
-            </EmptyState>
-          ) : (
-            <div className="lib-grid">
-              {filtered.map((s) => (
-                <button key={s.id} className="src-card" onClick={() => openSource(s)} title={`Open ${s.title}`}>
-                  <div className="src-card-top">
-                    <CoverTile kind={s.kind} title={s.title} />
-                    <div className="src-card-head">
-                      <div className="src-title">{s.title}</div>
-                      <div className="src-byline">
-                        {s.author ? s.author : "Unknown author"}
-                        {s.year ? ` · ${s.year}` : ""} · {kindMeta(s.kind).label}
-                      </div>
-                      <div className="src-card-chips">
-                        <StateChip state={s.reading_state} />
-                        {s.tags.slice(0, 2).map((t) => (
-                          <span key={t} className="tag-chip">
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="src-progress" title={`Reading progress ${pct(s.progress)}`}>
-                    <span className="src-progress-fill" style={{ width: `${Math.round(s.progress * 100)}%` }} />
-                  </div>
-                  <div className="src-card-foot">
-                    <div className="src-mirror" title="Key phrases from this source that already appear in your own streams">
-                      <span className={`src-mirror-val ${s.coverage >= 0.5 ? "high" : s.coverage > 0 ? "mid" : ""}`}>{pct(s.coverage)}</span>
-                      <span className="src-mirror-label">mirrored</span>
-                    </div>
-                    <div className="src-meta">
-                      {fmtNum(s.words)} words · {s.chunks} sentences · {fmtAgo(s.added_at)}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <section className="lib-captures">
-            <div className="lib-captures-head">
-              <div className="t-eyebrow">
-                <Icon name="capture" size={12} />
-                Field captures
               </div>
-              <span className="lib-captures-hint">Paper never writes itself into a note — every capture waits for a verdict.</span>
-            </div>
-            {capList.length === 0 ? (
-              <div className="lib-captures-empty">
-                No sheets captured yet. Print a Field Sheet, write on it, and bring it back as a photo or a transcription.
-              </div>
+            ))}
+            {newShelf ? (
+              <input
+                className="shelf-input"
+                autoFocus
+                placeholder="Shelf name…"
+                aria-label="New shelf name"
+                value={shelfName}
+                onChange={(e) => setShelfName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void createShelf();
+                  if (e.key === "Escape") {
+                    setNewShelf(false);
+                    setShelfName("");
+                  }
+                }}
+                onBlur={() => void createShelf()}
+              />
             ) : (
-              <div className="cap-list">
-                {capList.map((c) => {
-                  const blocks = c.parsed?.blocks ?? [];
+              <button type="button" className="shelf-add" onClick={() => setNewShelf(true)}>
+                <Icon name="plus" size={16} />
+                New shelf
+              </button>
+            )}
+          </aside>
+
+          <div className="lib-main">
+            <div className="lib-filters">
+              <div className="lib-search">
+                <Icon name="search" size={16} />
+                <input
+                  type="text"
+                  placeholder="Filter by title, author or tag…"
+                  aria-label="Filter sources"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query && (
+                  <button type="button" className="lib-search-clear" onClick={() => setQuery("")} aria-label="Clear filter" title="Clear filter">
+                    <Icon name="close" size={12} />
+                  </button>
+                )}
+              </div>
+              <div className="chip-row" role="group" aria-label="Filter by kind">
+                <Chip active={kind === "all"} count={sources.length} onClick={() => setKind("all")}>
+                  All kinds
+                </Chip>
+                {[...kindCounts.entries()].map(([k, c]) => (
+                  <Chip key={k} active={kind === k} count={c} onClick={() => setKind(k)}>
+                    {kindMeta(k).label}
+                  </Chip>
+                ))}
+              </div>
+              <div className="chip-row" role="group" aria-label="Filter by reading state">
+                <Chip active={stateFilter === "all"} onClick={() => setStateFilter("all")}>
+                  Any state
+                </Chip>
+                {STATES.filter((st) => (counts?.[st] ?? 0) > 0).map((st) => (
+                  <Chip
+                    key={st}
+                    active={stateFilter === st}
+                    count={counts?.[st] ?? 0}
+                    dot={st === "unread" ? "var(--faint)" : st === "reading" ? "var(--sky)" : st === "finished" ? "var(--green)" : "var(--dim)"}
+                    onClick={() => setStateFilter(st)}
+                  >
+                    {READING_LABEL[st]}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+
+            {overview.loading && !data ? (
+              <div className="src-grid" aria-hidden="true">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <div className="src-card src-card-sk" key={i}>
+                    <div className="src-top">
+                      <Skeleton w={40} h={40} r="md" />
+                      <div className="src-info">
+                        <Skeleton w="80%" h={16} />
+                        <div className="sk-gap" />
+                        <Skeleton w="56%" h={12} />
+                      </div>
+                    </div>
+                    <div className="sk-gap-lg" />
+                    <Skeleton w="100%" h={5} r="sm" />
+                    <div className="sk-gap" />
+                    <Skeleton w="46%" h={12} />
+                  </div>
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <EmptyState
+                icon="library"
+                title={sources.length === 0 ? "Nothing on the shelf yet" : "No matches in your library."}
+                line={
+                  sources.length === 0
+                    ? "Add a PDF, an EPUB or a page — it stays on this computer."
+                    : "Clear a filter or search for something else."
+                }
+                action={
+                  sources.length === 0 ? (
+                    <Button variant="primary" size="sm" icon="plus" onClick={() => setAddOpen(true)}>
+                      Add a source
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" size="sm" icon="close" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <div className="src-grid">
+                {filtered.map((s) => {
+                  const meta = kindMeta(s.kind);
+                  const readPct = Math.round(s.progress * 100);
                   return (
-                    <div key={c.id} className={`cap-row status-${c.status}`}>
-                      <span className={`cap-row-status ${c.status}`}>
-                        <i />
-                        {c.status === "preview" ? "Preview" : c.status === "committed" ? "Committed" : "Discarded"}
-                      </span>
-                      <div className="cap-row-main">
-                        <div className="cap-row-title">
-                          {c.source_ref || c.image_path || "Field sheet"}
-                          {c.facsimile && <span className="cap-row-fac">facsimile</span>}
-                        </div>
-                        <div className="cap-row-meta">
-                          {blocks.length} notes
-                          {c.status === "committed" && c.blocks_added ? ` · ${c.blocks_added} written` : ""} · {Math.round(c.confidence)}% confidence ·{" "}
-                          {fmtAgo(c.created_at)}
+                    <button key={s.id} type="button" className="src-card" onClick={() => openSource(s)} title={`Open ${s.title}`}>
+                      <div className="src-top">
+                        <span className="src-kind" data-k={s.kind}>
+                          <Icon name={meta.icon} size={20} />
+                        </span>
+                        <div className="src-info">
+                          <div className="src-title" title={s.title}>{s.title}</div>
+                          <div className="src-byline">
+                            {meta.label} · {s.author ? s.author : "Unknown author"}
+                            {s.year ? ` · ${s.year}` : ""}
+                          </div>
+                          <div className="src-chips">
+                            <StateChip hue={READ_HUE[s.reading_state]}>{READING_LABEL[s.reading_state]}</StateChip>
+                            {s.tags.slice(0, 1).map((t) => (
+                              <Tag key={t}>{t}</Tag>
+                            ))}
+                          </div>
                         </div>
                       </div>
-                      {c.status === "preview" && (
-                        <button
-                          className="pill-ghost sm"
-                          onClick={() => {
-                            setCaptureInitial(c);
-                            setCaptureOpen(true);
-                          }}
-                        >
-                          Review
-                          <Icon name="arrowRight" size={11} />
-                        </button>
-                      )}
-                    </div>
+                      <div className="src-progress" title={`Reading progress ${readPct}%`}>
+                        <div className="track">
+                          <div className="fill" style={{ width: `${readPct}%` }} />
+                        </div>
+                        <span className="pct">{readPct}% read</span>
+                      </div>
+                      <div className="src-foot">
+                        <span className={`src-mirror${s.coverage >= 0.5 ? " mid" : ""}`} title="Key phrases from this source that already appear in your notes">
+                          <i />
+                          {pct(s.coverage)} <em>in your notes</em>
+                        </span>
+                        <span className="src-open">
+                          Open
+                          <Icon name="arrowRight" size={12} />
+                        </span>
+                      </div>
+                    </button>
                   );
                 })}
               </div>
             )}
-          </section>
-        </main>
+
+            <section className="captures">
+              <SectionHead
+                title="Field captures"
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon="plus"
+                    onClick={() => {
+                      setCaptureInitial(null);
+                      setCaptureOpen(true);
+                    }}
+                  >
+                    New capture
+                  </Button>
+                }
+              />
+              {captures.loading && !captures.data ? (
+                <div className="capture-row capture-row-sk">
+                  <Skeleton w={40} h={40} r="md" />
+                  <div className="pick-sk-lines">
+                    <Skeleton w="52%" h={16} />
+                    <Skeleton w="34%" h={12} />
+                  </div>
+                </div>
+              ) : capList.length === 0 ? (
+                <EmptyState
+                  icon="capture"
+                  title="No field captures yet"
+                  line="Print a Field Sheet, write on it, and bring it back as a photo or a transcription."
+                />
+              ) : (
+                <div className="cap-list">
+                  {capList.map((c) => {
+                    const blocks = c.parsed?.blocks ?? [];
+                    const title =
+                      c.parsed?.blocks?.[0]?.text?.trim().slice(0, 90) ||
+                      c.source_ref ||
+                      c.image_path ||
+                      "Field sheet";
+                    const sub =
+                      c.status === "preview"
+                        ? "Waiting for your verdict"
+                        : c.status === "committed"
+                          ? `Committed · ${blocks.length} ${blocks.length === 1 ? "block" : "blocks"}${c.blocks_added ? ` · ${c.blocks_added} written` : ""}`
+                          : "Discarded";
+                    return (
+                      <div key={c.id} className="capture-row">
+                        <span className="pick-tile capture-tile">
+                          <Icon name="quote" size={20} />
+                        </span>
+                        <div className="capture-body">
+                          <div className="ct">{title}</div>
+                          <div className="cs">{sub}</div>
+                        </div>
+                        {c.status === "preview" && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            iconRight="arrowRight"
+                            onClick={() => {
+                              setCaptureInitial(c);
+                              setCaptureOpen(true);
+                            }}
+                          >
+                            Review
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
       </div>
 
       {addOpen && (
@@ -367,7 +487,7 @@ export function SourcesLibrary({ active }: { active: boolean }) {
           onCreated={(detail) => {
             setAddOpen(false);
             overview.reload();
-            app.toast(`Added “${detail.source.title}” — DNA computed`, "ok");
+            app.toast(`Added “${detail.source.title}” — indexed for reading`, "ok");
             app.openSource(detail.source.id, detail.source.title);
           }}
         />
@@ -567,7 +687,7 @@ function AddSourceModal({
               rows={8}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Paste the essay, chapter, lecture transcript or paper text. Paragraphs become notes; headings become sections."
+              placeholder="Paste the essay, chapter, lecture transcript or paper text. Paragraphs become blocks; headings become sections."
             />
           </label>
         ) : (
@@ -593,7 +713,7 @@ function AddSourceModal({
         <footer className="add-foot">
           <span className="add-hint">
             <Icon name="spark" size={11} />
-            DNA is computed on import: phrases, fingerprint, clusters, reasoning chains.
+            Phrases, key passages and links are indexed on import.
           </span>
           <div className="add-foot-actions">
             <button className="pill-ghost" onClick={onClose} disabled={busy}>

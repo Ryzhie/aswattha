@@ -449,7 +449,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("files");
-  const [rail, setRailRaw] = useState<RailState>(() => ({ open: readGraphPanelPref(), tab: "graph" }));
+  const [rail, setRailRaw] = useState<RailState>(() => ({ open: readGraphPanelPref(), tab: "note" }));
   const setRail = useCallback((next: RailState) => {
     if (next.tab === "graph") writeGraphPanelPref(next.open);
     setRailRaw(next);
@@ -663,7 +663,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       historyRef.current = freshHistory;
       setHistoryState(freshHistory);
       restoreSeqRef.current += 1;
-      setRailRaw({ open: readGraphPanelPref(), tab: "graph" });
+      setRailRaw({ open: readGraphPanelPref(), tab: "note" });
       setNotes([]);
       setFolders([]);
       setGraph(null);

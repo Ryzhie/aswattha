@@ -282,6 +282,96 @@ const GLYPHS: Record<string, ReactNode> = {
     </>
   ),
   relImplements: P("M5.8 5.1 2.9 8l2.9 2.9M10.2 5.1 13.1 8l-2.9 2.9M9 4.2 7 11.8"),
+  folderPlus: (
+    <>
+      <path d="M2.2 4.4a1.4 1.4 0 0 1 1.4-1.4h2.7l1.5 1.7h4.6a1.4 1.4 0 0 1 1.4 1.4v5.5a1.4 1.4 0 0 1-1.4 1.4H3.6a1.4 1.4 0 0 1-1.4-1.4z" />
+      <path d="M8 7v3.2M6.4 8.6h3.2" />
+    </>
+  ),
+  folderOpen: (
+    <>
+      <path d="M2.2 12.4V4.4a1.4 1.4 0 0 1 1.4-1.4h2.7l1.5 1.7h4.6a1.4 1.4 0 0 1 1.4 1.4v1.1" />
+      <path d="M2.4 12.6 4 7.6h10L12.4 12.6z" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="2.8" y="2.8" width="4" height="4" rx="1" />
+      <rect x="9.2" y="2.8" width="4" height="4" rx="1" />
+      <rect x="2.8" y="9.2" width="4" height="4" rx="1" />
+      <rect x="9.2" y="9.2" width="4" height="4" rx="1" />
+    </>
+  ),
+  bookOpen: (
+    <>
+      <path d="M2.6 3.6c1.8-.7 3.6-.7 5.4 0v9c-1.8-.7-3.6-.7-5.4 0z" />
+      <path d="M13.4 3.6c-1.8-.7-3.6-.7-5.4 0v9c1.8-.7 3.6-.7 5.4 0z" />
+    </>
+  ),
+  target: (
+    <>
+      <circle cx="8" cy="8" r="5.2" />
+      <circle cx="8" cy="8" r="2.2" />
+      <path d="M8 1.4v2M8 12.6v2M1.4 8h2M12.6 8h2" />
+    </>
+  ),
+  arrows: (
+    <>
+      <path d="M2.8 5.2h8.4M8.8 2.8l2.4 2.4-2.4 2.4" />
+      <path d="M13.2 10.8H4.8M7.2 8.4 4.8 10.8l2.4 2.4" />
+    </>
+  ),
+  timeline: (
+    <>
+      <path d="M2.4 8h11.2" />
+      <circle cx="4.6" cy="8" r="1.6" />
+      <circle cx="8" cy="8" r="1.6" />
+      <circle cx="11.4" cy="8" r="1.6" />
+    </>
+  ),
+  star: P("M8 2.4 9.8 6l4 .6-2.9 2.8.7 4-3.6-1.9L4.4 13.4l.7-4L2.2 6.6l4-.6z"),
+  map: (
+    <>
+      <path d="M2.4 4.2 6 3l4 1.4 3.6-1.2v8.6L10 13l-4-1.4-3.6 1.2z" />
+      <path d="M6 3v8.6M10 4.4V13" />
+    </>
+  ),
+  pen: (
+    <>
+      <path d="M3 12.8 4 9.4l6.4-6.4a1.3 1.3 0 0 1 1.9 0l.7.7a1.3 1.3 0 0 1 0 1.9L6.6 12z" />
+      <path d="M9.6 3.8 12.2 6.4" />
+    </>
+  ),
+  mic: (
+    <>
+      <rect x="6" y="2.2" width="4" height="7.2" rx="2" />
+      <path d="M3.6 7.6a4.4 4.4 0 0 0 8.8 0M8 12v1.8" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M3.6 2.4h5.6l3.2 3.2v8H3.6z" />
+      <path d="M9.2 2.4v3.2h3.2" />
+    </>
+  ),
+  wand: (
+    <>
+      <path d="M3 13 10.4 5.6M9.4 4.6l2 2" />
+      <path d="M11.6 2.4v2M10.6 3.4h2M4.2 3.4v1.6M3.4 4.2h1.6M12.4 9.6v1.6M11.6 10.4h1.6" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M8 2.2 12.8 4v3.8c0 2.8-1.9 4.8-4.8 6-2.9-1.2-4.8-3.2-4.8-6V4z" />
+      <path d="M5.8 8 7.4 9.6l3-3.2" />
+    </>
+  ),
+  repeat: (
+    <>
+      <path d="M3.2 6.4A4.8 4.8 0 0 1 8 3.2h3.4M9.8 1.6l1.8 1.6-1.8 1.6" />
+      <path d="M12.8 9.6A4.8 4.8 0 0 1 8 12.8H4.6M6.2 14.4 4.4 12.8l1.8-1.6" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof GLYPHS;
@@ -307,9 +397,11 @@ export function Icon({ name, size = 16, style, className }: { name: IconName; si
 }
 
 export function BrandMark({ size = 22 }: { size?: number }) {
+  const inner = size >= 28 ? 20 : 16;
+  const radius = size >= 28 ? 18 : size >= 26 ? 12 : 8;
   return (
-    <span className="brand-mark" style={{ width: size, height: size, borderRadius: Math.round(size * 0.32) }}>
-      <svg viewBox="0 0 16 16" width={Math.round(size * 0.6)} height={Math.round(size * 0.6)} fill="none" aria-hidden="true">
+    <span className="brand-mark" style={{ width: size, height: size, borderRadius: radius }}>
+      <svg viewBox="0 0 16 16" width={inner} height={inner} fill="none" aria-hidden="true">
         <circle cx="8" cy="2.9" r="1.5" fill="currentColor" />
         <path d="M8 4.4v9.4M8 7.4 4.7 10.2M8 7.4l3.3 2.8M8 11.2l-2.1 2.3M8 11.2l2.1 2.3" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
       </svg>

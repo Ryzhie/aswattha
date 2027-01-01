@@ -124,11 +124,11 @@ export function MasteryRing({
 }
 
 export const KIND_META: Record<string, { label: string; icon: IconName; hue: string }> = {
-  book: { label: "Book", icon: "book", hue: "accent" },
-  essay: { label: "Essay", icon: "quote", hue: "amber" },
+  book: { label: "Book", icon: "book", hue: "sky" },
+  essay: { label: "Essay", icon: "pen", hue: "amber" },
   article: { label: "Article", icon: "note", hue: "sky" },
-  lecture: { label: "Lecture", icon: "layers", hue: "violet" },
-  paper: { label: "Paper", icon: "library", hue: "green" },
+  lecture: { label: "Lecture", icon: "mic", hue: "violet" },
+  paper: { label: "Paper", icon: "file", hue: "green" },
   video: { label: "Video", icon: "play", hue: "rose" },
   talk: { label: "Talk", icon: "play", hue: "rose" },
   podcast: { label: "Podcast", icon: "play", hue: "rose" },

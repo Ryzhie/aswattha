@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../lib/icons";
-import { parseBlockSpans } from "../lib/markdown";
+import { Prose } from "../ui";
 import { useApp } from "../state/store";
 import { toError } from "../sync/client";
 import { siteDisplay } from "../sync/defaults";
@@ -58,51 +58,11 @@ function inlineNodes(text: string, keyPrefix = "i"): ReactNode[] {
 }
 
 function PreviewBody({ markdown }: { markdown: string }) {
-  const spans = useMemo(() => parseBlockSpans(markdown ?? ""), [markdown]);
-  if (!spans.length) {
+  const text = (markdown ?? "").trim();
+  if (!text) {
     return <p className="pv-empty">Empty note — nothing to render.</p>;
   }
-  return (
-    <>
-      {spans.map((span, idx) => {
-        const text = span.text.trim();
-        const lines = text.split("\n");
-        if (text.startsWith("```")) {
-          const body = lines.slice(1, lines[lines.length - 1]?.trim() === "```" ? -1 : undefined).join("\n");
-          return (
-            <pre className="pv-code" key={idx}>
-              <code>{body}</code>
-            </pre>
-          );
-        }
-        const heading = /^(#{1,4})\s+(.*)$/.exec(lines[0]);
-        if (heading) {
-          const level = heading[1].length;
-          const content = inlineNodes(heading[2], `h${idx}`);
-          if (level <= 1) return <h2 key={idx}>{content}</h2>;
-          if (level === 2) return <h3 key={idx}>{content}</h3>;
-          return <h4 key={idx}>{content}</h4>;
-        }
-        if (lines.every((l) => l.trimStart().startsWith(">"))) {
-          return (
-            <blockquote key={idx}>
-              {lines.map((l, j) => (
-                <p key={j}>{inlineNodes(l.replace(/^\s*>\s?/, ""), `q${idx}-${j}`)}</p>
-              ))}
-            </blockquote>
-          );
-        }
-        if (lines.every((l) => /^\s*([-*+]|\d+\.)\s+/.test(l))) {
-          const ordered = /^\s*\d+\./.test(lines[0]);
-          const items = lines.map((l, j) => (
-            <li key={j}>{inlineNodes(l.replace(/^\s*([-*+]|\d+\.)\s+/, ""), `l${idx}-${j}`)}</li>
-          ));
-          return ordered ? <ol key={idx}>{items}</ol> : <ul key={idx}>{items}</ul>;
-        }
-        return <p key={idx}>{inlineNodes(text, `p${idx}`)}</p>;
-      })}
-    </>
-  );
+  return <Prose markdown={text} variant="preview" />;
 }
 
 function HoldButton({

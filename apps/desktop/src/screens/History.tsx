@@ -444,9 +444,11 @@ export function History({ noteId, active }: { noteId: string; active: boolean })
             <h1>How this idea changed</h1>
             <div className="hist-sub">
               {read
-                ? `${read.note.title} · ${history?.note_moments.length ?? 0} versions · ${fmt(
-                    wordsIn(stripMarkdown(read.markdown)),
-                  )} words now`
+                ? (() => {
+                    const versionCount = history?.note_moments.length ?? 0;
+                    const wordCount = wordsIn(stripMarkdown(read.markdown));
+                    return `${read.note.title} · ${versionCount} ${versionCount === 1 ? "version" : "versions"} · ${fmt(wordCount)} ${wordCount === 1 ? "word" : "words"} now`;
+                  })()
                 : "loading…"}
             </div>
           </div>

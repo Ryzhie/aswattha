@@ -1066,7 +1066,46 @@ export function createDemoLibrary(ctx: DemoLibraryCtx): LibraryMethods {
   const transcripts = new Map<string, Transcript>();
   let shelves: Shelf[] = [];
   const lexState = new Map<string, LexState>();
-  const captures: CaptureSheet[] = [];
+  const captures: CaptureSheet[] = [
+    {
+      id: "cap-demo-spec",
+      image_path: null,
+      ocr_json: null,
+      confidence: 92,
+      status: "preview",
+      target_kind: null,
+      target_note_id: null,
+      target_thought_id: null,
+      source_ref: "On specifications that survive",
+      created_at: ctx.now() - 26 * 60 * 60 * 1000,
+      committed_at: null,
+      blocks_added: 0,
+      facsimile: false,
+      parsed: {
+        blocks: [
+          {
+            kind: "claim",
+            depth: 0,
+            text: "A specification is a promise with a diff attached.",
+            sigil: "!",
+            confidence: 94,
+            low_confidence: false,
+            facsimile: false,
+            line_start: 0,
+            line_end: 1,
+          },
+        ],
+        lines: [
+          { text: "! A specification is a promise with a diff attached.", y: 0.2, x: 0.1, width: 0.8, confidence: 94, sigil: "!", depth: 0 },
+        ],
+        raw_text: "! A specification is a promise with a diff attached.",
+        source_ref: "On specifications that survive",
+        confidence: 92,
+        low_confidence_blocks: 0,
+        warnings: [],
+      },
+    },
+  ];
   let seeded = false;
 
   function ownBlocks(): { note: DemoNoteLike; block: { id: string; text: string }; words: string[] }[] {

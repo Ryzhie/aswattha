@@ -2256,7 +2256,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
         </div>
         <div className="ts-main">
           {Array.from({ length: depth }).map((_, i) => (
-            <span key={i} className="ts-guide" style={{ left: 8 + i * 22 }} />
+            <span key={i} className="ts-guide" style={{ left: 8 + i * 24 }} />
           ))}
           <div className="ts-lead">{depth > 0 ? <ElbowGlyph /> : <span className="ts-node" aria-hidden />}</div>
           <div className="ts-content">
@@ -2552,7 +2552,7 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
           </div>
           <div className="ts-main">
             {Array.from({ length: depth }).map((_, i) => (
-              <span key={i} className="ts-guide" style={{ left: 8 + i * 22 }} />
+              <span key={i} className="ts-guide" style={{ left: 8 + i * 24 }} />
             ))}
             <div
               className="ts-lead"

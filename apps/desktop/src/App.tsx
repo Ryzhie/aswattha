@@ -27,6 +27,7 @@ import { clampSplitRatio, SPLIT_MIN_PANE, type Pane } from "./state/split";
 import { useApp, type NoteMode, type Tab } from "./state/store";
 import "./styles/note-modes.css";
 import { SyncProvider } from "./sync/SyncProvider";
+import { installRubberBand } from "./lib/rubberBand";
 
 // Heavy surfaces are split into their own chunks and mounted on first visit:
 // the Canopy/WebGL renderer, CodeMirror editors, Library/Lexicon loaders and
@@ -244,6 +245,8 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => installRubberBand(), []);
+
   // Native-app chrome: no browser context menu outside editable text, and no
   // drag ghost from links, images or buttons (explicitly draggable rows still drag).
   useEffect(() => {
@@ -278,11 +281,12 @@ export default function App() {
 
   if (!vault) {
     return (
-      <>
+      <div className="app app-welcome">
+        <TitleBar bare />
         <Welcome />
         <Toasts />
         <Grain />
-      </>
+      </div>
     );
   }
 
