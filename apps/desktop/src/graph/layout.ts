@@ -1256,7 +1256,7 @@ export function layoutGraph(graph: Graph, notes: NoteSummary[], opts: { layout?:
     for (const mid of branches[k].members) {
       const mi = byId.get(mid);
       if (mi === undefined || mi === hub) continue;
-      edgeList.push({ a: hub, b: mi, from: hub, to: mi, type: "concept" });
+      edgeList.push({ a: hub, b: mi, from: hub, to: mi, type: "concept", inferred: false });
       conceptMemberOf.set(mi, k);
     }
   }

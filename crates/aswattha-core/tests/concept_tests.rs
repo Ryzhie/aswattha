@@ -28,6 +28,7 @@ fn edge(from: &str, to: &str, kind: &str) -> GraphEdge {
         to: to.into(),
         kind: kind.into(),
         count: 1,
+        origin: None,
     }
 }
 
