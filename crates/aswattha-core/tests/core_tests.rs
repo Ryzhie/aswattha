@@ -1295,7 +1295,7 @@ fn graph_export_three_note_fixture_with_typed_edges() {
     assert!(g
         .edges
         .iter()
-        .any(|e| e.from == b.id && e.to == a.id && e.kind == "prerequisite" && e.count == 1));
+        .any(|e| e.from == b.id && e.to == a.id && e.kind == "prerequisite-of" && e.count == 1));
     assert!(g
         .edges
         .iter()
@@ -1329,7 +1329,7 @@ fn graph_export_three_note_fixture_with_typed_edges() {
     let bl = v.backlinks(&a.id).unwrap();
     assert!(bl
         .iter()
-        .any(|x| x.from_id == b.id && x.kind == "prerequisite"));
+        .any(|x| x.from_id == b.id && x.kind == "prerequisite-of"));
     assert!(bl.iter().any(|x| x.from_id == c.id && x.kind == "related"));
 
     // Sidecar link cache includes frontmatter relations too.
@@ -1345,7 +1345,7 @@ fn graph_export_three_note_fixture_with_typed_edges() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|l| l["target"] == "Vectors" && l["kind"] == "prerequisite"));
+        .any(|l| l["target"] == "Vectors" && l["kind"] == "prerequisite-of"));
 
     // Graph JSON round-trips through serde.
     let json = serde_json::to_string(&g).unwrap();
