@@ -114,6 +114,11 @@ describe("planPaste — the passage reads itself", () => {
     const quoted = planPaste("“Good explanations are hard to vary.”");
     expect(quoted.shape).toBe("quote");
     expect(quoted.units[0].text).toBe("Good explanations are hard to vary.");
+    const attributed = planPaste("“Good explanations are hard to vary.” — David Deutsch");
+    expect(attributed.shape).toBe("quote");
+    expect(attributed.units[0].text).toBe("Good explanations are hard to vary. — David Deutsch");
+    // A paragraph that merely opens with a quoted word is prose, not a borrowing.
+    expect(planPaste("“Hello.” She waved and walked away.").shape).toBe("single");
   });
 
   it("reads markdown headings as section boundaries", () => {

@@ -59,28 +59,19 @@ export function quoteBody(raw: string): string | null {
     ["‘", "’"],
   ];
   for (const [open, close] of pairs) {
-    if (t.length <= open.length + close.length + 1) continue;
-    if (!t.startsWith(open) || !t.endsWith(close)) continue;
-    const inner = t.slice(open.length, t.length - close.length);
-    const opens = bag(inner, open);
-    const closes = bag(inner, close);
-    // A quote inside a quote is not one borrowing pair.
-    if (open === close ? opens > 0 : opens > 0 || closes > 0) continue;
-    const body = inner.replace(/\s*\n+\s*/g, " ").replace(/\s+/g, " ").trim();
+    if (!t.startsWith(open)) continue;
+    const end = t.indexOf(close, open.length);
+    if (end < 0) continue;
+    const inner = t.slice(open.length, end);
+    if (!inner.trim()) continue;
+    // Only an attribution may follow the closing mark ("— David Deutsch").
+    const rest = t.slice(end + close.length).trim();
+    const attributed = rest === "" || (rest.length <= 80 && /^([—–-]|by\b)/.test(rest));
+    if (!attributed) continue;
+    const body = (rest ? `${inner} ${rest}` : inner).replace(/\s*\n+\s*/g, " ").replace(/\s+/g, " ").trim();
     if (body) return body;
   }
   return null;
-}
-
-function bag(haystack: string, needle: string): number {
-  let n = 0;
-  let at = 0;
-  for (;;) {
-    const pos = haystack.indexOf(needle, at);
-    if (pos < 0) return n;
-    n++;
-    at = pos + needle.length;
-  }
 }
 
 function paragraphs(text: string): string[] {
