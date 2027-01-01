@@ -102,13 +102,15 @@ score is invented: every readout points at a line you can go and read.
 
 ### 7. The board — an edgeless canvas
 
-![A board on an infinite dot grid: note cards, a text card, typed connectors between them, and ink strokes](docs/assets/screens/board.png)
+![A board on an infinite dot grid: note cards, a text card, typed connectors between them, sky ink strokes, and the docked ink palette with its hues, brush name and nib sizes](docs/assets/screens/board.png)
 
 **Board** is an edgeless canvas that is a vault document like any stream — it stays, it syncs, and it
 opens in a tab. Note cards are live links to the streams themselves; text cards, images, links and
 clips sit beside them; connectors carry a typed relation (supports, expands, contradicts, question,
 example, implements);
-ink has real brushes, a highlighter and an eraser. Frames hold a group, the camera pans and zooms to
+ink has real brushes, a highlighter and an eraser, with the hues, brush name and nib docked at the
+bottom of the canvas — one click away — and the eraser clears a whole stroke or just the part it
+touches. Frames hold a group, the camera pans and zooms to
 fit, and the whole thing is stored as plain JSON over the same CRDT store as the notes.
 
 ### 8. Settings — what stays on your machine
@@ -211,8 +213,9 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   sentence rhythm, repeats and fillers, passive turns, stream mix, and your word distribution against
   the flat average.
 - **Boards** — the edgeless canvas: note/text/image/link/thought cards, frames, typed connectors, ink
-  with brushes, a highlighter and an eraser. Stored as a vault document; projected to
-  `boards/<id>.json`.
+  with brushes, a highlighter and an eraser (whole stroke or partial), a docked palette of palette-B
+  hues and nib sizes, ink undo/redo, marquee select on ink, and a guarded clear-all. Stored as a
+  vault document; projected to `boards/<id>.json`.
 - **Publishing** — one-way push of selected notes to the garden API with a NEW / CHANGED / UNCHANGED /
   REMOVED diff and linked notes opt-in; the vault stays the source of truth. Default visibility
   unlisted.

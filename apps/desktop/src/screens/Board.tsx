@@ -77,22 +77,27 @@ import { clearBoardStatus, setBoardStatus } from "../canvas/boardStatus";
 import { BoardIcon, type BoardIconName } from "../canvas/icons";
 import { drawBoard, drawInkHighlight, readBoardColors, type BoardColors, type LiveEdgeState } from "../canvas/render";
 import {
+  ERASE_MODES,
   INK_BRUSHES,
   INK_COLORS,
   INK_SIZES,
   appendStrokePoint,
   beginStroke,
-  eraserHits,
+  eraseAt,
   eraserRadius,
   hitStrokeAt,
   inkCssVar,
+  loadEraserPrefs,
   loadInkPrefs,
+  saveEraserPrefs,
   saveInkPrefs,
   selectionAfterStroke,
   strokeHasLength,
   withoutItems,
+  type EraserPrefs,
   type InkPrefs,
 } from "../canvas/ink";
+import { HoldButton } from "../history/HoldButton";
 import { STATE_COLOR, STATE_LABEL, folderOf, noteState, wordsIn } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { Dither } from "../components/Undertone";
@@ -350,14 +355,26 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [, setHistoryTick] = useState(0);
   const [ink, setInk] = useState<InkPrefs>(() => loadInkPrefs(boardId));
+  const [eraserPrefs, setEraserPrefs] = useState<EraserPrefs>(() => loadEraserPrefs(boardId));
   const [inkOpen, setInkOpen] = useState(false);
   const [inkPos, setInkPos] = useState<{ left: number; top: number } | null>(null);
   const [eraserCursor, setEraserCursor] = useState<Point | null>(null);
-  const penBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockBrushRef = useRef<HTMLButtonElement | null>(null);
   const inkRef = useRef<HTMLCanvasElement | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const spaceRef = useRef(false);
   const [panning, setPanning] = useState(false);
+
+  // the docked palette owns the bottom of the board, so the global toast
+  // floats above it while a board is on screen (board.css)
+  useEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    root.dataset.board = "1";
+    return () => {
+      delete root.dataset.board;
+    };
+  }, [active]);
 
   const live = useRef({
     selected,
@@ -374,9 +391,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     edgePicker,
     inkOpen,
     ink,
+    eraserPrefs,
     eraserCursor,
   });
-  live.current = { selected, tool, editingId, hoveredId, hoveredHandle, marquee, guides, liveEdge, connectFrom, menuOpen, popover, edgePicker, inkOpen, ink, eraserCursor };
+  live.current = { selected, tool, editingId, hoveredId, hoveredHandle, marquee, guides, liveEdge, connectFrom, menuOpen, popover, edgePicker, inkOpen, ink, eraserPrefs, eraserCursor };
   toolRef.current = tool;
   editingIdRef.current = editingId;
   noteDataRef.current = noteData;
@@ -576,7 +594,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       colors: colorsRef.current,
       pulseMs,
       reducedMotion: prefersReduced(),
-      eraser: l.eraserCursor && l.tool === "eraser" ? { x: l.eraserCursor.x, y: l.eraserCursor.y, radius: eraserRadius(l.ink.size) } : null,
+      eraser: l.eraserCursor && l.tool === "eraser" ? { x: l.eraserCursor.x, y: l.eraserCursor.y, radius: eraserRadius(l.eraserPrefs.size) } : null,
     };
     drawBoard(ctx, drawState);
     const under = inkRef.current;
@@ -611,6 +629,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     setInkOpen(false);
     setEraserCursor(null);
     setInk(loadInkPrefs(boardId));
+    setEraserPrefs(loadEraserPrefs(boardId));
     setMarquee(null);
     setGuides([]);
     historyRef.current = { undo: [], redo: [] };
@@ -993,25 +1012,56 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     [boardId],
   );
 
-  const openInkPopover = useCallback(() => {
+  const updateEraser = useCallback(
+    (patch: Partial<EraserPrefs>) => {
+      setEraserPrefs((prev) => {
+        const next = { ...prev, ...patch };
+        saveEraserPrefs(boardId, next);
+        return next;
+      });
+    },
+    [boardId],
+  );
+
+  /** W99 — the docked palette makes a colour one click away: picking one
+   *  switches to the pen if another tool was in hand. */
+  const pickInkColor = useCallback(
+    (color: InkPrefs["color"]) => {
+      updateInk({ color });
+      if (toolRef.current !== "pen") chooseTool("pen");
+    },
+    [chooseTool, updateInk],
+  );
+
+  /** The brush drawer opens off the dock's brush name and sits above it when
+   *  there is room, else below. */
+  const openInkPopover = useCallback((anchor: HTMLElement | null) => {
     const stage = stageRef.current;
-    const btn = penBtnRef.current;
-    const W = 300;
+    const btn = anchor;
+    const W = 264;
+    const H = 190;
     if (stage && btn) {
       const sr = stage.getBoundingClientRect();
       const br = btn.getBoundingClientRect();
-      const left = clamp(br.right - sr.left - W, 8, Math.max(8, (sr.width || sizeRef.current.w) - W - 8));
-      setInkPos({ left, top: Math.round(br.bottom - sr.top + 8) });
+      const w = sr.width || sizeRef.current.w;
+      const h = sr.height || sizeRef.current.h;
+      const left = clamp(br.left - sr.left + br.width / 2 - W / 2, 8, Math.max(8, w - W - 8));
+      const above = br.top - sr.top - H - 8;
+      const top = above >= 8 ? above : clamp(Math.round(br.bottom - sr.top + 8), 8, Math.max(8, h - H - 8));
+      setInkPos({ left: Math.round(left), top: Math.round(top) });
     }
     setInkOpen(true);
   }, []);
 
-  const openInkFor = useCallback(
-    (next: "pen" | "eraser") => {
-      if (toolRef.current !== next) chooseTool(next);
-      openInkPopover();
+  const toggleInkPopover = useCallback(
+    (anchor: HTMLElement | null) => {
+      if (inkOpen) {
+        setInkOpen(false);
+        return;
+      }
+      openInkPopover(anchor);
     },
-    [chooseTool, openInkPopover],
+    [inkOpen, openInkPopover],
   );
 
   // ── edit operations ─────────────────────────────────────────────────────
@@ -1267,6 +1317,18 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     [backend, refreshBoards],
   );
 
+  /** W99 — the board's Add stream button opens the stream picker right there:
+   *  search an existing stream and it lands as a card, no sidebar round trip. */
+  const openAddStream = useCallback(() => {
+    const el = stageRef.current;
+    const w = el?.clientWidth ?? sizeRef.current.w;
+    const h = el?.clientHeight ?? sizeRef.current.h;
+    const sx = Math.max(12, Math.round(w / 2 - 164));
+    const sy = Math.max(12, Math.round(h / 2 - 176));
+    const world = screenToWorld(w / 2, h / 2, camRef.current);
+    openPopover("note", sx, sy, world);
+  }, [openPopover]);
+
   const submitImage = useCallback(() => {
     const cur = docRef.current;
     const pop = live.current.popover;
@@ -1341,6 +1403,25 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     else if (first?.kind === "stroke") text = "Stroke removed";
     else text = "Card removed from the board";
     toast(text, "info", { label: "Undo", run: undo });
+  }, [applyItems, pushUndo, toast, undo]);
+
+  /** W99 — emptying the whole board is guarded: it takes a hold, and undo
+   *  brings every card and stroke back. */
+  const handleClearBoard = useCallback(() => {
+    const cur = docRef.current;
+    if (!cur) return;
+    const keep: ItemMap = {};
+    for (const [id, it] of Object.entries(cur.items)) if (it.kind === "meta") keep[id] = it;
+    if (Object.keys(keep).length === Object.keys(cur.items).length) {
+      toast("The board is already empty");
+      return;
+    }
+    setMenuOpen(false);
+    pushUndo();
+    applyItems(keep);
+    setSelected(new Set());
+    setEditingId(null);
+    toast("Board cleared", "info", { label: "Undo", run: undo });
   }, [applyItems, pushUndo, toast, undo]);
 
   const handleCopy = useCallback(() => {
@@ -1596,9 +1677,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       const inkNow = live.current.ink;
       const snapshot = JSON.stringify(cur.items);
       if (curTool === "eraser" || inkNow.brush === "eraser") {
-        const hits = eraserHits(cur.items, world, eraserRadius(inkNow.size));
-        if (hits.length) applyItems(withoutItems(cur.items, hits));
-        dragRef.current = { type: "erase", snapshot, removed: hits.length > 0 };
+        const er = live.current.eraserPrefs;
+        const res = eraseAt(cur.items, world, eraserRadius(er.size), er.mode, () => makeId("str"));
+        if (res.changed) applyItems(res.items);
+        dragRef.current = { type: "erase", snapshot, removed: res.changed };
         try {
           stage.setPointerCapture(e.pointerId);
         } catch {
@@ -1823,6 +1905,9 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           return;
         }
         nextSel.add(strokeHit);
+      } else if (sel.has(strokeHit)) {
+        // a marquee holds several items: dragging any one of them moves them all
+        nextSel = new Set(sel);
       } else {
         nextSel = new Set([strokeHit]);
       }
@@ -1832,7 +1917,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         startWorld: world,
         startClient: { x: e.clientX, y: e.clientY },
         baseItems: cur.items,
-        ids: new Set([strokeHit]),
+        ids: movingSet(cur.items, nextSel),
         snapshot: JSON.stringify(cur.items),
         pushed: false,
         moved: false,
@@ -2069,10 +2154,11 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
 
     if (drag.type === "erase") {
-      const hits = eraserHits(cur.items, world, eraserRadius(live.current.ink.size));
-      if (!hits.length) return;
+      const er = live.current.eraserPrefs;
+      const res = eraseAt(cur.items, world, eraserRadius(er.size), er.mode, () => makeId("str"));
+      if (!res.changed) return;
       drag.removed = true;
-      applyItems(withoutItems(cur.items, hits));
+      applyItems(res.items);
     }
   };
 
@@ -2346,11 +2432,11 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         break;
       case "p":
       case "P":
-        openInkFor("pen");
+        chooseTool("pen");
         break;
       case "e":
       case "E":
-        openInkFor("eraser");
+        chooseTool("eraser");
         break;
       case "f":
       case "F":
@@ -2558,6 +2644,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           .slice(0, 40)
       : [];
   const dotSize = Math.max(12, 20 * cam.zoom);
+  const activeBrush = INK_BRUSHES.find((b) => b.id === ink.brush) ?? INK_BRUSHES[0];
 
   const updateBoardTitle = (title: string) => {
     const cur = docRef.current;
@@ -2768,6 +2855,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       data-testid="board-stage"
       data-selected-count={selected.size}
       data-ink-brush={tool === "eraser" ? "eraser" : ink.brush}
+      data-ink-color={ink.color}
+      data-ink-size={ink.size}
+      data-eraser-mode={eraserPrefs.mode}
+      data-eraser-size={eraserPrefs.size}
       onPointerDown={(e) => {
         if (e.pointerType !== "touch") handlePointerDown(e);
       }}
@@ -2993,6 +3084,14 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
             <BoardIcon name="redo" size={16} /> Redo <kbd>Ctrl ⇧ Z</kbd>
           </button>
           <div className="bm-sep" />
+          <div className="bm-sep" />
+          <HoldButton
+            label="Hold to clear board"
+            holdingLabel="Clearing…"
+            className="bm-clear"
+            title="Hold for 600 ms to remove every card and stroke from this board"
+            onComplete={() => handleClearBoard()}
+          />
           <button className="bm-action danger" role="menuitem" onClick={() => void handleDeleteBoard()}>
             <BoardIcon name="trash" size={16} /> Delete board
           </button>
@@ -3003,29 +3102,15 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         {TOOLS.map((t) => {
           const brushLabel = INK_BRUSHES.find((b) => b.id === ink.brush)?.label ?? "Pen";
           const label = t.id === "pen" ? `Ink · ${brushLabel}` : t.label;
-          const hasPopover = t.id === "pen" || t.id === "eraser";
           return (
             <button
               key={t.id}
-              ref={t.id === "pen" ? penBtnRef : undefined}
               className={tool === t.id ? "on" : ""}
               data-tool={t.id}
               aria-label={`${label} (${t.key})`}
               aria-pressed={tool === t.id}
-              aria-haspopup={hasPopover ? "dialog" : undefined}
-              aria-expanded={hasPopover ? inkOpen : undefined}
-              title={hasPopover ? `${label} (${t.key})` : `${t.label} (${t.key})`}
-              onClick={() => {
-                if (t.id !== "pen" && t.id !== "eraser") {
-                  chooseTool(t.id);
-                  return;
-                }
-                if (tool === t.id && inkOpen) {
-                  setInkOpen(false);
-                  return;
-                }
-                openInkFor(t.id);
-              }}
+              title={`${label} (${t.key})`}
+              onClick={() => chooseTool(t.id)}
             >
               <BoardIcon name={t.icon} size={16} />
               {t.id === "pen" && (
@@ -3047,12 +3132,12 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
           data-testid="ink-pop"
           data-board-ui
           role="dialog"
-          aria-label="Ink"
+          aria-label="Brush"
           style={{ left: inkPos.left, top: inkPos.top }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="bink-head">
-            <span className="bink-title">Ink</span>
+            <span className="bink-title">Brush</span>
             <span className="bink-cur">{INK_BRUSHES.find((b) => b.id === (tool === "eraser" ? "eraser" : ink.brush))?.label ?? "Pen"}</span>
           </div>
           <div className="bink-brushes" role="radiogroup" aria-label="Brush">
@@ -3069,10 +3154,12 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                   onClick={() => {
                     if (b.id === "eraser") {
                       if (tool !== "eraser") chooseTool("eraser");
+                      setInkOpen(false);
                       return;
                     }
                     updateInk({ brush: b.id });
                     if (tool !== "pen") chooseTool("pen");
+                    setInkOpen(false);
                   }}
                 >
                   <span className="bink-glyph">
@@ -3084,47 +3171,6 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
                 </button>
               );
             })}
-          </div>
-          <div className="bink-foot">
-            <div className="bink-row">
-              <span className="bink-label">Size</span>
-              <div className="seg bink-seg" role="radiogroup" aria-label="Nib size">
-                {INK_SIZES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={ink.size === s.id}
-                    className={ink.size === s.id ? "on" : ""}
-                    data-size={s.id}
-                    title={`${s.label} nib`}
-                    onClick={() => updateInk({ size: s.id })}
-                  >
-                    <i style={{ width: s.dot, height: s.dot }} />
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className={`bink-row ${tool === "eraser" ? "off" : ""}`}>
-              <span className="bink-label">Colour</span>
-              <div className="bink-swatches" role="radiogroup" aria-label="Ink colour">
-                {INK_COLORS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={ink.color === c.id}
-                    aria-label={c.label}
-                    title={c.label}
-                    className={`bink-sw ${ink.color === c.id ? "on" : ""}`}
-                    data-colour={c.id}
-                    style={{ ["--c" as string]: `var(${c.cssVar})` }}
-                    onClick={() => updateInk({ color: c.id })}
-                  />
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       )}
@@ -3155,6 +3201,114 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         <button onClick={fit} title="Fit (F)" aria-label="Fit board">
           <BoardIcon name="fit" size={16} />
         </button>
+      </div>
+
+      <div className="board-dock" data-board-ui data-testid="board-dock" role="toolbar" aria-label="Ink palette" onPointerDown={(e) => e.stopPropagation()}>
+        {tool === "eraser" ? (
+          <>
+            <button
+              type="button"
+              ref={dockBrushRef}
+              className="bdk-brush on"
+              data-testid="dock-brush"
+              aria-label="Eraser"
+              aria-haspopup="dialog"
+              aria-expanded={inkOpen}
+              title="Eraser (E) — choose a brush in the drawer"
+              onClick={() => toggleInkPopover(dockBrushRef.current)}
+            >
+              <BoardIcon name="eraser" size={16} />
+              <span>Eraser</span>
+            </button>
+            <span className="bdk-sep" aria-hidden="true" />
+            <div className="bdk-seg" role="radiogroup" aria-label="Eraser mode">
+              {ERASE_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={eraserPrefs.mode === m.id}
+                  className={eraserPrefs.mode === m.id ? "on" : ""}
+                  data-testid={`eraser-mode-${m.id}`}
+                  title={m.hint}
+                  onClick={() => updateEraser({ mode: m.id })}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <span className="bdk-sep" aria-hidden="true" />
+            <div className="bdk-sizes" role="radiogroup" aria-label="Eraser thickness">
+              {INK_SIZES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={eraserPrefs.size === s.id}
+                  aria-label={`${s.label} eraser`}
+                  className={eraserPrefs.size === s.id ? "on" : ""}
+                  data-testid={`eraser-size-${s.id}`}
+                  title={`${s.label} eraser`}
+                  onClick={() => updateEraser({ size: s.id })}
+                >
+                  <i />
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="bdk-colors" role="radiogroup" aria-label="Ink colour">
+              {INK_COLORS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={ink.color === c.id}
+                  aria-label={`${c.label} ink`}
+                  title={c.label}
+                  className={`bdk-sw ${ink.color === c.id ? "on" : ""}`}
+                  data-testid={`ink-color-${c.id}`}
+                  style={{ ["--c" as string]: `var(${c.cssVar})` }}
+                  onClick={() => pickInkColor(c.id)}
+                />
+              ))}
+            </div>
+            <span className="bdk-sep" aria-hidden="true" />
+            <button
+              type="button"
+              ref={dockBrushRef}
+              className="bdk-brush"
+              data-testid="dock-brush"
+              aria-label={`Brush · ${activeBrush.label}`}
+              aria-haspopup="dialog"
+              aria-expanded={inkOpen}
+              title={`${activeBrush.label} — choose a brush`}
+              onClick={() => toggleInkPopover(dockBrushRef.current)}
+            >
+              <BoardIcon name={activeBrush.glyph} size={16} />
+              <span>{activeBrush.label}</span>
+            </button>
+            <span className="bdk-sep" aria-hidden="true" />
+            <div className="bdk-sizes" role="radiogroup" aria-label="Nib size">
+              {INK_SIZES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={ink.size === s.id}
+                  aria-label={`${s.label} nib`}
+                  className={ink.size === s.id ? "on" : ""}
+                  data-testid={`ink-size-${s.id}`}
+                  title={`${s.label} nib`}
+                  onClick={() => updateInk({ size: s.id })}
+                >
+                  <i />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       <div className="board-hint" data-board-ui>
@@ -3196,10 +3350,10 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         )}
       </div>
 
-      {isEmpty && (
-        <div className="board-empty" data-board-ui>
-          <p>An empty board. Drop a stream here, or start with a frame.</p>
-          <button className="ui-btn ui-btn-primary" onClick={() => chooseTool("note")}>
+      {isEmpty && !popover && (
+        <div className="board-empty" data-board-ui onPointerDown={(e) => e.stopPropagation()}>
+          <p>An empty board. Add a stream here, or start with a frame.</p>
+          <button className="ui-btn ui-btn-primary" data-testid="board-add-stream" onClick={openAddStream}>
             Add stream
           </button>
         </div>

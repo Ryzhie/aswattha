@@ -241,6 +241,54 @@ export function selectionAfterStroke(): Set<string> {
   return new Set();
 }
 
+// ── Eraser (W99): whole-stroke or partial, with its own thickness ────────
+
+export type EraseMode = "stroke" | "partial";
+
+export interface EraserPrefs {
+  mode: EraseMode;
+  size: InkSize;
+}
+
+export const DEFAULT_ERASER: EraserPrefs = { mode: "stroke", size: "m" };
+
+export const ERASE_MODES: { id: EraseMode; label: string; hint: string }[] = [
+  { id: "stroke", label: "Whole stroke", hint: "removes the stroke the ring touches" },
+  { id: "partial", label: "Partial", hint: "erases only where the ring passes" },
+];
+
+export function isEraseMode(value: unknown): value is EraseMode {
+  return value === "stroke" || value === "partial";
+}
+
+const ERASER_KEY = "aswattha.board.eraser";
+const eraserBoardKey = (boardId: string) => `aswattha.board.eraser.${boardId}`;
+
+export function sanitizeEraserPrefs(raw: Record<string, unknown> | null, base: EraserPrefs = DEFAULT_ERASER): EraserPrefs {
+  if (!raw) return { ...base };
+  return {
+    mode: isEraseMode(raw.mode) ? raw.mode : base.mode,
+    size: isInkSize(raw.size) ? raw.size : base.size,
+  };
+}
+
+/** This board's eraser if it has one, else the session's last choice, else the default. */
+export function loadEraserPrefs(boardId: string, storage: StorageLike = defaultStorage()): EraserPrefs {
+  const session = sanitizeEraserPrefs(readJson(storage, ERASER_KEY), DEFAULT_ERASER);
+  return sanitizeEraserPrefs(readJson(storage, eraserBoardKey(boardId)), session);
+}
+
+/** Persist the eraser's mode and thickness for this board and the session. */
+export function saveEraserPrefs(boardId: string, prefs: EraserPrefs, storage: StorageLike = defaultStorage()): void {
+  try {
+    const value = JSON.stringify(sanitizeEraserPrefs(prefs as unknown as Record<string, unknown>));
+    storage?.setItem(eraserBoardKey(boardId), value);
+    storage?.setItem(ERASER_KEY, value);
+  } catch {
+    /* a full or blocked storage never breaks erasing */
+  }
+}
+
 // ── Hit testing (select on click, and the eraser) ────────────────────────
 
 function distToSegment(p: Point, a: Point, b: Point): number {
@@ -302,6 +350,96 @@ export function withoutItems(items: ItemMap, ids: Iterable<string>): ItemMap {
   const next: ItemMap = { ...items };
   for (const id of ids) delete next[id];
   return next;
+}
+
+/** A stroke's world-space points, densified so the ring can cut between the
+ *  samples the hand recorded. */
+function polylineOf(stroke: StrokeItem, step: number): Point[] {
+  const pts: Point[] = stroke.payload.points.map(([x, y]) => ({ x: stroke.x + x, y: stroke.y + y }));
+  if (pts.length < 2) return pts;
+  const out: Point[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.ceil(len / step));
+    for (let k = 1; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  return out;
+}
+
+function strokeFromWorldPoints(id: string, pts: Point[], base: StrokeItem): StrokeItem {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return {
+    ...base,
+    id,
+    x: Math.round(minX),
+    y: Math.round(minY),
+    w: Math.max(1, Math.round(maxX - minX)),
+    h: Math.max(1, Math.round(maxY - minY)),
+    payload: { ...base.payload, points: pts.map((p) => [p.x - minX, p.y - minY] as [number, number]) },
+  };
+}
+
+/** Cut a stroke where the partial eraser's ring passes: the runs that survive
+ *  are the pieces. A stroke the ring never touches comes back untouched. */
+export function partialEraseStroke(stroke: StrokeItem, world: Point, radius: number): { touched: boolean; pieces: Point[][] } {
+  const reach = radius + strokeWidth(stroke) / 2;
+  const step = Math.max(0.75, radius / 2);
+  const poly = polylineOf(stroke, step);
+  const covered = (p: Point) => Math.hypot(p.x - world.x, p.y - world.y) <= reach;
+  if (!poly.some(covered)) return { touched: false, pieces: [] };
+  const pieces: Point[][] = [];
+  let run: Point[] = [];
+  for (const p of poly) {
+    if (covered(p)) {
+      if (run.length >= 2) pieces.push(run);
+      run = [];
+    } else {
+      run.push(p);
+    }
+  }
+  if (run.length >= 2) pieces.push(run);
+  return { touched: true, pieces };
+}
+
+/** One eraser step: whole strokes disappear, or only the part under the ring. */
+export function eraseAt(
+  items: ItemMap,
+  world: Point,
+  radius: number,
+  mode: EraseMode,
+  makeId: (n: number) => string,
+): { items: ItemMap; changed: boolean } {
+  if (mode !== "partial") {
+    const hits = eraserHits(items, world, radius);
+    if (!hits.length) return { items, changed: false };
+    return { items: withoutItems(items, hits), changed: true };
+  }
+  let next = items;
+  let changed = false;
+  let extra = 0;
+  for (const stroke of strokesTopFirst(items)) {
+    const { touched, pieces } = partialEraseStroke(stroke, world, radius);
+    if (!touched) continue;
+    changed = true;
+    if (next === items) next = { ...items };
+    delete next[stroke.id];
+    pieces.forEach((piece, i) => {
+      const id = i === 0 ? stroke.id : makeId(++extra);
+      next[id] = strokeFromWorldPoints(id, piece, stroke);
+    });
+  }
+  return { items: next, changed };
 }
 
 export function strokeItemsOf(items: ItemMap): BoardItem[] {

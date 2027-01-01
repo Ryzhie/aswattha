@@ -379,11 +379,11 @@ html[data-theme="day"] .board-frame { background: rgba(60, 48, 30, .03); }
   pointer-events: none;
 }
 
-/* ── W86 — ink popover: brushes, nib size and palette-B hues ─────────────── */
+/* ── W86/W99 — the brush drawer: the four brushes and the eraser ────────── */
 .board-ink {
   position: absolute;
   z-index: 40;
-  width: 300px;
+  width: 264px;
   padding: 8px;
   border-radius: var(--r-md);
   background: var(--panel-solid);
@@ -442,54 +442,106 @@ html[data-theme="night"] .board-ink { background: rgba(16, 16, 16, .97); }
   white-space: nowrap;
 }
 .board-ink .bink-tick { margin-left: auto; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.board-ink .bink-foot {
+
+/* ── W99 — the docked palette: hues + brush name + nib, one click away ──── */
+.board-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 14;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 6px;
-  border-top: 1px solid var(--edge);
-  transition: opacity var(--t-1) var(--ease);
-}
-.board-ink .bink-foot.off { opacity: .38; pointer-events: none; }
-.board-ink .bink-row.off { opacity: .38; pointer-events: none; }
-.board-ink .bink-row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.board-ink .bink-label { flex: none; width: 42px; font: 500 var(--fs-label)/1 var(--font-sans); color: var(--dim); }
-.board-ink .bink-seg { height: 30px; padding: 2px; gap: 2px; }
-.board-ink .bink-seg button {
-  height: 24px;
-  min-width: 44px;
-  padding: 0 8px;
-  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font: 500 var(--fs-label)/1 var(--font-mono);
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-card);
 }
-.board-ink .bink-seg button i { display: block; border-radius: 50%; background: currentColor; }
-.board-ink .bink-swatches { display: flex; align-items: center; gap: 2px; }
-.board-ink .bink-sw {
+.board-dock .bdk-sep { flex: none; width: 1px; height: 18px; background: var(--edge-soft); }
+.board-dock .bdk-colors { display: flex; align-items: center; gap: 2px; }
+.board-dock .bdk-sw {
   position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  width: 26px;
+  height: 30px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   flex: none;
-  transition: box-shadow var(--t-1) var(--ease);
+  transition: background var(--t-1) var(--ease);
 }
-.board-ink .bink-sw::before {
+.board-dock .bdk-sw::before {
   content: "";
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--c);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2);
   transition: transform var(--t-1) var(--ease);
 }
-.board-ink .bink-sw:hover::before,
-.board-ink .bink-sw:focus-visible::before { transform: scale(1.14); }
-.board-ink .bink-sw:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--focus); }
-.board-ink .bink-sw.on { box-shadow: inset 0 0 0 1.5px var(--c); }
+.board-dock .bdk-sw:hover { background: var(--raise); }
+.board-dock .bdk-sw:hover::before,
+.board-dock .bdk-sw:focus-visible::before { transform: scale(1.12); }
+.board-dock .bdk-sw:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--focus); }
+.board-dock .bdk-sw.on { background: var(--raise); }
+.board-dock .bdk-sw.on::before { transform: scale(1.12); box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 3px var(--c); }
+.board-dock .bdk-brush {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: 500 var(--fs-meta)/1 var(--font-sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.board-dock .bdk-brush svg { color: var(--dim); flex: none; }
+.board-dock .bdk-brush:hover,
+.board-dock .bdk-brush:focus-visible { background: var(--raise); color: var(--ink); outline: none; }
+.board-dock .bdk-brush.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.board-dock .bdk-brush.on svg { color: var(--accent-hi); }
+.board-dock .bdk-seg { display: flex; align-items: center; gap: 2px; }
+.board-dock .bdk-seg button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font: 500 var(--fs-label)/1 var(--font-sans);
+  color: var(--dim);
+  white-space: nowrap;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
+}
+.board-dock .bdk-seg button:hover { background: var(--raise); color: var(--ink); }
+.board-dock .bdk-seg button:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--focus); }
+.board-dock .bdk-seg button.on {
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.board-dock .bdk-sizes { display: flex; align-items: center; gap: 2px; }
+.board-dock .bdk-sizes button {
+  width: 28px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), box-shadow var(--t-1) var(--ease);
+}
+.board-dock .bdk-sizes button i { display: block; border-radius: 50%; background: currentColor; }
+.board-dock .bdk-sizes button:nth-child(1) i { width: 5px; height: 5px; }
+.board-dock .bdk-sizes button:nth-child(2) i { width: 8px; height: 8px; }
+.board-dock .bdk-sizes button:nth-child(3) i { width: 11px; height: 11px; }
+.board-dock .bdk-sizes button:hover { background: var(--raise); color: var(--ink); }
+.board-dock .bdk-sizes button:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--focus); }
+.board-dock .bdk-sizes button.on {
+  background: var(--accent-soft);
+  color: var(--accent-hi);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
 
 .board-zoom {
   position: absolute;
@@ -530,7 +582,7 @@ html[data-theme="night"] .board-ink { background: rgba(16, 16, 16, .97); }
 .board-hint {
   position: absolute;
   right: 22px;
-  bottom: 28px;
+  bottom: 76px;
   z-index: 13;
   display: flex;
   align-items: center;
@@ -641,6 +693,23 @@ html[data-theme="night"] .board-menu { background: rgba(16, 16, 16, .96);   }
 .board-menu .bm-action kbd { margin-left: auto; }
 .board-menu .bm-action.danger { color: var(--rose); }
 .board-menu .bm-action.danger svg { color: var(--rose); }
+/* W99 — clear-all is a hold: it fills in rose for 600 ms before it fires */
+.board-menu .hold-btn.bm-clear {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  justify-content: flex-start;
+  text-align: left;
+  font: 500 var(--fs-meta)/1 var(--font-sans);
+  color: var(--rose);
+}
+.board-menu .hold-btn.bm-clear:hover { background: var(--raise); }
+.board-menu .hold-btn.bm-clear .hold-fill { background: var(--rose); opacity: .26; }
+.board-menu .hold-btn.bm-clear:active { transform: none; }
 
 /* ── Inline popovers (image / link card forms) ─────────────────────────── */
 .board-pop {
@@ -733,6 +802,16 @@ html[data-theme="night"] .board-pop { background: rgba(16, 16, 16, .96);   }
   .board-zoom { left: 16px; bottom: 16px; }
   .board-hint { right: 16px; }
   .board-menu { left: 16px; }
+  .board-dock { bottom: 16px; }
+}
+@media (max-width: 1320px) {
+  .board-hint { display: none; }
+  .board-crumb .bc-folder,
+  .board-crumb .bc-sep,
+  .board-crumb .bc-mode { display: none; }
+  /* the right panel narrows the stage: the dock sits above the zoom cluster */
+  .board-dock { bottom: 68px; }
+  html[data-board="1"] .ui-toast { bottom: 124px; }
 }
 
 /* ── W49: relation chips on connectors + the meaning picker ────────────── */
@@ -804,6 +883,9 @@ html[data-theme="night"] .board-edge-picker { background: rgba(16, 16, 16, .97);
 .board-edge-picker .bep-row.rel-link .bep-verb { color: var(--ink-2); }
 .board-edge-picker .bep-hint { font: 400 var(--fs-label)/1.2 var(--font-sans); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-edge-picker .bep-cur { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
+
+/* W99 — the dock owns the bottom edge of a board, so toasts float above it */
+html[data-board="1"] .ui-toast { bottom: 96px; }
 
 /* W63 — thought cards: a quoted thought with its stream as the source line */
 .board-card.kind-thought .bc-thought {
