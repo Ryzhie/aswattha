@@ -241,6 +241,8 @@ interface AppStore {
   sidebarMode: SidebarMode;
   rail: RailState;
   thinkPrefill: string | null;
+  /** W117 — a URL handed to the Internet surface (from a plugin command). */
+  internetPrefill: { url: string; nonce: number } | null;
   lexiconFocus: string | null;
   /** A note the Canopy should focus next (set by "Show in Canopy"). */
   canopyFocus: { id: string; nonce: number } | null;
@@ -468,10 +470,11 @@ function focusedKeyOf(nav: NavState): string {
 
 function prefillForTab(
   tab: Tab,
-  prefills: { think: string | null },
+  prefills: { think: string | null; internet: string | null },
   clear = false,
 ): string | null | undefined {
   if (tab.kind === "think") return clear ? null : prefills.think;
+  if (tab.kind === "internet") return clear ? null : prefills.internet;
   return undefined;
 }
 
@@ -575,6 +578,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRailRaw(next);
   }, []);
   const [thinkPrefill, setThinkPrefill] = useState<string | null>(null);
+  const [internetPrefill, setInternetPrefill] = useState<{ url: string; nonce: number } | null>(null);
   const [noteModes, setNoteModes] = useState<Record<string, NoteMode>>({});
   const noteModesRef = useRef<Record<string, NoteMode>>(noteModes);
   noteModesRef.current = noteModes;
@@ -591,8 +595,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [noteStatus, setNoteStatus] = useState<NoteStatus | null>(null);
   const [historyState, setHistoryState] = useState<HistoryState>(() => createHistory());
   const historyRef = useRef<HistoryState>(historyState);
-  const prefillRef = useRef({ think: thinkPrefill });
-  prefillRef.current = { think: thinkPrefill };
+  const prefillRef = useRef({ think: thinkPrefill, internet: internetPrefill?.url ?? null });
+  prefillRef.current = { think: thinkPrefill, internet: internetPrefill?.url ?? null };
   const activeBlocksRef = useRef<Map<string, string>>(new Map());
   const restoreSeqRef = useRef(0);
   const notesRef = useRef<NoteSummary[]>(notes);
@@ -1015,6 +1019,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       setPaletteOpen(false);
       if (loc.kind === "think" && (!opts?.fromHistory || !existed)) setThinkPrefill(loc.prefill ?? null);
+      if (loc.kind === "internet" && (!opts?.fromHistory || !existed)) {
+        setInternetPrefill(loc.prefill ? { url: loc.prefill, nonce: Date.now() + Math.random() } : null);
+      }
       if (loc.kind === "note" && loc.noteId) {
         applyNoteMode(loc.noteId, loc.noteMode ?? noteModeOf(noteModesRef.current, loc.noteId));
       }
@@ -1836,6 +1843,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateNav((prev) => activateTabNav(nextTab !== tab ? withTabNav(prev, nextTab, true) : prev, key));
       setPaletteOpen(false);
       if (tab.kind === "think") setThinkPrefill(null);
+      if (tab.kind === "internet") setInternetPrefill(null);
       if (tab.kind === "note" && tab.noteId) rememberRecent(tab.noteId);
     },
     [rememberRecent, recordLocation, tabLocation, updateNav],
@@ -2117,6 +2125,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     sidebarMode,
     rail,
     thinkPrefill,
+    internetPrefill,
     noteModes,
     lexiconFocus,
     canopyFocus,

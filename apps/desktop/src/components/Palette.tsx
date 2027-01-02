@@ -5,7 +5,12 @@ import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type { SearchHit } from "../lib/types";
 import { writeInputSource } from "../modules/inputSource";
+import { moduleOn } from "../modules/prefs";
+import { openExternal } from "../lib/openExternal";
+import { runPluginCommand, usePluginPrefs } from "../lib/plugins";
+import type { BlockTreeNode } from "../editor/types";
 import { movePaletteSelection, nearestScrollTop, PALETTE_ROW_PADDING } from "./paletteNav";
+import type { InstalledPlugin, PluginCommand } from "../lib/types";
 
 interface Item {
   id: string;
@@ -23,6 +28,14 @@ function matches(label: string, tokens: string[]): boolean {
   return tokens.every((t) => l.includes(t));
 }
 
+function countBlocks(nodes: BlockTreeNode[]): number {
+  return nodes.reduce((total, node) => total + 1 + countBlocks(node.children), 0);
+}
+
+function pluginIcon(kind: PluginCommand["kind"]): IconName {
+  return kind === "note" ? "note" : kind === "url" ? "globe" : "edit";
+}
+
 function PaletteImpl() {
   const app = useApp();
   const w12 = useW12();
@@ -30,6 +43,9 @@ function PaletteImpl() {
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
+  const vaultKey = app.vault?.path ?? null;
+  const pluginPrefs = usePluginPrefs(vaultKey);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const seq = useRef(0);
@@ -42,6 +58,22 @@ function PaletteImpl() {
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    app.backend
+      .pluginsList()
+      .then((list) => {
+        if (alive) setPlugins(list.plugins);
+      })
+      .catch(() => {
+        if (alive) setPlugins([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, app.backend]);
 
   useEffect(() => {
     if (!open) return;
@@ -249,8 +281,53 @@ function PaletteImpl() {
       if (tokens.length && !matches(a.label, tokens)) continue;
       out.push({ id: a.id, group: "Actions", label: a.label, icon: a.icon, keys: a.keys, run: a.run });
     }
+
+    // W117 — each enabled plugin's commands, grouped under the plugin's name.
+    const runPlugin = (command: PluginCommand) => {
+      void runPluginCommand(command, {
+        notes: app.notes.map((n) => ({ id: n.id, title: n.title })),
+        activeNoteId: app.focusedTab.kind === "note" ? (app.focusedTab.noteId ?? null) : null,
+        openNote: (id, title) => app.openNote(id, title),
+        createNote: async ({ title, body }) => {
+          await app.newNote({ title, body });
+        },
+        insertIntoStream: async (noteId, text) => {
+          const paragraphs = text
+            .split(/\n\s*\n/)
+            .map((p) => p.trim())
+            .filter(Boolean);
+          const tree = await app.backend.thought.tree(noteId);
+          let index = countBlocks(tree.roots);
+          for (const paragraph of paragraphs) {
+            await app.backend.thought.insertBlock(noteId, index, paragraph);
+            index += 1;
+          }
+          window.dispatchEvent(new CustomEvent("aswattha:stream-inserted", { detail: noteId }));
+        },
+        openUrl: (url) => {
+          if (moduleOn(vaultKey, "internet")) app.openSurface("internet", url);
+          else void openExternal(url);
+        },
+        toast: (text, kind) => app.toast(text, kind),
+      });
+    };
+    for (const plugin of plugins) {
+      if (pluginPrefs[plugin.id] !== true) continue;
+      for (const command of plugin.commands) {
+        const hay = `${plugin.name} ${plugin.id} ${command.title} ${command.id} ${command.kind} plugin`.toLowerCase();
+        if (tokens.length && !tokens.every((t) => hay.includes(t))) continue;
+        out.push({
+          id: `plugin:${plugin.id}:${command.id}`,
+          group: plugin.name,
+          label: command.title,
+          sub: plugin.name,
+          icon: pluginIcon(command.kind),
+          run: () => runPlugin(command),
+        });
+      }
+    }
     return out;
-  }, [app, w12, query, hits]);
+  }, [app, w12, query, hits, plugins, pluginPrefs, vaultKey]);
 
   useEffect(() => {
     setSel((s) => Math.min(Math.max(0, s), Math.max(0, items.length - 1)));

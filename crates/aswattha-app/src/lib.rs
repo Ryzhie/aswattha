@@ -43,6 +43,7 @@ pub mod essays;
 pub mod internet;
 pub mod reddit;
 pub mod vision;
+pub mod plugins;
 
 pub use boards::{BoardFile, BoardSummary};
 pub use flow::{FlowCommitInput, FlowDraft, FlowRelationInput};

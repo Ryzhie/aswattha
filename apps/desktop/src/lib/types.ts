@@ -1007,6 +1007,10 @@ export interface Backend {
   visionRemove(id: string): Promise<VisionState>;
   visionSetPhoto(id: string, dataUrl: string): Promise<VisionState>;
   visionPhoto(id: string): Promise<string | null>;
+  // W117 — Plugins: local folders in .aswattha/plugins, each a manifest of plain commands
+  pluginsList(): Promise<PluginList>;
+  pluginsCreateExample(): Promise<PluginList>;
+  pluginsOpenFolder(): Promise<string>;
   // W105 — Shelf Spin: a shelf photo read into books, matched and saved.
   shelfOcr?(input: ShelfOcrInput): Promise<ShelfRead>;
   shelfMatch?(lines: ShelfLine[]): Promise<ShelfMatch[]>;
@@ -2829,6 +2833,43 @@ export interface ReadingListState {
   schema: number;
   books: ReadingBook[];
   highlights: ReadingHighlight[];
+}
+
+// ----- W117: Plugins -------------------------------------------------------
+
+export type PluginCommandKind = "note" | "template" | "url";
+
+export interface PluginCommand {
+  id: string;
+  title: string;
+  kind: PluginCommandKind;
+  /** A `note` command's title — opened when it exists, else created. */
+  note_title?: string | null;
+  /** A `note` command's starting text. */
+  template?: string | null;
+  /** A `template` command's text, inserted at the end of the current stream. */
+  text?: string | null;
+  /** A `url` command's address (http or https only). */
+  url?: string | null;
+}
+
+export interface InstalledPlugin {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  commands: PluginCommand[];
+}
+
+export interface SkippedPlugin {
+  folder: string;
+  reason: string;
+}
+
+export interface PluginList {
+  dir: string;
+  plugins: InstalledPlugin[];
+  skipped: SkippedPlugin[];
 }
 
 export interface ReadingBookPatch {

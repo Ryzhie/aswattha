@@ -91,7 +91,7 @@ export interface HistoryMove {
 }
 
 export const HISTORY_LIMIT = 100;
-export const PREFILL_KINDS: ReadonlySet<TabKind> = new Set<TabKind>(["think"]);
+export const PREFILL_KINDS: ReadonlySet<TabKind> = new Set<TabKind>(["think", "internet"]);
 
 const DEFAULT_TITLES: Record<TabKind, string> = {
   home: "Home",

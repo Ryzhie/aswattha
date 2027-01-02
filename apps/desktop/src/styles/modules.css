@@ -57,3 +57,57 @@ surface a switched-on module opens before its features exist.
   .mod-wrap { padding: var(--s-5) var(--s-6) var(--s-12); }
   .mod-will-list li, .mod-card-will .mod-will-list li { grid-template-columns: 1fr; gap: var(--s-1); }
 }
+
+/* ── W117 — Plugins (Settings → Modules) ────────────────────────────────── */
+.plugins-panel {
+  margin-top: var(--s-8);
+  border-radius: var(--r-md);
+  padding: var(--s-5);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-soft);
+}
+html[data-theme="day"] .plugins-panel {
+  background: rgba(255, 253, 248, .88);
+  box-shadow: inset 0 1px 0 #fffdf8, 0 8px 22px -16px rgba(32, 28, 22, .18);
+}
+.plugins-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; }
+.plugins-head-text { min-width: 0; flex: 1 1 320px; }
+.plugins-title { margin: var(--s-1) 0 0; font: 600 var(--fs-heading)/1.2 var(--font-display); letter-spacing: 0; color: var(--ink); }
+.plugins-sub { margin: var(--s-2) 0 0; max-width: 60ch; font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--dim); }
+.plugins-actions { display: flex; align-items: center; gap: var(--s-2); flex: none; padding-top: 2px; }
+.plugins-path {
+  display: flex; align-items: center; gap: 6px; margin-top: var(--s-3);
+  font: 500 var(--fs-mono)/1.4 var(--font-mono); color: var(--dim);
+}
+.plugins-path code { font: inherit; color: var(--ink-2); word-break: break-all; }
+.plugins-empty {
+  margin-top: var(--s-4); padding: var(--s-4);
+  border-radius: var(--r-md); border: 1px dashed var(--edge-strong);
+  font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--dim);
+}
+.plugins-list { margin-top: var(--s-4); display: flex; flex-direction: column; }
+.plugins-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4);
+  padding: var(--s-3) 0; border-top: 1px solid var(--edge);
+}
+.plugins-row:first-child { border-top: 0; }
+.plugins-row-main { min-width: 0; }
+.plugins-row-top { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
+.plugins-name { font: 600 var(--fs-body)/1.35 var(--font-sans); color: var(--ink); }
+.plugins-version {
+  font: 500 var(--fs-mono)/1.3 var(--font-mono); color: var(--dim);
+  padding: 1px 6px; border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--raise);
+}
+.plugins-desc { margin: var(--s-1) 0 0; max-width: 62ch; font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--ink-2); }
+.plugins-cmds { margin-top: var(--s-2); display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--dim); }
+.plugins-cmds-label { font: 500 var(--fs-mono)/1.3 var(--font-mono); color: var(--dim); letter-spacing: .02em; text-transform: uppercase; font-size: 10px; }
+.plugins-row .switch { margin-top: 3px; flex: none; }
+.plugins-skipped { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--edge); display: flex; flex-direction: column; gap: 4px; }
+.plugins-skip-line { font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--dim); }
+.plugins-skip-folder { font: 500 var(--fs-mono)/1.4 var(--font-mono); color: var(--ink-2); }
+
+@media (max-width: 860px) {
+  .plugins-panel { padding: var(--s-4); }
+  .plugins-head { flex-direction: column; }
+}

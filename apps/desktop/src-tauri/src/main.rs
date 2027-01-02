@@ -2147,6 +2147,39 @@ async fn vision_photo(state: State<'_, AppState>, id: String) -> Result<Option<S
     state.vision_photo(&id).map_err(err)
 }
 
+// ----- W117: Plugins — local folders under .aswattha/plugins ---------------
+
+#[tauri::command]
+async fn plugins_list(state: State<'_, AppState>) -> Result<aswattha_app::plugins::PluginList, String> {
+    state.plugins_list().map_err(err)
+}
+
+#[tauri::command]
+async fn plugins_create_example(
+    state: State<'_, AppState>,
+) -> Result<aswattha_app::plugins::PluginList, String> {
+    state.plugins_create_example().map_err(err)
+}
+
+#[tauri::command]
+async fn plugins_open_folder(state: State<'_, AppState>) -> Result<String, String> {
+    let list = state.plugins_list().map_err(err)?;
+    let dir = std::path::PathBuf::from(&list.dir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    #[cfg(target_os = "linux")]
+    let child = std::process::Command::new("xdg-open").arg(&dir).spawn();
+    #[cfg(target_os = "macos")]
+    let child = std::process::Command::new("open").arg(&dir).spawn();
+    #[cfg(target_os = "windows")]
+    let child = std::process::Command::new("explorer").arg(&dir).spawn();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    let child: std::io::Result<std::process::Child> = Err(std::io::Error::other("unsupported platform"));
+    match child {
+        Ok(_) => Ok(list.dir),
+        Err(_) => Err(format!("Could not open the folder — it is at {}", list.dir)),
+    }
+}
+
 // ----- W109: Practice questions ---------------------------------------------
 
 #[tauri::command]
@@ -3140,6 +3173,9 @@ fn main() {
             vision_remove,
             vision_set_photo,
             vision_photo,
+            plugins_list,
+            plugins_create_example,
+            plugins_open_folder,
             question_state,
             question_add,
             question_delete,

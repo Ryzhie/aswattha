@@ -1035,6 +1035,17 @@ export function ThoughtEditor({ noteId, active, history, onChanged, onShowMoment
     window.dispatchEvent(new CustomEvent("aswattha:active-block", { detail: { noteId, blockId: focusedId } }));
   }, [loaded, noteId, focusedId]);
 
+  // W117 — a plugin command inserted text into this stream from the palette.
+  useEffect(() => {
+    const onInserted = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail !== noteId) return;
+      void refresh();
+    };
+    window.addEventListener("aswattha:stream-inserted", onInserted);
+    return () => window.removeEventListener("aswattha:stream-inserted", onInserted);
+  }, [noteId, refresh]);
+
 
   // W64 — word-for-word guard: after a block is written, does it repeat a
   // source passage? The hint never blocks typing; one click turns the block

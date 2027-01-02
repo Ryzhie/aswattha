@@ -6,6 +6,7 @@ import { acknowledgeStill } from "../lib/loading";
 import { useApp, ZOOM_STEPS } from "../state/store";
 import { setModuleOn, useModules } from "../modules/prefs";
 import { MODULES, type ModuleDef } from "../modules/registry";
+import { PluginsPanel } from "../modules/PluginsPanel";
 import { YouTubeChannels } from "../modules/YouTubeChannels";
 import { EssayFeeds } from "../modules/EssayFeeds";
 import { roleOf } from "../graph/layout";
@@ -779,6 +780,7 @@ export function Settings() {
                   />
                 ))}
               </div>
+              <PluginsPanel vaultKey={moduleKey} />
             </>
           )}
 

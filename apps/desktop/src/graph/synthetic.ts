@@ -14,6 +14,7 @@ import { emptyEssaysBackend } from "../lib/essaysDemo";
 import { emptyWebBackend } from "../lib/webDemo";
 import { emptyRedditBackend } from "../lib/redditDemo";
 import { emptyReadingBackend } from "../lib/booksDemo";
+import { emptyPluginsBackend } from "../lib/pluginsDemo";
 import type { ThoughtBackend } from "../editor/types";
 import type {
   Attempt,
@@ -403,6 +404,7 @@ export function createSyntheticBackend(count: number): Backend {
     ...emptyWebBackend(),
     ...emptyRedditBackend(),
     ...emptyReadingBackend(),
+    ...emptyPluginsBackend(),
     quoteMatch: async () => null,
     quoteInsert: async () => readOnly("quote"),
     quoteConvert: async () => readOnly("quote"),

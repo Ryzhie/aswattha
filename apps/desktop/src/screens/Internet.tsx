@@ -174,6 +174,16 @@ export function Internet() {
     [load],
   );
 
+  // W117 — a plugin's URL command opens the page here on paper.
+  const handledPrefill = useRef(0);
+  useEffect(() => {
+    const prefill = app.internetPrefill;
+    if (!prefill || handledPrefill.current === prefill.nonce) return;
+    handledPrefill.current = prefill.nonce;
+    const loc = resolveAddress(prefill.url.trim());
+    if (loc) void load(loc, "push");
+  }, [app.internetPrefill, load]);
+
   const back = useCallback(() => {
     if (nav.at <= 0) return;
     const next = nav.at - 1;

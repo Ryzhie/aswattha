@@ -142,7 +142,14 @@ Settings:
 | **Life** | Calendar, todos, goals, health stats, gym, water — a Tree of life view. |
 | **Internet** | A built-in, personalised Chromium-based browser with preconfigured extensions — the internet inside the app. |
 
-Community plugins, in the spirit of Obsidian, are planned after these. The shell is here: **Settings →
+**Plugins** are here in a small, honest v0: a plugin is a folder in
+`.aswattha/plugins/<id>/plugin.json` listing plain commands — a seeded note, a line to insert into
+your stream, or a URL — and each switched-on plugin's commands join the Ctrl+K palette under its
+name. There is no scripting engine and nothing runs from a plugin folder. **Settings → Modules →
+Plugins** lists installed plugins, opens the folder, and writes a working example plugin; the
+schema is in [docs/plugins.md](docs/plugins.md).
+
+The shell is here: **Settings →
 Modules** switches each module on or off for the vault, and a module that is on takes its place in
 the left rail. Four of them work today — **Practice** (questions as their own object: write one,
 make them from what you are learning, practise one at a time and each returns when due; plus
