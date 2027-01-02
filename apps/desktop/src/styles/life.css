@@ -157,6 +157,127 @@ goals. All spacing on the --s-* scale; hierarchy title → meta → quiet contro
 .life-goalform { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s-2); margin-top: var(--s-4); align-items: center; }
 .life-goalform .life-input { min-width: 0; }
 
+/* ── W113 — the Sunday reset ─────────────────────────────────────────────── */
+.life-reset { margin-top: var(--s-8); padding-top: var(--s-4); border-top: 1px solid var(--edge-soft); }
+.life-reset-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); }
+.life-reset-copy { min-width: 0; }
+.life-reset-line { margin: var(--s-1) 0 0; font: 400 var(--fs-body)/1.4 var(--font-serif); color: var(--ink-2); overflow-wrap: anywhere; }
+.life-reset-meta { margin-top: var(--s-3); }
+.life-reset-last {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 0; border: 0; background: none;
+  color: var(--dim); cursor: pointer; font: 400 var(--fs-meta)/1.4 var(--font-sans); text-align: left;
+  transition: color var(--t-1) var(--ease);
+}
+.life-reset-last:hover { color: var(--ink); }
+.life-reset-last svg { align-self: center; color: var(--accent); }
+.life-reset-nostreak { font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--dim); }
+
+.life-reset-veil {
+  position: fixed; inset: 0; z-index: var(--z-modal);
+  display: grid; place-items: center; padding: var(--s-6);
+  background: var(--scrim); backdrop-filter: blur(8px);
+}
+.life-reset-sheet {
+  width: min(560px, 100%); max-height: 100%; overflow-y: auto;
+  padding: var(--s-6); border-radius: var(--r-lg);
+  background: var(--panel-solid); border: 1px solid var(--edge); box-shadow: var(--shadow-pop);
+}
+.life-reset-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.life-reset-topright { display: inline-flex; align-items: center; gap: var(--s-3); }
+.life-reset-count { font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.life-reset-close {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--dim); cursor: pointer;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.life-reset-close:hover { background: var(--raise); color: var(--ink); }
+.life-reset-q { margin: var(--s-5) 0 0; font: 600 var(--fs-heading)/1.25 var(--font-display); letter-spacing: var(--tr-heading); color: var(--ink); overflow-wrap: anywhere; }
+.life-reset-hint { margin: var(--s-1) 0 0; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
+.life-reset-input {
+  display: block; width: 100%; min-height: 132px; margin-top: var(--s-5); padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md); border: 1px solid var(--edge); background: var(--panel); color: var(--ink);
+  font: 400 var(--fs-body)/1.5 var(--font-serif); resize: vertical; outline: none;
+  transition: border-color var(--t-1) var(--ease);
+}
+.life-reset-input::placeholder { color: var(--faint); }
+.life-reset-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-bloom); }
+.life-reset-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); margin-top: var(--s-5); }
+.life-reset-skip {
+  padding: 0; border: 0; background: none; color: var(--dim); cursor: pointer;
+  font: 400 var(--fs-small)/1 var(--font-sans);
+  transition: color var(--t-1) var(--ease);
+}
+.life-reset-skip:hover { color: var(--ink); }
+.life-reset-skip:disabled { opacity: .5; }
+.life-reset-quiet { margin: var(--s-4) 0 0; font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--faint); }
+
+.life-reset-answers { list-style: none; margin: var(--s-5) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.life-reset-answer { display: flex; flex-direction: column; gap: 2px; }
+.life-reset-answer-q { font: 600 var(--fs-label)/1.3 var(--font-sans); color: var(--dim); }
+.life-reset-answer-text { font: 400 var(--fs-small)/1.5 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
+
+/* ── W113 — the vision board ─────────────────────────────────────────────── */
+.life-vision { margin-top: var(--s-10); padding-top: var(--s-4); border-top: 1px solid var(--edge-soft); }
+.life-vision-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--s-4); margin-top: var(--s-4);
+}
+.life-vision-card {
+  position: relative; min-width: 0; display: flex; flex-direction: column;
+  border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--edge); overflow: hidden;
+}
+.life-vision-photo { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; background: var(--raise); }
+.life-vision-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.life-vision-placeholder { display: grid; place-items: center; color: var(--ghost); }
+.life-vision-photobtn {
+  position: absolute; right: var(--s-2); bottom: var(--s-2); height: 24px; padding: 0 var(--s-2);
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--panel-solid);
+  color: var(--dim); cursor: pointer; font: 500 var(--fs-meta)/1 var(--font-sans);
+  transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.life-vision-photobtn:hover { color: var(--ink); border-color: var(--accent-line); }
+.life-vision-file { display: none; }
+.life-vision-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) var(--s-4) var(--s-4); }
+.life-vision-title { margin: 0; font: 500 var(--fs-body)/1.35 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
+.life-vision-next {
+  display: inline-flex; align-items: flex-start; gap: 6px; padding: 0; border: 0; background: none;
+  color: var(--ink-2); cursor: pointer; text-align: left;
+  font: 400 var(--fs-small)/1.4 var(--font-serif); font-style: italic;
+  transition: color var(--t-1) var(--ease);
+}
+.life-vision-next:hover { color: var(--ink); }
+.life-vision-next svg { flex: none; margin-top: 3px; color: var(--accent); }
+.life-vision-next.unset { color: var(--dim); font-style: normal; font-family: var(--font-sans); font-size: var(--fs-meta); }
+.life-vision-input { margin-top: 0; }
+.life-vision-remove {
+  position: absolute; top: var(--s-2); right: var(--s-2);
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--panel-solid);
+  color: var(--dim); cursor: pointer; opacity: 0;
+  transition: opacity var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.life-vision-card:hover .life-vision-remove,
+.life-vision-remove:focus-visible { opacity: 1; }
+.life-vision-remove:hover { color: var(--ink); }
+.life-vision-add {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2);
+  min-height: 210px; padding: var(--s-4);
+  border-radius: var(--r-md); border: 1px dashed var(--edge-strong); background: transparent;
+  color: var(--dim); cursor: pointer; font: 500 var(--fs-small)/1.3 var(--font-sans);
+  transition: color var(--t-1) var(--ease), border-color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.life-vision-add:hover { color: var(--ink); border-color: var(--accent-line); background: var(--raise); }
+.life-vision-addform {
+  display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4);
+  border-radius: var(--r-md); border: 1px solid var(--edge); background: var(--panel);
+}
+.life-vision-addactions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-3); margin-top: var(--s-1); }
+.life-vision-cancel {
+  padding: 0; border: 0; background: none; color: var(--dim); cursor: pointer;
+  font: 400 var(--fs-small)/1 var(--font-sans);
+}
+.life-vision-cancel:hover { color: var(--ink); }
+
 /* Loading */
 .life-skel { margin-top: var(--s-6); display: flex; flex-direction: column; gap: var(--s-3); }
 .life-skel-row { height: 52px; border-radius: var(--r-md); background: var(--raise); }

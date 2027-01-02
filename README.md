@@ -150,7 +150,9 @@ returns, blind recall, collisions, which arrow, and the record of attempts), **I
 curated YouTube map: channels → videos → transcripts → a quote into a stream — and an essays feed:
 Substack, Medium and RSS, read in the app and quoted into a stream — plus books: your reading
 list, its highlights and a daily resurfacing card), **Life** (one capture line
-files calendar events, todos, money, water and pages, with goals and their next step) and
+files calendar events, todos, money, water and pages, with goals and their next step — plus the
+Sunday reset, a three-step weekly close written into the stream, and a vision board of what you
+want with photos and a next step) and
 **Internet** (an address bar that reads a page on paper or searches the web through DuckDuckGo,
 with a shelf of kept pages and a line for what you want from each). Life's and Internet's
 switches are off by default — turn one on in Settings → Modules and it takes its place in the
@@ -250,6 +252,15 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   with this week's total, water & pages counters, and goals with a next step. Kept per vault in
   `.aswattha/life.json`. No calendar sync or health APIs yet. Modules switch on and off in
   Settings → Modules.
+- **The Sunday reset** — a guided three-step close inside Life: What went well, What can wait,
+  What's next — one short answer each, with a quiet Skip at any step. On finish it writes one
+  stream note, **Weekly review — 2 Jan**, with the answers as blocks and the `review` tag, and
+  shows a short summary card with a way into the note. A quiet line on the surface points at the
+  last one. No timer, no score, no streak — miss a week and nothing breaks.
+- **The vision board** — a grid of cards in Life: a title, an optional photo and a one-line next
+  step that is editable in place. Add or remove cards; a chosen photo is copied into the vault's
+  `.aswattha/vision/` so the vault stays self-contained, and a card without one shows a quiet
+  placeholder tile. Cards live in `.aswattha/vision.json`. Local only — no AI, no network.
 - **Internet** — switch it on in Settings → Modules and it takes its place in the rail. The address
   bar reads a web page on paper: fetched over the machine's own connection in Rust, stripped to
   readable text and set clean on a paper page with an Open in browser button. Words become a

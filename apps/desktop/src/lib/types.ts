@@ -986,6 +986,14 @@ export interface Backend {
   readingDeleteHighlight(id: string): Promise<ReadingListState>;
   readingKeepHighlight(id: string): Promise<ReadingListState>;
   readingArchiveHighlight(id: string): Promise<ReadingListState>;
+  // W113 — the Sunday reset and the vision board
+  lifeResetSave(answers: ResetAnswers): Promise<LifeResetSaved>;
+  visionState(): Promise<VisionState>;
+  visionAdd(title: string, nextStep?: string | null): Promise<VisionState>;
+  visionUpdate(id: string, title: string, nextStep: string | null): Promise<VisionState>;
+  visionRemove(id: string): Promise<VisionState>;
+  visionSetPhoto(id: string, dataUrl: string): Promise<VisionState>;
+  visionPhoto(id: string): Promise<string | null>;
   // W105 — Shelf Spin: a shelf photo read into books, matched and saved.
   shelfOcr?(input: ShelfOcrInput): Promise<ShelfRead>;
   shelfMatch?(lines: ShelfLine[]): Promise<ShelfMatch[]>;
@@ -2605,6 +2613,14 @@ export interface LifeGoal {
   created_at: number;
 }
 
+/** W113 — one Sunday reset: the review note it wrote into the vault. */
+export interface LifeReviewRecord {
+  note_id: string;
+  title: string;
+  date: string;
+  saved_at: number;
+}
+
 export interface LifeState {
   schema: number;
   events: LifeEvent[];
@@ -2613,6 +2629,34 @@ export interface LifeState {
   water: DayCount[];
   pages: DayCount[];
   goals: LifeGoal[];
+  reviews: LifeReviewRecord[];
+}
+
+/** The three answers of the Sunday reset — any may be left empty (skipped). */
+export interface ResetAnswers {
+  went_well: string;
+  can_wait: string;
+  next: string;
+}
+
+export interface LifeResetSaved {
+  note: NoteSummary;
+  state: LifeState;
+}
+
+/** W113 — one card on the vision board: what you want, a photo, a next step. */
+export interface VisionCard {
+  id: string;
+  title: string;
+  next_step?: string | null;
+  /** File name inside the vault's `.aswattha/vision/`. */
+  photo?: string | null;
+  created_at: number;
+}
+
+export interface VisionState {
+  schema: number;
+  cards: VisionCard[];
 }
 
 /** What the parser made of one capture line — the shape the store files. */

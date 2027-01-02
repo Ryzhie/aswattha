@@ -2052,6 +2052,57 @@ async fn reading_archive_highlight(
     id: String,
 ) -> Result<aswattha_app::reading::ReadingState, String> {
     state.reading_archive_highlight(&id).map_err(err)
+// ----- W113: the Sunday reset and the vision board ---------------------------
+
+#[tauri::command]
+async fn life_reset_save(
+    state: State<'_, AppState>,
+    answers: aswattha_app::life::ResetAnswers,
+) -> Result<aswattha_app::life::LifeResetSaved, String> {
+    state.life_reset_save(answers).map_err(err)
+}
+
+#[tauri::command]
+async fn vision_state(state: State<'_, AppState>) -> Result<aswattha_app::vision::VisionState, String> {
+    state.vision_state().map_err(err)
+}
+
+#[tauri::command]
+async fn vision_add(
+    state: State<'_, AppState>,
+    title: String,
+    next_step: Option<String>,
+) -> Result<aswattha_app::vision::VisionState, String> {
+    state.vision_add(&title, next_step.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn vision_update(
+    state: State<'_, AppState>,
+    id: String,
+    title: String,
+    next_step: Option<String>,
+) -> Result<aswattha_app::vision::VisionState, String> {
+    state.vision_update(&id, &title, next_step.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn vision_remove(state: State<'_, AppState>, id: String) -> Result<aswattha_app::vision::VisionState, String> {
+    state.vision_remove(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn vision_set_photo(
+    state: State<'_, AppState>,
+    id: String,
+    data_url: String,
+) -> Result<aswattha_app::vision::VisionState, String> {
+    state.vision_set_photo(&id, &data_url).map_err(err)
+}
+
+#[tauri::command]
+async fn vision_photo(state: State<'_, AppState>, id: String) -> Result<Option<String>, String> {
+    state.vision_photo(&id).map_err(err)
 }
 
 // ----- W109: Practice questions ---------------------------------------------
@@ -2972,6 +3023,13 @@ fn main() {
             reading_delete_highlight,
             reading_keep_highlight,
             reading_archive_highlight,
+            life_reset_save,
+            vision_state,
+            vision_add,
+            vision_update,
+            vision_remove,
+            vision_set_photo,
+            vision_photo,
             question_state,
             question_add,
             question_delete,

@@ -136,6 +136,8 @@ import type {
   LifeState,
   ReadingListState,
   LifeCapture,
+  LifeResetSaved,
+  VisionState,
   YTVideo,
 } from "./types";
 
@@ -436,6 +438,13 @@ function createTauriBackend(): Backend {
     readingDeleteHighlight: (id) => call<ReadingListState>("reading_delete_highlight", { id }),
     readingKeepHighlight: (id) => call<ReadingListState>("reading_keep_highlight", { id }),
     readingArchiveHighlight: (id) => call<ReadingListState>("reading_archive_highlight", { id }),
+    lifeResetSave: (answers) => call<LifeResetSaved>("life_reset_save", { answers }),
+    visionState: () => call<VisionState>("vision_state"),
+    visionAdd: (title, nextStep) => call<VisionState>("vision_add", { title, nextStep: nextStep ?? null }),
+    visionUpdate: (id, title, nextStep) => call<VisionState>("vision_update", { id, title, nextStep: nextStep ?? null }),
+    visionRemove: (id) => call<VisionState>("vision_remove", { id }),
+    visionSetPhoto: (id, dataUrl) => call<VisionState>("vision_set_photo", { id, dataUrl }),
+    visionPhoto: (id) => call<string | null>("vision_photo", { id }),
     thought: createTauriThought(call),
   };
 }

@@ -247,6 +247,10 @@ function ModuleCard({
           <EssayFeeds />
         </>
       )}
+      <div className="mod-card-now" data-testid={`module-now-${def.id}`}>
+        <div className="t-eyebrow">{def.ready ? "What works today" : "What exists so far"}</div>
+        <p className="mod-card-now-line">{def.now}</p>
+      </div>
       <div className="mod-card-will">
         <div className="t-eyebrow">What it will do</div>
         <ul className="mod-will-list">

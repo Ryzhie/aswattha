@@ -81,6 +81,10 @@ describe("the modules registry", () => {
     // goals; they are in the "so far" line, not the plan.
     expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/capture line/);
     expect(names("life")).not.toMatch(/calendar|todo|water/);
+    // W113 — the Sunday reset and the vision board are here too, said plainly.
+    expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/sunday reset/);
+    expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/vision board/);
+    expect(names("life")).not.toMatch(/reset|vision/);
     for (const want of ["health", "gym", "tree of life"]) {
       expect(names("life"), `life carries ${want}`).toMatch(want);
     }

@@ -316,3 +316,13 @@ export function countOn(days: { date: string; count: number }[], iso: string): n
   const d = days.find((x) => x.date === iso);
   return d ? d.count : 0;
 }
+
+/** W113 — the weekly close's title, the same name the vault's own reviews carry. */
+export function reviewTitleFor(day: Date): string {
+  return `Weekly review — ${day.getDate()} ${MONTHS[day.getMonth()]}`;
+}
+
+/** W113 — how many of the three reset steps were written, not skipped. */
+export function resetAnswered(answers: { went_well: string; can_wait: string; next: string }): number {
+  return [answers.went_well, answers.can_wait, answers.next].filter((v) => v.trim().length > 0).length;
+}

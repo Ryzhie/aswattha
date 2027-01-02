@@ -7,14 +7,20 @@
 //! AI); this store keeps what was filed, per vault, and answers the small
 //! mutations the surface makes: a todo ticked, a goal's next step, a glass of
 //! water counted.
+//!
+//! W113 — the Sunday reset lives here too: the three answers become one stream
+//! note ("Weekly review — 2 Jan", tagged `review`) in the vault and a record
+//! in `reviews` so the surface can point back at it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use aswattha_core::model::{NewNote, NoteSummary};
 use aswattha_core::ulid::{new_prefixed, now_ms};
-use chrono::Local;
+use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::{AppError, AppResult, AppState};
+use crate::{note_path_for, AppError, AppResult, AppState};
 
 pub const LIFE_SCHEMA: u32 = 1;
 
@@ -75,6 +81,16 @@ pub struct LifeGoal {
     pub created_at: i64,
 }
 
+/// W113 — one Sunday reset: the review note it wrote into the vault.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LifeReviewRecord {
+    pub note_id: String,
+    pub title: String,
+    /// `YYYY-MM-DD` — the day the reset was written.
+    pub date: String,
+    pub saved_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LifeState {
     #[serde(default = "default_schema")]
@@ -91,6 +107,8 @@ pub struct LifeState {
     pub pages: Vec<DayCount>,
     #[serde(default)]
     pub goals: Vec<LifeGoal>,
+    #[serde(default)]
+    pub reviews: Vec<LifeReviewRecord>,
 }
 
 impl Default for LifeState {
@@ -103,8 +121,27 @@ impl Default for LifeState {
             water: Vec::new(),
             pages: Vec::new(),
             goals: Vec::new(),
+            reviews: Vec::new(),
         }
     }
+}
+
+/// The three answers of the Sunday reset. Any of them may be left empty
+/// (skipped) — the note carries the ones that were written.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ResetAnswers {
+    #[serde(default)]
+    pub went_well: String,
+    #[serde(default)]
+    pub can_wait: String,
+    #[serde(default)]
+    pub next: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LifeResetSaved {
+    pub note: NoteSummary,
+    pub state: LifeState,
 }
 
 /// What the parser made of one capture line — the shape the surface previews
@@ -258,6 +295,34 @@ pub fn file_draft(state: &mut LifeState, draft: &LifeDraft, today: &str, now: i6
     }
 }
 
+// ----- the Sunday reset ----------------------------------------------------
+
+/// The title the weekly close writes into the stream — "Weekly review — 2 Jan".
+pub fn review_title_for(day: NaiveDate) -> String {
+    format!("Weekly review — {}", day.format("%-d %b"))
+}
+
+/// The review note's body: one block per answered step, the skipped ones left
+/// out — never an empty heading.
+pub fn review_body(answers: &ResetAnswers) -> Option<String> {
+    let mut blocks: Vec<String> = Vec::new();
+    for (label, answer) in [
+        ("What went well", &answers.went_well),
+        ("What can wait", &answers.can_wait),
+        ("What's next", &answers.next),
+    ] {
+        let text = answer.trim();
+        if !text.is_empty() {
+            blocks.push(format!("{label}: {text}"));
+        }
+    }
+    if blocks.is_empty() {
+        None
+    } else {
+        Some(blocks.join("\n\n"))
+    }
+}
+
 // ----- the app surface -----------------------------------------------------
 
 impl AppState {
@@ -342,6 +407,39 @@ impl AppState {
         goal.next_step = next_step.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         save_state(&root, &state).map_err(AppError::Invalid)?;
         Ok(state)
+    }
+
+    /// W113 — the Sunday reset: write the weekly close into the stream as one
+    /// note ("Weekly review — <date>", tagged `review`) and remember it in the
+    /// life store so the surface can point back at it.
+    pub fn life_reset_save(&self, answers: ResetAnswers) -> AppResult<LifeResetSaved> {
+        let body = review_body(&answers)
+            .ok_or_else(|| AppError::Invalid("Nothing to write yet — a line in any step is enough.".into()))?;
+        let root = self.vault_root()?;
+        let now = Local::now();
+        let title = review_title_for(now.date_naive());
+        let date = now.format("%Y-%m-%d").to_string();
+        let mut state = load_state(&root);
+        let note = self.with_vault(|v| {
+            let path = note_path_for(v, None, &title);
+            Ok(v.create_note(NewNote {
+                title: title.clone(),
+                body,
+                note_type: Some("permanent".to_string()),
+                tags: vec!["review".to_string()],
+                aliases: Vec::new(),
+                extra: BTreeMap::new(),
+                path,
+            })?)
+        })?;
+        state.reviews.push(LifeReviewRecord {
+            note_id: note.id.clone(),
+            title: note.title.clone(),
+            date,
+            saved_at: now_ms(),
+        });
+        save_state(&root, &state).map_err(AppError::Invalid)?;
+        Ok(LifeResetSaved { note, state })
     }
 
     /// Add (or take back) glasses / pages on a day — today when no day is given.
@@ -496,5 +594,39 @@ mod tests {
         save_state(root, &state).unwrap();
         let back = load_state(root);
         assert_eq!(back.goals[0].next_step.as_deref(), Some("Book a track session"));
+    }
+
+    #[test]
+    fn the_review_title_reads_like_the_vaults_own_reviews() {
+        assert_eq!(review_title_for(NaiveDate::from_ymd_opt(2026, 12, 29).unwrap()), "Weekly review — 29 Dec");
+        assert_eq!(review_title_for(NaiveDate::from_ymd_opt(2027, 1, 2).unwrap()), "Weekly review — 2 Jan");
+    }
+
+    #[test]
+    fn the_review_body_keeps_only_the_answered_steps_as_blocks() {
+        let body = review_body(&ResetAnswers {
+            went_well: "The stream filled out.".into(),
+            can_wait: "   ".into(),
+            next: "Write the essay.".into(),
+        })
+        .unwrap();
+        assert_eq!(body, "What went well: The stream filled out.\n\nWhat's next: Write the essay.");
+        assert!(review_body(&ResetAnswers::default()).is_none());
+    }
+
+    #[test]
+    fn the_life_store_keeps_the_reviews_it_wrote() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut state = LifeState::default();
+        state.reviews.push(LifeReviewRecord {
+            note_id: "n1".into(),
+            title: "Weekly review — 2 Jan".into(),
+            date: "2027-01-02".into(),
+            saved_at: 7,
+        });
+        save_state(root, &state).unwrap();
+        assert_eq!(load_state(root).reviews.len(), 1);
+        assert_eq!(load_state(root).reviews[0].note_id, "n1");
     }
 }

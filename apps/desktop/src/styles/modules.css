@@ -40,6 +40,9 @@ surface a switched-on module opens before its features exist.
 .mod-card-purpose { margin: var(--s-1) 0 0; max-width: 56ch; font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--dim); }
 .mod-card-head .switch { margin-top: 3px; }
 .mod-card-will { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--edge); container-type: inline-size; }
+.mod-card-now { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--edge); }
+.mod-card-now > .t-eyebrow { margin-bottom: var(--s-2); }
+.mod-card-now-line { margin: 0; max-width: 68ch; font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--ink-2); }
 .mod-card-will > .t-eyebrow { margin-bottom: var(--s-2); }
 .mod-card-will .mod-will-list { margin: 0; }
 .mod-card-will .mod-will-list li { grid-template-columns: 160px minmax(0, 1fr); padding: var(--s-1) 0; border-top: 0; }

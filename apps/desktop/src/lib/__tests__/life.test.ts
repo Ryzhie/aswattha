@@ -8,10 +8,13 @@ import {
   fmtDay,
   fmtMoney,
   parseCapture,
+  resetAnswered,
+  reviewTitleFor,
   spentThisWeek,
   weekDays,
   weekStart,
 } from "../life";
+import { createDemoLife } from "../lifeDemo";
 import type { MoneyEntry } from "../types";
 
 // Saturday 2 January 2027, local.
@@ -125,5 +128,61 @@ describe("the Life helpers", () => {
   it("reads a day's count and treats a missing day as zero", () => {
     expect(countOn([{ date: "2027-01-02", count: 2 }], "2027-01-02")).toBe(2);
     expect(countOn([{ date: "2027-01-02", count: 2 }], "2027-01-03")).toBe(0);
+  });
+});
+
+// W113 — the Sunday reset and the vision board.
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+describe("the Sunday reset", () => {
+  it("names the review the way the vault's own reviews are named", () => {
+    expect(reviewTitleFor(new Date(2026, 11, 29))).toBe("Weekly review — 29 Dec");
+    expect(reviewTitleFor(new Date(2027, 0, 2))).toBe("Weekly review — 2 Jan");
+  });
+
+  it("counts only the steps that were written, not the skipped ones", () => {
+    expect(resetAnswered({ went_well: "", can_wait: "  ", next: "" })).toBe(0);
+    expect(resetAnswered({ went_well: "The essay moved.", can_wait: "", next: "One page." })).toBe(2);
+  });
+
+  it("writes one review note tagged review and refuses an empty close", async () => {
+    const life = createDemoLife();
+    await expect(life.lifeResetSave({ went_well: "", can_wait: "", next: "" })).rejects.toThrow();
+    const saved = await life.lifeResetSave({
+      went_well: "The stream filled out.",
+      can_wait: "",
+      next: "Draft the vision board.",
+    });
+    expect(saved.note.title).toBe(reviewTitleFor(new Date()));
+    expect(saved.note.tags).toEqual(["review"]);
+    expect(saved.note.note_type).toBe("permanent");
+    expect(saved.state.reviews[saved.state.reviews.length - 1].note_id).toBe(saved.note.id);
+  });
+});
+
+describe("the vision board (demo vault)", () => {
+  it("adds, edits, photos and removes cards", async () => {
+    const life = createDemoLife();
+    const start = await life.visionState();
+    expect(start.cards.length).toBe(2);
+    await expect(life.visionAdd("  ", null)).rejects.toThrow();
+
+    const added = await life.visionAdd("A quiet study", "Clear the desk on Friday");
+    const card = added.cards[added.cards.length - 1];
+    expect(card.title).toBe("A quiet study");
+    expect(card.next_step).toBe("Clear the desk on Friday");
+    expect(card.photo).toBeNull();
+
+    const edited = await life.visionUpdate(card.id, card.title, "Clear the desk");
+    expect(edited.cards.find((c) => c.id === card.id)!.next_step).toBe("Clear the desk");
+
+    await expect(life.visionSetPhoto(card.id, "not an image")).rejects.toThrow();
+    const shot = await life.visionSetPhoto(card.id, PNG);
+    expect(shot.cards.find((c) => c.id === card.id)!.photo).toBe(`${card.id}.png`);
+    expect(await life.visionPhoto(card.id)).toBe(PNG);
+
+    const removed = await life.visionRemove(card.id);
+    expect(removed.cards.some((c) => c.id === card.id)).toBe(false);
+    expect(await life.visionPhoto(card.id)).toBeNull();
   });
 });
