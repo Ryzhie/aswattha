@@ -857,7 +857,7 @@ pub fn readable_paragraphs(html: &str) -> Vec<String> {
 
 // ----- the network ---------------------------------------------------------
 
-fn http_get(url: &str, accept: &str, timeout: Duration) -> Result<String, String> {
+pub(crate) fn http_get(url: &str, accept: &str, timeout: Duration) -> Result<String, String> {
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .build()

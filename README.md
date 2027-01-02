@@ -144,15 +144,17 @@ Settings:
 
 Community plugins, in the spirit of Obsidian, are planned after these. The shell is here: **Settings →
 Modules** switches each module on or off for the vault, and a module that is on takes its place in
-the left rail. Three of them work today — **Practice** (questions as their own object: write one,
+the left rail. Four of them work today — **Practice** (questions as their own object: write one,
 make them from what you are learning, practise one at a time and each returns when due; plus
 returns, blind recall, collisions, which arrow, and the record of attempts), **Input** (a
 curated YouTube map: channels → videos → transcripts → a quote into a stream — and an essays feed:
-Substack, Medium and RSS, read in the app and quoted into a stream) and **Life** (one capture line
-files calendar events, todos, money, water and pages, with goals and their next step);
-**Internet** carries an honest page that says what it will do and what exists so far, which is
-nothing yet. Life's switch is off by default — turn it on in Settings → Modules and it takes its
-place in the rail.
+Substack, Medium and RSS, read in the app and quoted into a stream), **Life** (one capture line
+files calendar events, todos, money, water and pages, with goals and their next step) and
+**Internet** (an address bar that reads a page on paper or searches the web through DuckDuckGo,
+with a shelf of kept pages and a line for what you want from each). Life's and Internet's
+switches are off by default — turn one on in Settings → Modules and it takes its place in the
+rail. A full embedded browser is still to come; pages open in the app as clean reading text, and
+Open in browser hands the link to your system browser.
 
 ### The `.asw` format
 
@@ -239,6 +241,14 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   with this week's total, water & pages counters, and goals with a next step. Kept per vault in
   `.aswattha/life.json`. No calendar sync or health APIs yet. Modules switch on and off in
   Settings → Modules.
+- **Internet** — switch it on in Settings → Modules and it takes its place in the rail. The address
+  bar reads a web page on paper: fetched over the machine's own connection in Rust, stripped to
+  readable text and set clean on a paper page with an Open in browser button. Words become a
+  DuckDuckGo search — result rows you can open straight in the surface — and back, forward and
+  reload work across pages and searches. Any page can be kept on the shelf: title, domain, one
+  line for what you want from it, open or remove, stored in `.aswattha/input/web.json` inside the
+  vault. No account, no API key, no telemetry; failures show as one plain line. A full embedded
+  browser is not here yet.
 - **Smart paste** — a pasted passage breaks into its component blocks (sentences, lists, headings,
   quotes) with inferred kinds and flow edges; `Ctrl+Z` restores the paste in one step, and
   *Paste as one note* keeps the blob whole if that is what you wanted.

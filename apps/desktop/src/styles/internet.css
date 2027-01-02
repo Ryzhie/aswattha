@@ -1,0 +1,210 @@
+/* ==========================================================================
+W111 — Internet: the address bar (back, forward, reload, search), the page
+read on paper, search results, and the shelf of kept pages. Spacing on the
+--s-* scale; hierarchy title → meta → quiet controls, as the Essays surface.
+========================================================================== */
+
+.net-screen {
+  max-width: 1180px; margin: 0 auto; padding: 36px 48px 72px;
+  height: 100%; overflow-y: auto;
+}
+.net-wrap { min-width: 0; }
+
+/* ── The address bar ─────────────────────────────────────────────────────── */
+.net-bar { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-6); }
+
+.net-nav {
+  flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--edge);
+}
+.net-navbtn {
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--dim);
+  cursor: pointer;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.net-navbtn:hover:not(:disabled) { background: var(--raise); color: var(--ink); }
+.net-navbtn:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.net-navbtn:disabled { opacity: 0.32; cursor: default; }
+.net-navbtn-fwd svg { transform: scaleX(-1); }
+
+.net-addr {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2);
+  height: 38px; padding: 0 var(--s-3);
+  border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--edge);
+  color: var(--dim);
+  transition: border-color var(--t-1) var(--ease);
+}
+.net-addr:focus-within { border-color: var(--accent-line); }
+.net-addr svg { flex: none; }
+.net-addr-input {
+  flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none;
+  font: 400 var(--fs-small)/1 var(--font-sans); color: var(--ink);
+}
+.net-addr-input::placeholder { color: var(--faint); }
+
+/* ── Body: the page (or results) and the shelf ───────────────────────────── */
+.net-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 296px;
+  gap: 32px; align-items: start; margin-top: var(--s-6);
+}
+.net-main { min-width: 0; }
+
+.net-loading { max-width: 720px; margin: 0 auto; padding: var(--s-8) 0; }
+.net-loading-line { font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
+
+.net-error {
+  max-width: 720px; margin: 0 auto; padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--edge);
+}
+.net-error-line { margin: 0; font: 400 var(--fs-small)/1.55 var(--font-sans); color: var(--rose); }
+.net-error-open {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: var(--s-3); padding: 0;
+  border: 0; background: none; color: var(--accent); cursor: pointer;
+  font: 500 var(--fs-meta)/1 var(--font-sans);
+}
+.net-error-open:hover { text-decoration: underline; }
+
+.net-start { padding-top: var(--s-8); }
+
+/* ── The page on paper ───────────────────────────────────────────────────── */
+.net-paper {
+  width: min(100%, 720px); margin: 0 auto; padding: 44px 56px 32px;
+  border-radius: 5px; position: relative;
+  background: #f3eee2; color: #1a1712; font-family: var(--font-serif);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .05), 0 18px 42px rgba(0, 0, 0, .38);
+}
+.net-paper ::selection { background: rgba(255, 200, 87, .5); }
+
+.net-paper-head { padding-bottom: var(--s-5); border-bottom: 1px solid rgba(26, 23, 18, .14); }
+.net-paper-meta { margin-bottom: var(--s-2); }
+.net-paper-domain {
+  font: 500 11px/1.4 var(--font-mono); letter-spacing: .07em; text-transform: uppercase;
+  color: rgba(26, 23, 18, .55);
+}
+.net-paper-title {
+  margin: 0; font: 600 30px/1.22 var(--font-display); letter-spacing: -.012em;
+  color: #1a1712; overflow-wrap: anywhere;
+}
+.net-paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-4); }
+
+.net-keep {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 var(--s-3);
+  border-radius: var(--r-pill); border: 1px solid rgba(26, 23, 18, .24); background: transparent;
+  color: #1a1712; font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.net-keep:hover:not(:disabled) { background: rgba(26, 23, 18, .06); }
+.net-keep:disabled { opacity: .5; cursor: default; }
+.net-keep.on { background: rgba(47, 106, 63, .12); border-color: rgba(47, 106, 63, .42); color: #2f6a3f; }
+
+.net-openlink {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px;
+  border: 0; border-radius: var(--r-sm); background: transparent; cursor: pointer;
+  color: rgba(26, 23, 18, .62); font: 500 var(--fs-meta)/1 var(--font-sans);
+  transition: color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.net-openlink:hover { color: #1a1712; background: rgba(26, 23, 18, .06); }
+
+.net-text { max-width: 60ch; margin-top: var(--s-6); }
+.net-text p {
+  margin: 0 0 1.15em; font: 400 17px/1.7 var(--font-serif); color: #1a1712;
+  letter-spacing: .001em; overflow-wrap: anywhere;
+}
+
+.net-paper-foot {
+  margin-top: var(--s-7); padding-top: var(--s-3);
+  border-top: 1px solid rgba(26, 23, 18, .12);
+}
+.net-paper-url {
+  font: 400 11px/1.5 var(--font-mono); color: rgba(26, 23, 18, .5);
+  overflow-wrap: anywhere;
+}
+
+/* ── Search results ──────────────────────────────────────────────────────── */
+.net-results { max-width: 720px; margin: 0 auto; }
+.net-results-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-3); }
+.net-results-head .t-eyebrow { color: var(--dim); }
+.net-results-query { font: 500 var(--fs-body)/1.3 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
+.net-results-empty { margin: var(--s-5) 0 0; font: 400 var(--fs-small)/1.55 var(--font-sans); color: var(--dim); }
+
+.net-result-list { list-style: none; margin: var(--s-4) 0 0; padding: 0; }
+.net-result-item { border-top: 1px solid var(--edge-soft); }
+.net-result-item:last-child { border-bottom: 1px solid var(--edge-soft); }
+.net-result {
+  width: 100%; display: flex; flex-direction: column; gap: 2px;
+  padding: var(--s-4) var(--s-3); text-align: left;
+  background: transparent; border: 0; border-radius: var(--r-sm); color: inherit; cursor: pointer;
+  transition: background var(--t-1) var(--ease);
+}
+.net-result:hover { background: var(--raise); }
+.net-result:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.net-result-title {
+  font: 500 var(--fs-body)/1.35 var(--font-serif); color: var(--ink);
+  letter-spacing: -.005em; overflow-wrap: anywhere;
+}
+.net-result-domain { font: 400 11px/1.4 var(--font-mono); color: var(--dim); }
+.net-result-snippet {
+  margin-top: 4px; font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.net-results-foot { margin: var(--s-4) 0 0; font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--dim); }
+.net-inline-link {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
+  color: var(--accent); font: 500 var(--fs-meta)/1.5 var(--font-sans); cursor: pointer;
+}
+.net-inline-link:hover { text-decoration: underline; }
+
+/* ── The shelf ───────────────────────────────────────────────────────────── */
+.net-shelf { border-left: 1px solid var(--edge-soft); padding-left: var(--s-5); min-width: 0; }
+.net-shelf-head { display: flex; align-items: baseline; gap: var(--s-2); padding-bottom: var(--s-2); border-bottom: 1px solid var(--edge-soft); }
+.net-shelf-head .t-eyebrow { color: var(--dim); }
+.net-shelf-count { font: 500 11px/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.net-shelf-empty { margin: var(--s-4) 0 0; font: 400 var(--fs-meta)/1.6 var(--font-sans); color: var(--dim); }
+
+.net-shelf-list { list-style: none; margin: 0; padding: 0; }
+.net-shelf-row { padding: var(--s-3) 0; border-bottom: 1px solid var(--edge-soft); }
+.net-shelf-top { display: flex; align-items: flex-start; gap: var(--s-2); }
+.net-shelf-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit;
+}
+.net-shelf-title {
+  font: 500 var(--fs-small)/1.4 var(--font-serif); color: var(--ink); overflow-wrap: anywhere;
+  transition: color var(--t-1) var(--ease);
+}
+.net-shelf-open:hover .net-shelf-title { color: var(--accent-hi); }
+.net-shelf-open:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-xs); }
+.net-shelf-domain { font: 400 10.5px/1.4 var(--font-mono); color: var(--dim); letter-spacing: .02em; }
+.net-shelf-remove {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px;
+  border: 1px solid transparent; border-radius: var(--r-sm); background: transparent;
+  color: var(--faint); cursor: pointer;
+  transition: color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.net-shelf-remove:hover { color: var(--rose); background: var(--raise); }
+.net-shelf-intent {
+  width: 100%; margin-top: var(--s-2); padding: 2px 0 4px;
+  border: 0; border-bottom: 1px solid transparent; background: transparent; outline: none;
+  font: 400 13px/1.45 var(--font-serif); font-style: italic; color: var(--ink-2);
+  transition: border-color var(--t-1) var(--ease);
+}
+.net-shelf-intent::placeholder { color: var(--faint); font-style: italic; }
+.net-shelf-intent:hover { border-bottom-color: var(--edge); }
+.net-shelf-intent:focus { border-bottom-color: var(--accent-line); }
+.net-shelf-saving { font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--dim); }
+
+@media (max-width: 1320px) {
+  .net-body { grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
+  .net-shelf { border-left: 0; padding-left: 0; border-top: 1px solid var(--edge-soft); padding-top: var(--s-4); }
+  .net-shelf-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s-6); }
+}
+
+@media (max-width: 860px) {
+  .net-screen { padding: 28px 24px 56px; }
+  .net-bar { flex-wrap: wrap; }
+  .net-addr { flex-basis: 100%; order: 3; }
+  .net-paper { padding: 32px 26px 26px; }
+  .net-paper-title { font-size: 26px; }
+  .net-shelf-list { grid-template-columns: minmax(0, 1fr); }
+}

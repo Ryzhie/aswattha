@@ -81,16 +81,24 @@ describe("the modules registry", () => {
     for (const want of ["health", "gym", "tree of life"]) {
       expect(names("life"), `life carries ${want}`).toMatch(want);
     }
+    // W111 — Internet shipped the reader, search and the kept shelf; they are
+    // in the "so far" line, not the plan.
+    expect(MODULE_BY_ID.internet.now.toLowerCase()).toMatch(/reader/);
+    expect(MODULE_BY_ID.internet.now.toLowerCase()).toMatch(/duckduckgo/);
+    expect(MODULE_BY_ID.internet.now.toLowerCase()).toMatch(/shelf/);
+    expect(names("internet")).not.toMatch(/reader|search|shelf/);
     expect(names("internet")).toMatch(/browser/);
   });
 
-  it("is honest about what exists: Input (YouTube), Practice and Life are ready today", () => {
-    expect(MODULES.filter((m) => m.ready).map((m) => m.id)).toEqual(["input", "practice", "life"]);
+  it("is honest about what exists: Input, Practice, Life and Internet are ready today", () => {
+    expect(MODULES.filter((m) => m.ready).map((m) => m.id)).toEqual(["input", "practice", "life", "internet"]);
   });
 
-  it("starts Life off by default even though it works (its switch is opt-in)", () => {
+  it("starts Life and Internet off by default even though they work (their switches are opt-in)", () => {
     expect(MODULE_BY_ID.life.ready).toBe(true);
     expect(MODULE_BY_ID.life.defaultOn).toBe(false);
+    expect(MODULE_BY_ID.internet.ready).toBe(true);
+    expect(MODULE_BY_ID.internet.defaultOn).toBe(false);
   });
 
   it("finds a module by tab kind and nothing else", () => {
@@ -155,25 +163,24 @@ describe("the module switches", () => {
 });
 
 describe("the honest module surface", () => {
-  for (const id of ["internet"] as const) {
-    it(`${id} says what it is for, what exists so far, and what will come`, () => {
-      const def = MODULE_BY_ID[id];
-      const html = renderToStaticMarkup(<ModuleSurface def={def} />);
-      expect(html).toContain(`data-testid="module-surface-${id}"`);
-      expect(html).toContain(def.name);
-      expect(html).toContain(def.purpose);
-      expect(html).toContain("Not built yet");
-      expect(html).toContain(def.now);
-      for (const step of def.willDo) expect(html).toContain(step.name);
-    });
-  }
+  // W111 — every module of the vision now has real work behind its switch, so
+  // the not-built surface is exercised with a module that is not built yet.
+  const notBuilt = { ...MODULE_BY_ID.internet, ready: false, now: "Nothing here yet — this is a placeholder." };
+
+  it("says what the module is for, what exists so far, and what will come", () => {
+    const html = renderToStaticMarkup(<ModuleSurface def={notBuilt} />);
+    expect(html).toContain(`data-testid="module-surface-${notBuilt.id}"`);
+    expect(html).toContain(notBuilt.name);
+    expect(html).toContain(notBuilt.purpose);
+    expect(html).toContain("Not built yet");
+    expect(html).toContain(notBuilt.now);
+    for (const step of notBuilt.willDo) expect(html).toContain(step.name);
+  });
 
   it("offers no dead controls: a surface with nothing to open renders no button", () => {
-    for (const id of ["internet"] as const) {
-      const html = renderToStaticMarkup(<ModuleSurface def={MODULE_BY_ID[id]} />);
-      expect(html, `${id} has nothing to click yet`).not.toContain("<button");
-      expect(html).not.toContain("<a ");
-    }
+    const html = renderToStaticMarkup(<ModuleSurface def={notBuilt} />);
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("<a ");
   });
 
   it("renders the real action it is handed", () => {

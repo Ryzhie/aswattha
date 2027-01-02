@@ -963,6 +963,13 @@ export interface Backend {
   essaysSetIntent(essayId: string, intent: string | null): Promise<EssayEntry>;
   essaysSetSynthesis(essayId: string, synthesis: string | null): Promise<EssayEntry>;
   essaysSetRead(essayId: string, read: boolean): Promise<EssayEntry>;
+  // W111 — Internet: read a page, search the web, keep pages on a shelf
+  webState(): Promise<WebState>;
+  webFetch(url: string): Promise<WebPage>;
+  webSearch(query: string): Promise<WebSearchResults>;
+  webKeep(input: KeepInput): Promise<WebState>;
+  webSetIntent(id: string, intent: string | null): Promise<WebState>;
+  webRemove(id: string): Promise<WebState>;
   // W110 — Life: one capture line files calendar / todos / money / water / pages / goals
   lifeState(): Promise<LifeState>;
   lifeCapture(draft: LifeDraft): Promise<LifeCapture>;
@@ -1102,6 +1109,52 @@ export interface EssayContent {
   complete: boolean;
   /** Plain words when the full text could not be fetched. */
   note?: string | null;
+}
+
+// W111 — Internet: a page read in the surface, search results, and the shelf
+// of kept pages in .aswattha/input/web.json.
+export interface WebPage {
+  url: string;
+  title: string;
+  domain: string;
+  paragraphs: string[];
+  fetched_at: number;
+}
+
+export interface WebSearchHit {
+  title: string;
+  url: string;
+  domain: string;
+  snippet: string;
+}
+
+export interface WebSearchResults {
+  query: string;
+  hits: WebSearchHit[];
+  fetched_at: number;
+}
+
+export interface WebEntry {
+  id: string;
+  url: string;
+  title: string;
+  domain: string;
+  intent?: string | null;
+  paragraphs: string[];
+  saved_at: number;
+  updated_at?: number | null;
+}
+
+export interface WebState {
+  schema: number;
+  entries: WebEntry[];
+}
+
+export interface KeepInput {
+  url: string;
+  title: string;
+  domain: string;
+  paragraphs: string[];
 }
 
 // W56 — reading a book: EPUB spine chapters (reflow) or PDF pages.

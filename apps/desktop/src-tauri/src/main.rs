@@ -2048,6 +2048,46 @@ async fn question_generate(
 // ----- W108: Input · Essays -------------------------------------------------
 
 #[tauri::command]
+async fn web_state(state: State<'_, AppState>) -> Result<aswattha_app::internet::WebState, String> {
+    state.web_state().map_err(err)
+}
+
+#[tauri::command]
+async fn web_fetch(state: State<'_, AppState>, url: String) -> Result<aswattha_app::internet::WebPage, String> {
+    let state = state.inner().clone();
+    blocking(move || state.web_fetch(&url)).await
+}
+
+#[tauri::command]
+async fn web_search(state: State<'_, AppState>, query: String) -> Result<aswattha_app::internet::SearchResults, String> {
+    let state = state.inner().clone();
+    blocking(move || state.web_search(&query)).await
+}
+
+#[tauri::command]
+async fn web_keep(
+    state: State<'_, AppState>,
+    input: aswattha_app::internet::KeepInput,
+) -> Result<aswattha_app::internet::WebState, String> {
+    let state = state.inner().clone();
+    blocking(move || state.web_keep(input)).await
+}
+
+#[tauri::command]
+async fn web_set_intent(
+    state: State<'_, AppState>,
+    id: String,
+    intent: Option<String>,
+) -> Result<aswattha_app::internet::WebState, String> {
+    state.web_set_intent(&id, intent.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn web_remove(state: State<'_, AppState>, id: String) -> Result<aswattha_app::internet::WebState, String> {
+    state.web_remove(&id).map_err(err)
+}
+
+#[tauri::command]
 async fn essays_state(state: State<'_, AppState>) -> Result<aswattha_app::essays::EssaysState, String> {
     state.essays_state().map_err(err)
 }
@@ -2875,6 +2915,12 @@ fn main() {
             question_record_attempt,
             question_dismiss,
             question_generate,
+            web_state,
+            web_fetch,
+            web_search,
+            web_keep,
+            web_set_intent,
+            web_remove,
             essays_state,
             essays_add_subscription,
             essays_remove_subscription,

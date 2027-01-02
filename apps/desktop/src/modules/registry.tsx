@@ -91,11 +91,12 @@ export const MODULES: ModuleDef[] = [
     icon: "globe",
     surface: InternetSurface,
     willDo: [
-      { name: "Built-in browser", about: "Chromium inside Aswattha, in its own tab" },
+      { name: "Embedded browser", about: "a full browser inside Aswattha, pages as they really look, in their own tab" },
       { name: "Extensions", about: "the ones you choose, set up and signed in" },
     ],
-    now: "Nothing here yet — links open in your system browser.",
-    ready: false,
+    now: "The reader is here: type an address or a search — the page is fetched and set on paper, search results come from DuckDuckGo, and anything you keep sits on a shelf with one line for what you want from it. A full embedded browser is not here yet, so Open in browser hands a link to your system browser.",
+    ready: true,
+    defaultOn: false,
   },
 ];
 

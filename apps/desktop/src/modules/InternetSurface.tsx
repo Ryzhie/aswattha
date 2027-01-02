@@ -1,6 +1,8 @@
-import { ModuleSurface } from "./ModuleSurface";
-import { MODULE_BY_ID } from "./registry";
+// W111 — the Internet module's surface: read a page on paper, search the web,
+// keep what matters on a shelf.
+
+import { Internet } from "../screens/Internet";
 
 export function InternetSurface() {
-  return <ModuleSurface def={MODULE_BY_ID.internet} />;
+  return <Internet />;
 }

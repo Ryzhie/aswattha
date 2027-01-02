@@ -39,6 +39,7 @@ pub mod update;
 pub mod voice_api;
 pub mod youtube;
 pub mod essays;
+pub mod internet;
 
 pub use boards::{BoardFile, BoardSummary};
 pub use flow::{FlowCommitInput, FlowDraft, FlowRelationInput};
