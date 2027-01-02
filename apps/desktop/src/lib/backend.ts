@@ -431,6 +431,11 @@ function createTauriBackend(): Backend {
     lifeGoalAdd: (title, nextStep) => call<LifeState>("life_goal_add", { title, nextStep: nextStep ?? null }),
     lifeGoalNext: (id, nextStep) => call<LifeState>("life_goal_next", { id, nextStep: nextStep ?? null }),
     lifeCountAdd: (kind, delta, date) => call<LifeState>("life_count_add", { kind, delta, date: date ?? null }),
+    lifeHabitAdd: (name, target) => call<LifeState>("life_habit_add", { name, target: target ?? null }),
+    lifeHabitToggle: (id, date) => call<LifeState>("life_habit_toggle", { id, date: date ?? null }),
+    lifeWorkoutAdd: (name, minutes, note, date) =>
+      call<LifeState>("life_workout_add", { name, minutes, note: note ?? null, date: date ?? null }),
+    lifeWeightAdd: (kg, date) => call<LifeState>("life_weight_add", { kg, date: date ?? null }),
     readingState: () => call<ReadingListState>("reading_state"),
     readingAddBook: (title, author) => call<ReadingListState>("reading_add_book", { title, author }),
     readingSetBook: (patch) => call<ReadingListState>("reading_set_book", { patch }),

@@ -76,10 +76,8 @@ export const MODULES: ModuleDef[] = [
     surface: LifeSurface,
     willDo: [
       { name: "Health", about: "mood, sleep, how you feel" },
-      { name: "Gym", about: "workouts, logged" },
-      { name: "Tree of life", about: "all of it on one calm screen" },
     ],
-    now: "The capture line is here: type a line the way you'd say it — dentist friday 3pm, groceries $42, drank 2 glasses of water — and it files itself into Today, the week's calendar, todos, money, water & pages, and goals with a next step. The Sunday reset is here too — ten quiet minutes on what went well, what can wait and what's next, written into the stream as one Weekly review note — with the vision board: photos of what you want, each with a next step. Kept in .aswattha/life.json, .aswattha/vision.json and .aswattha/vision/ inside the vault.",
+    now: "The capture line is here: type a line the way you'd say it — dentist friday 3pm, groceries $42, drank 2 glasses of water, gym 45min, habit: read 20min — and it files itself into Today, the week's calendar, todos, money, water & pages, habits (a quiet seven-day row where every seven shown earns a day off), gym minutes and weights, and goals with a next step. The Sunday reset is here too — ten quiet minutes on what went well, what can wait and what's next, written into the stream as one Weekly review note — with the vision board: photos of what you want, each with a next step. A Tree of life view shows each area as one branch with the week's plain line. Kept in .aswattha/life.json, .aswattha/vision.json and .aswattha/vision/ inside the vault.",
     ready: true,
     defaultOn: false,
   },

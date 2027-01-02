@@ -6,6 +6,7 @@
 import { addDays, isoDay, reviewTitleFor, startOfDay } from "./life";
 import type {
   DayCount,
+  Habit,
   LifeCapture,
   LifeDraft,
   LifeGoal,
@@ -17,6 +18,8 @@ import type {
   ResetAnswers,
   VisionCard,
   VisionState,
+  WeightEntry,
+  Workout,
 } from "./types";
 
 export interface LifeBackendMethods {
@@ -34,6 +37,10 @@ export interface LifeBackendMethods {
   visionRemove(id: string): Promise<VisionState>;
   visionSetPhoto(id: string, dataUrl: string): Promise<VisionState>;
   visionPhoto(id: string): Promise<string | null>;
+  lifeHabitAdd(name: string, target?: string | null): Promise<LifeState>;
+  lifeHabitToggle(id: string, date?: string | null): Promise<LifeState>;
+  lifeWorkoutAdd(name: string, minutes: number, note?: string | null, date?: string | null): Promise<LifeState>;
+  lifeWeightAdd(kg: number, date?: string | null): Promise<LifeState>;
 }
 
 function demoState(now: Date = new Date()): LifeState {
@@ -65,7 +72,23 @@ function demoState(now: Date = new Date()): LifeState {
   const reviews: LifeReviewRecord[] = [
     { note_id: "n_weekly_demo", title: "Weekly review — 27 Dec", date: isoDay(addDays(now, -6)), saved_at: 1 },
   ];
-  return { schema: 1, events, todos, money, water, pages, goals, reviews };
+  const ago = (n: number) => isoDay(addDays(now, -n));
+  // Read was shown 15 of the last 16 days (one quiet miss, covered by a saved day).
+  const readDays: string[] = [today];
+  for (let i = 1; i <= 15; i++) if (i !== 4) readDays.push(ago(i));
+  const read: Habit = { id: "hbt_demo1", name: "Read", target: "20min", days: readDays, created_at: 1 };
+  const walk: Habit = { id: "hbt_demo2", name: "Walk", target: "20min", days: [today, ago(1), ago(2)], created_at: 2 };
+  const habits: Habit[] = [read, walk];
+  const workouts: Workout[] = [
+    { id: "wkt_demo1", name: "Gym", minutes: 45, note: "legs", date: today, created_at: 3 },
+    { id: "wkt_demo2", name: "Run", minutes: 30, note: null, date: ago(1), created_at: 2 },
+    { id: "wkt_demo3", name: "Gym", minutes: 40, note: null, date: ago(3), created_at: 1 },
+  ];
+  const weights: WeightEntry[] = [
+    { id: "wgt_demo1", date: ago(8), kg: 72.9, created_at: 1 },
+    { id: "wgt_demo2", date: ago(1), kg: 72.4, created_at: 2 },
+  ];
+  return { schema: 1, events, todos, money, water, pages, goals, reviews, habits, workouts, weights };
 }
 
 function demoVision(): VisionCard[] {
@@ -116,6 +139,32 @@ export function createDemoLife(): LifeBackendMethods {
         case "goal":
           state.goals.push({ id: `gol_demo${state.goals.length + 1}`, title: draft.title, next_step: null, created_at: Date.now() });
           break;
+        case "workout":
+          state.workouts.push({
+            id: `wkt_demo${state.workouts.length + 1}`,
+            name: draft.title || "Workout",
+            minutes: draft.minutes ?? 0,
+            note: draft.note ?? null,
+            date,
+            created_at: Date.now(),
+          });
+          break;
+        case "habit": {
+          const existing = state.habits.find((h) => h.name.toLowerCase() === draft.title.toLowerCase());
+          if (existing) {
+            if (!existing.target && draft.note) existing.target = draft.note;
+            if (!existing.days.includes(date)) existing.days = [...existing.days, date].sort();
+          } else {
+            state.habits.push({
+              id: `hbt_demo${state.habits.length + 1}`,
+              name: draft.title,
+              target: draft.note ?? null,
+              days: [date],
+              created_at: Date.now(),
+            });
+          }
+          break;
+        }
       }
       return { state: clone(state), id: date };
     },
@@ -142,6 +191,44 @@ export function createDemoLife(): LifeBackendMethods {
         water: kind === "water" ? dayCount(state.water, day, delta) : state.water,
         pages: kind === "pages" ? dayCount(state.pages, day, delta) : state.pages,
       };
+      return clone(state);
+    },
+    async lifeHabitAdd(name: string, target?: string | null) {
+      const trimmed = name.trim();
+      if (trimmed && !state.habits.some((h) => h.name.toLowerCase() === trimmed.toLowerCase())) {
+        state.habits.push({
+          id: `hbt_demo${state.habits.length + 1}`,
+          name: trimmed,
+          target: target?.trim() || null,
+          days: [],
+          created_at: Date.now(),
+        });
+      }
+      return clone(state);
+    },
+    async lifeHabitToggle(id: string, date?: string | null) {
+      const day = date || today();
+      state.habits = state.habits.map((h) => {
+        if (h.id !== id) return h;
+        const has = h.days.includes(day);
+        return { ...h, days: has ? h.days.filter((d) => d !== day) : [...h.days, day].sort() };
+      });
+      return clone(state);
+    },
+    async lifeWorkoutAdd(name: string, minutes: number, note?: string | null, date?: string | null) {
+      state.workouts.push({
+        id: `wkt_demo${state.workouts.length + 1}`,
+        name: name.trim() || "Workout",
+        minutes,
+        note: note?.trim() || null,
+        date: date || today(),
+        created_at: Date.now(),
+      });
+      return clone(state);
+    },
+    async lifeWeightAdd(kg: number, date?: string | null) {
+      const day = date || today();
+      state.weights = [...state.weights.filter((w) => w.date !== day), { id: `wgt_demo${state.weights.length + 1}`, date: day, kg: Math.round(kg * 10) / 10, created_at: Date.now() }].sort((a, b) => a.date.localeCompare(b.date));
       return clone(state);
     },
     async lifeResetSave(answers: ResetAnswers): Promise<LifeResetSaved> {
@@ -214,7 +301,7 @@ export function emptyLifeBackend(): LifeBackendMethods {
   const fail = (): never => {
     throw new Error("The Life module is not available in the synthetic vault.");
   };
-  let state: LifeState = { schema: 1, events: [], todos: [], money: [], water: [], pages: [], goals: [], reviews: [] };
+  let state: LifeState = { schema: 1, events: [], todos: [], money: [], water: [], pages: [], goals: [], reviews: [], habits: [], workouts: [], weights: [] };
   return {
     lifeState: async () => clone(state),
     lifeCapture: async () => fail(),
@@ -230,5 +317,9 @@ export function emptyLifeBackend(): LifeBackendMethods {
     visionRemove: async () => fail(),
     visionSetPhoto: async () => fail(),
     visionPhoto: async () => null,
+    lifeHabitAdd: async () => fail(),
+    lifeHabitToggle: async () => fail(),
+    lifeWorkoutAdd: async () => fail(),
+    lifeWeightAdd: async () => fail(),
   };
 }

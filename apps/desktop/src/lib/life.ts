@@ -3,11 +3,11 @@
 // pages / goal), a title, a date, a time, an amount or a count. The same
 // draft the preview shows is the draft the store files.
 
-import type { LifeDraft, LifeKind, MoneyEntry } from "./types";
+import type { Habit, LifeDraft, LifeKind, LifeState, MoneyEntry, Workout } from "./types";
 
 const DAY = 86_400_000;
 
-export const LIFE_KINDS: LifeKind[] = ["event", "todo", "money", "water", "pages", "goal"];
+export const LIFE_KINDS: LifeKind[] = ["event", "todo", "money", "water", "pages", "goal", "workout", "habit"];
 
 export const LIFE_KIND_LABEL: Record<LifeKind, string> = {
   event: "Calendar",
@@ -16,6 +16,8 @@ export const LIFE_KIND_LABEL: Record<LifeKind, string> = {
   water: "Water",
   pages: "Pages",
   goal: "Goal",
+  workout: "Workout",
+  habit: "Habit",
 };
 
 export function startOfDay(d: Date): Date {
@@ -139,6 +141,35 @@ function firstNumber(words: string[]): number | null {
   return null;
 }
 
+/** "read 20min" → name "read", target "20min". A target is the soft daily line. */
+const TARGET_TOKEN = /^(\d+(?:\.\d+)?\s*(?:min|mins|minutes|h|hr|hrs|hours?|glasses?|pages?|times|steps?|km|reps?|sets?))$/i;
+
+function splitTarget(body: string): { name: string; target: string | null } {
+  const words = body.trim().split(/\s+/);
+  if (words.length >= 2) {
+    const last = words[words.length - 1];
+    const prev = words[words.length - 2];
+    // "20 min" is one token, split across two words
+    const joined = /^\d+$/.test(prev) && /^(min|mins|minutes|h|hr|hrs|hours?|glasses?|pages?|times|steps?|km|reps?|sets?)$/i.test(last)
+      ? `${prev}${last}`
+      : last;
+    if (TARGET_TOKEN.test(joined)) {
+      const name = joined === last ? words.slice(0, -1).join(" ") : words.slice(0, -2).join(" ");
+      if (name) return { name, target: joined.replace(/\s+/g, " ") };
+    }
+  }
+  return { name: body.trim(), target: null };
+}
+
+const MINUTES_TOKEN = /\b(\d+)\s*(?:min|mins|minutes)\b/i;
+
+function minutesOf(line: string): number | null {
+  const m = MINUTES_TOKEN.exec(line);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return n > 0 ? n : null;
+}
+
 const MONEY_BEFORE = /([$£€])\s?(\d+(?:[.,]\d{1,2})?)/;
 const MONEY_AFTER = /(\d+(?:[.,]\d{1,2})?)\s?([$£€])/;
 
@@ -193,6 +224,22 @@ export function parseCapture(raw: string, now: Date = new Date()): LifeDraft | n
     return { kind, title: capFirst(rest.join(" ")), date, time: null, amount_cents: null, count: null };
   }
 
+  // 1b. A habit line — "habit: read 20min" marks today's habit.
+  const habitLine = /^habit\s*:\s*(.+)$/i.exec(line);
+  if (habitLine) {
+    const { name, target } = splitTarget(habitLine[1]);
+    return {
+      kind: "habit",
+      title: capFirst(name),
+      date: isoDay(now),
+      time: null,
+      amount_cents: null,
+      count: null,
+      minutes: null,
+      note: target,
+    };
+  }
+
   // 2. Money — a currency amount anywhere in the line.
   const money = moneyOf(line);
   if (money) {
@@ -212,10 +259,27 @@ export function parseCapture(raw: string, now: Date = new Date()): LifeDraft | n
     return { kind: "pages", title: "Reading", date: isoDay(now), time: null, amount_cents: null, count: n ?? 1 };
   }
 
-  // 4. A day or a time makes it a calendar entry.
+  // 4. A day or a time makes it a calendar entry; "gym 45min" is a workout.
   const words = line.split(" ");
   const { date, rest } = takeDay(words, now);
   const { time, rest: restT } = takeTime(rest);
+  const mins = minutesOf(line);
+  if (mins !== null && !date && !time) {
+    const what = line
+      .replace(MINUTES_TOKEN, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return {
+      kind: "workout",
+      title: capFirst(what) || "Workout",
+      date: isoDay(now),
+      time: null,
+      amount_cents: null,
+      count: null,
+      minutes: mins,
+      note: null,
+    };
+  }
   if (date || time) {
     return {
       kind: "event",
@@ -256,6 +320,35 @@ export function asKind(draft: LifeDraft, kind: LifeKind, line: string, now: Date
       return { ...draft, kind, title: "Reading", count: draft.count ?? 1, date: isoDay(now) };
     case "goal":
       return { ...draft, kind, title: title || base?.title || line, date: null, time: null };
+    case "workout": {
+      const mins = minutesOf(line);
+      const what = line
+        .replace(MINUTES_TOKEN, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      return {
+        ...draft,
+        kind,
+        title: capFirst(what) || title,
+        date: draft.date ?? isoDay(now),
+        time: null,
+        minutes: draft.minutes ?? mins ?? 30,
+        note: null,
+      };
+    }
+    case "habit": {
+      const body = /^habit\s*:\s*(.+)$/i.exec(line)?.[1] ?? line;
+      const { name, target } = splitTarget(body);
+      return {
+        ...draft,
+        kind,
+        title: capFirst(name) || title,
+        date: isoDay(now),
+        time: null,
+        minutes: null,
+        note: draft.note ?? target,
+      };
+    }
   }
 }
 
@@ -326,3 +419,139 @@ export function reviewTitleFor(day: Date): string {
 export function resetAnswered(answers: { went_well: string; can_wait: string; next: string }): number {
   return [answers.went_well, answers.can_wait, answers.next].filter((v) => v.trim().length > 0).length;
 }
+
+// ----- W114: habits, the saved-day mechanic, gym ---------------------------
+
+/** The seven days ending today, oldest first. */
+export function lastSevenDays(now: Date = new Date()): string[] {
+  const out: string[] = [];
+  for (let i = 6; i >= 0; i--) out.push(isoDay(addDays(now, -i)));
+  return out;
+}
+
+export interface HabitSaved {
+  /** days shown in the row. */
+  shown: number;
+  /** every seven days shown earns one day off. */
+  earned: number;
+  /** missed days in the row that a saved day covers — shown as a quiet “off” dot. */
+  off: string[];
+  /** saved days still in hand. */
+  saved: number;
+}
+
+/**
+ * The saved-day mechanic, exactly as the north star says: every seven days
+ * shown earns one day off, so a single miss never turns anything red. Missed
+ * days before the habit existed are not misses at all.
+ */
+export function habitSaved(
+  habit: Pick<Habit, "days" | "created_at">,
+  row: string[],
+  todayIso: string,
+): HabitSaved {
+  const set = new Set(habit.days);
+  const earned = Math.floor(habit.days.length / 7);
+  let bank = earned;
+  const createdIso = isoDay(new Date(habit.created_at));
+  const off: string[] = [];
+  for (const iso of row) {
+    if (iso >= todayIso) continue;
+    if (iso < createdIso) continue;
+    if (set.has(iso)) continue;
+    if (bank > 0) {
+      off.push(iso);
+      bank--;
+    }
+  }
+  const shown = row.filter((iso) => set.has(iso)).length;
+  return { shown, earned, off, saved: bank };
+}
+
+export interface WorkoutBar {
+  iso: string;
+  /** Mon Tue … */
+  label: string;
+  minutes: number;
+}
+
+/** This week's (Mon–Sun) workout minutes, one bar per day. */
+export function weekWorkoutBars(workouts: Workout[], now: Date = new Date()): WorkoutBar[] {
+  const monday = weekStart(now);
+  const start = parseIso(monday) ?? startOfDay(now);
+  const bars: WorkoutBar[] = [];
+  for (let i = 0; i < 7; i++) {
+    const iso = isoDay(addDays(start, i));
+    const label = WEEKDAYS_SHORT[(start.getDay() + i) % 7];
+    let minutes = 0;
+    for (const w of workouts) if (w.date === iso) minutes += w.minutes;
+    bars.push({ iso, label, minutes });
+  }
+  return bars;
+}
+
+export interface TreeBranch {
+  key: "calendar" | "todos" | "money" | "water" | "pages" | "habits" | "workouts" | "goals";
+  label: string;
+  /** This week's simple line of truth — no scores, no red. */
+  line: string;
+}
+
+/** The Tree of life — each area one branch, each branch one plain line. */
+export function treeOfLife(state: LifeState, now: Date = new Date()): TreeBranch[] {
+  const todayIso = isoDay(now);
+  const todayEvents = state.events.filter((e) => e.date === todayIso).length;
+  const week = lastSevenDays(now);
+  const weekEvents = state.events.filter((e) => week.includes(e.date)).length;
+  const openTodos = state.todos.filter((t) => !t.done).length;
+  const doneTodos = state.todos.filter((t) => t.done).length;
+  const water = countOn(state.water, todayIso);
+  const pages = countOn(state.pages, todayIso);
+  const habitsToday = state.habits.filter((h) => h.days.includes(todayIso)).length;
+  const weekBars = weekWorkoutBars(state.workouts, now);
+  const weekMinutes = weekBars.reduce((n, b) => n + b.minutes, 0);
+  const sessions = state.workouts.filter((w) => week.includes(w.date)).length;
+  const goalWithStep = state.goals.find((g) => g.next_step && g.next_step.trim());
+  return [
+    {
+      key: "calendar",
+      label: "Calendar",
+      line:
+        todayEvents === 0
+          ? weekEvents === 0
+            ? "open this week"
+            : `${weekEvents} this week, none today`
+          : `${todayEvents} today${weekEvents > todayEvents ? ` · ${weekEvents} this week` : ""}`,
+    },
+    {
+      key: "todos",
+      label: "Todos",
+      line: openTodos === 0 ? (doneTodos ? "all clear" : "nothing on the list") : `${openTodos} open${doneTodos ? ` · ${doneTodos} done` : ""}`,
+    },
+    { key: "money", label: "Money", line: `${fmtMoney(spentThisWeek(state.money, now))} this week` },
+    { key: "water", label: "Water", line: water === 0 ? "none yet today" : `${water} glass${water === 1 ? "" : "es"} today` },
+    { key: "pages", label: "Pages", line: pages === 0 ? "none yet today" : `${pages} page${pages === 1 ? "" : "s"} today` },
+    {
+      key: "habits",
+      label: "Habits",
+      line:
+        state.habits.length === 0
+          ? "none yet"
+          : `${habitsToday} of ${state.habits.length} shown today`,
+    },
+    {
+      key: "workouts",
+      label: "Workouts",
+      line: weekMinutes === 0 ? "no minutes yet this week" : `${weekMinutes} min · ${sessions} session${sessions === 1 ? "" : "s"}`,
+    },
+    {
+      key: "goals",
+      label: "Goals",
+      line:
+        state.goals.length === 0
+          ? "no goal written yet"
+          : goalWithStep
+            ? `${state.goals.length} goal${state.goals.length === 1 ? "" : "s"} · next: ${goalWithStep.next_step}`
+            : `${state.goals.length} goal${state.goals.length === 1 ? "" : "s"} · no next step yet`,
+    },
+  ];}

@@ -245,13 +245,18 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   same line shows as a quiet callout on Today. Kept per vault in `.aswattha/books.json`. No ISBN or
   cover lookup yet.
 - **Life** — one capture line at the top of the Life surface: type it the way you would say it
-  ("dentist friday 3pm", "groceries $42", "drank 2 glasses of water", "read 10 pages", "gym tomorrow
-  7am", "todo: renew passport") and a deterministic local parser files it into the right list —
-  calendar event, todo, money entry, water count, pages read, or goal — showing what it parsed
-  with a one-tap fix. Around it: Today (what's due), the coming week, todos to add and tick, money
-  with this week's total, water & pages counters, and goals with a next step. Kept per vault in
-  `.aswattha/life.json`. No calendar sync or health APIs yet. Modules switch on and off in
-  Settings → Modules.
+  ("dentist friday 3pm", "groceries $42", "drank 2 glasses of water", "read 10 pages",
+  "gym tomorrow 7am", "gym 45min", "habit: read 20min", "todo: renew passport") and a
+  deterministic local parser files it into the right list — calendar event, todo, money entry,
+  water count, pages read, goal, workout, or today's habit — showing what it parsed with a one-tap
+  fix. Around it: Today (what's due), the coming week, todos to add and tick, habits with a quiet
+  seven-day dot row (tap a dot to toggle that day; every seven days shown earns one day off, so a
+  single miss never turns red), health & gym (add a workout, this week's minutes as a simple bar
+  strip, a weight entry), money with this week's total, water & pages counters, and goals with a
+  next step. A **Tree of life** view sits beside it: calendar, todos, money, water, pages, habits,
+  workouts and goals as branches, each with this week's plain line of truth — no scores, no red.
+  Kept per vault in `.aswattha/life.json`. No calendar sync or health APIs yet. Modules switch on
+  and off in Settings → Modules.
 - **The Sunday reset** — a guided three-step close inside Life: What went well, What can wait,
   What's next — one short answer each, with a quiet Skip at any step. On finish it writes one
   stream note, **Weekly review — 2 Jan**, with the answers as blocks and the `review` tag, and
@@ -260,8 +265,7 @@ Everything in this list is shipped in v0.3.8 and on `main`.
 - **The vision board** — a grid of cards in Life: a title, an optional photo and a one-line next
   step that is editable in place. Add or remove cards; a chosen photo is copied into the vault's
   `.aswattha/vision/` so the vault stays self-contained, and a card without one shows a quiet
-  placeholder tile. Cards live in `.aswattha/vision.json`. Local only — no AI, no network.
-- **Internet** — switch it on in Settings → Modules and it takes its place in the rail. The address
+  placeholder tile. Cards live in `.aswattha/vision.json`. Local only — no AI, no network.- **Internet** — switch it on in Settings → Modules and it takes its place in the rail. The address
   bar reads a web page on paper: fetched over the machine's own connection in Rust, stripped to
   readable text and set clean on a paper page with an Open in browser button. Words become a
   DuckDuckGo search — result rows you can open straight in the surface — and back, forward and

@@ -16,15 +16,20 @@ import {
   countOn,
   fmtDay,
   fmtMoney,
+  habitSaved,
   isoDay,
+  lastSevenDays,
   LIFE_KIND_LABEL,
   LIFE_KINDS,
   parseCapture,
   resetAnswered,
   spentThisWeek,
+  treeOfLife,
   weekDays,
+  weekWorkoutBars,
 } from "../lib/life";
 import type {
+  Habit,
   LifeDraft,
   LifeKind,
   LifeResetSaved,
@@ -34,6 +39,7 @@ import type {
   ResetAnswers,
   VisionCard,
   VisionState,
+  Workout,
 } from "../lib/types";
 import "../styles/life.css";
 
@@ -65,6 +71,10 @@ function describeDraft(d: LifeDraft, now: Date): string {
       return `${d.count ?? 1} page${(d.count ?? 1) === 1 ? "" : "s"} · today`;
     case "goal":
       return d.title;
+    case "workout":
+      return `${d.title} · ${d.minutes ?? 0} min · today`;
+    case "habit":
+      return [d.title, d.note ? `target ${d.note}` : "shown today"].join(" · ");
   }
 }
 
@@ -581,6 +591,96 @@ function VisionCardView({
   );
 }
 
+
+// ----- W114: habits ---------------------------------------------------------
+
+function HabitRow({
+  habit,
+  row,
+  todayIso,
+  now,
+  onToggle,
+}: {
+  habit: Habit;
+  row: string[];
+  todayIso: string;
+  now: Date;
+  onToggle: (habit: Habit, iso: string) => void;
+}) {
+  const m = habitSaved(habit, row, todayIso);
+  const meta =
+    m.saved > 0
+      ? `${m.saved} day${m.saved === 1 ? "" : "s"} off saved`
+      : m.off.length > 0
+        ? "miss covered"
+        : "";
+  return (
+    <li className="life-habit" data-testid={`life-habit-${habit.id}`}>
+      <div className="life-habit-head">
+        <span className="life-habit-name">{habit.name}</span>
+        {habit.target && <span className="life-habit-target">{habit.target}</span>}
+        <span className="life-habit-meta" data-testid={`life-habit-meta-${habit.id}`}>
+          {m.shown} of 7{meta ? ` · ${meta}` : ""}
+        </span>
+      </div>
+      <div className="life-habit-dots" role="group" aria-label={`${habit.name} — the last seven days`}>
+        {row.map((iso) => {
+          const shown = habit.days.includes(iso);
+          const off = !shown && m.off.includes(iso);
+          const state = shown ? "shown" : off ? "off" : "empty";
+          return (
+            <button
+              key={iso}
+              type="button"
+              className={`life-dot ${state}${iso === todayIso ? " today" : ""}`}
+              data-testid={`life-dot-${habit.id}-${iso}`}
+              data-state={state}
+              aria-pressed={shown}
+              aria-label={`${habit.name} — ${fmtDay(iso, now)}: ${
+                shown ? "shown" : off ? "a saved day off" : "not shown"
+              }`}
+              onClick={() => onToggle(habit, iso)}
+            >
+              <span className="life-dot-mark" aria-hidden="true" />
+              <span className="life-dot-wd" aria-hidden="true">
+                {["S", "M", "T", "W", "T", "F", "S"][new Date(iso + "T00:00:00").getDay()]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </li>
+  );
+}
+
+// ----- W114: the Tree of life ----------------------------------------------
+
+function TreeOfLife({ state, now }: { state: LifeState; now: Date }) {
+  const branches = treeOfLife(state, now);
+  return (
+    <section className="life-tree" data-testid="life-tree" aria-label="Tree of life">
+      <div className="life-sec-head">
+        <span className="t-eyebrow">Tree of life</span>
+        <span className="life-sec-meta">{fmtLongDay(now)}</span>
+      </div>
+      <div className="life-tree-canvas">
+        <div className="life-tree-crown" aria-hidden="true">
+          <Icon name="sprout" size={20} />
+        </div>
+        <ul className="life-tree-grid">
+          {branches.map((b) => (
+            <li key={b.key} className={`life-branch life-branch-${b.key}`} data-testid={`life-branch-${b.key}`}>
+              <span className="life-branch-label">{b.label}</span>
+              <span className="life-branch-line">{b.line}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="life-tree-root" aria-hidden="true" />
+      </div>
+    </section>
+  );
+}
+
 // ----- the surface ----------------------------------------------------------
 
 export function Life() {
@@ -598,6 +698,13 @@ export function Life() {
   const [addingCard, setAddingCard] = useState(false);
   const [cardTitle, setCardTitle] = useState("");
   const [cardNext, setCardNext] = useState("");
+  const [view, setView] = useState<"life" | "tree">("life");
+  const [habitName, setHabitName] = useState("");
+  const [habitTarget, setHabitTarget] = useState("");
+  const [gymName, setGymName] = useState("");
+  const [gymMinutes, setGymMinutes] = useState("");
+  const [gymNote, setGymNote] = useState("");
+  const [weightKg, setWeightKg] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -696,6 +803,55 @@ export function Life() {
     }
   }, [app, busy, goalNext, goalTitle]);
 
+  const addHabit = useCallback(async () => {
+    const name = habitName.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    try {
+      const next = await app.backend.lifeHabitAdd(name, habitTarget.trim() || null);
+      setState(next);
+      setHabitName("");
+      setHabitTarget("");
+    } catch (e) {
+      app.toast(errText(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }, [app, busy, habitName, habitTarget]);
+
+  const addWorkout = useCallback(async () => {
+    const name = gymName.trim();
+    const minutes = parseInt(gymMinutes, 10);
+    if (!name || !Number.isFinite(minutes) || minutes <= 0 || busy) return;
+    setBusy(true);
+    try {
+      const next = await app.backend.lifeWorkoutAdd(name, minutes, gymNote.trim() || null, todayIso);
+      setState(next);
+      setGymName("");
+      setGymMinutes("");
+      setGymNote("");
+    } catch (e) {
+      app.toast(errText(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }, [app, busy, gymMinutes, gymName, gymNote, todayIso]);
+
+  const addWeight = useCallback(async () => {
+    const kg = parseFloat(weightKg);
+    if (!Number.isFinite(kg) || kg <= 0 || busy) return;
+    setBusy(true);
+    try {
+      const next = await app.backend.lifeWeightAdd(kg, todayIso);
+      setState(next);
+      setWeightKg("");
+    } catch (e) {
+      app.toast(errText(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }, [app, busy, todayIso, weightKg]);
+
   const onResetSaved = useCallback(
     (saved: LifeResetSaved) => {
       setState(saved.state);
@@ -768,7 +924,7 @@ export function Life() {
     <PageHead
       eyebrow={<span className="t-eyebrow">Life</span>}
       title="Life"
-      sub="One line in — it files itself. Calendar, todos, money, water, pages, goals."
+      sub="One line in — it files itself. Calendar, todos, money, water, pages, habits, gym, goals."
       actions={
         w12 ? (
           <Button variant="ghost" size="sm" icon="settings" onClick={() => w12.openSettings("modules")}>
@@ -823,11 +979,50 @@ export function Life() {
   const spent = spentThisWeek(state.money, now);
   const lastReview: LifeReviewRecord | null = state.reviews.length > 0 ? state.reviews[state.reviews.length - 1] : null;
   const visionCards = vision?.cards ?? [];
+  const habitRow = lastSevenDays(now);
+  const habitsToday = state.habits.filter((h) => h.days.includes(todayIso)).length;
+  const bars = weekWorkoutBars(state.workouts, now);
+  const weekMinutes = bars.reduce((n, b) => n + b.minutes, 0);
+  const barMax = Math.max(1, ...bars.map((b) => b.minutes));
+  const recentWorkouts: Workout[] = [...state.workouts]
+    .sort((a, b) => (a.date === b.date ? b.created_at - a.created_at : b.date.localeCompare(a.date)))
+    .slice(0, 5);
+  const weights = [...state.weights].sort((a, b) => a.date.localeCompare(b.date));
+  const lastWeight = weights[weights.length - 1];
+  const prevWeight = weights[weights.length - 2];
+  const weightDelta = lastWeight && prevWeight ? Math.round((lastWeight.kg - prevWeight.kg) * 10) / 10 : null;
 
   return (
     <div className="life-screen" data-testid="life-surface">
       <div className="life-wrap">
         {head}
+        <div className="life-tabs" role="tablist" aria-label="Life view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "life"}
+            className={`life-tab${view === "life" ? " on" : ""}`}
+            data-testid="life-tab-life"
+            onClick={() => setView("life")}
+          >
+            Life
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "tree"}
+            className={`life-tab${view === "tree" ? " on" : ""}`}
+            data-testid="life-tab-tree"
+            onClick={() => setView("tree")}
+          >
+            Tree of life
+          </button>
+        </div>
+
+        {view === "tree" ? (
+          <TreeOfLife state={state} now={now} />
+        ) : (
+          <>
         <CaptureLine onFiled={(s) => setState(s)} />
 
         <section className="life-reset" aria-label="Sunday reset" data-testid="life-reset">
@@ -966,9 +1161,182 @@ export function Life() {
                 </ul>
               )}
             </section>
+
+            <section className="life-sec" aria-label="Habits">
+              <div className="life-sec-head">
+                <span className="t-eyebrow">Habits</span>
+                <span className="life-sec-meta" data-testid="life-habits-today">
+                  {habitsToday} of {state.habits.length} today
+                </span>
+              </div>
+              <form
+                className="life-add life-habitform"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addHabit();
+                }}
+              >
+                <input
+                  className="life-input"
+                  type="text"
+                  value={habitName}
+                  data-testid="life-habit-name"
+                  aria-label="Add a habit"
+                  placeholder="Add a habit — read"
+                  onChange={(e) => setHabitName(e.target.value)}
+                />
+                <input
+                  className="life-input"
+                  type="text"
+                  value={habitTarget}
+                  data-testid="life-habit-target"
+                  aria-label="Its daily target (optional)"
+                  placeholder="2 glasses (optional)"
+                  onChange={(e) => setHabitTarget(e.target.value)}
+                />
+              </form>
+              {state.habits.length === 0 ? (
+                <p className="life-quiet">No habits yet — every seven taps earns a day off.</p>
+              ) : (
+                <ul className="life-habits" data-testid="life-habits">
+                  {state.habits.map((h) => (
+                    <HabitRow
+                      key={h.id}
+                      habit={h}
+                      row={habitRow}
+                      todayIso={todayIso}
+                      now={now}
+                      onToggle={(habit, iso) => void run(() => app.backend.lifeHabitToggle(habit.id, iso))}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
 
           <div className="life-col">
+            <section className="life-sec" aria-label="Health and gym">
+              <div className="life-sec-head">
+                <span className="t-eyebrow">Health &amp; gym</span>
+                <span className="life-sec-meta" data-testid="life-week-minutes">
+                  {weekMinutes} min this week
+                </span>
+              </div>
+              <form
+                className="life-add life-gymform"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addWorkout();
+                }}
+              >
+                <input
+                  className="life-input"
+                  type="text"
+                  value={gymName}
+                  data-testid="life-gym-name"
+                  aria-label="Workout name"
+                  placeholder="Gym"
+                  onChange={(e) => setGymName(e.target.value)}
+                />
+                <input
+                  className="life-input life-gym-min"
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  value={gymMinutes}
+                  data-testid="life-gym-minutes"
+                  aria-label="Minutes"
+                  placeholder="45"
+                  onChange={(e) => setGymMinutes(e.target.value)}
+                />
+                <input
+                  className="life-input life-gym-note"
+                  type="text"
+                  value={gymNote}
+                  data-testid="life-gym-note"
+                  aria-label="Note (optional)"
+                  placeholder="A note, if you want one (optional)"
+                  onChange={(e) => setGymNote(e.target.value)}
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  className="life-gym-add"
+                  disabled={busy || !gymName.trim() || !gymMinutes.trim()}
+                >
+                  Add
+                </Button>
+              </form>
+              <div className="life-bars" data-testid="life-bars" aria-label="Workout minutes this week">
+                {bars.map((b) => (
+                  <div
+                    key={b.iso}
+                    className={`life-bar-col${b.iso === todayIso ? " today" : ""}${b.minutes > 0 ? " has" : ""}`}
+                    data-testid={`life-bar-${b.iso}`}
+                    title={`${b.label} — ${b.minutes} min`}
+                  >
+                    <span className="life-bar-value">{b.minutes > 0 ? b.minutes : ""}</span>
+                    <span className="life-bar-track">
+                      <span
+                        className="life-bar-fill"
+                        style={{
+                          height: b.minutes > 0 ? `${Math.max(14, Math.round((b.minutes / barMax) * 100))}%` : "0%",
+                        }}
+                      />
+                    </span>
+                    <span className="life-bar-day">{b.label[0]}</span>
+                  </div>
+                ))}
+              </div>
+              {recentWorkouts.length > 0 && (
+                <ul className="life-workouts" data-testid="life-workouts">
+                  {recentWorkouts.map((w) => (
+                    <li key={w.id} className="life-workout-row">
+                      <span className="life-workout-name">{w.name}</span>
+                      {w.note && <span className="life-workout-note">{w.note}</span>}
+                      <span className="life-workout-day">{fmtDay(w.date, now)}</span>
+                      <span className="life-workout-min">{w.minutes} min</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {lastWeight && (
+                <div className="life-weight" data-testid="life-weight">
+                  <span className="life-weight-label">Weight</span>
+                  <b className="life-weight-kg">{lastWeight.kg.toFixed(1)} kg</b>
+                  {weightDelta !== null && weightDelta !== 0 && (
+                    <span className="life-weight-delta">
+                      {weightDelta > 0 ? "+" : "−"}
+                      {Math.abs(weightDelta).toFixed(1)} since {fmtDay(prevWeight.date, now)}
+                    </span>
+                  )}
+                </div>
+              )}
+              <form
+                className="life-weightform"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addWeight();
+                }}
+              >
+                <input
+                  className="life-input"
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  value={weightKg}
+                  data-testid="life-weight-input"
+                  aria-label="Weight in kilograms"
+                  placeholder={lastWeight ? `Weight today — ${lastWeight.kg.toFixed(1)} kg` : "Weight — 72.4 kg"}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                />
+                <Button type="submit" variant="ghost" size="sm" disabled={busy || !weightKg.trim()}>
+                  Log
+                </Button>
+              </form>
+            </section>
+
             <section className="life-sec" aria-label="Money">
               <div className="life-sec-head">
                 <span className="t-eyebrow">Money</span>
@@ -1120,6 +1488,8 @@ export function Life() {
             )}
           </div>
         </section>
+          </>
+        )}
       </div>
 
       {resetOpen && <ResetSheet onClose={() => setResetOpen(false)} onSaved={onResetSaved} />}

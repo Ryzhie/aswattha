@@ -78,16 +78,19 @@ describe("the modules registry", () => {
     expect(names("practice")).toMatch(/generator/);
     expect(names("practice")).toMatch(/spaced repetition/);
     // W110 — Life shipped the capture line, calendar, todos, money, water and
-    // goals; they are in the "so far" line, not the plan.
+    // goals; W114 — habits, gym minutes and the Tree of life. They are in the
+    // "so far" line, not the plan.
     expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/capture line/);
-    expect(names("life")).not.toMatch(/calendar|todo|water/);
+    expect(names("life")).not.toMatch(/calendar|todo|water|habit|gym|tree of life/);
     // W113 — the Sunday reset and the vision board are here too, said plainly.
     expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/sunday reset/);
     expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/vision board/);
     expect(names("life")).not.toMatch(/reset|vision/);
-    for (const want of ["health", "gym", "tree of life"]) {
-      expect(names("life"), `life carries ${want}`).toMatch(want);
-    }
+    // W114 — habits, gym minutes and the Tree of life are in the "so far" line.
+    expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/habit/);
+    expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/gym/);
+    expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/tree of life/);
+    expect(names("life")).toMatch(/health/);
     // W111 — Internet shipped the reader, search and the kept shelf; they are
     // in the "so far" line, not the plan.
     expect(MODULE_BY_ID.internet.now.toLowerCase()).toMatch(/reader/);

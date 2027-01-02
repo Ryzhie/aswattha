@@ -7,15 +7,19 @@ import {
   countOn,
   fmtDay,
   fmtMoney,
+  habitSaved,
+  lastSevenDays,
   parseCapture,
   resetAnswered,
   reviewTitleFor,
   spentThisWeek,
+  treeOfLife,
   weekDays,
   weekStart,
+  weekWorkoutBars,
 } from "../life";
 import { createDemoLife } from "../lifeDemo";
-import type { MoneyEntry } from "../types";
+import type { LifeState, MoneyEntry } from "../types";
 
 // Saturday 2 January 2027, local.
 const NOW = new Date(2027, 0, 2, 10, 0, 0);
@@ -185,4 +189,156 @@ describe("the vision board (demo vault)", () => {
     expect(removed.cards.some((c) => c.id === card.id)).toBe(false);
     expect(await life.visionPhoto(card.id)).toBeNull();
   });
+});
+
+describe("W114 — workouts and habits on the capture line", () => {
+  it("files “gym 45min” as a 45-minute workout today", () => {
+    const d = parseCapture("gym 45min", NOW)!;
+    expect(d.kind).toBe("workout");
+    expect(d.title).toBe("Gym");
+    expect(d.minutes).toBe(45);
+    expect(d.date).toBe("2027-01-02");
+  });
+
+  it("reads “morning run 30 minutes” as a workout and leaves “gym tomorrow 7am” a calendar event", () => {
+    const run = parseCapture("morning run 30 minutes", NOW)!;
+    expect(run.kind).toBe("workout");
+    expect(run.title).toBe("Morning run");
+    expect(run.minutes).toBe(30);
+    const planned = parseCapture("gym tomorrow 7am", NOW)!;
+    expect(planned.kind).toBe("event");
+    expect(planned.time).toBe("07:00");
+  });
+
+  it("files “habit: read 20min” as today's habit with its soft target", () => {
+    const d = parseCapture("habit: read 20min", NOW)!;
+    expect(d.kind).toBe("habit");
+    expect(d.title).toBe("Read");
+    expect(d.note).toBe("20min");
+    expect(d.date).toBe("2027-01-02");
+  });
+
+  it("files a bare “habit: stretch” as a just-done habit with no target", () => {
+    const d = parseCapture("habit: stretch", NOW)!;
+    expect(d.kind).toBe("habit");
+    expect(d.title).toBe("Stretch");
+    expect(d.note).toBeNull();
+  });
+
+  it("a one-tap fix re-reads a gym line as a workout, and a workout as another kind", () => {
+    const d = parseCapture("dentist friday 3pm", NOW)!;
+    const asWorkout = asKind(d, "workout", "gym 45min", NOW);
+    expect(asWorkout.kind).toBe("workout");
+    expect(asWorkout.minutes).toBe(45);
+    const asHabit = asKind(d, "habit", "habit: read 20min", NOW);
+    expect(asHabit.kind).toBe("habit");
+    expect(asHabit.title).toBe("Read");
+    expect(asHabit.note).toBe("20min");
+  });
+});
+
+describe("W114 — the saved-day mechanic (every seven shown earns one off)", () => {
+  const day = (iso: string) => iso;
+  const row = ["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"];
+  const created = new Date(2026, 11, 1).getTime();
+
+  it("seven days shown earn one day off, and a single miss is covered quietly", () => {
+    const days = ["2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"];
+    const shown = [...days, "2027-01-01", "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"];
+    const m = habitSaved({ days: shown, created_at: created }, row, "2027-01-07");
+    expect(m.earned).toBe(2);
+    // 2 Jan was missed; one saved day covers it, one is still in hand.
+    expect(m.off).toEqual([day("2027-01-02")]);
+    expect(m.saved).toBe(1);
+    expect(m.shown).toBe(6);
+  });
+
+  it("less than seven days means no saved day yet — and the miss is just empty, never a loss", () => {
+    const m = habitSaved({ days: ["2027-01-01", "2027-01-03"], created_at: created }, row, "2027-01-07");
+    expect(m.earned).toBe(0);
+    expect(m.off).toEqual([]);
+    expect(m.saved).toBe(0);
+  });
+
+  it("today is never an off day — it is still open", () => {
+    const shown = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2027-01-01"];
+    const m = habitSaved({ days: shown, created_at: created }, row, "2027-01-07");
+    expect(m.off).not.toContain("2027-01-07");
+  });
+
+  it("missed days before the habit existed are not misses at all", () => {
+    const m = habitSaved(
+      { days: ["2027-01-06"], created_at: new Date(2027, 0, 5).getTime() },
+      row,
+      "2027-01-07",
+    );
+    // only 5, 6 and 7 Jan were inside the habit's life; the saved bank is empty, so nothing is off
+    expect(m.off).toEqual([]);
+    expect(m.shown).toBe(1);
+  });
+
+  it("lists the last seven days ending today, oldest first", () => {
+    expect(lastSevenDays(NOW)).toEqual([
+      "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02",
+    ]);
+  });
+});
+
+function emptyState(over: Partial<LifeState> = {}): LifeState {
+  return {
+    schema: 1, events: [], todos: [], money: [], water: [], pages: [], goals: [], reviews: [],
+    habits: [], workouts: [], weights: [], ...over,
+  };
+}
+
+describe("W114 — the week's workout bars and the Tree of life lines", () => {
+  it("totals workout minutes per day across this week (Monday first)", () => {
+    const bars = weekWorkoutBars(
+      [
+        { id: "w1", name: "Gym", minutes: 45, date: "2026-12-28", created_at: 1 },
+        { id: "w2", name: "Run", minutes: 30, date: "2027-01-02", created_at: 2 },
+        { id: "w3", name: "Walk", minutes: 15, date: "2027-01-02", created_at: 3 },
+        { id: "w4", name: "Old", minutes: 90, date: "2026-12-20", created_at: 4 },
+      ],
+      NOW,
+    );
+    expect(bars.map((b) => b.label)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    expect(bars.map((b) => b.minutes)).toEqual([45, 0, 0, 0, 0, 45, 0]);
+  });
+
+  it("gives each area of life one plain line of truth — no scores, no red", () => {
+    const state = emptyState({
+      events: [{ id: "e", title: "Dentist", date: "2027-01-02", time: "15:00", created_at: 1 }],
+      todos: [
+        { id: "t1", text: "A", done: false, due: null, created_at: 1, done_at: null },
+        { id: "t2", text: "B", done: true, due: null, created_at: 2, done_at: 3 },
+      ],
+      money: [{ id: "m", label: "Coffee", amount_cents: 380, date: "2027-01-02", created_at: 1 }],
+      water: [{ date: "2027-01-02", count: 2 }],
+      pages: [],
+      habits: [{ id: "h", name: "Read", days: ["2027-01-02"], created_at: 1 }],
+      workouts: [{ id: "w", name: "Gym", minutes: 45, date: "2027-01-02", created_at: 1 }],
+      goals: [{ id: "g", title: "Run a 10k", next_step: "Book a track session", created_at: 1 }],
+    });
+    const branches = treeOfLife(state, NOW);
+    expect(branches.map((b) => b.key)).toEqual([
+      "calendar", "todos", "money", "water", "pages", "habits", "workouts", "goals",
+    ]);
+    const line = Object.fromEntries(branches.map((b) => [b.key, b.line]));
+    expect(line.calendar).toBe("1 today");
+    expect(line.todos).toBe("1 open · 1 done");
+    expect(line.money).toBe("$3.80 this week");
+    expect(line.water).toBe("2 glasses today");
+    expect(line.pages).toBe("none yet today");
+    expect(line.habits).toBe("1 of 1 shown today");
+    expect(line.workouts).toBe("45 min · 1 session");
+    expect(line.goals).toBe("1 goal · next: Book a track session");
+  });
+
+  it("an empty life reads as quiet, never as a failing", () => {
+    const line = Object.fromEntries(treeOfLife(emptyState(), NOW).map((b) => [b.key, b.line]));
+    expect(line.todos).toBe("nothing on the list");
+    expect(line.habits).toBe("none yet");
+    expect(line.workouts).toBe("no minutes yet this week");
+    expect(line.money).toBe("$0 this week");  });
 });

@@ -91,7 +91,43 @@ pub struct LifeReviewRecord {
     pub saved_at: i64,
 }
 
+/// A habit — a small thing done most days. `days` holds the ISO days it was
+/// shown; `target` is the soft per-day line ("2 glasses"), never a quota.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Habit {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub days: Vec<String>,
+    pub created_at: i64,
+}
+
+/// One workout: a short name, its minutes and an optional note.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Workout {
+    pub id: String,
+    pub name: String,
+    pub minutes: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// `YYYY-MM-DD`
+    pub date: String,
+    pub created_at: i64,
+}
+
+/// One body weigh-in, in kilograms.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WeightEntry {
+    pub id: String,
+    /// `YYYY-MM-DD`
+    pub date: String,
+    pub kg: f64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LifeState {
     #[serde(default = "default_schema")]
     pub schema: u32,
@@ -109,6 +145,12 @@ pub struct LifeState {
     pub goals: Vec<LifeGoal>,
     #[serde(default)]
     pub reviews: Vec<LifeReviewRecord>,
+    #[serde(default)]
+    pub habits: Vec<Habit>,
+    #[serde(default)]
+    pub workouts: Vec<Workout>,
+    #[serde(default)]
+    pub weights: Vec<WeightEntry>,
 }
 
 impl Default for LifeState {
@@ -122,7 +164,9 @@ impl Default for LifeState {
             pages: Vec::new(),
             goals: Vec::new(),
             reviews: Vec::new(),
-        }
+            habits: Vec::new(),
+            workouts: Vec::new(),
+            weights: Vec::new(),        }
     }
 }
 
@@ -148,7 +192,7 @@ pub struct LifeResetSaved {
 /// and then hands to `life_capture`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 pub struct LifeDraft {
-    /// `event` | `todo` | `money` | `water` | `pages` | `goal`
+    /// `event` | `todo` | `money` | `water` | `pages` | `goal` | `workout` | `habit`
     pub kind: String,
     #[serde(default)]
     pub title: String,
@@ -160,9 +204,14 @@ pub struct LifeDraft {
     pub amount_cents: Option<i64>,
     #[serde(default)]
     pub count: Option<u32>,
+    /// Workout length, or the habit's soft target when the line carried one.
+    #[serde(default)]
+    pub minutes: Option<u32>,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LifeCapture {
     pub state: LifeState,
     pub id: String,
@@ -291,6 +340,54 @@ pub fn file_draft(state: &mut LifeState, draft: &LifeDraft, today: &str, now: i6
             });
             Ok(id)
         }
+        "workout" => {
+            let minutes = draft
+                .minutes
+                .filter(|m| *m > 0)
+                .ok_or("A workout needs its minutes — try “gym 45min”.")?;
+            let id = new_prefixed("wkt_");
+            state.workouts.push(Workout {
+                id: id.clone(),
+                name: if title.is_empty() { "Workout".to_string() } else { title.to_string() },
+                minutes,
+                note: draft.note.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+                date,
+                created_at: now,
+            });
+            Ok(id)
+        }
+        "habit" => {
+            if title.is_empty() {
+                return Err("A habit needs a name — try “habit: read 20min”.".into());
+            }
+            let soft = draft.note.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            let id = match state.habits.iter_mut().find(|h| h.name.eq_ignore_ascii_case(title)) {
+                Some(h) => {
+                    if h.target.is_none() {
+                        h.target = soft.map(str::to_string);
+                    }
+                    h.id.clone()
+                }
+                None => {
+                    let id = new_prefixed("hbt_");
+                    state.habits.push(Habit {
+                        id: id.clone(),
+                        name: title.to_string(),
+                        target: soft.map(str::to_string),
+                        days: vec![date.clone()],
+                        created_at: now,
+                    });
+                    return Ok(id);
+                }
+            };
+            if let Some(h) = state.habits.iter_mut().find(|h| h.id == id) {
+                if !h.days.iter().any(|d| d == &date) {
+                    h.days.push(date);
+                    h.days.sort();
+                }
+            }
+            Ok(id)
+        }
         other => Err(format!("That is not something Life files: {other}")),
     }
 }
@@ -321,6 +418,25 @@ pub fn review_body(answers: &ResetAnswers) -> Option<String> {
     } else {
         Some(blocks.join("\n\n"))
     }
+}
+
+/// Show (or take back) a habit on one ISO day.
+pub fn toggle_habit_day(state: &mut LifeState, id: &str, day: &str) -> Result<(), String> {
+    let habit = state
+        .habits
+        .iter_mut()
+        .find(|h| h.id == id)
+        .ok_or_else(|| format!("habit not found: {id}"))?;
+    match habit.days.iter().position(|d| d == day) {
+        Some(i) => {
+            habit.days.remove(i);
+        }
+        None => {
+            habit.days.push(day.to_string());
+            habit.days.sort();
+        }
+    }
+    Ok(())
 }
 
 // ----- the app surface -----------------------------------------------------
@@ -459,6 +575,96 @@ impl AppState {
         let entry = day_count_mut(list, &day);
         let next = (entry.count as i64 + delta).max(0);
         entry.count = next.min(u32::MAX as i64) as u32;
+        save_state(&root, &state).map_err(AppError::Invalid)?;
+        Ok(state)
+    }
+
+    /// Add a habit (name, optional soft per-day target). Names are unique
+    /// case-insensitively — adding the one that exists hands it back.
+    pub fn life_habit_add(&self, name: &str, target: Option<&str>) -> AppResult<LifeState> {
+        let root = self.life_root()?;
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(AppError::Invalid("A habit needs a name.".into()));
+        }
+        let mut state = load_state(&root);
+        if !state.habits.iter().any(|h| h.name.eq_ignore_ascii_case(name)) {
+            state.habits.push(Habit {
+                id: new_prefixed("hbt_"),
+                name: name.to_string(),
+                target: target.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+                days: Vec::new(),
+                created_at: now_ms(),
+            });
+            save_state(&root, &state).map_err(AppError::Invalid)?;
+        }
+        Ok(state)
+    }
+
+    /// Show (or take back) a habit on one day — today when no day is given.
+    pub fn life_habit_toggle(&self, id: &str, date: Option<&str>) -> AppResult<LifeState> {
+        let root = self.life_root()?;
+        let mut state = load_state(&root);
+        let day = date
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(local_today);
+        toggle_habit_day(&mut state, id, &day).map_err(AppError::Invalid)?;
+        save_state(&root, &state).map_err(AppError::Invalid)?;
+        Ok(state)
+    }
+
+    /// Log one workout (a name and its minutes, optional note).
+    pub fn life_workout_add(
+        &self,
+        name: &str,
+        minutes: u32,
+        note: Option<&str>,
+        date: Option<&str>,
+    ) -> AppResult<LifeState> {
+        let root = self.life_root()?;
+        if minutes == 0 {
+            return Err(AppError::Invalid("A workout needs minutes.".into()));
+        }
+        let name = name.trim();
+        let mut state = load_state(&root);
+        state.workouts.push(Workout {
+            id: new_prefixed("wkt_"),
+            name: if name.is_empty() { "Workout".to_string() } else { name.to_string() },
+            minutes,
+            note: note.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+            date: date
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(local_today),
+            created_at: now_ms(),
+        });
+        save_state(&root, &state).map_err(AppError::Invalid)?;
+        Ok(state)
+    }
+
+    /// Log one weigh-in (kilograms).
+    pub fn life_weight_add(&self, kg: f64, date: Option<&str>) -> AppResult<LifeState> {
+        let root = self.life_root()?;
+        if !kg.is_finite() || kg <= 0.0 || kg > 500.0 {
+            return Err(AppError::Invalid("A weight needs a sensible number of kilos.".into()));
+        }
+        let mut state = load_state(&root);
+        let date = date
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(local_today);
+        state.weights.retain(|w| w.date != date);
+        state.weights.push(WeightEntry {
+            id: new_prefixed("wgt_"),
+            date,
+            kg: (kg * 10.0).round() / 10.0,
+            created_at: now_ms(),
+        });
+        state.weights.sort_by(|a, b| a.date.cmp(&b.date));
         save_state(&root, &state).map_err(AppError::Invalid)?;
         Ok(state)
     }
@@ -629,4 +835,89 @@ mod tests {
         assert_eq!(load_state(root).reviews.len(), 1);
         assert_eq!(load_state(root).reviews[0].note_id, "n1");
     }
+
+    #[test]
+    fn habits_are_created_once_and_toggled_by_day() {
+        let mut state = LifeState::default();
+        let first = file_draft(&mut state, &draft("habit", "Read"), "2027-01-02", 1).unwrap();
+        assert_eq!(state.habits.len(), 1);
+        assert_eq!(state.habits[0].days, vec!["2027-01-02".to_string()]);
+        // the same habit by another spelling is the same habit, another day
+        let again = file_draft(
+            &mut state,
+            &LifeDraft { kind: "habit".into(), title: "read".into(), note: Some("20min".into()), ..Default::default() },
+            "2027-01-03",
+            2,
+        )
+        .unwrap();
+        assert_eq!(state.habits.len(), 1);
+        assert_eq!(again, first);
+        assert_eq!(state.habits[0].name, "Read");
+        assert_eq!(state.habits[0].target.as_deref(), Some("20min"));
+        assert_eq!(state.habits[0].days, vec!["2027-01-02".to_string(), "2027-01-03".to_string()]);
+        // filing the same day twice is still one day
+        file_draft(&mut state, &draft("habit", "Read"), "2027-01-03", 3).unwrap();
+        assert_eq!(state.habits[0].days.len(), 2);
+    }
+
+    #[test]
+    fn toggle_takes_back_a_day_and_leaves_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut state = LifeState::default();
+        file_draft(&mut state, &draft("habit", "Read"), "2027-01-02", 1).unwrap();
+        file_draft(&mut state, &draft("habit", "Read"), "2027-01-03", 2).unwrap();
+        let id = state.habits[0].id.clone();
+        save_state(root, &state).unwrap();
+        toggle_habit_day(&mut state, &id, "2027-01-02").unwrap();
+        assert_eq!(state.habits[0].days, vec!["2027-01-03".to_string()]);
+        toggle_habit_day(&mut state, &id, "2027-01-02").unwrap();
+        assert_eq!(state.habits[0].days, vec!["2027-01-02".to_string(), "2027-01-03".to_string()]);
+        assert!(toggle_habit_day(&mut state, "hbt_missing", "2027-01-02").is_err());
+        save_state(root, &state).unwrap();
+        let back = load_state(root);
+        assert_eq!(back.habits[0].id, id);
+        assert_eq!(back.habits[0].days.len(), 2);
+    }
+
+    #[test]
+    fn a_workout_needs_minutes_and_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut state = LifeState::default();
+        let id = file_draft(
+            &mut state,
+            &LifeDraft { kind: "workout".into(), title: "Gym".into(), minutes: Some(45), note: Some("legs".into()), ..Default::default() },
+            "2027-01-02",
+            1,
+        )
+        .unwrap();
+        save_state(root, &state).unwrap();
+        let back = load_state(root);
+        assert_eq!(back.workouts.len(), 1);
+        assert_eq!(back.workouts[0].id, id);
+        assert_eq!(back.workouts[0].name, "Gym");
+        assert_eq!(back.workouts[0].minutes, 45);
+        assert_eq!(back.workouts[0].note.as_deref(), Some("legs"));
+        assert_eq!(back.workouts[0].date, "2027-01-02");
+        assert!(file_draft(&mut state, &draft("workout", "Gym"), "2027-01-02", 2).is_err());
+        assert!(file_draft(&mut state, &LifeDraft { kind: "workout".into(), title: "Gym".into(), minutes: Some(0), ..Default::default() }, "2027-01-02", 3).is_err());
+        assert!(file_draft(&mut state, &draft("habit", "   "), "2027-01-02", 4).is_err());
+    }
+
+    #[test]
+    fn an_old_life_file_without_habits_or_workouts_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join(".aswattha")).unwrap();
+        std::fs::write(
+            store_path(root),
+            r#"{"schema":1,"events":[],"todos":[{"id":"td_1","text":"Renew passport","created_at":1}],"money":[],"water":[],"pages":[],"goals":[]}"#,
+        )
+        .unwrap();
+        let back = load_state(root);
+        assert_eq!(back.todos.len(), 1);
+        assert!(back.habits.is_empty());
+        assert!(back.workouts.is_empty());
+        assert!(back.weights.is_empty());    }
 }

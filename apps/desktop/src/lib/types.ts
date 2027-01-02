@@ -978,6 +978,10 @@ export interface Backend {
   lifeGoalAdd(title: string, nextStep?: string | null): Promise<LifeState>;
   lifeGoalNext(id: string, nextStep: string | null): Promise<LifeState>;
   lifeCountAdd(kind: "water" | "pages", delta: number, date?: string | null): Promise<LifeState>;
+  lifeHabitAdd(name: string, target?: string | null): Promise<LifeState>;
+  lifeHabitToggle(id: string, date?: string | null): Promise<LifeState>;
+  lifeWorkoutAdd(name: string, minutes: number, note?: string | null, date?: string | null): Promise<LifeState>;
+  lifeWeightAdd(kg: number, date?: string | null): Promise<LifeState>;
   // W112 — Input · Books: a reading list, its highlights, and resurfacing
   readingState(): Promise<ReadingListState>;
   readingAddBook(title: string, author: string): Promise<ReadingListState>;
@@ -2570,7 +2574,7 @@ export interface QuestionGeneration {
 
 // ----- W110: Life -----------------------------------------------------------
 
-export type LifeKind = "event" | "todo" | "money" | "water" | "pages" | "goal";
+export type LifeKind = "event" | "todo" | "money" | "water" | "pages" | "goal" | "workout" | "habit";
 
 export interface LifeEvent {
   id: string;
@@ -2621,6 +2625,34 @@ export interface LifeReviewRecord {
   saved_at: number;
 }
 
+/** A habit's shown days — every seven earns one day off (see lib/life.ts). */
+export interface Habit {
+  id: string;
+  name: string;
+  /** Soft per-day line — "2 glasses", "20min". Never a quota. */
+  target?: string | null;
+  /** ISO days it was shown. */
+  days: string[];
+  created_at: number;
+}
+
+export interface Workout {
+  id: string;
+  name: string;
+  minutes: number;
+  note?: string | null;
+  /** YYYY-MM-DD */
+  date: string;
+  created_at: number;
+}
+
+export interface WeightEntry {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  kg: number;
+  created_at: number;}
+
 export interface LifeState {
   schema: number;
   events: LifeEvent[];
@@ -2630,6 +2662,9 @@ export interface LifeState {
   pages: DayCount[];
   goals: LifeGoal[];
   reviews: LifeReviewRecord[];
+  habits: Habit[];
+  workouts: Workout[];
+  weights: WeightEntry[];
 }
 
 /** The three answers of the Sunday reset — any may be left empty (skipped). */
@@ -2656,8 +2691,7 @@ export interface VisionCard {
 
 export interface VisionState {
   schema: number;
-  cards: VisionCard[];
-}
+  cards: VisionCard[];}
 
 /** What the parser made of one capture line — the shape the store files. */
 export interface LifeDraft {
@@ -2667,6 +2701,9 @@ export interface LifeDraft {
   time?: string | null;
   amount_cents?: number | null;
   count?: number | null;
+  /** Workout length, or the habit's soft target when the line carried one. */
+  minutes?: number | null;
+  note?: string | null;
 }
 
 export interface LifeCapture {

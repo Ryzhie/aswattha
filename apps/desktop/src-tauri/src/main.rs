@@ -1998,6 +1998,46 @@ async fn life_count_add(
     state.life_count_add(&kind, delta, date.as_deref()).map_err(err)
 }
 
+// ----- W114: Life · habits, workouts and body ---------------------------------
+
+#[tauri::command]
+async fn life_habit_add(
+    state: State<'_, AppState>,
+    name: String,
+    target: Option<String>,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_habit_add(&name, target.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn life_habit_toggle(
+    state: State<'_, AppState>,
+    id: String,
+    date: Option<String>,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_habit_toggle(&id, date.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn life_workout_add(
+    state: State<'_, AppState>,
+    name: String,
+    minutes: u32,
+    note: Option<String>,
+    date: Option<String>,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_workout_add(&name, minutes, note.as_deref(), date.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn life_weight_add(
+    state: State<'_, AppState>,
+    kg: f64,
+    date: Option<String>,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_weight_add(kg, date.as_deref()).map_err(err)
+}
+
 // ----- W112: Input · Books and highlight resurfacing -------------------------
 
 #[tauri::command]
@@ -2052,6 +2092,8 @@ async fn reading_archive_highlight(
     id: String,
 ) -> Result<aswattha_app::reading::ReadingState, String> {
     state.reading_archive_highlight(&id).map_err(err)
+}
+
 // ----- W113: the Sunday reset and the vision board ---------------------------
 
 #[tauri::command]
@@ -3016,6 +3058,10 @@ fn main() {
             life_goal_add,
             life_goal_next,
             life_count_add,
+            life_habit_add,
+            life_habit_toggle,
+            life_workout_add,
+            life_weight_add,
             reading_state,
             reading_add_book,
             reading_set_book,
