@@ -326,7 +326,7 @@ dependencies = [
 
 [[package]]
 name = "aswattha-desktop"
-version = "0.3.12"
+version = "0.3.13"
 dependencies = [
  "aswattha-app",
  "aswattha-core",
