@@ -577,6 +577,12 @@ export function Settings() {
     }
   };
 
+  const exportAsw = async () => {
+    const dir = await app.pickFolder();
+    if (!dir) return;
+    await app.exportAswVault(dir);
+  };
+
   const startPairHost = async () => {
     setPairOpen(true);
     await pairStart();
@@ -796,6 +802,24 @@ export function Settings() {
                       Markdown is the readable projection; the Loro document is the source of truth. Re-import of equal
                       content is a no-op.
                     </div>
+                  </div>
+                </div>
+                <div className="srow-s">
+                  <div className="sl">
+                    <div className="st">Export .asw</div>
+                    <div className="sd">
+                      Write every stream as a .asw file — the plain-text stream language, one thought per line. Drop a
+                      .asw back in through Import to read it as a stream.
+                    </div>
+                  </div>
+                  <div className="sc">
+                    <button
+                      className="ui-btn ui-btn-secondary"
+                      data-testid="export-asw-btn"
+                      onClick={() => void exportAsw()}
+                    >
+                      Export .asw
+                    </button>
                   </div>
                 </div>
               </div>

@@ -2987,6 +2987,13 @@ export function createDemoBackend(): Backend {
     async pickFolder() {
       return null;
     },
+    async exportAsw(query: string) {
+      const note = notes.find((n) => n.id === query || n.title === query);
+      return `@title ${note?.title ?? query}\n`;
+    },
+    async exportAswVault() {
+      return [];
+    },
     async listNotes() {
       return notes.map(summaryOf).sort((a, b) => b.updated_ms - a.updated_ms);
     },

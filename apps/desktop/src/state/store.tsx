@@ -332,6 +332,7 @@ interface AppStore {
   openVault(path: string): Promise<string | null>;
   createVault(path: string, name?: string): Promise<string | null>;
   pickFolder(): Promise<string | null>;
+  exportAswVault(dir: string): Promise<string[] | null>;
   windowAction(action: "minimize" | "toggle_maximize" | "close"): Promise<void>;
 }
 
@@ -1987,6 +1988,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [backend, toast]);
 
+  const exportAswVault = useCallback(
+    async (dir: string): Promise<string[] | null> => {
+      try {
+        const written = await backend.exportAswVault(dir);
+        toast(`Exported ${written.length} stream${written.length === 1 ? "" : "s"} as .asw`, "ok");
+        return written;
+      } catch (e) {
+        toast(`.asw export failed: ${String(e)}`, "error");
+        return null;
+      }
+    },
+    [backend, toast],
+  );
+
   const windowAction = useCallback(
     async (action: "minimize" | "toggle_maximize" | "close") => {
       if (backend.kind === "tauri") {
@@ -2134,6 +2149,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openVault,
     createVault,
     pickFolder,
+    exportAswVault,
     windowAction,
   };
 

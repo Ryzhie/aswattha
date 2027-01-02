@@ -989,6 +989,12 @@ impl Vault {
     // ----- import / projection / rescan ---------------------------------
 
     pub fn import_file(&mut self, source: &Path) -> Result<ImportOutcome> {
+        if source
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("asw"))
+        {
+            return self.import_asw_file(source);
+        }
         let content = std::fs::read_to_string(source)?;
         let (parsed, _) = parse_note_file(&content)?;
         let parsed = parsed.unwrap_or_default();
@@ -1012,6 +1018,186 @@ impl Vault {
             self.unique_note_path(&slugify(&base))?
         };
         self.import_markdown(Some(&rel), &content)
+    }
+
+    // ----- .asw stream language (github.com/Ryzhie/asw) ------------------
+
+    /// Project one note to the `.asw` stream language, as canonical text.
+    pub fn export_asw(&mut self, note_query: &str) -> Result<String> {
+        let view = self.read_note(note_query)?;
+        Ok(crate::asw_format::note_to_asw(&view))
+    }
+
+    /// Write every note as a `.asw` file under `out`, mirroring the vault's
+    /// `notes/` folders. Returns the paths written.
+    pub fn export_asw_dir(&mut self, out: &Path) -> Result<Vec<PathBuf>> {
+        let notes = self.list_notes()?;
+        let mut written = Vec::new();
+        for summary in notes {
+            let view = self.read_note(&summary.id)?;
+            let rel = view
+                .note
+                .path
+                .strip_prefix("notes/")
+                .unwrap_or(&view.note.path)
+                .to_string();
+            let mut path = out.join(rel);
+            path.set_extension("asw");
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&path, crate::asw_format::note_to_asw(&view))?;
+            written.push(path);
+        }
+        Ok(written)
+    }
+
+    /// Import a `.asw` stream file as a note.
+    pub fn import_asw_file(&mut self, source: &Path) -> Result<ImportOutcome> {
+        let content = std::fs::read_to_string(source)?;
+        self.import_asw(None, &content)
+    }
+
+    /// Read an `.asw` stream into a note: one thought per block, depth as the
+    /// parent chain, kinds and inline marks restored, block ids kept where the
+    /// line id names one, and each `-> kind [[target]]` re-created as an
+    /// explicit block link when the target is a block of the note.
+    pub fn import_asw(&mut self, rel_path: Option<&str>, content: &str) -> Result<ImportOutcome> {
+        let parsed = crate::asw_format::parse_asw(content)
+            .map_err(|e| AswatthaError::InvalidArgument(format!("invalid .asw stream: {e}")))?;
+        let now = now_ms();
+        let title = if parsed.title.trim().is_empty() {
+            "Untitled".to_string()
+        } else {
+            parsed.title.trim().to_string()
+        };
+        let note_id = parsed
+            .id
+            .clone()
+            .filter(|id| !id.trim().is_empty())
+            .filter(|id| !self.doc_exists(id).unwrap_or(false))
+            .unwrap_or_else(ulid);
+        let rel = match rel_path {
+            Some(p) => normalize_note_path(p)?,
+            None => self.unique_note_path(&slugify(&title))?,
+        };
+        if self.index.path_in_use(&rel)? {
+            return Err(AswatthaError::InvalidArgument(format!(
+                "note path already in use: {rel}"
+            )));
+        }
+        let created_raw = parsed.created.clone().filter(|c| !c.trim().is_empty());
+        let created_ms = parse_rfc3339_ms(created_raw.as_deref()).unwrap_or(now);
+        let meta = NoteMeta {
+            id: note_id.clone(),
+            title: title.clone(),
+            note_type: parsed.note_type.clone(),
+            tags: parsed.tags.clone(),
+            aliases: parsed.aliases.clone(),
+            created: created_raw.unwrap_or_else(|| format_rfc3339(created_ms)),
+            updated: format_rfc3339(now),
+            created_ms,
+            updated_ms: now,
+            extra: BTreeMap::new(),
+            path: rel.clone(),
+        };
+        let mut doc = NoteDoc::new(&meta)?;
+        let mut order: Vec<String> = Vec::with_capacity(parsed.blocks.len());
+        let mut stack: Vec<String> = Vec::new();
+        let mut parents: Vec<Option<String>> = Vec::with_capacity(parsed.blocks.len());
+        for block in &parsed.blocks {
+            let block_id = match block.id.as_deref() {
+                Some(id) if crate::asw_format::is_block_id(id) && !order.iter().any(|b| b == id) => {
+                    id.to_string()
+                }
+                _ => new_prefixed("blk_"),
+            };
+            let take_id = new_prefixed("tak_");
+            let mut meta = BlockMeta::new(&block_id, &take_id, now);
+            meta.kind = block.kind;
+            meta.step = block.step;
+            stack.truncate(block.depth as usize);
+            let parent = stack.last().cloned();
+            meta.parent = parent.clone();
+            meta.branch_of = parent.as_ref().map(|p| BranchAnchor {
+                anchor_id: new_prefixed("anc_"),
+                block_id: p.clone(),
+                span_id: None,
+                start: None,
+                end: None,
+                tier: if block.kind == BlockKind::BranchSpan {
+                    BranchTier::Shoot
+                } else {
+                    BranchTier::Block
+                },
+            });
+            doc.put_block_meta(&meta)?;
+            doc.set_choice(&block_id, &take_id)?;
+            doc.set_take_text(&take_id, &block.text)?;
+            history::append_take_moment(
+                &doc,
+                &block_id,
+                &take_id,
+                &block.text,
+                MomentKind::Auto,
+                Some("imported"),
+                now,
+            )?;
+            stack.push(block_id.clone());
+            parents.push(parent);
+            order.push(block_id);
+        }
+        if !order.is_empty() {
+            doc.set_order(&order)?;
+        }
+        for (i, parent) in parents.iter().enumerate() {
+            if let Some(p) = parent {
+                if p != &order[i] {
+                    let edge = Edge::lineage(
+                        new_prefixed("edg_"),
+                        p.clone(),
+                        order[i].clone(),
+                        EdgeKind::Branch,
+                        now,
+                    );
+                    doc.add_edge(&edge)?;
+                }
+            }
+        }
+        for (i, block) in parsed.blocks.iter().enumerate() {
+            for (kind, target) in &block.relations {
+                if let Some(to) = order.iter().position(|id| id == target) {
+                    if to != i {
+                        crate::links::set_link(
+                            &doc,
+                            &order[i],
+                            &order[to],
+                            *kind,
+                            LinkOrigin::Explicit,
+                            None,
+                            Some("asw relation".into()),
+                        )?;
+                    }
+                }
+            }
+        }
+        crate::links::reconcile_links(&mut doc)?;
+        history::capture_note_moment(&doc, MomentKind::Auto, Some("imported"), now)?;
+        doc.commit();
+        self.save_doc(&doc)?;
+        self.project_doc_checked(&doc)?;
+        self.index_doc(&doc)?;
+        Ok(ImportOutcome {
+            note_id,
+            path: rel,
+            title,
+            status: ImportStatus::Created,
+            blocks_added: order.len(),
+            blocks_updated: 0,
+            blocks_removed: 0,
+            moments_added: order.len() + 1,
+            warnings: Vec::new(),
+        })
     }
 
     pub fn import_markdown(

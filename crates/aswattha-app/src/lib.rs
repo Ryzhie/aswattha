@@ -391,6 +391,22 @@ impl AppState {
         })
     }
 
+    /// The `.asw` projection of one note (github.com/Ryzhie/asw).
+    pub fn export_asw(&self, query: &str) -> AppResult<String> {
+        self.with_vault(|v| Ok(v.export_asw(query)?))
+    }
+
+    /// Write every note as a `.asw` file under `dir`; returns the files written.
+    pub fn export_asw_dir(&self, dir: &str) -> AppResult<Vec<String>> {
+        self.with_vault(|v| {
+            let written = v.export_asw_dir(std::path::Path::new(dir))?;
+            Ok(written
+                .into_iter()
+                .map(|p| p.display().to_string())
+                .collect())
+        })
+    }
+
     pub fn create_note(&self, input: NewNoteInput) -> AppResult<NoteSummary> {
         self.with_vault(|v| {
             let title = input.title.trim();

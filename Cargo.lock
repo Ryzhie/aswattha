@@ -235,6 +235,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ccd462b64c3c72f1be8305905a85d85403d768e8690c9b8bd3b9009a5761679"
 
 [[package]]
+name = "asw"
+version = "0.1.0"
+source = "git+https://github.com/Ryzhie/asw#3d423ddbb9f29ca753bb723f5efdf51f8018f64b"
+
+[[package]]
 name = "aswattha-api"
 version = "0.2.0"
 
@@ -280,6 +285,7 @@ dependencies = [
 name = "aswattha-core"
 version = "0.2.0"
 dependencies = [
+ "asw",
  "aswattha-blood",
  "chrono",
  "flate2",

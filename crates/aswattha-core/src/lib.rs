@@ -11,6 +11,7 @@
 //! * `diff` — tokenized, budgeted Myers diff with space absorption.
 //! * `index` / `graph` — derived search and graph state (rebuildable).
 
+pub mod asw_format;
 pub mod bonds;
 pub mod bundle;
 pub mod concepts;
@@ -57,6 +58,7 @@ pub mod ulid;
 pub mod vault;
 pub mod voice;
 
+pub use asw_format::{AsWBlock, AsWNote};
 pub use bonds::{
     Bond, BondConfig, BondEvidence, BondKind, BondReport, Cluster, EmbeddingProvider,
     LocalEmbeddingProvider, NoteSimilarity, SharedTerm, TfIdfProvider,

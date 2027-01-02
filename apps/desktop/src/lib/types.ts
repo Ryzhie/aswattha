@@ -757,6 +757,8 @@ export interface Backend {
   openVault(path: string): Promise<VaultInfo>;
   createVault(path: string, name?: string): Promise<VaultInfo>;
   pickFolder(): Promise<string | null>;
+  exportAsw(query: string): Promise<string>;
+  exportAswVault(dir: string): Promise<string[]>;
   listNotes(): Promise<NoteSummary[]>;
   readNote(id: string): Promise<NoteRead>;
   writeNote(id: string, body: string): Promise<NoteWriteResult>;

@@ -409,6 +409,12 @@ export function createSyntheticBackend(count: number): Backend {
     async pickFolder() {
       return null;
     },
+    async exportAsw(query: string) {
+      return `@title ${query}\n`;
+    },
+    async exportAswVault() {
+      return [];
+    },
     async listNotes() {
       return sorted;
     },

@@ -621,6 +621,18 @@ async fn note_write(
 }
 
 #[tauri::command]
+async fn export_asw(state: State<'_, AppState>, query: String) -> Result<String, String> {
+    let state = state.inner().clone();
+    blocking(move || state.export_asw(&query).map_err(err)).await
+}
+
+#[tauri::command]
+async fn export_asw_vault(state: State<'_, AppState>, dir: String) -> Result<Vec<String>, String> {
+    let state = state.inner().clone();
+    blocking(move || state.export_asw_dir(&dir).map_err(err)).await
+}
+
+#[tauri::command]
 async fn note_create(
     state: State<'_, AppState>,
     input: NewNoteInput,
@@ -2478,6 +2490,8 @@ fn main() {
             graph_home,
             note_read,
             note_write,
+            export_asw,
+            export_asw_vault,
             note_create,
             note_rename,
             note_move,

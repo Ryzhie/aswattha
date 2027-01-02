@@ -407,6 +407,14 @@ pub enum Command {
         #[arg(long)]
         no_sidecars: bool,
     },
+    /// Export a note (or the whole vault) in the .asw stream language
+    ExportAsw {
+        /// A note (title, path or id), or "vault" for every note
+        #[arg(default_value = "vault")]
+        target: String,
+        /// Output file (note) or directory (vault); default stdout / ./asw-export
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -2187,6 +2195,48 @@ pub fn run(cli: Cli) -> CliResult<()> {
                     report.boards,
                     report.bytes
                 );
+            }
+            Ok(())
+        }
+        Command::ExportAsw { target, out } => {
+            let mut vault = open_vault(&ctx)?;
+            let whole_vault = matches!(target.to_ascii_lowercase().as_str(), "vault" | "all" | "*");
+            if whole_vault {
+                let dir = out.unwrap_or_else(|| PathBuf::from("asw-export"));
+                let written = vault.export_asw_dir(&dir)?;
+                if json {
+                    print_json(&json!({
+                        "dir": dir.display().to_string(),
+                        "files": written.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+                    }))?;
+                } else {
+                    println!(
+                        "Exported {} note(s) as .asw to {}",
+                        written.len(),
+                        dir.display()
+                    );
+                }
+            } else {
+                let text = vault.export_asw(&target)?;
+                match out {
+                    Some(path) => {
+                        if let Some(parent) = path.parent() {
+                            if !parent.as_os_str().is_empty() {
+                                std::fs::create_dir_all(parent)?;
+                            }
+                        }
+                        std::fs::write(&path, &text)?;
+                        if json {
+                            print_json(&json!({
+                                "note": target,
+                                "path": path.display().to_string(),
+                            }))?;
+                        } else {
+                            println!("Exported {} to {}", target, path.display());
+                        }
+                    }
+                    None => print!("{text}"),
+                }
             }
             Ok(())
         }

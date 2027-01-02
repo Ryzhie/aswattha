@@ -11,6 +11,7 @@ default = ["blood"]
 blood = ["dep:aswattha-blood"]
 
 [dependencies]
+asw = { git = "https://github.com/Ryzhie/asw" }
 aswattha-blood = { path = "../aswattha-blood", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 flate2 = "1.2"

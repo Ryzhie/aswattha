@@ -128,6 +128,8 @@ function createTauriBackend(): Backend {
     openVault: (path: string) => call<VaultInfo>("vault_open", { path }),
     createVault: (path: string, name?: string) => call<VaultInfo>("vault_create", { path, name: name ?? null }),
     pickFolder: () => call<string | null>("pick_folder"),
+    exportAsw: (query: string) => call<string>("export_asw", { query }),
+    exportAswVault: (dir: string) => call<string[]>("export_asw_vault", { dir }),
     listNotes: () => call<NoteSummary[]>("notes_list"),
     readNote: (id: string) => call<NoteRead>("note_read", { query: id }),
     writeNote: (id: string, body: string) => call<NoteWriteResult>("note_write", { query: id, body }),
