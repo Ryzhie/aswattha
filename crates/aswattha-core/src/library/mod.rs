@@ -31,7 +31,7 @@ use opf::{render_opf, OpfRecord};
 
 pub const LIBRARY_DIR: &str = "Library";
 pub const LIBRARY_DB: &str = "metadata.db";
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 pub const READ_STATUSES: &[&str] = &["unread", "want_to_read", "reading", "on_hold", "rereading", "read", "skimmed", "abandoned"];
 pub const READING_THRESHOLD: f64 = 0.25;
@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS books (
   primary_format TEXT,
   added_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'present' CHECK (status IN ('present', 'missing'))
+  status TEXT NOT NULL DEFAULT 'present' CHECK (status IN ('present', 'missing')),
+  source TEXT NOT NULL DEFAULT 'import'
 );
 CREATE TABLE IF NOT EXISTS book_authors (
   book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -202,6 +203,14 @@ pub struct BookCard {
     pub path: String,
     pub file_name: Option<String>,
     pub isbn: Option<String>,
+    /// Where the record came from: `import` for a book file, `shelf` for a
+    /// title recognised from a Shelf Spin photo.
+    #[serde(default = "default_book_source")]
+    pub source: String,
+}
+
+fn default_book_source() -> String {
+    "import".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -476,6 +485,18 @@ pub struct ScanReport {
 /// v2 — the highlights table's CHECK learns the page-annotation styles (ink,
 /// note, snapshot). SQLite cannot drop a constraint, so the table is rebuilt
 /// with every row carried over.
+fn migrate_books_source(conn: &Connection) -> Result<()> {
+    let has = conn
+        .prepare("PRAGMA table_info(books)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(|r| r.ok())
+        .any(|name| name == "source");
+    if !has {
+        conn.execute_batch("ALTER TABLE books ADD COLUMN source TEXT NOT NULL DEFAULT 'import';")?;
+    }
+    Ok(())
+}
+
 fn migrate_highlights_v2(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "BEGIN;
@@ -538,6 +559,9 @@ impl BookLibrary {
                     if vnum < 2 {
                         migrate_highlights_v2(&conn)?;
                     }
+                    if vnum < 3 {
+                        migrate_books_source(&conn)?;
+                    }
                     conn.execute(
                         "INSERT OR REPLACE INTO library_meta(key, value) VALUES ('schema_version', ?1)",
                         params![SCHEMA_VERSION.to_string()],
@@ -550,6 +574,61 @@ impl BookLibrary {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    // ----- shelf spin -------------------------------------------------------
+
+    /// Every book already in the library, in the shape the shelf matcher uses.
+    pub fn shelf_candidates(&self) -> Result<Vec<crate::shelf::ShelfCandidate>> {
+        let conn = self.conn()?;
+        let cards = load_cards(&conn)?;
+        Ok(cards
+            .into_iter()
+            .map(|c| crate::shelf::ShelfCandidate {
+                title: c.title,
+                author: c.authors.first().cloned().unwrap_or_default(),
+                book_id: Some(c.id),
+                source: "library".into(),
+            })
+            .collect())
+    }
+
+    /// File one title recognised from a shelf photo as a library book
+    /// (`source = 'shelf'`). A title already in the library is returned as-is —
+    /// the shelf never duplicates a book. Returns `(id, created)`.
+    pub fn add_shelf_book(&self, title: &str, author: &str) -> Result<(i64, bool)> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(AswatthaError::InvalidArgument("a shelf book needs a title".into()));
+        }
+        let author = author.trim();
+        let conn = self.conn()?;
+        let cards = load_cards(&conn)?;
+        let wanted = crate::shelf::normalise_title(title);
+        if let Some(hit) = cards.iter().find(|c| crate::shelf::normalise_title(&c.title) == wanted) {
+            return Ok((hit.id, false));
+        }
+        if let Some(hit) = cards.iter().find(|c| crate::shelf::title_score(title, &c.title) >= 0.9) {
+            return Ok((hit.id, false));
+        }
+        let now = now_ms();
+        let uuid = new_prefixed("bk_");
+        let tx = conn.unchecked_transaction()?;
+        tx.execute(
+            "INSERT INTO books (uuid, title, sort_title, added_at, updated_at, status, source, path) VALUES (?1, ?2, ?3, ?4, ?4, 'present', 'shelf', '')",
+            params![uuid, title, sort_title_for(title), now],
+        )?;
+        let id = tx.last_insert_rowid();
+        if !author.is_empty() {
+            let author_id = upsert_author(&tx, author, &extract::author_sort_name(author))?;
+            tx.execute(
+                "INSERT OR IGNORE INTO book_authors (book_id, author_id, position) VALUES (?1, ?2, 0)",
+                params![id, author_id],
+            )?;
+        }
+        write_opf_for(&tx, &self.root, id)?;
+        tx.commit()?;
+        Ok((id, true))
     }
 
     fn conn(&self) -> Result<Connection> {
@@ -2074,7 +2153,7 @@ fn load_book_rows(conn: &Connection) -> Result<Vec<BookRow>> {
 
     let mut stmt = conn.prepare(
         "SELECT b.id, b.uuid, b.title, b.sort_title, b.subtitle, b.series_index, s.name, b.published_year, b.language, b.page_count,
-                b.rating, b.cover, b.cover_updated_at, b.primary_format, b.added_at, b.updated_at, b.status, b.path, b.isbn13, b.isbn10
+                b.rating, b.cover, b.cover_updated_at, b.primary_format, b.added_at, b.updated_at, b.status, b.path, b.isbn13, b.isbn10, b.source
          FROM books b LEFT JOIN series s ON s.id = b.series_id",
     )?;
     let rows = stmt
@@ -2100,6 +2179,7 @@ fn load_book_rows(conn: &Connection) -> Result<Vec<BookRow>> {
                 r.get::<_, String>(17)?,
                 r.get::<_, Option<String>>(18)?,
                 r.get::<_, Option<String>>(19)?,
+                r.get::<_, Option<String>>(20)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -2108,7 +2188,7 @@ fn load_book_rows(conn: &Connection) -> Result<Vec<BookRow>> {
     for row in rows {
         let (
             id, uuid, title, sort_title, subtitle, series_index, series, published_year, language, page_count, rating, cover, cover_updated_at,
-            primary_format, added_at, updated_at, status, path, isbn13, isbn10,
+            primary_format, added_at, updated_at, status, path, isbn13, isbn10, source,
         ) = row;
         let mut formats = formats_map.remove(&id).unwrap_or_default();
         formats.sort_by_key(|f| {
@@ -2165,6 +2245,7 @@ fn load_book_rows(conn: &Connection) -> Result<Vec<BookRow>> {
                 path,
                 file_name,
                 isbn: isbn13.or(isbn10),
+                source: source.unwrap_or_else(|| "import".into()),
             },
         });
     }

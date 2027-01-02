@@ -214,6 +214,7 @@ Everything in this list is shipped in v0.3.8 and on `main`.
 - **Reading** — EPUB/PDF library with covers, metadata, status and progress; book reader with
   highlights and quote-into-stream; source reader with real formats (PDF pages, EPUB, image plates,
   audio transcripts) and anchored annotations.
+- **Shelf Spin** — photograph a bookshelf: local OCR reads the spines, matches them to the library and a built-in catalogue, files what you keep as books (source: shelf), spins a wheel to one, and gives five minutes with a prompt drawn from that book's own highlights (or its title) that saves as a quote note citing the book.
 - **Field sheets** — print a sheet laid out in the same syntax you type, write on it, photograph it:
   Aswattha runs OCR and a preview → verdict → commit flow, so nothing reaches a note unaccepted.
 - **Lexicon** — word links collected from your own writing, an offline etymology (867 curated words,

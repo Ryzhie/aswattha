@@ -175,6 +175,15 @@ function PaletteImpl() {
         },
       },
       {
+        id: "a:shelf-spin",
+        label: "Shelf Spin — read a shelf photo",
+        icon: "camera",
+        run: () => {
+          app.openSurface("library");
+          window.setTimeout(() => window.dispatchEvent(new CustomEvent("aswattha:open-shelf-spin")), 60);
+        },
+      },
+      {
         id: "a:version",
         label: "Save version",
         icon: "save",

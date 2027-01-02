@@ -31,6 +31,7 @@ pub mod library;
 pub mod practice;
 pub mod publish;
 pub mod settings;
+pub mod shelf;
 pub mod sync;
 pub mod thoughts;
 pub mod update;

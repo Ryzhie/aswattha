@@ -4,6 +4,7 @@
 // enough that the browser demo exercises the same UI states as the desktop app.
 
 import { coverSvg } from "./coverArt";
+import { matchShelf, normaliseTitle } from "./shelfLogic";
 import type {
   Backend,
   BookCard,
@@ -32,6 +33,13 @@ import type {
   NewHighlightInput,
   PageImage,
   ScanReport,
+  ShelfBookInput,
+  ShelfLine,
+  ShelfMatch,
+  ShelfOcrInput,
+  ShelfRead,
+  ShelfSaveReport,
+  ShelfSavedBook,
 } from "../lib/types";
 
 const DAY = 86_400_000;
@@ -81,7 +89,18 @@ interface DemoBook {
   highlights: BookHighlight[];
   collection_ids: number[];
   present: boolean;
+  source?: string;
 }
+
+const DEMO_SHELF_LINES: ShelfLine[] = [
+  { text: "THE ODYSSEY", confidence: 93, angle: 0 },
+  { text: "THINKING FAST AND SLOW", confidence: 91, angle: 0 },
+  { text: "VISUAL COMPLEX ANALYSIS", confidence: 88, angle: 90 },
+  { text: "GÖDEL ESCHER BACH", confidence: 84, angle: 90 },
+  { text: "the art of doing", confidence: 74, angle: 0 },
+  { text: "HOW TO SOLVE IT", confidence: 89, angle: 90 },
+  { text: "A JAR OF PENS", confidence: 56, angle: 0 },
+];
 
 function sortTitleFor(title: string): string {
   const t = title.trim();
@@ -797,6 +816,9 @@ export type BookBackendMethods = Pick<
   | "bookRead"
   | "bookPageImage"
   | "bookFile"
+  | "shelfOcr"
+  | "shelfMatch"
+  | "shelfSaveBooks"
 >;
 
 export function emptyBooksBackend(): BookBackendMethods {
@@ -836,6 +858,9 @@ export function emptyBooksBackend(): BookBackendMethods {
     bookRead: async () => fail(),
     bookPageImage: async () => fail(),
     bookFile: async () => fail(),
+    shelfOcr: async () => ({ lines: [], warnings: [] }),
+    shelfMatch: async () => [],
+    shelfSaveBooks: async () => ({ saved: [], created: 0, existing: 0 }),
   };
 }
 
@@ -951,6 +976,7 @@ export function createDemoBooks(): BookBackendMethods {
       path: relPath(b),
       file_name: `${fileStem(b)}.${formats[0] ?? "epub"}`,
       isbn: b.isbn13 ?? b.isbn10,
+      source: b.source ?? "import",
     };
   }
 
@@ -1360,6 +1386,87 @@ export function createDemoBooks(): BookBackendMethods {
     },
 
     // W96 — the demo book's real PDF, read by the page viewer.
+    async shelfOcr(input: ShelfOcrInput): Promise<ShelfRead> {
+      const text = (input.text ?? "").trim();
+      const lines: ShelfLine[] = text
+        ? text
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .map((t) => ({ text: t, confidence: 100, angle: 0 }))
+        : DEMO_SHELF_LINES.map((l) => ({ ...l }));
+      return { lines, warnings: [] };
+    },
+
+    async shelfMatch(lines: ShelfLine[]): Promise<ShelfMatch[]> {
+      const library = books.map((b) => ({ title: b.title, author: b.authors[0] ?? "", book_id: b.id, source: "library" }));
+      return matchShelf(lines, library);
+    },
+
+    async shelfSaveBooks(inputs: ShelfBookInput[]): Promise<ShelfSaveReport> {
+      const saved: ShelfSavedBook[] = [];
+      let created = 0;
+      for (const inp of inputs) {
+        const title = (inp.title ?? "").trim();
+        if (!title) continue;
+        const wanted = normaliseTitle(title);
+        const existing = books.find((b) => normaliseTitle(b.title) === wanted);
+        if (existing) {
+          saved.push({ id: existing.id, title: existing.title, author: existing.authors[0] ?? "", created: false });
+          continue;
+        }
+        const id = nextBookId++;
+        const author = (inp.author ?? "").trim();
+        const at = Date.now();
+        const book: DemoBook = {
+          id,
+          uuid: `bk_demo_${String(id).padStart(4, "0")}`,
+          title,
+          sort_title: sortTitleFor(title),
+          subtitle: null,
+          description: null,
+          authors: author ? [author] : [],
+          author_sort: author ? authorSortName(author) : "",
+          series: null,
+          series_index: null,
+          tags: ["shelf"],
+          publisher: null,
+          published_date: null,
+          published_year: null,
+          language: null,
+          page_count: null,
+          rating: null,
+          isbn10: null,
+          isbn13: null,
+          identifiers: [],
+          formats: [],
+          file_hash: `shelf:${id}`,
+          size_bytes: 0,
+          added_at: at,
+          updated_at: at,
+          status: "unread",
+          status_source: "auto",
+          started_at: null,
+          finished_at: null,
+          percent: 0,
+          location: null,
+          page: null,
+          progress_updated_at: at,
+          last_read_at: null,
+          has_cover: false,
+          cover_updated_at: null,
+          highlights: [],
+          collection_ids: [],
+          present: true,
+          source: "shelf",
+        };
+        books.push(book);
+        created += 1;
+        saved.push({ id, title, author, created: true });
+      }
+      return { saved, created, existing: saved.length - created };
+    },
+
     async bookFile(id: number): Promise<BookFile> {
       const b = findBook(id);
       if (b.formats[0] !== "pdf" || id !== 4) {

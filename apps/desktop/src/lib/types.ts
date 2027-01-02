@@ -944,6 +944,10 @@ export interface Backend {
   youtubeTranscript(videoId: string): Promise<YTTranscript>;
   youtubeSetIntent(videoId: string, intent: string | null): Promise<YTVideo>;
   youtubeSetWatched(videoId: string, watched: boolean): Promise<YTVideo>;
+  // W105 — Shelf Spin: a shelf photo read into books, matched and saved.
+  shelfOcr?(input: ShelfOcrInput): Promise<ShelfRead>;
+  shelfMatch?(lines: ShelfLine[]): Promise<ShelfMatch[]>;
+  shelfSaveBooks?(books: ShelfBookInput[]): Promise<ShelfSaveReport>;
 }
 
 // ----- W107: Input · YouTube -----------------------------------------------
@@ -1821,6 +1825,7 @@ export interface BookCard {
   path: string;
   file_name: string | null;
   isbn: string | null;
+  source?: string;
 }
 
 export interface BookIdentifier {
@@ -2026,6 +2031,52 @@ export interface ScanReport {
   marked_missing: number;
   restored: number;
   folders_scanned: number;
+}
+
+// ----- W105: Shelf Spin — shelf photo → books → spin → five minutes --------
+
+export interface ShelfLine {
+  text: string;
+  confidence: number;
+  angle: number;
+}
+
+export interface ShelfOcrInput {
+  image_base64?: string | null;
+  filename?: string | null;
+  text?: string | null;
+}
+
+export interface ShelfRead {
+  lines: ShelfLine[];
+  warnings: string[];
+}
+
+export interface ShelfMatch {
+  line: string;
+  score: number;
+  title: string;
+  author: string;
+  book_id: number | null;
+  source: string;
+}
+
+export interface ShelfBookInput {
+  title: string;
+  author?: string;
+}
+
+export interface ShelfSavedBook {
+  id: number;
+  title: string;
+  author: string;
+  created: boolean;
+}
+
+export interface ShelfSaveReport {
+  saved: ShelfSavedBook[];
+  created: number;
+  existing: number;
 }
 
 // ----- W65: writing analysis ("How it reads") --------------------------------

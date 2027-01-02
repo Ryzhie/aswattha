@@ -1854,6 +1854,26 @@ async fn book_rescan(state: State<'_, AppState>) -> Result<ScanReport, String> {
 
 
 #[tauri::command]
+async fn shelf_ocr(state: State<'_, AppState>, input: aswattha_app::shelf::ShelfOcrInput) -> Result<aswattha_app::shelf::ShelfRead, String> {
+    let state = state.inner().clone();
+    blocking(move || state.shelf_ocr(input).map_err(err)).await
+}
+
+#[tauri::command]
+async fn shelf_match(state: State<'_, AppState>, lines: Vec<aswattha_core::shelf::ShelfLine>) -> Result<Vec<aswattha_core::shelf::ShelfMatch>, String> {
+    state.shelf_match(lines).map_err(err)
+}
+
+#[tauri::command]
+async fn shelf_save_books(
+    state: State<'_, AppState>,
+    books: Vec<aswattha_app::shelf::ShelfBookInput>,
+) -> Result<aswattha_app::shelf::ShelfSaveReport, String> {
+    let state = state.inner().clone();
+    blocking(move || state.shelf_save_books(books).map_err(err)).await
+}
+
+#[tauri::command]
 async fn library_overview(state: State<'_, AppState>) -> Result<LibraryView, String> {
     let state = state.inner().clone();
     blocking(move || {
@@ -2726,6 +2746,9 @@ fn main() {
             book_remove,
             book_cover,
             book_rescan,
+            shelf_ocr,
+            shelf_match,
+            shelf_save_books,
             library_overview,
             source_create,
             source_import_file,

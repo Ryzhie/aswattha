@@ -46,6 +46,7 @@ pub mod quote;
 pub mod reference;
 pub mod relations;
 pub mod semantic;
+pub mod shelf;
 pub mod sentences;
 pub mod sources;
 pub mod state;

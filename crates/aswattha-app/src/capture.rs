@@ -59,7 +59,7 @@ pub struct CaptureCommitResult {
 }
 
 #[cfg(unix)]
-fn which(bin: &str) -> bool {
+pub(crate) fn which(bin: &str) -> bool {
     Command::new("sh")
         .arg("-c")
         .arg(format!("command -v {bin} >/dev/null 2>&1"))
@@ -71,7 +71,7 @@ fn which(bin: &str) -> bool {
 /// Windows has no `sh -c`, so the PATH is walked directly:
 /// `<dir>\<bin>` and `<dir>\<bin>.EXE` (and the other `PATHEXT` suffixes).
 #[cfg(windows)]
-fn which(bin: &str) -> bool {
+pub(crate) fn which(bin: &str) -> bool {
     let Some(path) = std::env::var_os("PATH") else {
         return false;
     };
@@ -89,7 +89,7 @@ fn which(bin: &str) -> bool {
     false
 }
 
-fn image_tool() -> Option<&'static str> {
+pub(crate) fn image_tool() -> Option<&'static str> {
     if which("magick") {
         Some("magick")
     } else if which("convert") {

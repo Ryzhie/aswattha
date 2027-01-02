@@ -7,6 +7,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookDetailView } from "../library/BookDetail";
+import { ShelfSpin } from "../library/ShelfSpin";
 import { BookReader } from "./BookReader";
 import { BookCover, StatusChip, fmtPct, statusMeta } from "../library/booksUi";
 import { Icon, type IconName } from "../lib/icons";
@@ -69,6 +70,13 @@ export function Library({ active }: { active: boolean }) {
   const app = useApp();
   const [mode, setMode] = useState<"books" | "sources">("books");
   const [readingId, setReadingId] = useState<number | null>(null);
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const [libNonce, setLibNonce] = useState(0);
+  useEffect(() => {
+    const onShelf = () => setShelfOpen(true);
+    window.addEventListener("aswattha:open-shelf-spin", onShelf);
+    return () => window.removeEventListener("aswattha:open-shelf-spin", onShelf);
+  }, []);
   // W64 — a quote's locator chip opens the book at its highlight.
   const bookFocus = app.bookFocus;
   useEffect(() => {
@@ -81,6 +89,13 @@ export function Library({ active }: { active: boolean }) {
         onClose={() => setReadingId(null)}
         focus={bookFocus && bookFocus.bookId === readingId ? bookFocus : null}
       />
+    );
+  }
+  if (shelfOpen) {
+    return (
+      <div className="booklib">
+        <ShelfSpin onClose={() => setShelfOpen(false)} onLibraryChanged={() => setLibNonce((n) => n + 1)} />
+      </div>
     );
   }
   return (
@@ -98,7 +113,7 @@ export function Library({ active }: { active: boolean }) {
               ]}
             />
           </div>
-          <BooksView active={active} onRead={setReadingId} />
+          <BooksView key={libNonce} active={active} onRead={setReadingId} onShelfSpin={() => setShelfOpen(true)} />
         </>
       ) : (
         <SourcesLibrary active={active} mode={mode} onMode={setMode} />
@@ -107,7 +122,7 @@ export function Library({ active }: { active: boolean }) {
   );
 }
 
-function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) => void }) {
+function BooksView({ active, onRead, onShelfSpin }: { active: boolean; onRead: (id: number) => void; onShelfSpin: () => void }) {
   const app = useApp();
   const [filter, setFilter] = useState<BookFilter>({ sort: "title" });
   const [query, setQuery] = useState("");
@@ -465,6 +480,10 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
           </p>
         </div>
         <div className="lib-actions">
+          <button className="ui-btn ui-btn-secondary" onClick={onShelfSpin} data-testid="shelf-spin-open" title="Photograph a bookshelf, recognise the books, spin one out for five minutes">
+            <Icon name="camera" size={16} />
+            Shelf Spin
+          </button>
           <button className="ui-btn ui-btn-secondary" onClick={() => void rescan()} disabled={rescanning} data-testid="rescan-books" title="Adopt folders dropped into Library/ and flag missing files">
             <Icon name="refresh" size={16} />
             {rescanning ? "Scanning…" : "Rescan"}
