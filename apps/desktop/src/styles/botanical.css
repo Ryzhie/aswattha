@@ -1,15 +1,18 @@
-/* Botanical plates (W83) — the artisanal ornament language.
-   Line only, one ink per theme, two weights; a small mono caption beneath the
-   drawing; an engraving rule with a sprig where a section breaks.
+/* Botanical plates (W83, redrawn W103) — the artisanal ornament language.
+   One ink per theme, weighted contours (1.6px down to 0.6px), hatching and
+   stipple at a fraction of the ink, a small mono caption beneath the drawing,
+   an engraving rule with a sprig where a section breaks.
    Static: no motion, no fills, no new hues, no texture stacking. */
 
 :root {
-  --bot-ink: rgba(255, 250, 240, .58);
-  --bot-soft: rgba(255, 250, 240, .22);
+  --bot-ink: rgba(255, 250, 240, .62);
+  --bot-soft: rgba(255, 250, 240, .24);
+  --bot-hatch: rgba(255, 250, 240, .38);
 }
 html[data-theme="day"] {
-  --bot-ink: rgba(60, 48, 30, .66);
+  --bot-ink: rgba(60, 48, 30, .68);
   --bot-soft: rgba(60, 48, 30, .26);
+  --bot-hatch: rgba(60, 48, 30, .40);
 }
 
 .bot-plate,
@@ -34,6 +37,22 @@ html[data-theme="day"] {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* Contours: the leading line of the plate. */
+.bot-plate .bot-h,
+.bot-sprig .bot-h,
+.bot-fig .bot-h { stroke-width: 1.6; }
+/* Structure: veinlets and secondary lines. */
+.bot-plate .bot-t,
+.bot-sprig .bot-t,
+.bot-fig .bot-t { stroke-width: .8; }
+/* Engraved shading: hatch strokes, a fraction of the ink. */
+.bot-plate .bot-s,
+.bot-sprig .bot-s,
+.bot-fig .bot-s { stroke: var(--bot-hatch); stroke-width: .62; }
+/* The faintest lines: tertiary veinlets and page rules. */
+.bot-plate .bot-s2,
+.bot-sprig .bot-s2,
+.bot-fig .bot-s2 { stroke: var(--bot-soft); stroke-width: .6; }
 .bot-plate .bot-soft,
 .bot-sprig .bot-soft,
 .bot-fig .bot-soft { stroke: var(--bot-soft); }
@@ -42,7 +61,10 @@ html[data-theme="day"] {
 .bot-fig .bot-acc { stroke-width: 1.35; }
 .bot-plate circle,
 .bot-sprig circle,
-.bot-fig circle { fill: var(--bot-ink); stroke: none; }
+.bot-fig circle,
+.bot-plate .bot-dots circle,
+.bot-sprig .bot-dots circle,
+.bot-fig .bot-dots circle { fill: var(--bot-hatch); stroke: none; }
 
 /* The caption: mono, uppercase, small, one line, quiet. */
 .bot-cap {

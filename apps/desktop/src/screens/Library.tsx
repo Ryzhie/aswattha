@@ -774,7 +774,7 @@ function BooksView({ active, onRead }: { active: boolean; onRead: (id: number) =
                 className="bk-empty"
                 texture="soft"
                 figure={
-                  <PlateFigure caption="Plate II · the open book">
+                  <PlateFigure caption="Plate II · the open book and pressed sprig">
                     <OpenBookPlate />
                   </PlateFigure>
                 }

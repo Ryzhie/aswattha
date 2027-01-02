@@ -207,7 +207,7 @@ export function BoardsShelf({ active = true, variant = "page" }: { active?: bool
       {list.length === 0 ? (
         <div className="bsh-empty-page">
           {!query && (
-            <PlateFigure className="bsh-plate" caption="Plate IV · the seed pod">
+            <PlateFigure className="bsh-plate" caption="Plate IV · the poppy seed pod">
               <SeedPodPlate />
             </PlateFigure>
           )}

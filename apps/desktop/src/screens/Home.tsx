@@ -286,7 +286,7 @@ export function Home() {
               <div className="home-sec">
                 <EmptyState
                   figure={
-                    <PlateFigure caption="Plate III · the skeleton leaf">
+                    <PlateFigure caption="Plate III · the fig branch">
                       <SkeletonLeafPlate />
                     </PlateFigure>
                   }
