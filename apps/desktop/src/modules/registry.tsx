@@ -46,13 +46,12 @@ export const MODULES: ModuleDef[] = [
     icon: "download",
     surface: InputSurface,
     willDo: [
-      { name: "Books and highlights", about: "what you read, and old highlights surfaced again" },
       { name: "Reddit and X", about: "the threads and people you follow" },
       { name: "Cosmos and Pinterest", about: "image reference and inspiration" },
       { name: "Archives", about: "the study site and the old vault, connected in" },
       { name: "The input system", about: "a lifetime of what you take in, in the shape of the Bradbury challenge" },
     ],
-    now: "YouTube is here (reference channels, transcripts, quote a passage) and Essays (Substack, Medium and RSS feeds → a reader → quote with the author + title), both quotable straight into a stream.",
+    now: "YouTube is here (reference channels, transcripts, quote a passage), Essays (Substack, Medium and RSS feeds → a reader → quote with the author + title), and Books — your reading list and its highlights, with older ones resurfaced along a spaced schedule; all quotable straight into a stream.",
     ready: true,
   },
   {

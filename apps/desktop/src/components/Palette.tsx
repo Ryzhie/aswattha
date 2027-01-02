@@ -4,6 +4,7 @@ import { Icon, type IconName } from "../lib/icons";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import type { SearchHit } from "../lib/types";
+import { writeInputSource } from "../modules/inputSource";
 import { movePaletteSelection, nearestScrollTop, PALETTE_ROW_PADDING } from "./paletteNav";
 
 interface Item {
@@ -138,7 +139,8 @@ function PaletteImpl() {
       { id: "s:board", label: "Board", icon: "frame", run: () => void app.openBoard() },
       { id: "s:cultivate", label: "Develop", icon: "sprout", run: () => app.openSurface("cultivate") },
       { id: "s:practice", label: "Practice", icon: "loop", run: () => app.openSurface("practice") },
-      { id: "s:input", label: "Input — YouTube", icon: "play", run: () => app.openSurface("input") },
+      { id: "s:input", label: "Input — YouTube, Essays, Books", icon: "play", run: () => app.openSurface("input") },
+      { id: "s:books", label: "Input — Books & highlights", icon: "bookOpen", run: () => { writeInputSource("books"); app.openSurface("input"); } },
       { id: "s:wizard", label: "Guided flow wizard", icon: "spark", run: () => app.openSurface("wizard") },
       { id: "s:reader", label: "Reader — ways through streams", icon: "frame", run: () => app.openSurface("reader") },
     ];

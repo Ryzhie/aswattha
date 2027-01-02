@@ -134,6 +134,7 @@ import type {
   YouTubeState,
   YTTranscript,
   LifeState,
+  ReadingListState,
   LifeCapture,
   YTVideo,
 } from "./types";
@@ -428,6 +429,13 @@ function createTauriBackend(): Backend {
     lifeGoalAdd: (title, nextStep) => call<LifeState>("life_goal_add", { title, nextStep: nextStep ?? null }),
     lifeGoalNext: (id, nextStep) => call<LifeState>("life_goal_next", { id, nextStep: nextStep ?? null }),
     lifeCountAdd: (kind, delta, date) => call<LifeState>("life_count_add", { kind, delta, date: date ?? null }),
+    readingState: () => call<ReadingListState>("reading_state"),
+    readingAddBook: (title, author) => call<ReadingListState>("reading_add_book", { title, author }),
+    readingSetBook: (patch) => call<ReadingListState>("reading_set_book", { patch }),
+    readingAddHighlight: (input) => call<ReadingListState>("reading_add_highlight", { input }),
+    readingDeleteHighlight: (id) => call<ReadingListState>("reading_delete_highlight", { id }),
+    readingKeepHighlight: (id) => call<ReadingListState>("reading_keep_highlight", { id }),
+    readingArchiveHighlight: (id) => call<ReadingListState>("reading_archive_highlight", { id }),
     thought: createTauriThought(call),
   };
 }

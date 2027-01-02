@@ -67,7 +67,10 @@ describe("the modules registry", () => {
     expect(names("input")).not.toMatch(/youtube/);
     expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/essay/);
     expect(names("input")).not.toMatch(/essay/);
-    expect(names("input")).toMatch(/book/);
+    // W112 — Books shipped: the reading list, highlights and resurfacing are
+    // in the "so far" line, not the plan.
+    expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/book/);
+    expect(names("input")).not.toMatch(/book/);
     expect(names("input")).toMatch(/reddit and x/);
     expect(names("input")).toMatch(/cosmos and pinterest/);
     expect(names("input")).toMatch(/archive/);

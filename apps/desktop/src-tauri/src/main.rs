@@ -1998,6 +1998,62 @@ async fn life_count_add(
     state.life_count_add(&kind, delta, date.as_deref()).map_err(err)
 }
 
+// ----- W112: Input · Books and highlight resurfacing -------------------------
+
+#[tauri::command]
+async fn reading_state(state: State<'_, AppState>) -> Result<aswattha_app::reading::ReadingState, String> {
+    state.reading_state().map_err(err)
+}
+
+#[tauri::command]
+async fn reading_add_book(
+    state: State<'_, AppState>,
+    title: String,
+    author: String,
+) -> Result<aswattha_app::reading::ReadingState, String> {
+    state.reading_add_book(&title, &author).map_err(err)
+}
+
+#[tauri::command]
+async fn reading_set_book(
+    state: State<'_, AppState>,
+    patch: aswattha_app::reading::BookPatch,
+) -> Result<aswattha_app::reading::ReadingState, String> {
+    state.reading_set_book(patch).map_err(err)
+}
+
+#[tauri::command]
+async fn reading_add_highlight(
+    state: State<'_, AppState>,
+    input: aswattha_app::reading::HighlightAddInput,
+) -> Result<aswattha_app::reading::ReadingState, String> {
+    state.reading_add_highlight(input).map_err(err)
+}
+
+#[tauri::command]
+async fn reading_delete_highlight(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_app::reading::ReadingState, String> {
+    state.reading_delete_highlight(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn reading_keep_highlight(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_app::reading::ReadingState, String> {
+    state.reading_keep_highlight(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn reading_archive_highlight(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_app::reading::ReadingState, String> {
+    state.reading_archive_highlight(&id).map_err(err)
+}
+
 // ----- W109: Practice questions ---------------------------------------------
 
 #[tauri::command]
@@ -2909,6 +2965,13 @@ fn main() {
             life_goal_add,
             life_goal_next,
             life_count_add,
+            reading_state,
+            reading_add_book,
+            reading_set_book,
+            reading_add_highlight,
+            reading_delete_highlight,
+            reading_keep_highlight,
+            reading_archive_highlight,
             question_state,
             question_add,
             question_delete,

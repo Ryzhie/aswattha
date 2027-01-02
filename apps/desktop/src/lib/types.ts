@@ -978,6 +978,14 @@ export interface Backend {
   lifeGoalAdd(title: string, nextStep?: string | null): Promise<LifeState>;
   lifeGoalNext(id: string, nextStep: string | null): Promise<LifeState>;
   lifeCountAdd(kind: "water" | "pages", delta: number, date?: string | null): Promise<LifeState>;
+  // W112 — Input · Books: a reading list, its highlights, and resurfacing
+  readingState(): Promise<ReadingListState>;
+  readingAddBook(title: string, author: string): Promise<ReadingListState>;
+  readingSetBook(patch: ReadingBookPatch): Promise<ReadingListState>;
+  readingAddHighlight(input: ReadingHighlightInput): Promise<ReadingListState>;
+  readingDeleteHighlight(id: string): Promise<ReadingListState>;
+  readingKeepHighlight(id: string): Promise<ReadingListState>;
+  readingArchiveHighlight(id: string): Promise<ReadingListState>;
   // W105 — Shelf Spin: a shelf photo read into books, matched and saved.
   shelfOcr?(input: ShelfOcrInput): Promise<ShelfRead>;
   shelfMatch?(lines: ShelfLine[]): Promise<ShelfMatch[]>;
@@ -2620,4 +2628,55 @@ export interface LifeDraft {
 export interface LifeCapture {
   state: LifeState;
   id: string;
+}
+
+// ----- W112: Input · Books ------------------------------------------------
+
+export type ReadingStatus = "reading" | "finished";
+
+export interface ReadingBook {
+  id: string;
+  title: string;
+  author: string;
+  status: ReadingStatus;
+  pages_read: number;
+  pages_total?: number | null;
+  created_at: number;
+  started_at?: number | null;
+  finished_at?: number | null;
+}
+
+export interface ReadingHighlight {
+  id: string;
+  book_id: string;
+  text: string;
+  page?: number | null;
+  thought?: string | null;
+  created_at: number;
+  times_kept: number;
+  kept_at?: number | null;
+  archived: boolean;
+  archived_at?: number | null;
+}
+
+export interface ReadingListState {
+  schema: number;
+  books: ReadingBook[];
+  highlights: ReadingHighlight[];
+}
+
+export interface ReadingBookPatch {
+  id: string;
+  title?: string | null;
+  author?: string | null;
+  status?: ReadingStatus | null;
+  pages_read?: number | null;
+  pages_total?: number | null;
+}
+
+export interface ReadingHighlightInput {
+  book_id: string;
+  text: string;
+  page?: number | null;
+  thought?: string | null;
 }

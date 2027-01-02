@@ -2,12 +2,16 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { folderOf, fmt, longDate, STATE_LABEL, timeAgo, wordsIn } from "../lib/format";
 import { Icon, type IconName } from "../lib/icons";
 import { parseBlockSpans, stripMarkdown } from "../lib/markdown";
-import type { NoteRead } from "../lib/types";
+import type { NoteRead, ReadingListState } from "../lib/types";
 import { Button, Card, EmptyState, ErrorState, SectionHead, Skeleton } from "../ui";
 import { Dither, StatLine } from "../components/Undertone";
 import { PlateFigure, SkeletonLeafPlate } from "../ui/botanical";
 import { roleOf } from "../graph/layout";
 import { useApp } from "../state/store";
+import { bookById, resurfacePicks } from "../lib/reading";
+import { writeInputSource } from "../modules/inputSource";
+import { useModules } from "../modules/prefs";
+import "../styles/reading.css";
 
 const DAY = 86_400_000;
 
@@ -74,6 +78,8 @@ export function Home() {
   const [lastRead, setLastRead] = useState<NoteRead | null>(null);
   const [tendRead, setTendRead] = useState<NoteRead | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const modules = useModules(app.vault?.path ?? null);
+  const [reading, setReading] = useState<ReadingListState | null>(null);
   const keptTimer = useRef<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const sparkId = useId().replace(/:/g, "");
@@ -89,6 +95,31 @@ export function Home() {
       if (keptTimer.current) window.clearTimeout(keptTimer.current);
     },
     [],
+  );
+
+  useEffect(() => {
+    if (!modules.input) return;
+    let alive = true;
+    app.backend
+      .readingState()
+      .then((s) => {
+        if (alive) setReading(s);
+      })
+      .catch(() => {
+        /* the callout is optional — a vault without books simply shows none */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [app.backend, modules.input]);
+
+  const resurfacePick = useMemo(
+    () => (reading ? resurfacePicks(reading, Date.now(), 1)[0] ?? null : null),
+    [reading],
+  );
+  const resurfaceBook = useMemo(
+    () => (resurfacePick ? bookById(reading, resurfacePick.book_id) : null),
+    [reading, resurfacePick],
   );
 
   const tends = home?.tends ?? [];
@@ -343,6 +374,34 @@ export function Home() {
                       </span>
                       <span className="pick-go">
                         Open
+                        <Icon name="arrowRight" size={12} />
+                      </span>
+                    </button>
+                  </section>
+                )}
+
+                {resurfacePick && resurfaceBook && (
+                  <section className="home-sec">
+                    <button
+                      type="button"
+                      className="home-resurface"
+                      data-testid="home-resurface"
+                      title="Open Books to resurface this line"
+                      onClick={() => {
+                        writeInputSource("books");
+                        app.openSurface("input");
+                      }}
+                    >
+                      <span className="hr-glyph" aria-hidden="true">
+                        ❝
+                      </span>
+                      <span className="hr-quote">{resurfacePick.text}</span>
+                      <span className="hr-src">
+                        {resurfaceBook.title}
+                        {resurfaceBook.author ? ` · ${resurfaceBook.author}` : ""}
+                      </span>
+                      <span className="hr-go">
+                        Resurface
                         <Icon name="arrowRight" size={12} />
                       </span>
                     </button>

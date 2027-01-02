@@ -1,11 +1,11 @@
-// W108 — the Input module has two sources now: YouTube and Essays. This is
+// W108 — the Input module has its sources: YouTube, Essays (and W112 Books). This is
 // the small shared state for which one the Input surface is showing, and the
 // source tabs that sit where the page title sits (YouTube | Essays) so the
 // surface names itself and switches in one place.
 
 import { createContext, useContext, type ReactNode } from "react";
 
-export type InputSource = "youtube" | "essays";
+export type InputSource = "youtube" | "essays" | "books";
 
 export interface InputSourceCtx {
   source: InputSource;
@@ -25,7 +25,7 @@ export const INPUT_SOURCE_KEY = "aswattha.input.source";
 export function readInputSource(): InputSource {
   try {
     const v = localStorage.getItem(INPUT_SOURCE_KEY);
-    return v === "essays" ? "essays" : "youtube";
+    return v === "essays" || v === "books" ? v : "youtube";
   } catch {
     return "youtube";
   }
@@ -59,6 +59,7 @@ export function InputSourceTabs({ fallback }: { fallback: string }): ReactNode {
     <span className="in-tabs" role="tablist" aria-label="Input source">
       {tab("youtube", "YouTube")}
       {tab("essays", "Essays")}
+      {tab("books", "Books")}
     </span>
   );
 }

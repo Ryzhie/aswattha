@@ -148,7 +148,8 @@ the left rail. Four of them work today — **Practice** (questions as their own 
 make them from what you are learning, practise one at a time and each returns when due; plus
 returns, blind recall, collisions, which arrow, and the record of attempts), **Input** (a
 curated YouTube map: channels → videos → transcripts → a quote into a stream — and an essays feed:
-Substack, Medium and RSS, read in the app and quoted into a stream), **Life** (one capture line
+Substack, Medium and RSS, read in the app and quoted into a stream — plus books: your reading
+list, its highlights and a daily resurfacing card), **Life** (one capture line
 files calendar events, todos, money, water and pages, with goals and their next step) and
 **Internet** (an address bar that reads a page on paper or searches the web through DuckDuckGo,
 with a shelf of kept pages and a line for what you want from each). Life's and Internet's
@@ -233,6 +234,14 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   progress, select a passage and Quote it into a stream (the locator chip carries the author and the
   title and lands back on the essay), and a Build on this field keeps your own synthesis — which
   rides with the quote. Everything is kept in the vault, local, no API keys.
+- **Input — Books** — your reading list and the lines worth keeping from it. Add a book by title
+  and author, mark it reading or finished, and keep its pages read. Attach a highlight — a typed
+  quote with an optional page and an optional one-line thought — and a daily **Resurface** card
+  brings back 1–3 older highlights along a deterministic spaced schedule (1, 3, 7, 16, 35, 75, 160
+  days; no AI, no network): *Write from this* seeds a new stream with the quote and your thought,
+  *Keep in mind* snoozes it one step out, *Let it go* archives it. A missed day costs nothing. The
+  same line shows as a quiet callout on Today. Kept per vault in `.aswattha/books.json`. No ISBN or
+  cover lookup yet.
 - **Life** — one capture line at the top of the Life surface: type it the way you would say it
   ("dentist friday 3pm", "groceries $42", "drank 2 glasses of water", "read 10 pages", "gym tomorrow
   7am", "todo: renew passport") and a deterministic local parser files it into the right list —
