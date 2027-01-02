@@ -727,6 +727,8 @@ fn annotation_target_resolves_by_quote_and_by_source_refs() {
             highlight_id: None,
             location: None,
             label: None,
+            video_id: None,
+            title: None,
         }]
     );
     let anns = vault.get_source(&source_id).unwrap().annotations;

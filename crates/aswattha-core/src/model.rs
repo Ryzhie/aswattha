@@ -594,6 +594,12 @@ pub struct SourceRef {
     /// Human locator as the reader showed it ("Chapter 11", "p. 254").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// W107 — a quote pulled from a YouTube video: the video's id (the locator
+    /// chip opens the video page at `start_ms`) and its title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// A take with its current text and moment count, for read views.

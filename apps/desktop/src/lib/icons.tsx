@@ -130,6 +130,7 @@ const GLYPHS: Record<string, ReactNode> = {
   chevronRight: P("M6 3.6 10.4 8 6 12.4"),
   chevronDown: P("M3.6 6 8 10.4 12.4 6"),
   play: <path d="M5.4 3.5 12.2 8l-6.8 4.5z" />,
+  ring: <circle cx="8" cy="8" r="4.6" />,
   pause: <path d="M5.7 4.2v7.6M10.3 4.2v7.6" strokeWidth="2.1" />,
   frame: (
     <>

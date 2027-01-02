@@ -1861,6 +1861,66 @@ async fn library_overview(state: State<'_, AppState>) -> Result<LibraryView, Str
     }).await
 }
 
+// ----- W107: Input · YouTube ------------------------------------------------
+
+#[tauri::command]
+async fn youtube_state(state: State<'_, AppState>) -> Result<aswattha_app::youtube::YouTubeState, String> {
+    state.youtube_state().map_err(err)
+}
+
+#[tauri::command]
+async fn youtube_add_channel(
+    state: State<'_, AppState>,
+    input: String,
+) -> Result<aswattha_app::youtube::YouTubeState, String> {
+    let state = state.inner().clone();
+    blocking(move || state.youtube_add_channel(&input)).await
+}
+
+#[tauri::command]
+async fn youtube_remove_channel(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_app::youtube::YouTubeState, String> {
+    state.youtube_remove_channel(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn youtube_refresh(
+    state: State<'_, AppState>,
+    channel: Option<String>,
+) -> Result<aswattha_app::youtube::YouTubeRefresh, String> {
+    let state = state.inner().clone();
+    blocking(move || state.youtube_refresh(channel)).await
+}
+
+#[tauri::command]
+async fn youtube_transcript(
+    state: State<'_, AppState>,
+    video_id: String,
+) -> Result<aswattha_app::youtube::YTTranscript, String> {
+    let state = state.inner().clone();
+    blocking(move || state.youtube_transcript(&video_id)).await
+}
+
+#[tauri::command]
+async fn youtube_set_intent(
+    state: State<'_, AppState>,
+    video_id: String,
+    intent: Option<String>,
+) -> Result<aswattha_app::youtube::YTVideo, String> {
+    state.youtube_set_intent(&video_id, intent.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn youtube_set_watched(
+    state: State<'_, AppState>,
+    video_id: String,
+    watched: bool,
+) -> Result<aswattha_app::youtube::YTVideo, String> {
+    state.youtube_set_watched(&video_id, watched).map_err(err)
+}
+
 #[tauri::command]
 async fn source_create(state: State<'_, AppState>, input: NewSource) -> Result<SourceDetail, String> {
     state.source_create(input).map_err(err)
@@ -2602,6 +2662,13 @@ fn main() {
             quote_match,
             quote_insert,
             quote_convert,
+            youtube_state,
+            youtube_add_channel,
+            youtube_remove_channel,
+            youtube_refresh,
+            youtube_transcript,
+            youtube_set_intent,
+            youtube_set_watched,
             home_summary,
             boards_list,
             board_read,

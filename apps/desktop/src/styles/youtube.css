@@ -1,0 +1,239 @@
+/* ==========================================================================
+W107 — Input · YouTube: the feed of a channel's recent videos and one
+video's page (metadata, what I want from it, transcript, quote into a stream).
+All spacing on the --s-* scale; hierarchy title → meta → quiet controls.
+========================================================================== */
+
+.yt-screen {
+  max-width: 1080px; margin: 0 auto; padding: 36px 48px 72px;
+  height: 100%; overflow-y: auto;
+}
+.yt-wrap { min-width: 0; }
+.yt-video .yt-wrap { max-width: 760px; margin: 0 auto; }
+
+/* ── Feed toolbar ──────────────────────────────────────────────────────── */
+.yt-bar { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-6); }
+.yt-search {
+  flex: 1 1 240px; max-width: 340px; display: flex; align-items: center; gap: var(--s-2);
+  height: 36px; padding: 0 var(--s-3);
+  border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--edge);
+  color: var(--dim);
+  transition: border-color var(--t-1) var(--ease);
+}
+.yt-search:focus-within { border-color: var(--accent-line); }
+.yt-search input {
+  flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none;
+  font: 400 var(--fs-small)/1 var(--font-sans); color: var(--ink);
+}
+.yt-search input::placeholder { color: var(--faint); }
+
+.yt-sort {
+  margin-left: auto; display: inline-flex; gap: 2px; padding: 2px;
+  border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--edge);
+}
+.yt-sortbtn {
+  height: 28px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill);
+  background: transparent; color: var(--dim);
+  font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.yt-sortbtn:hover { color: var(--ink); }
+.yt-sortbtn.on { background: var(--raise); color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+
+.yt-channels { margin-top: var(--s-4); display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.yt-chip {
+  display: inline-flex; align-items: center; gap: var(--s-2);
+  height: 30px; padding: 0 var(--s-3);
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent;
+  color: var(--ink-2); font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.yt-chip:hover { background: var(--raise); color: var(--ink); }
+.yt-chip.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
+.yt-chip.warn { border-style: dashed; }
+.yt-chip-n { font: 500 11px/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* ── Plainly said failures ─────────────────────────────────────────────── */
+.yt-notice {
+  margin-top: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2);
+  padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
+  background: var(--panel); border: 1px solid var(--edge);
+}
+.yt-notice-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); }
+.yt-notice-text { font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--ink-2); }
+.yt-notice-text b { color: var(--ink); font-weight: 600; }
+.yt-notice-retry {
+  flex: none; border: 0; background: none; padding: 0;
+  color: var(--accent); font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+}
+.yt-notice-retry:hover { text-decoration: underline; }
+
+/* ── The feed ──────────────────────────────────────────────────────────── */
+.yt-list { list-style: none; margin: var(--s-6) 0 0; padding: 0; }
+.yt-row { display: flex; align-items: flex-start; gap: var(--s-3); border-top: 1px solid var(--edge-soft); }
+.yt-row:last-child { border-bottom: 1px solid var(--edge-soft); }
+.yt-row-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1);
+  padding: var(--s-4) var(--s-3); text-align: left;
+  background: transparent; border: 0; border-radius: var(--r-sm); color: inherit; cursor: pointer;
+  transition: background var(--t-1) var(--ease);
+}
+.yt-row-open:hover { background: var(--raise); }
+.yt-row-open:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.yt-row-title {
+  font: 500 var(--fs-body)/1.35 var(--font-serif); color: var(--ink);
+  letter-spacing: -0.005em; overflow-wrap: anywhere;
+}
+.yt-row.watched .yt-row-title { color: var(--dim); }
+.yt-row-meta {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-3);
+  font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--dim);
+}
+.yt-row-channel { color: var(--ink-2); font-weight: 500; }
+.yt-row-intent {
+  display: inline-flex; align-items: flex-start; gap: 6px; margin-top: 2px;
+  font: 400 var(--fs-small)/1.45 var(--font-serif); font-style: italic; color: var(--ink-2);
+}
+.yt-row-intent svg { flex: none; margin-top: 3px; color: var(--accent); }
+.yt-row-watch {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-top: var(--s-4);
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent;
+  color: var(--dim); opacity: 0.65; cursor: pointer;
+  transition: opacity var(--t-1) var(--ease), background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.yt-row:hover .yt-row-watch, .yt-row-watch:focus-visible { opacity: 1; }
+.yt-row-watch:hover { color: var(--ink); }
+.yt-row.watched .yt-row-watch {
+  opacity: 1; background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent);
+}
+
+.yt-empty-line { margin: var(--s-6) 0 0; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
+.yt-firstrun { margin-top: var(--s-8); }
+
+/* ── Add / remove channels ─────────────────────────────────────────────── */
+.yt-addform { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.yt-input {
+  height: 32px; min-width: 280px; flex: 1 1 280px; max-width: 420px;
+  padding: 0 var(--s-3); border-radius: var(--r-sm);
+  border: 1px solid var(--edge); background: var(--panel); color: var(--ink);
+  font: 400 var(--fs-small)/1 var(--font-sans); outline: none;
+  transition: border-color var(--t-1) var(--ease);
+}
+.yt-input::placeholder { color: var(--faint); }
+.yt-input:focus { border-color: var(--accent-line); }
+.yt-add-error { flex-basis: 100%; margin: 4px 0 0; font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--rose); }
+
+/* ── One video ─────────────────────────────────────────────────────────── */
+.yt-back {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: -8px;
+  padding: 6px 8px 6px 4px; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--dim); font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+}
+.yt-back:hover { color: var(--ink); background: var(--raise); }
+
+.yt-vhead { margin-top: var(--s-4); }
+.yt-vtitle {
+  margin: var(--s-2) 0 0; max-width: 34ch;
+  font: 800 var(--fs-title)/1.2 var(--font-sans); letter-spacing: -0.02em; color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.yt-vmeta {
+  margin-top: var(--s-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2);
+  font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--dim);
+}
+.yt-watchlink {
+  display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0;
+  color: var(--accent); font: 500 var(--fs-meta)/1.4 var(--font-sans); cursor: pointer;
+}
+.yt-watchlink:hover { text-decoration: underline; }
+
+.yt-focus {
+  margin-top: var(--s-6); display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3);
+  padding: var(--s-4); border-radius: var(--r-md);
+  background: var(--panel); border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-soft);
+}
+.yt-intent { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.yt-intent-input {
+  width: 100%; padding: 4px 0 6px; border: 0; border-bottom: 1px solid var(--edge);
+  background: transparent; color: var(--ink);
+  font: 400 var(--fs-body)/1.4 var(--font-serif); outline: none;
+  transition: border-color var(--t-1) var(--ease);
+}
+.yt-intent-input::placeholder { color: var(--faint); font-style: italic; }
+.yt-intent-input:focus { border-color: var(--accent-line); }
+.yt-watched {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s-3);
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--raise);
+  color: var(--ink-2); font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.yt-watched:hover { color: var(--ink); }
+.yt-watched.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
+.yt-watched.on svg { color: var(--accent); }
+.yt-saving { font: 400 var(--fs-meta)/1 var(--font-sans); color: var(--dim); }
+
+.yt-note {
+  margin: var(--s-4) 0 0; max-width: 58ch;
+  font: 400 var(--fs-small)/1.55 var(--font-serif); color: var(--ink-2);
+}
+.yt-note.bad { color: var(--rose); }
+
+/* ── Transcript ────────────────────────────────────────────────────────── */
+.yt-transcript { margin-top: var(--s-8); display: flex; flex-direction: column; gap: 2px; }
+.yt-transcript-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--s-2); }
+.yt-transcript-count { font: 500 var(--fs-meta)/1 var(--font-sans); color: var(--dim); }
+.yt-seg {
+  display: flex; align-items: flex-start; gap: var(--s-4);
+  margin: 0 -8px; padding: var(--s-2) 8px; border-radius: var(--r-sm);
+  transition: background var(--t-1) var(--ease);
+}
+.yt-seg:hover, .yt-seg.on { background: var(--raise); }
+.yt-seg-time {
+  flex: none; width: 46px; padding: 3px 0 0; border: 0; background: none; text-align: left;
+  font: 500 var(--fs-mono)/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.yt-seg-time:hover { color: var(--accent); }
+.yt-seg-text { flex: 1; min-width: 0; margin: 0; font: 400 var(--fs-body)/1.6 var(--font-serif); color: var(--ink); }
+.yt-seg-quote {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; margin-top: 2px;
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: var(--panel);
+  color: var(--dim); font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t-1) var(--ease), color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.yt-seg:hover .yt-seg-quote, .yt-seg-quote:focus-visible, .yt-seg.on .yt-seg-quote { opacity: 1; }
+.yt-seg-quote:hover { color: var(--ink); border-color: var(--accent-line); background: var(--accent-soft); }
+
+/* ── Skeleton ──────────────────────────────────────────────────────────── */
+.yt-skel { margin-top: var(--s-8); display: flex; flex-direction: column; gap: var(--s-2); }
+.yt-skel-row { height: 54px; border-radius: var(--r-sm); background: var(--raise); opacity: 0.45; }
+
+/* ── Settings → Modules → Input: the YouTube channel list ──────────────── */
+.mod-card-will.yt-chblock .mod-will-list li { grid-template-columns: 160px minmax(0, 1fr) 28px; align-items: center; }
+.yt-chblock .yt-ch-none { margin: var(--s-1) 0 0; font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--dim); }
+.yt-ch-errline { color: var(--rose) !important; }
+.yt-ch-remove {
+  display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: var(--r-sm); border: 1px solid transparent; background: transparent;
+  color: var(--dim); cursor: pointer;
+  transition: color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.yt-ch-remove:hover { color: var(--rose); background: var(--raise); }
+.yt-ch-remove:disabled { opacity: 0.45; cursor: default; }
+.yt-chadd { margin-top: var(--s-3); }
+.yt-ch-error { margin: var(--s-2) 0 0; font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--rose); }
+
+@media (max-width: 900px) {
+  .yt-seg-quote { opacity: 1; }
+}
+@media (max-width: 860px) {
+  .yt-screen { padding: 28px 24px 56px; }
+  .yt-bar { flex-wrap: wrap; }
+  .yt-sort { margin-left: 0; }
+  .mod-card-will.yt-chblock .mod-will-list li { grid-template-columns: minmax(0, 1fr) 28px; }
+  .mod-card-will.yt-chblock .mod-will-list li .mod-will-about { grid-column: 1; }
+  .mod-card-will.yt-chblock .mod-will-list li .yt-ch-remove { grid-column: 2; grid-row: 1; }
+}

@@ -78,6 +78,9 @@ export interface SourceRef {
   highlight_id?: number | null;
   location?: string | null;
   label?: string | null;
+  /** W107 — a quote from a YouTube video: the video id and its title. */
+  video_id?: string | null;
+  title?: string | null;
 }
 
 /** W64 — a source passage a typed block repeats word for word. */
@@ -933,6 +936,75 @@ export interface Backend {
   bookRead(id: number): Promise<BookRead>;
   bookPageImage(id: number, page: number, dpi?: number): Promise<PageImage>;
   bookFile(id: number): Promise<BookFile>;
+  // W107 — Input · YouTube: reference channels → recent videos → transcript
+  youtubeState(): Promise<YouTubeState>;
+  youtubeAddChannel(input: string): Promise<YouTubeState>;
+  youtubeRemoveChannel(id: string): Promise<YouTubeState>;
+  youtubeRefresh(channel?: string | null): Promise<YouTubeRefresh>;
+  youtubeTranscript(videoId: string): Promise<YTTranscript>;
+  youtubeSetIntent(videoId: string, intent: string | null): Promise<YTVideo>;
+  youtubeSetWatched(videoId: string, watched: boolean): Promise<YTVideo>;
+}
+
+// ----- W107: Input · YouTube -----------------------------------------------
+
+export interface YouTubeChannel {
+  id: string;
+  url: string;
+  name: string;
+  handle?: string | null;
+  added_at: number;
+  last_refreshed_at?: number | null;
+  last_error?: string | null;
+}
+
+export interface YTVideo {
+  id: string;
+  title: string;
+  channel_id: string;
+  channel_name: string;
+  /** YYYY-MM-DD when YouTube gave a date (exact or approximate). */
+  published?: string | null;
+  published_ts?: number | null;
+  duration_s: number;
+  views: number;
+  /** What I want from it — one line, mine. */
+  intent?: string | null;
+  watched: boolean;
+  added_at: number;
+  updated_at: number;
+}
+
+export interface YouTubeState {
+  schema: number;
+  channels: YouTubeChannel[];
+  videos: YTVideo[];
+}
+
+export interface RefreshChannelResult {
+  channel_id: string;
+  name: string;
+  fetched: number;
+  added: number;
+  error?: string | null;
+}
+
+export interface YouTubeRefresh {
+  state: YouTubeState;
+  results: RefreshChannelResult[];
+}
+
+export interface YTSegment {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+}
+
+export interface YTTranscript {
+  video_id: string;
+  lang: string;
+  fetched_at: number;
+  segments: YTSegment[];
 }
 
 // W56 — reading a book: EPUB spine chapters (reflow) or PDF pages.

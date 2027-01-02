@@ -201,6 +201,11 @@ Everything in this list is shipped in v0.3.8 and on `main`.
 - **Quote guard** — text typed into a stream that repeats a passage held in your sources (an 8-word
   n-gram run or longer) is spotted and offered as a quote instead; quote and synthesis are stored
   separately, and a quote carries its source locator.
+- **Input — YouTube** — keep a list of reference channels; their recent videos land as a feed you
+  can search, filter by channel and sort by date. Each video's page caches its auto-caption
+  transcript in the vault once, holds the one line for what you want from it, marks watched, and
+  quotes any passage straight into a stream as a quote with a timestamped locator chip. Modules
+  switch on and off in Settings → Modules.
 - **Smart paste** — a pasted passage breaks into its component blocks (sentences, lists, headings,
   quotes) with inferred kinds and flow edges; `Ctrl+Z` restores the paste in one step, and
   *Paste as one note* keeps the blob whole if that is what you wanted.

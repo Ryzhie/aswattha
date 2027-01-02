@@ -44,7 +44,6 @@ export const MODULES: ModuleDef[] = [
     icon: "download",
     surface: InputSurface,
     willDo: [
-      { name: "YouTube map", about: "curated channels, their videos and transcripts" },
       { name: "Essays feed", about: "Medium and Substack writing, opened in a source tab" },
       { name: "Books and highlights", about: "what you read, and old highlights surfaced again" },
       { name: "Reddit and X", about: "the threads and people you follow" },
@@ -52,8 +51,8 @@ export const MODULES: ModuleDef[] = [
       { name: "Archives", about: "the study site and the old vault, connected in" },
       { name: "The input system", about: "a lifetime of what you take in, in the shape of the Bradbury challenge" },
     ],
-    now: "Nothing here reads a video or an essay yet. Your books and sources already live in the Library, with their readers and highlights.",
-    ready: false,
+    now: "YouTube is here: keep reference channels, refresh their recent videos, read a transcript, mark what you want from a video and quote a passage straight into a stream.",
+    ready: true,
   },
   {
     id: "practice",

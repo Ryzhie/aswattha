@@ -61,7 +61,9 @@ describe("the modules registry", () => {
 
   it("carries the north-star sub-features", () => {
     const names = (id: (typeof MODULE_IDS)[number]) => MODULE_BY_ID[id].willDo.map((s) => s.name.toLowerCase()).join(" | ");
-    expect(names("input")).toMatch(/youtube/);
+    // W107 — YouTube shipped; it is in the "so far" line, not the plan.
+    expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/youtube/);
+    expect(names("input")).not.toMatch(/youtube/);
     expect(names("input")).toMatch(/essay/);
     expect(names("input")).toMatch(/book/);
     expect(names("input")).toMatch(/reddit and x/);
@@ -76,8 +78,8 @@ describe("the modules registry", () => {
     expect(names("internet")).toMatch(/browser/);
   });
 
-  it("is honest about what exists: only Practice is ready today", () => {
-    expect(MODULES.filter((m) => m.ready).map((m) => m.id)).toEqual(["practice"]);
+  it("is honest about what exists: Input (YouTube) and Practice are ready today", () => {
+    expect(MODULES.filter((m) => m.ready).map((m) => m.id)).toEqual(["input", "practice"]);
   });
 
   it("finds a module by tab kind and nothing else", () => {
@@ -88,18 +90,22 @@ describe("the modules registry", () => {
 });
 
 describe("the module switches", () => {
-  it("start off, except Practice which is already there", () => {
+  it("start off, except Input and Practice which are already there", () => {
     const vault = "/vaults/main";
-    expect(moduleOn(vault, "input")).toBe(false);
+    expect(moduleOn(vault, "input")).toBe(true);
     expect(moduleOn(vault, "life")).toBe(false);
     expect(moduleOn(vault, "internet")).toBe(false);
     expect(moduleOn(vault, "practice")).toBe(true);
   });
 
   it("remembers each vault's own switches", () => {
-    setModuleOn("/vaults/a", "input", true);
-    expect(moduleOn("/vaults/a", "input")).toBe(true);
-    expect(moduleOn("/vaults/b", "input")).toBe(false);
+    setModuleOn("/vaults/a", "life", true);
+    expect(moduleOn("/vaults/a", "life")).toBe(true);
+    expect(moduleOn("/vaults/b", "life")).toBe(false);
+
+    setModuleOn("/vaults/a", "input", false);
+    expect(moduleOn("/vaults/a", "input")).toBe(false);
+    expect(moduleOn("/vaults/b", "input")).toBe(true);
 
     setModuleOn("/vaults/a", "practice", false);
     expect(moduleOn("/vaults/a", "practice")).toBe(false);
@@ -112,23 +118,25 @@ describe("the module switches", () => {
 
     resetModuleState();
     expect(moduleOn("/vaults/a", "life")).toBe(true);
-    expect(moduleOn("/vaults/a", "input")).toBe(false);
+    expect(moduleOn("/vaults/a", "input")).toBe(true);
+    expect(moduleOn("/vaults/a", "internet")).toBe(false);
   });
 
   it("falls back to the defaults on a corrupt row", () => {
     localStorage.setItem("aswattha.modules.v1:/vaults/a", "{ not json");
     resetModuleState();
-    expect(moduleOn("/vaults/a", "input")).toBe(false);
+    expect(moduleOn("/vaults/a", "internet")).toBe(false);
     expect(moduleOn("/vaults/a", "practice")).toBe(true);
 
     localStorage.setItem("aswattha.modules.v1:/vaults/a", JSON.stringify({ input: "yes", practice: 1, nope: true }));
     resetModuleState();
-    expect(moduleOn("/vaults/a", "input")).toBe(false);
+    expect(moduleOn("/vaults/a", "input")).toBe(true);
+    expect(moduleOn("/vaults/a", "internet")).toBe(false);
     expect(moduleOn("/vaults/a", "practice")).toBe(true);
   });
 
   it("treats no vault as its own set", () => {
-    expect(moduleOn(null, "input")).toBe(false);
+    expect(moduleOn(null, "internet")).toBe(false);
     setModuleOn(null, "internet", true);
     expect(moduleOn(null, "internet")).toBe(true);
     expect(moduleOn("/vaults/a", "internet")).toBe(false);
@@ -136,7 +144,7 @@ describe("the module switches", () => {
 });
 
 describe("the honest module surface", () => {
-  for (const id of ["input", "life", "internet"] as const) {
+  for (const id of ["life", "internet"] as const) {
     it(`${id} says what it is for, what exists so far, and what will come`, () => {
       const def = MODULE_BY_ID[id];
       const html = renderToStaticMarkup(<ModuleSurface def={def} />);

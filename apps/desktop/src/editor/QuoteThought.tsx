@@ -32,10 +32,18 @@ export function sourceRefTitle(ref: SourceRef, titles: Record<string, { title: s
 
 /** Open the source a quote came from, at the passage the locator names. */
 export function openQuoteRef(
-  app: { openSource: (id: string, title?: string, focus?: { page?: number | null; startMs?: number | null; blockId?: string | null }) => void; openBookAt: (bookId: number, opts?: { highlightId?: number | null; location?: string | null }) => void },
+  app: {
+    openSource: (id: string, title?: string, focus?: { page?: number | null; startMs?: number | null; blockId?: string | null }) => void;
+    openBookAt: (bookId: number, opts?: { highlightId?: number | null; location?: string | null }) => void;
+    openYouTubeVideo?: (id: string, opts?: { startMs?: number | null; title?: string }) => void;
+  },
   ref: SourceRef,
   title?: string | null,
 ) {
+  if (ref.video_id) {
+    app.openYouTubeVideo?.(ref.video_id, { startMs: ref.start_ms ?? null, title: title ?? undefined });
+    return;
+  }
   if (ref.book_id != null) {
     app.openBookAt(ref.book_id, { highlightId: ref.highlight_id ?? null, location: ref.location ?? null });
     return;
@@ -195,7 +203,7 @@ export function QuoteThought({ noteId, block, body, marker, ctx, sourceTitles, o
             <span className="ts-quoteform-nosrc">No source attached</span>
           ) : (
             refs.map((r, i) => {
-              const title = r.book_id != null ? null : sourceTitles[r.source_id] ?? null;
+              const title = r.book_id != null ? null : r.title ?? sourceTitles[r.source_id] ?? null;
               return (
                 <Chip
                   key={i}

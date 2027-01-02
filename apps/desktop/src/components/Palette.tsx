@@ -138,6 +138,7 @@ function PaletteImpl() {
       { id: "s:board", label: "Board", icon: "frame", run: () => void app.openBoard() },
       { id: "s:cultivate", label: "Develop", icon: "sprout", run: () => app.openSurface("cultivate") },
       { id: "s:practice", label: "Practice", icon: "loop", run: () => app.openSurface("practice") },
+      { id: "s:input", label: "Input — YouTube", icon: "play", run: () => app.openSurface("input") },
       { id: "s:wizard", label: "Guided flow wizard", icon: "spark", run: () => app.openSurface("wizard") },
       { id: "s:reader", label: "Reader — ways through streams", icon: "frame", run: () => app.openSurface("reader") },
     ];

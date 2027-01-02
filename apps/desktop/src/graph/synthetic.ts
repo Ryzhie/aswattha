@@ -7,6 +7,7 @@ import { createBoardDoc, deserializeBoard, serializeBoard, type BoardFile, type 
 import { mulberry32 } from "../lib/format";
 import { emptyBooksBackend } from "../library/booksDemo";
 import { emptyLibraryBackend } from "../library/demoLibrary";
+import { emptyYouTubeBackend } from "../lib/youtubeDemo";
 import type { ThoughtBackend } from "../editor/types";
 import type {
   Attempt,
@@ -389,6 +390,7 @@ export function createSyntheticBackend(count: number): Backend {
   return {
     ...emptyLibraryBackend(),
     ...emptyBooksBackend(),
+    ...emptyYouTubeBackend(),
     quoteMatch: async () => null,
     quoteInsert: async () => readOnly("quote"),
     quoteConvert: async () => readOnly("quote"),

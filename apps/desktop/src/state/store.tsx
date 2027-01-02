@@ -143,6 +143,8 @@ export interface Tab {
   conceptId?: string;
   /** W81 — the folder whose index page this tab shows (relative to `notes/`). */
   folderPath?: string;
+  /** W107 — the YouTube video this tab shows (absent = the feed). */
+  videoId?: string;
   title: string;
   closable: boolean;
 }
@@ -166,6 +168,14 @@ export interface BookFocus {
   bookId: number;
   highlightId?: number | null;
   location?: string | null;
+  nonce: number;
+}
+
+/** W107 — a YouTube video the Input surface should open, at a timestamp. */
+export interface YouTubeFocus {
+  videoId: string;
+  /** Where a quote's locator chip was taken from (ms). */
+  startMs?: number | null;
   nonce: number;
 }
 
@@ -236,6 +246,8 @@ interface AppStore {
   sourceFocus: SourceFocus | null;
   /** W64 — a book opened at a highlight (from a quote's locator chip). */
   bookFocus: BookFocus | null;
+  /** W107 — a YouTube video opened at a timestamp (from a quote's locator chip). */
+  youtubeFocus: YouTubeFocus | null;
   toasts: ToastMsg[];
   recentNoteIds: string[];
   indexedAt: number;
@@ -272,6 +284,8 @@ interface AppStore {
   setNoteMode(id: string, mode: NoteMode): void;
   openSource(id: string, title?: string, focus?: Omit<SourceFocus, "sourceId" | "nonce">): void;
   openBookAt(bookId: number, opts?: { highlightId?: number | null; location?: string | null }): void;
+  /** W107 — open a YouTube video's page (making a tab for it), optionally at a timestamp. */
+  openYouTubeVideo(id: string, opts?: { startMs?: number | null; title?: string }): void;
   quoteIntoStream(input: {
     text: string;
     source: SourceRef;
@@ -562,6 +576,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [canopyFocus, setCanopyFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [sourceFocus, setSourceFocus] = useState<SourceFocus | null>(null);
   const [bookFocus, setBookFocus] = useState<BookFocus | null>(null);
+  const [youtubeFocus, setYoutubeFocus] = useState<YouTubeFocus | null>(null);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [recentNoteIds, setRecentNoteIds] = useState<string[]>(loadRecent);
   const recentNoteIdsRef = useRef(recentNoteIds);
@@ -983,6 +998,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
             ...(loc.conceptId !== undefined ? { conceptId: loc.conceptId } : {}),
             ...(loc.folderPath !== undefined ? { folderPath: loc.folderPath } : {}),
+            ...(loc.videoId !== undefined ? { videoId: loc.videoId } : {}),
           };
           next = withTabNav(prev, tab, true);
         } else if (opts?.titleUpdate && existing.title !== opts.titleUpdate) {
@@ -1207,6 +1223,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const loc: NavLocation = { tabKey: key, kind: "source", sourceId: id, title: title ?? existing?.title ?? "Source" };
       recordLocation(loc);
       applyLocation(loc, { titleUpdate: title ?? null });
+    },
+    [applyLocation, recordLocation],
+  );
+
+  const openYouTubeVideo = useCallback(
+    (id: string, opts?: { startMs?: number | null; title?: string }) => {
+      const key = `youtube:${id}`;
+      const existing = navRef.current.tabs.find((t) => t.key === key);
+      if (opts?.startMs != null) {
+        setYoutubeFocus({ videoId: id, startMs: opts.startMs, nonce: Date.now() + Math.random() });
+      }
+      const loc: NavLocation = {
+        tabKey: key,
+        kind: "youtube",
+        videoId: id,
+        title: opts?.title ?? existing?.title ?? "Video",
+      };
+      recordLocation(loc);
+      applyLocation(loc, { titleUpdate: opts?.title ?? null });
     },
     [applyLocation, recordLocation],
   );
@@ -2096,6 +2131,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     quoteIntoStream,
     sourceFocus,
     bookFocus,
+    youtubeFocus,
+    openYouTubeVideo,
     openConcept,
     openFolder,
     refreshConcepts,

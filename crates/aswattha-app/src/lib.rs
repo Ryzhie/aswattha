@@ -35,6 +35,7 @@ pub mod sync;
 pub mod thoughts;
 pub mod update;
 pub mod voice_api;
+pub mod youtube;
 
 pub use boards::{BoardFile, BoardSummary};
 pub use flow::{FlowCommitInput, FlowDraft, FlowRelationInput};

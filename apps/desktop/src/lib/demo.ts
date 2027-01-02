@@ -10,6 +10,7 @@ import { extractWikilinks, parseBlocks, renderBlocks } from "./markdown";
 import { collectTagCounts, extractInlineTags, normalizeTag, normalizeTags, rewriteTagInText } from "./tags";
 import { createDemoLibrary } from "../library/demoLibrary";
 import { createDemoBooks } from "../library/booksDemo";
+import { createDemoYouTube } from "./youtubeDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
 import { analyzeVoiceBlocks, rollupVaultVoice } from "./voice";
 import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
@@ -3605,6 +3606,7 @@ export function createDemoBackend(): Backend {
       }));
       return rollupVaultVoice(entries);
     },
+    ...createDemoYouTube(),
     async quoteInsert(input: QuoteInsertInput) {
       const block = await thought.insertQuote(
         input.note,

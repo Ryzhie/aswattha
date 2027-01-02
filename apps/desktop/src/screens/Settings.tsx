@@ -6,6 +6,7 @@ import { acknowledgeStill } from "../lib/loading";
 import { useApp, ZOOM_STEPS } from "../state/store";
 import { setModuleOn, useModules } from "../modules/prefs";
 import { MODULES, type ModuleDef } from "../modules/registry";
+import { YouTubeChannels } from "../modules/YouTubeChannels";
 import { roleOf } from "../graph/layout";
 import { siteDisplay } from "../sync/defaults";
 import { WALL_MAX, wallBleed } from "../lib/windowGlass";
@@ -239,6 +240,7 @@ function ModuleCard({
         </div>
         <Switch checked={on} onChange={onChange} label={`${def.name} module`} testId={`module-switch-${def.id}`} />
       </div>
+      {def.id === "input" && <YouTubeChannels />}
       <div className="mod-card-will">
         <div className="t-eyebrow">What it will do</div>
         <ul className="mod-will-list">

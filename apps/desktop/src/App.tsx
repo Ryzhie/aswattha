@@ -66,6 +66,7 @@ const Settings = screen(() => import("./screens/Settings"), "Settings");
 const Reader = screen(() => import("./screens/Reader"), "Reader");
 const SourceReader = screen(() => import("./screens/SourceReader"), "SourceReader");
 const Think = screen(() => import("./screens/Think"), "Think");
+const YouTube = screen(() => import("./screens/YouTube"), "YouTube");
 const MemoHome = memo(Home);
 
 function isTyping(target: EventTarget | null): boolean {
@@ -511,6 +512,8 @@ function renderViewInner(tab: Tab, active: boolean) {
       return <FlowWizard />;
     case "source":
       return <SourceReader sourceId={tab.sourceId!} active={active} />;
+    case "youtube":
+      return <YouTube videoId={tab.videoId} />;
     case "concept":
       return <ConceptView conceptId={tab.conceptId!} active={active} />;
     case "folder":

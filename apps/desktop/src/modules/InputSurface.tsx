@@ -1,18 +1,9 @@
-import { useApp } from "../state/store";
-import { Button } from "../ui";
-import { ModuleSurface } from "./ModuleSurface";
-import { MODULE_BY_ID } from "./registry";
+// W107 — the Input module's surface is the YouTube feed: the reference
+// channels the person keeps up with, their recent videos, and each video's
+// page (transcript, what I want from it, quote into a stream).
+
+import { YouTube } from "../screens/YouTube";
 
 export function InputSurface() {
-  const app = useApp();
-  return (
-    <ModuleSurface
-      def={MODULE_BY_ID.input}
-      action={
-        <Button variant="secondary" size="sm" icon="library" onClick={() => app.openSurface("library")}>
-          Open the Library
-        </Button>
-      }
-    />
-  );
+  return <YouTube />;
 }

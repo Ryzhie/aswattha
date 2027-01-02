@@ -114,6 +114,10 @@ import type {
   VaultVoice,
   VoiceReport,
   WordCard,
+  YouTubeRefresh,
+  YouTubeState,
+  YTTranscript,
+  YTVideo,
 } from "./types";
 
 export function isTauri(): boolean {
@@ -368,6 +372,13 @@ function createTauriBackend(): Backend {
     bookRead: (id) => call<BookRead>("book_read", { id }),
     bookPageImage: (id, page, dpi) => call<PageImage>("book_page_image", { id, page, dpi: dpi ?? null }),
     bookFile: (id) => call<BookFile>("book_file", { id }),
+    youtubeState: () => call<YouTubeState>("youtube_state"),
+    youtubeAddChannel: (input) => call<YouTubeState>("youtube_add_channel", { input }),
+    youtubeRemoveChannel: (id) => call<YouTubeState>("youtube_remove_channel", { id }),
+    youtubeRefresh: (channel) => call<YouTubeRefresh>("youtube_refresh", { channel: channel ?? null }),
+    youtubeTranscript: (videoId) => call<YTTranscript>("youtube_transcript", { videoId }),
+    youtubeSetIntent: (videoId, intent) => call<YTVideo>("youtube_set_intent", { videoId, intent }),
+    youtubeSetWatched: (videoId, watched) => call<YTVideo>("youtube_set_watched", { videoId, watched }),
     thought: createTauriThought(call),
   };
 }
