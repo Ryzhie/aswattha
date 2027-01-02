@@ -263,17 +263,15 @@ export default function App() {
 
   // Keep the webview itself at 100%: Ctrl+wheel, trackpad pinch and Safari-style
   // gesture events never zoom the whole page (chrome included) — content zoom is
-  // app-level (Ctrl +/-/0) and scales content surfaces only.
+  // app-level (Ctrl +/-/0) and scales content surfaces only. The events still
+  // reach the canvas that owns the pointer (W102: pinch-zoom on Explore, the
+  // Board and the local graph) — preventDefault here is what stops the webview.
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
     };
     const onGesture = (e: Event) => {
       e.preventDefault();
-      e.stopPropagation();
     };
     const gestures = ["gesturestart", "gesturechange", "gestureend"];
     window.addEventListener("wheel", onWheel, { passive: false, capture: true });

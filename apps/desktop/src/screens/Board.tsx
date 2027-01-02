@@ -7,6 +7,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { bindTouchPointers } from "../lib/touch";
+import { bindTrackpadGestures } from "../lib/trackpad";
 import {
   RELATION_HINT,
   RELATION_ICON,
@@ -547,6 +548,15 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
       const wy = (sy - c.y) / c.zoom;
       const z = clampZoom(c.zoom * factor);
       setCameraNow({ x: sx - wx * z, y: sy - wy * z, zoom: z });
+    },
+    [setCameraNow, stopGlide],
+  );
+
+  const panBy = useCallback(
+    (dx: number, dy: number) => {
+      stopGlide();
+      const c = camRef.current;
+      setCameraNow({ x: c.x + dx, y: c.y + dy, zoom: c.zoom });
     },
     [setCameraNow, stopGlide],
   );
@@ -1578,6 +1588,8 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     clientY: number;
     button: number;
     shiftKey: boolean;
+    metaKey?: boolean;
+    ctrlKey?: boolean;
     target: EventTarget | null;
     preventDefault(): void;
   };
@@ -1827,6 +1839,12 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
         }
         return;
       }
+    }
+
+    if (hitItem && (e.metaKey || e.ctrlKey) && curTool === "select") {
+      // W102: ⌘/Ctrl-click opens the card straight away, like a double-click.
+      openItem(hitItem);
+      return;
     }
 
     if (hitItem && hitItem.kind !== "edge" && hitItem.kind !== "meta") {
@@ -2255,6 +2273,20 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     });
   }, []);
 
+  const openItem = (it: BoardItem) => {
+    if (it.kind === "note") {
+      openCardNote(it.payload.noteId);
+    } else if (it.kind === "text" || it.kind === "frame" || it.kind === "stack") {
+      enterEdit(it.id);
+    } else if (it.kind === "link" && it.payload.url) {
+      void openExternal(it.payload.url);
+    } else if (it.kind === "board") {
+      openBoardCard(it.payload.boardId);
+    } else if (it.kind === "thought") {
+      openThoughtCard(it.payload.noteId, it.payload.blockId);
+    }
+  };
+
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const cur = docRef.current;
     if (!cur || !stageRef.current) return;
@@ -2266,17 +2298,7 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     const hitEl = target.closest<HTMLElement>("[data-item-id]");
     const it = (hitEl?.dataset.itemId ? cur.items[hitEl.dataset.itemId] : undefined) ?? hitItemAtPoint(cur.items, world);
     if (it) {
-      if (it.kind === "note") {
-        openCardNote(it.payload.noteId);
-      } else if (it.kind === "text" || it.kind === "frame" || it.kind === "stack") {
-        enterEdit(it.id);
-      } else if (it.kind === "link" && it.payload.url) {
-        void openExternal(it.payload.url);
-      } else if (it.kind === "board") {
-        openBoardCard(it.payload.boardId);
-      } else if (it.kind === "thought") {
-        openThoughtCard(it.payload.noteId, it.payload.blockId);
-      }
+      openItem(it);
       return;
     }
     const edgeHit = hitEdgeAt(cur.items, world, camNow.zoom);
@@ -2289,22 +2311,29 @@ function BoardImpl({ boardId, active }: { boardId: string; active: boolean }) {
     }
   };
 
-  // ── wheel zoom (non-passive native listener) ────────────────────────────
+  // ── wheel + trackpad (W102): two-finger scroll pans, pinch zooms around
+  // the pointer, a mouse wheel notch still zooms ──────────────────────────
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      if (!docRef.current) return;
-      const r = el.getBoundingClientRect();
-      const sx = e.clientX - r.left;
-      const sy = e.clientY - r.top;
-      const factor = Math.exp(-clamp(e.deltaY, -240, 240) * (e.ctrlKey ? 0.01 : 0.0014));
-      zoomAt(factor, sx, sy);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
+    return bindTrackpadGestures(
+      el,
+      {
+        pan: (dx, dy) => {
+          if (docRef.current) panBy(dx, dy);
+        },
+        zoom: (factor, x, y) => {
+          if (docRef.current) zoomAt(factor, x, y);
+        },
+      },
+      {
+        ignore: (ev) => {
+          const t = ev.target as HTMLElement | null;
+          return !!t?.closest?.("[data-board-ui], textarea, input, [contenteditable='true']");
+        },
+      },
+    );
+  }, [panBy, zoomAt]);
 
   // ── keyboard shortcuts ──────────────────────────────────────────────────
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});

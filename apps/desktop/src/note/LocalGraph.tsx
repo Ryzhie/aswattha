@@ -8,6 +8,7 @@ import "./localgraph.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { STATE_COLOR } from "../lib/format";
 import { placeFloating } from "../lib/place";
+import { bindTrackpadGestures } from "../lib/trackpad";
 import type { NoteState } from "../lib/types";
 import { useApp } from "../state/store";
 import { ConceptLine } from "../components/ConceptLine";
@@ -31,6 +32,7 @@ import {
   seededUnit,
   type NodeRole,
 } from "./localGraphModel";
+import { identityView, panView, viewPoint, zoomView, type GraphView } from "./localGraphView";
 
 export interface LocalGraphProps {
   noteId: string;
@@ -174,6 +176,8 @@ interface DrawState {
   reduced: boolean;
   /** 0..1 grow-in of the tree on load (W54); 1 when settled or reduced. */
   grow: number;
+  /** W102 pan/zoom view (identity = fit to the panel). */
+  view: GraphView;
 }
 
 interface Curve {
@@ -300,7 +304,7 @@ function leafTip(ctx: CanvasRenderingContext2D, p: Point, angle: number, fill: s
 }
 
 function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, now: number): void {
-  const { layout, nh, nodeById, hoverId, width: W, height: H, reduced, grow } = st;
+  const { layout, nh, nodeById, hoverId, width: W, height: H, reduced, grow, view } = st;
   const day = document.documentElement.dataset.theme === "day";
   const dayCol = (hex: string, _day?: boolean) => pal.byHex[hex.toLowerCase()] ?? hex;
   const c = layout.centre;
@@ -309,6 +313,10 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
   const g = Math.max(0, Math.min(1, grow));
 
   ctx.clearRect(0, 0, W, H);
+  // W102: the view transform — pan and pinch-zoom move the whole drawing.
+  ctx.save();
+  ctx.translate(view.x, view.y);
+  ctx.scale(view.k, view.k);
 
   // Which branch path is hovered (W54): the chain from the centre to the
   // hovered node — those edges and nodes light up, the rest ease back.
@@ -710,12 +718,14 @@ function drawFrame(ctx: CanvasRenderingContext2D, st: DrawState, pal: Palette, n
     }
     ctx.restore();
   }
+  ctx.restore();
 }
 
 export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphProps) {
   const app = useApp();
   const [expanded, setExpanded] = useState<Set<string>>(() => loadExpanded(noteId));
   const [hoverId, setHoverId] = useState<string | null>(null);
+  const [view, setView] = useState<GraphView>(() => identityView());
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [themeTick, setThemeTick] = useState(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -725,6 +735,7 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
   useEffect(() => {
     setExpanded(loadExpanded(noteId));
     setHoverId(null);
+    setView(identityView());
   }, [noteId]);
 
   useLayoutEffect(() => {
@@ -739,6 +750,17 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
+  }, []);
+
+  // W102: trackpad gestures — two-finger scroll pans, pinch zooms around the
+  // pointer (same shared binder as the Canopy and the Board).
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    return bindTrackpadGestures(el, {
+      pan: (dx, dy) => setView((v) => panView(v, dx, dy)),
+      zoom: (factor, x, y) => setView((v) => zoomView(v, factor, x, y)),
+    });
   }, []);
 
   useEffect(() => {
@@ -826,8 +848,9 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
     height: size.h,
     reduced,
     grow: 1,
+    view,
   });
-  stateRef.current = { layout, nh, nodeById, hoverId, width: size.w, height: size.h, reduced, grow: stateRef.current.grow };
+  stateRef.current = { layout, nh, nodeById, hoverId, width: size.w, height: size.h, reduced, grow: stateRef.current.grow, view };
 
   useEffect(() => {
     if (stageRef.current) paletteRef.current = readPalette(stageRef.current);
@@ -904,7 +927,8 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
   const expandedCount = expanded.size;
   const countsText = `${nh.counts.neighbours} ${nh.counts.neighbours === 1 ? "neighbour" : "neighbours"} · ${nh.counts.further} further`;
   const hoveredNode = hoverId ? nodeById.get(hoverId) ?? null : null;
-  const hoveredPos = hoverId ? layout.positions[hoverId] ?? null : null;
+  const hoveredWorld = hoverId ? layout.positions[hoverId] ?? null : null;
+  const hoveredPos = hoveredWorld ? viewPoint(view, hoveredWorld) : null;
   const tipRef = useRef<HTMLDivElement | null>(null);
   const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -953,13 +977,22 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
         </div>
       </div>
 
-      <div className="lg-stage" ref={stageRef} data-testid="lg-stage">
+      <div
+        className="lg-stage"
+        ref={stageRef}
+        data-testid="lg-stage"
+        onDoubleClick={(e) => {
+          if ((e.target as HTMLElement).closest("button")) return;
+          setView(identityView());
+        }}
+      >
         <canvas ref={canvasRef} className="lg-canvas" data-testid="lg-canvas" aria-hidden="true" />
 
-        {layout.nodes.map((p) => {
-          const n = nodeById.get(p.id);
+        {layout.nodes.map((pw) => {
+          const n = nodeById.get(pw.id);
           if (!n || n.kind === "centre") return null;
           const hit = n.kind === "neighbour" ? 28 : 18;
+          const p = viewPoint(view, pw);
           return (
             <button
               key={n.id}
@@ -981,7 +1014,12 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
 
         <div
           className={`lg-hit centre ${hoverId === nh.centre.id ? "hover" : ""}`}
-          style={{ left: layout.centre.x, top: layout.centre.y, width: 40, height: 40 }}
+          style={{
+            left: viewPoint(view, layout.centre).x,
+            top: viewPoint(view, layout.centre).y,
+            width: 40,
+            height: 40,
+          }}
           data-testid="lg-node-centre"
           data-node-id={nh.centre.id}
           data-title={nh.centre.title}
@@ -998,7 +1036,7 @@ export function LocalGraph({ noteId, meta, links, backlinks, body }: LocalGraphP
               key={chip.id}
               type="button"
               className={`lg-chip ${chip.expanded ? "on" : ""}`}
-              style={{ left: chip.x, top: chip.y }}
+              style={{ left: viewPoint(view, chip).x, top: viewPoint(view, chip).y }}
               data-testid="lg-chip"
               data-node-id={chip.id}
               aria-expanded={chip.expanded}

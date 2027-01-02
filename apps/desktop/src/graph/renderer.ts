@@ -8,7 +8,6 @@
 
 import {
   buildMatrix,
-  clamp,
   cloneCam,
   defaultCamera,
   dragCamera,
@@ -52,6 +51,7 @@ import {
 import { DEFAULT_OPTIONS, DEFAULT_VIEW, type GraphMode, type GraphOptions, type GraphViewState } from "./view";
 import { clusterGoal } from "./focus";
 import { bindTouchPointers } from "../lib/touch";
+import { bindTrackpadGestures } from "../lib/trackpad";
 
 export interface GraphStats {
   fps: number;
@@ -105,6 +105,8 @@ interface PtrEvt {
   clientY: number;
   button: number;
   shiftKey: boolean;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
   pointerType?: string;
   target: EventTarget | null;
   preventDefault?: () => void;
@@ -226,6 +228,7 @@ export class GraphRenderer {
   private touchTap: { t: number; x: number; y: number } | null = null;
   private longPressTimer = 0;
   private detachTouch: (() => void) | null = null;
+  private detachTrackpad: (() => void) | null = null;
 
   constructor(init: GraphRendererInit) {
     this.canvas2d = init.canvas2d;
@@ -1150,6 +1153,16 @@ export class GraphRenderer {
       return;
     }
     if (hit !== null) {
+      // W102: ⌘/Ctrl-click opens the note straight away, like a double-click
+      // (the trackpad's modifier equivalent of double-tap).
+      if (ev.metaKey || ev.ctrlKey) {
+        if (this.clickTimer) window.clearTimeout(this.clickTimer);
+        this.clickTimer = 0;
+        this.pendingClick = -1;
+        this.callbacks.onDoubleClick?.(hit);
+        this.setHoverInternal(null);
+        return;
+      }
       this.pendingClick = hit;
       if (this.clickTimer) window.clearTimeout(this.clickTimer);
       this.clickTimer = window.setTimeout(() => {
@@ -1184,15 +1197,28 @@ export class GraphRenderer {
     if (!this.drag) this.setHoverInternal(null);
   };
 
-  private onWheel = (ev: WheelEvent): void => {
-    if (this.inOverlay(ev.target)) return;
-    ev.preventDefault();
+  // W102: trackpad gestures. Two-finger scroll pans the scene (content follows
+  // the hand), pinch zooms around the pointer with the same anchoring as the
+  // touchscreen pinch; a discrete mouse wheel notch still zooms.
+  private wheelPan = (dx: number, dy: number): void => {
     this.goal = null;
     this.spinUntil = 0;
-    const d = ev.deltaMode === 1 ? ev.deltaY * 18 : ev.deltaY;
-    // W49: zoom toward the cursor — the point under it stays under it.
-    const r = this.stage.getBoundingClientRect();
-    zoomAtPointer(this.camera, ev.clientX - r.left, ev.clientY - r.top, this.width, this.height, Math.exp(clamp(d, -400, 400) * 0.0012), maxDistFor(this.scene?.n ?? 100));
+    const from = cloneCam(this.camera);
+    const o = !this.camera.flat
+      ? from.dist / pixelFocal(Math.max(1, this.width), Math.max(1, this.height))
+      : undefined;
+    dragCamera(this.camera, from, dx, dy, true, o);
+    if (this.hover !== null) this.setHoverInternal(null);
+    this.callbacks.onCameraMove?.();
+    this.requestRender();
+  };
+
+  private wheelZoom = (factor: number, x: number, y: number): void => {
+    this.goal = null;
+    this.spinUntil = 0;
+    // zoomAtPointer's factor is new-dist / old-dist, so zooming in (factor > 1)
+    // is 1 / factor.
+    zoomAtPointer(this.camera, x, y, this.width, this.height, 1 / factor, maxDistFor(this.scene?.n ?? 100));
     if (this.hover !== null) this.setHoverInternal(null);
     this.callbacks.onCameraMove?.();
     this.requestRender();
@@ -1272,7 +1298,11 @@ export class GraphRenderer {
     s.addEventListener("pointerup", this.onDomPointerUp);
     s.addEventListener("pointercancel", this.onDomPointerCancel);
     s.addEventListener("pointerleave", this.onPointerLeave);
-    s.addEventListener("wheel", this.onWheel, { passive: false });
+    this.detachTrackpad = bindTrackpadGestures(
+      s,
+      { pan: this.wheelPan, zoom: this.wheelZoom },
+      { ignore: (e) => this.inOverlay(e.target) },
+    );
     s.addEventListener("contextmenu", this.onContextMenu);
     s.addEventListener("dblclick", this.onDblClick);
     s.addEventListener("dragstart", this.onDragStart);
@@ -1295,7 +1325,8 @@ export class GraphRenderer {
     s.removeEventListener("pointerup", this.onDomPointerUp);
     s.removeEventListener("pointercancel", this.onDomPointerCancel);
     s.removeEventListener("pointerleave", this.onPointerLeave);
-    s.removeEventListener("wheel", this.onWheel);
+    this.detachTrackpad?.();
+    this.detachTrackpad = null;
     s.removeEventListener("contextmenu", this.onContextMenu);
     s.removeEventListener("dblclick", this.onDblClick);
     s.removeEventListener("dragstart", this.onDragStart);
