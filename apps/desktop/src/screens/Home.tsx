@@ -420,8 +420,10 @@ export function Home() {
                         {tendPlain && <div className="tend-line">{excerpt(tendRead?.markdown ?? "", 190) || tendPlain.slice(0, 190)}</div>}
                         <div className="tend-meta">
                           <span className="dot" />
-                          {STATE_LABEL[tend.state]} · {tend.links} {tend.links === 1 ? "link" : "links"}
-                          {tendWords > 0 ? ` · ${fmt(tendWords)} words` : ""}
+                          <span className="tend-meta-text">
+                            {STATE_LABEL[tend.state]} · {tend.links} {tend.links === 1 ? "link" : "links"}
+                            {tendWords > 0 ? ` · ${fmt(tendWords)} words` : ""}
+                          </span>
                         </div>
                       </div>
                       <div className="tend-actions">

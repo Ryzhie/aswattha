@@ -364,11 +364,9 @@ html[data-theme="night"] .moment-pop { background: rgba(18, 18, 18, .97); }
 }
 .note-notice button { color: var(--accent-hi); font-weight: 600; }
 
-@media (max-width: 1140px) {
-  .home-grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1260px) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .home-side { display: none; }
-  .tend-card { flex-wrap: wrap; }
-  .tend-actions { margin-left: 0; }
 }
 @media (max-width: 980px) { .regions { display: none; } .answer-card { width: 260px; } }
 
