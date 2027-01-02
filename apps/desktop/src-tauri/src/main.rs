@@ -1941,6 +1941,53 @@ async fn youtube_set_watched(
     state.youtube_set_watched(&video_id, watched).map_err(err)
 }
 
+// ----- W109: Practice questions ---------------------------------------------
+
+#[tauri::command]
+async fn question_state(state: State<'_, AppState>) -> Result<aswattha_app::QuestionStore, String> {
+    state.question_state().map_err(err)
+}
+
+#[tauri::command]
+async fn question_add(
+    state: State<'_, AppState>,
+    input: aswattha_app::NewQuestion,
+) -> Result<aswattha_app::Question, String> {
+    state.question_add(input).map_err(err)
+}
+
+#[tauri::command]
+async fn question_delete(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state.question_delete(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn question_record_attempt(
+    state: State<'_, AppState>,
+    id: String,
+    grade: aswattha_app::Grade,
+    seconds: u32,
+) -> Result<aswattha_app::Question, String> {
+    state.question_record_attempt(&id, grade, seconds).map_err(err)
+}
+
+#[tauri::command]
+async fn question_dismiss(
+    state: State<'_, AppState>,
+    key: String,
+) -> Result<aswattha_app::QuestionStore, String> {
+    state.question_dismiss(&key).map_err(err)
+}
+
+#[tauri::command]
+async fn question_generate(
+    state: State<'_, AppState>,
+    scope: aswattha_app::QuestionScope,
+) -> Result<aswattha_app::QuestionGeneration, String> {
+    let state = state.inner().clone();
+    blocking(move || state.question_generate(scope).map_err(err)).await
+}
+
 #[tauri::command]
 async fn source_create(state: State<'_, AppState>, input: NewSource) -> Result<SourceDetail, String> {
     state.source_create(input).map_err(err)
@@ -2689,6 +2736,12 @@ fn main() {
             youtube_transcript,
             youtube_set_intent,
             youtube_set_watched,
+            question_state,
+            question_add,
+            question_delete,
+            question_record_attempt,
+            question_dismiss,
+            question_generate,
             home_summary,
             boards_list,
             board_read,

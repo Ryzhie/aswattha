@@ -42,7 +42,9 @@ pub use boards::{BoardFile, BoardSummary};
 pub use flow::{FlowCommitInput, FlowDraft, FlowRelationInput};
 pub use home::{HomeSummary, LastNote, TendIdea};
 pub use practice::{
-    Attempt, AttemptInput, Highlight, Judgement, JudgementInput, PracticeStore,
+    Attempt, AttemptInput, GeneratedQuestion, Grade, Highlight, Judgement, JudgementInput,
+    NewQuestion, PracticeStore, Question, QuestionGeneration, QuestionScope, QuestionSource,
+    QuestionStore, SourceBlock,
 };
 pub use publish::{
     PublishCounts, PublishNoteView, PublishOverview, PublishResponse, UnpublishResponse,
@@ -1523,6 +1525,47 @@ impl AppState {
 
     pub fn practice_dismiss_collision(&self, a: &str, b: &str) -> AppResult<()> {
         self.with_vault(|v| Ok(practice::dismiss_collision(v.root(), a, b)?))
+    }
+
+    // ----- W109: questions as their own object ---------------------------
+
+    pub fn question_state(&self) -> AppResult<QuestionStore> {
+        self.with_vault(|v| Ok(aswattha_core::practice::load_questions(v.root())?))
+    }
+
+    pub fn question_add(&self, input: NewQuestion) -> AppResult<Question> {
+        self.with_vault(|v| {
+            Ok(aswattha_core::practice::add_question(
+                v.root(),
+                input,
+                aswattha_core::ulid::now_ms(),
+            )?)
+        })
+    }
+
+    pub fn question_delete(&self, id: &str) -> AppResult<bool> {
+        self.with_vault(|v| Ok(aswattha_core::practice::delete_question(v.root(), id)?))
+    }
+
+    pub fn question_record_attempt(&self, id: &str, grade: Grade, seconds: u32) -> AppResult<Question> {
+        self.with_vault(|v| {
+            let (question, _) = aswattha_core::practice::record_attempt(
+                v.root(),
+                id,
+                grade,
+                seconds,
+                aswattha_core::ulid::now_ms(),
+            )?;
+            Ok(question)
+        })
+    }
+
+    pub fn question_dismiss(&self, key: &str) -> AppResult<QuestionStore> {
+        self.with_vault(|v| Ok(aswattha_core::practice::dismiss_candidate(v.root(), key)?))
+    }
+
+    pub fn question_generate(&self, scope: practice::QuestionScope) -> AppResult<QuestionGeneration> {
+        self.with_vault(|v| Ok(practice::generate_questions(v, &scope)?))
     }
 }
 

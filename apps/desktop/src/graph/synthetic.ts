@@ -8,6 +8,7 @@ import { mulberry32 } from "../lib/format";
 import { emptyBooksBackend } from "../library/booksDemo";
 import { emptyLibraryBackend } from "../library/demoLibrary";
 import { emptyYouTubeBackend } from "../lib/youtubeDemo";
+import { emptyQuestionsBackend } from "../lib/questionsDemo";
 import type { ThoughtBackend } from "../editor/types";
 import type {
   Attempt,
@@ -391,6 +392,7 @@ export function createSyntheticBackend(count: number): Backend {
     ...emptyLibraryBackend(),
     ...emptyBooksBackend(),
     ...emptyYouTubeBackend(),
+    ...emptyQuestionsBackend(),
     quoteMatch: async () => null,
     quoteInsert: async () => readOnly("quote"),
     quoteConvert: async () => readOnly("quote"),

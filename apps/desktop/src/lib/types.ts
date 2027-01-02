@@ -861,6 +861,13 @@ export interface Backend {
   practiceRecordJudgement(input: JudgementInput): Promise<Judgement>;
   practiceSetHighlightVerdict(id: string, verdict: string): Promise<Highlight | null>;
   practiceDismissCollision(a: string, b: string): Promise<void>;
+  // W109 — questions as their own object, generator, spaced repetition
+  questionState?(): Promise<QuestionStore>;
+  questionAdd?(input: NewQuestionInput): Promise<Question>;
+  questionDelete?(id: string): Promise<boolean>;
+  questionRecordAttempt?(id: string, grade: QuestionGrade, seconds: number): Promise<Question>;
+  questionDismiss?(key: string): Promise<QuestionStore>;
+  questionGenerate?(scope: QuestionScope): Promise<QuestionGeneration>;
   homeSummary(): Promise<HomeSummary>;
   snapshot?(): Promise<AppSnapshot>;
   graphHome?(): Promise<GraphHome>;
@@ -2332,4 +2339,76 @@ export interface VaultVoice {
   works: Readout[];
   drags: Readout[];
   list: VoiceStreamSummary[];
+}
+
+
+// ----- W109: Practice — questions as their own object -----------------------
+
+export type QuestionSource = "manual" | "generated" | "imported";
+export type QuestionGrade = "pass" | "part" | "fail";
+
+export interface QuestionAttempt {
+  at: number;
+  grade: QuestionGrade;
+  seconds: number;
+}
+
+export interface Question {
+  id: string;
+  prompt: string;
+  answer?: string | null;
+  mark_scheme?: string | null;
+  topic?: string | null;
+  tags: string[];
+  source: QuestionSource;
+  difficulty: number;
+  note_id?: string | null;
+  note_title?: string | null;
+  block_id?: string | null;
+  created_at: number;
+  streak: number;
+  next_due: number;
+  attempts: QuestionAttempt[];
+}
+
+export interface NewQuestionInput {
+  prompt: string;
+  answer?: string | null;
+  mark_scheme?: string | null;
+  topic?: string | null;
+  tags?: string[];
+  source?: QuestionSource;
+  difficulty?: number | null;
+  note_id?: string | null;
+  note_title?: string | null;
+  block_id?: string | null;
+}
+
+export interface QuestionStore {
+  schema: number;
+  questions: Question[];
+  dismissed: string[];
+}
+
+export interface QuestionScope {
+  kind: "note" | "folder" | "concept";
+  value: string;
+}
+
+export interface GeneratedQuestion {
+  key: string;
+  prompt: string;
+  answer?: string | null;
+  topic: string;
+  note_id: string;
+  note_title: string;
+  block_id?: string | null;
+  difficulty: number;
+  from: string;
+}
+
+export interface QuestionGeneration {
+  scope: QuestionScope;
+  note_count: number;
+  candidates: GeneratedQuestion[];
 }

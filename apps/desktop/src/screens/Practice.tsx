@@ -22,11 +22,13 @@ import { RELATION_TYPES, extraString } from "../zettel/states";
 import { useAllReads } from "../zettel/useReads";
 import { useApp } from "../state/store";
 import { PageHead, Seg } from "../ui";
+import { PracticeQuestions } from "../modules/PracticeQuestions";
 import "../styles/zettel.css";
 
-type PracticeTab = "returns" | "recall" | "collisions" | "arrows" | "record";
+type PracticeTab = "questions" | "returns" | "recall" | "collisions" | "arrows" | "record";
 
 const TABS: { id: PracticeTab; label: string; blurb: string }[] = [
+  { id: "questions", label: "Questions", blurb: "Questions of your own, practised one at a time and brought back when due" },
   { id: "returns", label: "Returns", blurb: "Claims, wagers, highlights" },
   { id: "recall", label: "Blind recall", blurb: "Think before you look" },
   { id: "collisions", label: "Collisions", blurb: "Two unrelated streams" },
@@ -91,7 +93,7 @@ function Confidence({ value, onChange }: { value: number; onChange: (v: number) 
 export function Practice() {
   const app = useApp();
   const { notes, graph, backend } = app;
-  const [tab, setTab] = useState<PracticeTab>("returns");
+  const [tab, setTab] = useState<PracticeTab>("questions");
   const [store, setStore] = useState<PracticeStore | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { reads, reload: reloadReads } = useAllReads(notes);
@@ -128,7 +130,7 @@ export function Practice() {
       <PageHead
         eyebrow="Practice"
         title="Practice"
-        sub="First brain, not second brain. Every loop works offline with no AI — a proposal, your verdict, and a record either way."
+        sub="First brain, not second brain. Questions you practise and get back on schedule, and recall loops — all offline, no AI."
       />
 
       <Seg
@@ -140,28 +142,34 @@ export function Practice() {
       />
       <p className="zt-tab-blurb">{TABS.find((t) => t.id === tab)?.blurb}</p>
 
-      <div className="zt-stat-row">
-        <div>
-          <b>{stats.attempts}</b>
-          <span>attempts recorded</span>
-        </div>
-        <div>
-          <b>{stats.highlights}</b>
-          <span>marked passages</span>
-        </div>
-        <div>
-          <b>{stats.judgements}</b>
-          <span>verdicts recorded</span>
-        </div>
-        <div>
-          <b>
-            {stats.accepted}/{stats.changed}/{stats.rejected}/{stats.notNow}
-          </b>
-          <span>accept / modify / reject / not now</span>
-        </div>
-      </div>
+      {tab === "questions" && <PracticeQuestions />}
 
-      {loadError && <div className="zt-error">{loadError}</div>}
+      {tab !== "questions" && (
+        <>
+          <div className="zt-stat-row">
+            <div>
+              <b>{stats.attempts}</b>
+              <span>attempts recorded</span>
+            </div>
+            <div>
+              <b>{stats.highlights}</b>
+              <span>marked passages</span>
+            </div>
+            <div>
+              <b>{stats.judgements}</b>
+              <span>verdicts recorded</span>
+            </div>
+            <div>
+              <b>
+                {stats.accepted}/{stats.changed}/{stats.rejected}/{stats.notNow}
+              </b>
+              <span>accept / modify / reject / not now</span>
+            </div>
+          </div>
+
+          {loadError && <div className="zt-error">{loadError}</div>}
+        </>
+      )}
 
       {tab === "returns" && (
         <ReturnsTab

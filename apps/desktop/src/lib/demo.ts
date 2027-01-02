@@ -11,6 +11,7 @@ import { collectTagCounts, extractInlineTags, normalizeTag, normalizeTags, rewri
 import { createDemoLibrary } from "../library/demoLibrary";
 import { createDemoBooks } from "../library/booksDemo";
 import { createDemoYouTube } from "./youtubeDemo";
+import { createDemoQuestions } from "./questionsDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
 import { analyzeVoiceBlocks, rollupVaultVoice } from "./voice";
 import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
@@ -3607,6 +3608,16 @@ export function createDemoBackend(): Backend {
       return rollupVaultVoice(entries);
     },
     ...createDemoYouTube(),
+    ...createDemoQuestions({
+      notes: () =>
+        notes.map((n) => ({
+          id: n.id,
+          title: n.title,
+          path: n.path,
+          blocks: n.blocks.map((b) => ({ id: b.id, kind: b.kind ?? "plain", text: b.text })),
+        })),
+      concepts: () => concepts.map((c) => ({ id: c.id, name: c.name, members: c.members })),
+    }),
     async quoteInsert(input: QuoteInsertInput) {
       const block = await thought.insertQuote(
         input.note,

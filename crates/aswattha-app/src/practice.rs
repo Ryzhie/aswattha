@@ -343,3 +343,107 @@ pub fn return_passed(store: &PracticeStore, note_id: &str) -> bool {
             }
     })
 }
+
+// ----- W109: questions as their own object ----------------------------------
+
+pub use aswattha_core::practice::{
+    GeneratedQuestion, Grade, NewQuestion, Question, QuestionAttempt, QuestionSource,
+    QuestionStore, SourceBlock,
+};
+
+/// What to make questions from: one stream (a note), a folder of them, or a
+/// concept (its member notes).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct QuestionScope {
+    /// `note` | `folder` | `concept`
+    pub kind: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuestionGeneration {
+    pub scope: QuestionScope,
+    pub note_count: usize,
+    pub candidates: Vec<GeneratedQuestion>,
+}
+
+const MAX_GENERATED: usize = 60;
+
+pub fn question_note_ids(vault: &mut aswattha_core::Vault, scope: &QuestionScope) -> Result<Vec<String>, aswattha_core::AswatthaError> {
+    use aswattha_core::AswatthaError;
+    match scope.kind.as_str() {
+        "note" => {
+            let id = vault.resolve_note_id(&scope.value)?;
+            Ok(vec![id])
+        }
+        "folder" => {
+            let folder = scope
+                .value
+                .trim()
+                .trim_matches('/')
+                .trim_start_matches("notes/")
+                .to_string();
+            let notes = vault.list_notes()?;
+            Ok(notes
+                .into_iter()
+                .filter(|n| {
+                    let rel = n.path.strip_prefix("notes/").unwrap_or(&n.path);
+                    folder.is_empty()
+                        || rel.starts_with(&format!("{folder}/"))
+                        || rel == folder
+                })
+                .map(|n| n.id)
+                .collect())
+        }
+        "concept" => {
+            let wanted = scope.value.trim();
+            let concepts = vault.concepts()?;
+            let concept = concepts
+                .into_iter()
+                .find(|c| c.id == wanted || c.name.eq_ignore_ascii_case(wanted))
+                .ok_or_else(|| AswatthaError::ConceptNotFound(wanted.to_string()))?;
+            Ok(concept.members)
+        }
+        other => Err(AswatthaError::InvalidArgument(format!(
+            "unknown question scope: {other}"
+        ))),
+    }
+}
+
+/// Deterministically derive candidate questions from the notes in `scope`,
+/// dropping anything already asked or dismissed before.
+pub fn generate_questions(
+    vault: &mut aswattha_core::Vault,
+    scope: &QuestionScope,
+) -> Result<QuestionGeneration, aswattha_core::AswatthaError> {
+    let ids = question_note_ids(vault, scope)?;
+    let store = aswattha_core::practice::load_questions(vault.root())?;
+    let mut candidates = Vec::new();
+    for id in &ids {
+        let view = vault.read_note(id)?;
+        let blocks: Vec<SourceBlock> = view
+            .blocks
+            .iter()
+            .map(|b| SourceBlock {
+                id: b.id.clone(),
+                kind: b.kind,
+                text: b.text.clone(),
+            })
+            .collect();
+        candidates.extend(aswattha_core::practice::generate_from_blocks(
+            &view.note.id,
+            &view.note.title,
+            &blocks,
+        ));
+        if candidates.len() >= MAX_GENERATED {
+            break;
+        }
+    }
+    candidates.truncate(MAX_GENERATED);
+    let candidates = aswattha_core::practice::filter_candidates(&store, candidates);
+    Ok(QuestionGeneration {
+        scope: scope.clone(),
+        note_count: ids.len(),
+        candidates,
+    })
+}

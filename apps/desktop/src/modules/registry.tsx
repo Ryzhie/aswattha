@@ -65,7 +65,7 @@ export const MODULES: ModuleDef[] = [
       { name: "Generator", about: "new questions made from what you are learning" },
       { name: "Spaced repetition", about: "what to revisit, and when" },
     ],
-    now: "The recall side is here already: returns, blind recall, collisions, which arrow, and the record of attempts.",
+    now: "Questions are here: write one, make them from what you are learning, practise one at a time, and each comes back when it is due. The recall side — returns, blind recall, collisions, which arrow — and the record are here too.",
     ready: true,
   },
   {
