@@ -180,6 +180,11 @@ full vision, written down by Rishi on 1 January 2027, is in
 [docs/north-star.md](docs/north-star.md) — note that its `.aswa` placeholder extension has since
 settled on `.asw`.
 
+The app consumes the `asw` crate as a dependency: a note projects to a stream and reads back (the
+mapping is in [docs/asw-format.md](docs/asw-format.md)). `aswattha export-asw <note|vault> [out]`,
+or Settings → Vault → Export .asw, writes the `.asw` files; `aswattha import file.asw` reads one
+back. The Markdown/Loro store is unchanged — this is the seam, not a migration.
+
 ## What it does today
 
 Everything in this list is shipped in v0.3.8 and on `main`.
