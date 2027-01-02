@@ -144,10 +144,12 @@ Settings:
 
 Community plugins, in the spirit of Obsidian, are planned after these. The shell is here: **Settings →
 Modules** switches each module on or off for the vault, and a module that is on takes its place in
-the left rail. Two of them work today — **Practice** (returns, blind recall, collisions, which
-arrow, and the record of attempts) and **Input** (a curated YouTube map: channels → videos →
-transcripts → a quote into a stream); **Life** and **Internet** carry an honest page that says what
-they will do and what exists so far, which is nothing yet.
+the left rail. Two of them work today — **Practice** (questions as their own object: write one,
+make them from what you are learning, practise one at a time and each returns when due; plus
+returns, blind recall, collisions, which arrow, and the record of attempts) and **Input** (a
+curated YouTube map: channels → videos → transcripts → a quote into a stream); **Life** and
+**Internet** carry an honest page that says what they will do and what exists so far, which is
+nothing yet.
 
 ### The `.asw` format
 
@@ -205,6 +207,15 @@ Everything in this list is shipped in v0.3.8 and on `main`.
 - **Quote guard** — text typed into a stream that repeats a passage held in your sources (an 8-word
   n-gram run or longer) is spotted and offered as a quote instead; quote and synthesis are stored
   separately, and a quote carries its source locator.
+- **Practice — questions** — questions as their own kind of object (prompt, optional answer and
+  mark scheme, topic, source, difficulty, every attempt with its grade and seconds) stored in the
+  vault at `.aswattha/practice/questions.json`. The Practice screen opens on *Today*: what is due,
+  a one-line way to add a question, a practice run one at a time (prompt → reveal answer →
+  Got it / Partly / Missed → next due) with a streak and progress, and a local deterministic
+  generator that turns what you are learning (a stream, a folder or a concept's notes) into 1–5
+  questions per note — definitions become define/apply prompts, claims become why/explain prompts,
+  questions stay questions — which you accept (linked back to the note) or dismiss. A pass walks
+  the intervals 1, 3, 7, 16, 35, 75 days; partly halves it; a miss makes it due again now.
 - **Input — YouTube** — keep a list of reference channels; their recent videos land as a feed you
   can search, filter by channel and sort by date. Each video's page caches its auto-caption
   transcript in the vault once, holds the one line for what you want from it, marks watched, and
