@@ -128,44 +128,91 @@ Ink charcoal; day is warm paper. **Appearance** keeps the window's own glass: a 
 transparency** slider (0–30%, off by default, with a live preview) turns the whole window translucent
 over a blurred desktop wallpaper while every text rank keeps its contrast floor.
 
+## The modules
+
+Four parts of Aswattha sit behind their own switches in **Settings → Modules**. Switch one on and
+it takes its place in the rail and opens its own screen; switch it off and it leaves no trace.
+Everything else in the vault works the same either way. Input and Practice start on; Life and
+Internet start off. Night theme, 1440 × 900, the real app.
+
+### Settings → Modules
+
+![Settings → Modules: the Input card switched on, its YouTube channels and essay feeds listed, what works today in plain words, and the start of the Practice card below](docs/assets/screens/modules.png)
+
+Each module has one card: its glyph, a one-line purpose, a switch, what works today in plain words,
+and what it will hold when the rest lands.
+
+### Input — videos, essays, books, threads
+
+![The Input surface on YouTube: the source tabs YouTube, Essays, Books and Reddit, the channel filter, and a feed of videos with what you want from each](docs/assets/screens/input.png)
+
+The page title is the source switch — **YouTube**, **Essays**, **Books**, **Reddit** — and it
+remembers the one you were last in. **YouTube** keeps your reference channels and their recent
+videos as a feed you can search, filter by channel and sort by date; a video's page caches its
+transcript in the vault, holds the one line for what you want from it, and quotes any passage into
+a stream with a timestamped locator. **Essays** follows Substack, Medium and RSS and reads an essay
+on paper with a line for what you want from it. **Books** holds your reading list and its
+highlights, with older ones brought back on a daily Resurface card. **Reddit** shows your
+subreddits' top posts of the week with a saved shelf beside them. Each opens in the same reader:
+quote a passage into a stream, or keep the line.
+
+### Practice — questions, one at a time
+
+![A practice run: the question "Why does an integral give the area under a curve?", its answer revealed, and the three grades — Got it, Partly, Missed](docs/assets/screens/practice.png)
+
+Questions are their own kind of object — prompt, optional answer and mark scheme, topic, source,
+every attempt with its grade and seconds. A run shows one question at a time: read it, say the
+answer, reveal, then mark yourself honestly — Got it, Partly or Missed. A pass walks the intervals
+1, 3, 7, 16, 35, 75 days; partly halves it; a miss makes it due again now. Add a question by hand,
+or make them from what you are learning — a stream, a folder or a concept's notes — and take the
+ones worth keeping. Beside it: returns, blind recall, collisions, which arrow, and the record of
+attempts.
+
+### Life — one capture line, and the week around it
+
+![The Life surface: the capture line at the top, the Sunday reset, Today with the dentist and a todo, water and pages counters, the week's calendar, health and gym minutes, money and goals](docs/assets/screens/life.png)
+
+Type a line the way you would say it — *dentist friday 3pm*, *groceries $42*, *drank 2 glasses of
+water*, *gym 45min* — and a deterministic local parser files it into Today, the week, todos, money,
+water and pages, habits, gym minutes or goals, showing what it parsed with a one-tap fix. Habits
+have a quiet seven-day dot row where a single miss is covered, never red. Beside it sit the Sunday
+reset (three questions, one Weekly review note written into the stream) and a vision board of what
+you want with photos and a next step. A **Tree of life** tab shows each area as one branch with the
+week's plain line of truth — no scores, no red.
+
+### Internet — the page on paper
+
+![The Internet reader: an address bar with a Wikipedia address, the article set on a paper page with Keep and Open in browser, and the saved shelf beside it](docs/assets/screens/internet.png)
+
+Switch the **Internet** module on and a globe joins the rail. Type an address and the page is
+fetched on your own machine, stripped to readable text and set clean on a paper page, with Open in
+browser one click away. Words become a DuckDuckGo search whose results open in the same surface;
+back, forward and reload work across pages. Any page can be kept on the shelf with one line for
+what you want from it, stored in `.aswattha/input/web.json` inside the vault. No account, no API
+key, no telemetry; failures show as one plain line. A full embedded browser is still to come.
+
+### Plugins — plain commands in the palette
+
+![Settings → Modules → Plugins: the example plugin "Reading notes" switched on, with its version, description, and the three commands it adds to Ctrl+K](docs/assets/screens/plugins.png)
+
+A plugin is a folder in `.aswattha/plugins/<id>/plugin.json` listing plain commands — a seeded note,
+a line to insert into your stream, or a URL — and each switched-on plugin's commands join the
+Ctrl+K palette under its name. **Settings → Modules → Plugins** lists installed plugins, opens the
+folder, and writes a working example plugin; there is no scripting engine and nothing runs from a
+plugin folder. The schema is in [docs/plugins.md](docs/plugins.md).
+
 ## Where it is going
 
-**The direction, not shipped.** Aswattha is becoming the tree of life for one person's mind — not a
-note app, an operating system for a polymath: a system that turns doomscrolling into actual
-intellectual investment. The same tree is meant to hold, as modules each switched on or off in
-Settings:
+Aswattha is becoming the tree of life for one person's mind — not a note app, an operating system
+for a polymath: a system that turns doomscrolling into actual intellectual investment. The four
+modules are here in their first form; what each still holds ahead:
 
-| Module | What it is for |
+| Module | Still to come |
 | --- | --- |
-| **Input** | A curated YouTube map (channels → videos → transcripts → what it is about, what you want from it) and an essays feed (Substack, Medium, any RSS → a reader → quote into a stream); books with Readwise-style resurfacing of old highlights; a Reddit tab (the subreddits you follow → the week's top posts → a reader → a saved shelf); an X connector is not here — its API is paid; Cosmos and Pinterest for image reference; a lifetime input system; the existing study-site and vault archives connected in. |
-| **Practice** | Exam questions as their own object type — practised, graded against mark schemes, spaced-repetition, and a question generator that makes questions from what is being learned to challenge what is known. |
-| **Life** | Calendar, todos, goals, health stats, gym, water — a Tree of life view. |
-| **Internet** | A built-in, personalised Chromium-based browser with preconfigured extensions — the internet inside the app. |
-
-**Plugins** are here in a small, honest v0: a plugin is a folder in
-`.aswattha/plugins/<id>/plugin.json` listing plain commands — a seeded note, a line to insert into
-your stream, or a URL — and each switched-on plugin's commands join the Ctrl+K palette under its
-name. There is no scripting engine and nothing runs from a plugin folder. **Settings → Modules →
-Plugins** lists installed plugins, opens the folder, and writes a working example plugin; the
-schema is in [docs/plugins.md](docs/plugins.md).
-
-The shell is here: **Settings →
-Modules** switches each module on or off for the vault, and a module that is on takes its place in
-the left rail. Four of them work today — **Practice** (questions as their own object: write one,
-make them from what you are learning, practise one at a time and each returns when due; plus
-returns, blind recall, collisions, which arrow, and the record of attempts), **Input** (a
-curated YouTube map: channels → videos → transcripts → a quote into a stream — and an essays feed:
-Substack, Medium and RSS, read in the app and quoted into a stream — plus books: your reading
-list, its highlights and a daily resurfacing card, and Reddit: your subreddits' top posts of the
-week, a post on paper with a link out to the thread, and a saved shelf), **Life** (one capture line
-files calendar events, todos, money, water and pages, with goals and their next step — plus the
-Sunday reset, a three-step weekly close written into the stream, and a vision board of what you
-want with photos and a next step) and
-**Internet** (an address bar that reads a page on paper or searches the web through DuckDuckGo,
-with a shelf of kept pages and a line for what you want from each). Life's and Internet's
-switches are off by default — turn one on in Settings → Modules and it takes its place in the
-rail. A full embedded browser is still to come; pages open in the app as clean reading text, and
-Open in browser hands the link to your system browser.
+| **Input** | Cosmos and Pinterest for image reference; the study-site and old-vault archives connected in; the input system — a lifetime of what you take in. X is not here — its API is paid. |
+| **Practice** | Questions graded against real mark schemes, and a question generator sharpened to challenge what is already known. |
+| **Life** | Health — mood, sleep, how you feel — and calendar and health sync. |
+| **Internet** | A full embedded browser — pages as they really look, in their own tab — with the extensions you choose. |
 
 ### The `.asw` format
 
@@ -209,7 +256,7 @@ back. The Markdown/Loro store is unchanged — this is the seam, not a migration
 
 ## What it does today
 
-Everything in this list is shipped in v0.3.8 and on `main`.
+Everything in this list is shipped in v0.3.15 and on `main`.
 
 - **Streams of thought** — sentence blocks with kinds (claim, question, definition, evidence, contrast,
   fleeting, aside, step, branch, heading), inline marks, branch with Tab, transclusion
@@ -351,12 +398,12 @@ Download the latest AppImage from [Releases](https://github.com/Ryzhie/aswattha/
 ```sh
 mkdir -p ~/Applications
 curl -L -o ~/Applications/Aswattha.AppImage \
-  https://github.com/Ryzhie/aswattha/releases/download/v0.3.8/aswattha-0.3.8-x86_64.AppImage
+  https://github.com/Ryzhie/aswattha/releases/download/v0.3.15/aswattha-0.3.15-x86_64.AppImage
 chmod +x ~/Applications/Aswattha.AppImage
 ~/Applications/Aswattha.AppImage
 ```
 
-The URL above is for the current release, v0.3.8; each release also publishes a `.sha256`. Needs FUSE, or
+The URL above is for the current release, v0.3.15; each release also publishes a `.sha256`. Needs FUSE, or
 run with `--appimage-extract-and-run`.
 
 ### Windows (x86_64)
@@ -371,8 +418,7 @@ Download either from [Releases](https://github.com/Ryzhie/aswattha/releases) and
 `.sha256` beside it. WebView2 is needed (already present on Windows 11; the installer fetches it if
 missing). In-app updates are manual on Windows for now: the app still tells you a newer release exists
 and links its release page, and you install the new version by hand — the Linux AppImage is the one
-platform that replaces itself in place. (Until the next tag, the same two files are attached to the
-`Release` workflow run under Actions → Release → Artifacts.)
+platform that replaces itself in place.
 
 ### Arch Linux (from source)
 
@@ -423,10 +469,11 @@ other surface works unchanged.
 
 ## Status
 
-**v0.3.8** (January 2027) — a working, single-user desktop app (x86_64 Linux AppImage, Arch source
-package, and x86_64 Windows installers from the next release tag on), built in the open as it grows. Streams, relations, concepts, the Canopy, boards, library and
-reader, How it reads, publishing, sync, the CLI and in-app updates are shipped and exercised. The
-`aswattha-api` and `aswattha-mcp` crates exist but are stubs; the app is Linux-first; and some
-documents under [docs/](docs) were written per wave and lag the code in places. The modules and the
-`.asw` format in [Where it is going](#where-it-is-going) are the direction, not shipped. Expect rough
-edges — the README and the app are the current reference.
+**v0.3.15** (January 2027) — a working, single-user desktop app (x86_64 Linux AppImage, Arch source
+package, and x86_64 Windows installers), built in the open as it grows. Streams, relations,
+concepts, the Canopy, boards, library and reader, How it reads, the four modules and plugins,
+publishing, sync, the CLI and in-app updates are shipped and exercised. The `aswattha-api` and
+`aswattha-mcp` crates exist but are stubs; the app is Linux-first; and some documents under
+[docs/](docs) were written per wave and lag the code in places. The `.asw` format and the
+still-to-come parts of the modules in [Where it is going](#where-it-is-going) are the direction, not
+shipped. Expect rough edges — the README and the app are the current reference.
