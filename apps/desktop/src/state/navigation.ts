@@ -20,7 +20,8 @@ export type TabKind =
   | "input"
   | "life"
   | "internet"
-  | "youtube";
+  | "youtube"
+  | "essay";
 
 // A note tab keeps its sub-features inside itself: Stream is the note, the
 // rest are modes of the same note tab — never tabs of their own.
@@ -57,6 +58,8 @@ export interface NavLocation {
   folderPath?: string;
   /** W107 — the YouTube video this tab is showing (absent = the feed). */
   videoId?: string;
+  /** W108 — the essay this tab is reading. */
+  essayId?: string;
   prefill?: string | null;
   title?: string;
   scroll?: number;
@@ -72,6 +75,7 @@ export interface NavTab {
   conceptId?: string;
   folderPath?: string;
   videoId?: string;
+  essayId?: string;
   title: string;
   closable: boolean;
 }
@@ -108,6 +112,7 @@ const DEFAULT_TITLES: Record<TabKind, string> = {
   life: "Life",
   internet: "Internet",
   youtube: "YouTube",
+  essay: "Essay",
 };
 
 export function defaultTabTitle(kind: TabKind): string {
@@ -146,6 +151,7 @@ export function sameLocation(a: NavLocation, b: NavLocation): boolean {
     (a.conceptId ?? null) === (b.conceptId ?? null) &&
     (a.folderPath ?? null) === (b.folderPath ?? null) &&
     (a.videoId ?? null) === (b.videoId ?? null) &&
+    (a.essayId ?? null) === (b.essayId ?? null) &&
     (a.prefill ?? null) === (b.prefill ?? null)
   );
 }

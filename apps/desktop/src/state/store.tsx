@@ -145,6 +145,8 @@ export interface Tab {
   folderPath?: string;
   /** W107 — the YouTube video this tab shows (absent = the feed). */
   videoId?: string;
+  /** W108 — the essay this tab is reading. */
+  essayId?: string;
   title: string;
   closable: boolean;
 }
@@ -286,11 +288,15 @@ interface AppStore {
   openBookAt(bookId: number, opts?: { highlightId?: number | null; location?: string | null }): void;
   /** W107 — open a YouTube video's page (making a tab for it), optionally at a timestamp. */
   openYouTubeVideo(id: string, opts?: { startMs?: number | null; title?: string }): void;
+  /** W108 — open an essay's reader (making a tab for it). */
+  openEssay(id: string, opts?: { title?: string }): void;
   quoteIntoStream(input: {
     text: string;
     source: SourceRef;
     sourceTitle?: string;
     annotation?: { block_id: string; start: number; end: number } | null;
+    /** W108 — the essay's "build on this" rides with the quote as its synthesis. */
+    synthesis?: string | null;
   }): Promise<{ noteId: string; title: string; created: boolean } | null>;
   openConcept(id: string, title?: string): void;
   /** W81 — open a folder as its own index page tab. */
@@ -999,6 +1005,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...(loc.conceptId !== undefined ? { conceptId: loc.conceptId } : {}),
             ...(loc.folderPath !== undefined ? { folderPath: loc.folderPath } : {}),
             ...(loc.videoId !== undefined ? { videoId: loc.videoId } : {}),
+            ...(loc.essayId !== undefined ? { essayId: loc.essayId } : {}),
           };
           next = withTabNav(prev, tab, true);
         } else if (opts?.titleUpdate && existing.title !== opts.titleUpdate) {
@@ -1246,6 +1253,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [applyLocation, recordLocation],
   );
 
+  const openEssay = useCallback(
+    (id: string, opts?: { title?: string }) => {
+      const key = `essay:${id}`;
+      const existing = navRef.current.tabs.find((t) => t.key === key);
+      const loc: NavLocation = {
+        tabKey: key,
+        kind: "essay",
+        essayId: id,
+        title: opts?.title ?? existing?.title ?? "Essay",
+      };
+      recordLocation(loc);
+      applyLocation(loc, { titleUpdate: opts?.title ?? null });
+    },
+    [applyLocation, recordLocation],
+  );
+
   const openBookAt = useCallback(
     (bookId: number, opts?: { highlightId?: number | null; location?: string | null }) => {
       setBookFocus({ bookId, highlightId: opts?.highlightId ?? null, location: opts?.location ?? null, nonce: Date.now() + Math.random() });
@@ -1260,6 +1283,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       source: SourceRef;
       sourceTitle?: string;
       annotation?: { block_id: string; start: number; end: number } | null;
+      synthesis?: string | null;
     }) => {
       try {
         const tabsNow = navRef.current.tabs;
@@ -1286,6 +1310,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           note: note.id,
           text: input.text,
           source: input.source,
+          synthesis: input.synthesis?.trim() ? input.synthesis.trim() : null,
           annotation: input.annotation ?? null,
         });
         window.dispatchEvent(new CustomEvent("aswattha:note-changed", { detail: note.id }));
@@ -2133,6 +2158,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     bookFocus,
     youtubeFocus,
     openYouTubeVideo,
+    openEssay,
     openConcept,
     openFolder,
     refreshConcepts,

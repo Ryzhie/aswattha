@@ -137,7 +137,7 @@ Settings:
 
 | Module | What it is for |
 | --- | --- |
-| **Input** | A curated YouTube map (channels → videos → transcripts → what it is about, what you want from it); an essays feed (Medium, Substack) that opens in a Source tab; books with Readwise-style resurfacing of old highlights; Reddit and X connectors; Cosmos and Pinterest for image reference; a lifetime input system; the existing study-site and vault archives connected in. |
+| **Input** | A curated YouTube map (channels → videos → transcripts → what it is about, what you want from it) and an essays feed (Substack, Medium, any RSS → a reader → quote into a stream); books with Readwise-style resurfacing of old highlights; Reddit and X connectors; Cosmos and Pinterest for image reference; a lifetime input system; the existing study-site and vault archives connected in. |
 | **Practice** | Exam questions as their own object type — practised, graded against mark schemes, spaced-repetition, and a question generator that makes questions from what is being learned to challenge what is known. |
 | **Life** | Calendar, todos, goals, health stats, gym, water — a Tree of life view. |
 | **Internet** | A built-in, personalised Chromium-based browser with preconfigured extensions — the internet inside the app. |
@@ -147,9 +147,9 @@ Modules** switches each module on or off for the vault, and a module that is on 
 the left rail. Two of them work today — **Practice** (questions as their own object: write one,
 make them from what you are learning, practise one at a time and each returns when due; plus
 returns, blind recall, collisions, which arrow, and the record of attempts) and **Input** (a
-curated YouTube map: channels → videos → transcripts → a quote into a stream); **Life** and
-**Internet** carry an honest page that says what they will do and what exists so far, which is
-nothing yet.
+curated YouTube map and an essays feed — Substack, Medium and RSS — both read in the app and
+quoted into a stream); **Life** and **Internet** carry an honest page that says what they will
+do and what exists so far, which is nothing yet.
 
 ### The `.asw` format
 
@@ -221,6 +221,13 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   transcript in the vault once, holds the one line for what you want from it, marks watched, and
   quotes any passage straight into a stream as a quote with a timestamped locator chip. Modules
   switch on and off in Settings → Modules.
+- **Input — Essays** — follow Substack publications, Medium authors and tags, or any RSS feed (paste a
+  link, an @handle, `tag: …` or an address in Settings → Modules → Input). Their essays land in the
+  Input surface's Essays tab — search, filter by source, sort by date, with a read mark and one line
+  for what you want from it. An essay opens in a reader: the text on a paper page with reading
+  progress, select a passage and Quote it into a stream (the locator chip carries the author and the
+  title and lands back on the essay), and a Build on this field keeps your own synthesis — which
+  rides with the quote. Everything is kept in the vault, local, no API keys.
 - **Smart paste** — a pasted passage breaks into its component blocks (sentences, lists, headings,
   quotes) with inferred kinds and flow edges; `Ctrl+Z` restores the paste in one step, and
   *Paste as one note* keeps the blob whole if that is what you wanted.

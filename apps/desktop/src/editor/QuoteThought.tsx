@@ -18,6 +18,8 @@ export function mmss(ms: number): string {
 /** The reader-facing locator on a source reference ("p. 14", "14:32", …). */
 export function locatorLabel(ref: SourceRef): string {
   if (ref.label) return ref.label;
+  // W108 — an essay's locator is its author (its title sits beside it).
+  if (ref.essay_id) return ref.author?.trim() || "essay";
   if (ref.page != null) return `p. ${ref.page}`;
   if (ref.plate != null) return `plate ${ref.plate}`;
   if (ref.start_ms != null) return mmss(ref.start_ms);
@@ -36,12 +38,17 @@ export function openQuoteRef(
     openSource: (id: string, title?: string, focus?: { page?: number | null; startMs?: number | null; blockId?: string | null }) => void;
     openBookAt: (bookId: number, opts?: { highlightId?: number | null; location?: string | null }) => void;
     openYouTubeVideo?: (id: string, opts?: { startMs?: number | null; title?: string }) => void;
+    openEssay?: (id: string, opts?: { title?: string }) => void;
   },
   ref: SourceRef,
   title?: string | null,
 ) {
   if (ref.video_id) {
     app.openYouTubeVideo?.(ref.video_id, { startMs: ref.start_ms ?? null, title: title ?? undefined });
+    return;
+  }
+  if (ref.essay_id) {
+    app.openEssay?.(ref.essay_id, { title: title ?? undefined });
     return;
   }
   if (ref.book_id != null) {

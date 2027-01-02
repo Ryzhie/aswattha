@@ -61,10 +61,12 @@ describe("the modules registry", () => {
 
   it("carries the north-star sub-features", () => {
     const names = (id: (typeof MODULE_IDS)[number]) => MODULE_BY_ID[id].willDo.map((s) => s.name.toLowerCase()).join(" | ");
-    // W107 — YouTube shipped; it is in the "so far" line, not the plan.
+    // W107 — YouTube shipped; W108 — Essays shipped: both are in the "so far"
+    // line, not the plan.
     expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/youtube/);
     expect(names("input")).not.toMatch(/youtube/);
-    expect(names("input")).toMatch(/essay/);
+    expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/essay/);
+    expect(names("input")).not.toMatch(/essay/);
     expect(names("input")).toMatch(/book/);
     expect(names("input")).toMatch(/reddit and x/);
     expect(names("input")).toMatch(/cosmos and pinterest/);

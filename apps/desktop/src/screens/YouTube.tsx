@@ -13,6 +13,7 @@ import { useApp } from "../state/store";
 import { useW12Optional } from "../sync/SyncProvider";
 import { Button, EmptyState, PageHead } from "../ui";
 import type { YouTubeChannel, YouTubeState, YTSegment, YTTranscript, YTVideo } from "../lib/types";
+import { InputSourceTabs } from "../modules/inputSource";
 import "../styles/youtube.css";
 
 function errText(e: unknown): string {
@@ -249,7 +250,7 @@ function Feed() {
     return (
       <div className="yt-screen" data-testid="youtube-feed">
         <div className="yt-wrap">
-          <PageHead eyebrow="Input" title="YouTube" />
+          <PageHead eyebrow="Input" title={<InputSourceTabs fallback="YouTube" />} />
           <p className="yt-note bad" role="alert">
             {error}
           </p>
@@ -262,7 +263,7 @@ function Feed() {
     return (
       <div className="yt-screen" data-testid="youtube-feed" aria-busy="true">
         <div className="yt-wrap">
-          <PageHead eyebrow="Input" title="YouTube" />
+          <PageHead eyebrow="Input" title={<InputSourceTabs fallback="YouTube" />} />
           <div className="yt-skel" aria-hidden="true">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="yt-skel-row" />
@@ -278,7 +279,7 @@ function Feed() {
       <div className="yt-wrap">
         <PageHead
           eyebrow={<span className="t-eyebrow">Input</span>}
-          title="YouTube"
+          title={<InputSourceTabs fallback="YouTube" />}
           sub={
             channels.length === 0
               ? undefined

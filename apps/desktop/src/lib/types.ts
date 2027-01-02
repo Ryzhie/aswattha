@@ -81,6 +81,9 @@ export interface SourceRef {
   /** W107 — a quote from a YouTube video: the video id and its title. */
   video_id?: string | null;
   title?: string | null;
+  /** W108 — a quote from an essay: the essay's id, its author and its title. */
+  essay_id?: string | null;
+  author?: string | null;
 }
 
 /** W64 — a source passage a typed block repeats word for word. */
@@ -951,6 +954,15 @@ export interface Backend {
   youtubeTranscript(videoId: string): Promise<YTTranscript>;
   youtubeSetIntent(videoId: string, intent: string | null): Promise<YTVideo>;
   youtubeSetWatched(videoId: string, watched: boolean): Promise<YTVideo>;
+  // W108 — Input · Essays: Substack, Medium and any RSS feed → the feed → a reader
+  essaysState(): Promise<EssaysState>;
+  essaysAddSubscription(input: string): Promise<EssaysState>;
+  essaysRemoveSubscription(id: string): Promise<EssaysState>;
+  essaysRefresh(subscription?: string | null): Promise<EssaysRefresh>;
+  essaysContent(essayId: string): Promise<EssayContent>;
+  essaysSetIntent(essayId: string, intent: string | null): Promise<EssayEntry>;
+  essaysSetSynthesis(essayId: string, synthesis: string | null): Promise<EssayEntry>;
+  essaysSetRead(essayId: string, read: boolean): Promise<EssayEntry>;
   // W105 — Shelf Spin: a shelf photo read into books, matched and saved.
   shelfOcr?(input: ShelfOcrInput): Promise<ShelfRead>;
   shelfMatch?(lines: ShelfLine[]): Promise<ShelfMatch[]>;
@@ -1016,6 +1028,72 @@ export interface YTTranscript {
   lang: string;
   fetched_at: number;
   segments: YTSegment[];
+}
+
+// ----- W108: Input · Essays ------------------------------------------------
+
+export interface EssaySubscription {
+  id: string;
+  /** "substack" | "medium-author" | "medium-tag" | "rss" */
+  kind: string;
+  name: string;
+  /** The feed URL actually fetched. */
+  url: string;
+  /** What the person pasted. */
+  input?: string;
+  added_at: number;
+  last_refreshed_at?: number | null;
+  last_error?: string | null;
+}
+
+export interface EssayEntry {
+  id: string;
+  subscription_id: string;
+  source_name: string;
+  title: string;
+  author: string;
+  /** YYYY-MM-DD when the feed gave a date. */
+  published?: string | null;
+  published_ts?: number | null;
+  link: string;
+  /** The feed's own summary, plain text. */
+  summary: string;
+  /** What I want from it — one line, mine. */
+  intent?: string | null;
+  /** Build on this — what I make of it, in my own words. */
+  synthesis?: string | null;
+  read: boolean;
+  added_at: number;
+  updated_at: number;
+}
+
+export interface EssaysState {
+  schema: number;
+  subscriptions: EssaySubscription[];
+  entries: EssayEntry[];
+}
+
+export interface EssayRefreshResult {
+  subscription_id: string;
+  name: string;
+  fetched: number;
+  added: number;
+  error?: string | null;
+}
+
+export interface EssaysRefresh {
+  state: EssaysState;
+  results: EssayRefreshResult[];
+}
+
+export interface EssayContent {
+  essay_id: string;
+  fetched_at: number;
+  paragraphs: string[];
+  /** True when this is the whole essay; false when only the feed's summary is here. */
+  complete: boolean;
+  /** Plain words when the full text could not be fetched. */
+  note?: string | null;
 }
 
 // W56 — reading a book: EPUB spine chapters (reflow) or PDF pages.

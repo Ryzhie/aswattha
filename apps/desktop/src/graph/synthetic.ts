@@ -9,6 +9,7 @@ import { emptyBooksBackend } from "../library/booksDemo";
 import { emptyLibraryBackend } from "../library/demoLibrary";
 import { emptyYouTubeBackend } from "../lib/youtubeDemo";
 import { emptyQuestionsBackend } from "../lib/questionsDemo";
+import { emptyEssaysBackend } from "../lib/essaysDemo";
 import type { ThoughtBackend } from "../editor/types";
 import type {
   Attempt,
@@ -393,6 +394,7 @@ export function createSyntheticBackend(count: number): Backend {
     ...emptyBooksBackend(),
     ...emptyYouTubeBackend(),
     ...emptyQuestionsBackend(),
+    ...emptyEssaysBackend(),
     quoteMatch: async () => null,
     quoteInsert: async () => readOnly("quote"),
     quoteConvert: async () => readOnly("quote"),

@@ -12,6 +12,7 @@ import { createDemoLibrary } from "../library/demoLibrary";
 import { createDemoBooks } from "../library/booksDemo";
 import { createDemoYouTube } from "./youtubeDemo";
 import { createDemoQuestions } from "./questionsDemo";
+import { createDemoEssays } from "./essaysDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
 import { analyzeVoiceBlocks, rollupVaultVoice } from "./voice";
 import { headingText, parseOutline, type OutlineBlock } from "../editor/outline";
@@ -3618,6 +3619,7 @@ export function createDemoBackend(): Backend {
         })),
       concepts: () => concepts.map((c) => ({ id: c.id, name: c.name, members: c.members })),
     }),
+    ...createDemoEssays(),
     async quoteInsert(input: QuoteInsertInput) {
       const block = await thought.insertQuote(
         input.note,

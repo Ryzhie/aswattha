@@ -1988,6 +1988,75 @@ async fn question_generate(
     blocking(move || state.question_generate(scope).map_err(err)).await
 }
 
+// ----- W108: Input · Essays -------------------------------------------------
+
+#[tauri::command]
+async fn essays_state(state: State<'_, AppState>) -> Result<aswattha_app::essays::EssaysState, String> {
+    state.essays_state().map_err(err)
+}
+
+#[tauri::command]
+async fn essays_add_subscription(
+    state: State<'_, AppState>,
+    input: String,
+) -> Result<aswattha_app::essays::EssaysState, String> {
+    let state = state.inner().clone();
+    blocking(move || state.essays_add_subscription(&input)).await
+}
+
+#[tauri::command]
+async fn essays_remove_subscription(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_app::essays::EssaysState, String> {
+    state.essays_remove_subscription(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn essays_refresh(
+    state: State<'_, AppState>,
+    subscription: Option<String>,
+) -> Result<aswattha_app::essays::EssaysRefresh, String> {
+    let state = state.inner().clone();
+    blocking(move || state.essays_refresh(subscription)).await
+}
+
+#[tauri::command]
+async fn essays_content(
+    state: State<'_, AppState>,
+    essay_id: String,
+) -> Result<aswattha_app::essays::EssayContent, String> {
+    let state = state.inner().clone();
+    blocking(move || state.essays_content(&essay_id)).await
+}
+
+#[tauri::command]
+async fn essays_set_intent(
+    state: State<'_, AppState>,
+    essay_id: String,
+    intent: Option<String>,
+) -> Result<aswattha_app::essays::EssayEntry, String> {
+    state.essays_set_intent(&essay_id, intent.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn essays_set_synthesis(
+    state: State<'_, AppState>,
+    essay_id: String,
+    synthesis: Option<String>,
+) -> Result<aswattha_app::essays::EssayEntry, String> {
+    state.essays_set_synthesis(&essay_id, synthesis.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn essays_set_read(
+    state: State<'_, AppState>,
+    essay_id: String,
+    read: bool,
+) -> Result<aswattha_app::essays::EssayEntry, String> {
+    state.essays_set_read(&essay_id, read).map_err(err)
+}
+
 #[tauri::command]
 async fn source_create(state: State<'_, AppState>, input: NewSource) -> Result<SourceDetail, String> {
     state.source_create(input).map_err(err)
@@ -2742,6 +2811,14 @@ fn main() {
             question_record_attempt,
             question_dismiss,
             question_generate,
+            essays_state,
+            essays_add_subscription,
+            essays_remove_subscription,
+            essays_refresh,
+            essays_content,
+            essays_set_intent,
+            essays_set_synthesis,
+            essays_set_read,
             home_summary,
             boards_list,
             board_read,
