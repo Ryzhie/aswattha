@@ -71,7 +71,10 @@ describe("the modules registry", () => {
     // in the "so far" line, not the plan.
     expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/book/);
     expect(names("input")).not.toMatch(/book/);
-    expect(names("input")).toMatch(/reddit and x/);
+    // W115 — Reddit shipped; X is not here (its API is paid).
+    expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/reddit/);
+    expect(names("input")).not.toMatch(/reddit/);
+    expect(MODULE_BY_ID.input.now.toLowerCase()).toMatch(/x is not here/);
     expect(names("input")).toMatch(/cosmos and pinterest/);
     expect(names("input")).toMatch(/archive/);
     expect(names("practice")).toMatch(/question/);

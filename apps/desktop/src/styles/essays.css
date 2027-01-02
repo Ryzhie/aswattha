@@ -6,6 +6,9 @@ W108 — Input · Essays: the source switch (YouTube | Essays), the essays feed
 
 /* ── The Input source switch, in the page-title's place ─────────────────── */
 .in-tabs { display: inline-flex; align-items: baseline; gap: var(--s-5); }
+/* W115 — with four sources the switch is one line at 1440; at 1180 the display
+   size steps down so it still ends inside the page. */
+@media (max-width: 1320px) { .in-tabs { font-size: 30px; gap: var(--s-3); } }
 .in-tab {
   padding: 0 0 2px; border: 0; background: none; cursor: pointer;
   font: inherit; letter-spacing: inherit; color: var(--faint);

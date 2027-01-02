@@ -970,6 +970,15 @@ export interface Backend {
   webKeep(input: KeepInput): Promise<WebState>;
   webSetIntent(id: string, intent: string | null): Promise<WebState>;
   webRemove(id: string): Promise<WebState>;
+  // W115 — Input · Reddit: subreddits → the week's top posts → a reader → a saved shelf
+  redditState(): Promise<RedditState>;
+  redditAddSubreddit(input: string): Promise<RedditState>;
+  redditRemoveSubreddit(id: string): Promise<RedditState>;
+  redditRefresh(subreddit?: string | null): Promise<RedditRefresh>;
+  redditSave(id: string): Promise<RedditState>;
+  redditSetIntent(id: string, intent: string | null): Promise<RedditState>;
+  redditSetRead(id: string, read: boolean): Promise<RedditState>;
+  redditRemoveSaved(id: string): Promise<RedditState>;
   // W110 — Life: one capture line files calendar / todos / money / water / pages / goals
   lifeState(): Promise<LifeState>;
   lifeCapture(draft: LifeDraft): Promise<LifeCapture>;
@@ -1175,6 +1184,82 @@ export interface KeepInput {
   title: string;
   domain: string;
   paragraphs: string[];
+}
+
+// W115 — Input · Reddit: the subreddits you follow, their top posts of the
+// week as a feed, and a shelf of posts kept in .aswattha/input/reddit.json.
+export interface RedditSub {
+  id: string;
+  /** The subreddit's name without r/ (lower-case). */
+  name: string;
+  /** r/askphilosophy, as the surface shows it. */
+  display: string;
+  input?: string;
+  added_at: number;
+  last_refreshed_at?: number | null;
+  last_error?: string | null;
+}
+
+export interface RedditPost {
+  id: string;
+  reddit_id: string;
+  subreddit_id: string;
+  subreddit: string;
+  title: string;
+  author: string;
+  /** The thread's address on reddit.com. */
+  url: string;
+  /** For a link post: where it points. Empty for a self post. */
+  link_url?: string | null;
+  self_text: string;
+  score: number;
+  comments: number;
+  /** When it was posted, epoch seconds. */
+  created_ts: number;
+  flair?: string | null;
+  read: boolean;
+  /** What I want from it — one line, mine. */
+  intent?: string | null;
+  saved: boolean;
+  fetched_at: number;
+}
+
+export interface RedditSaved {
+  id: string;
+  reddit_id: string;
+  subreddit: string;
+  title: string;
+  author: string;
+  url: string;
+  link_url?: string | null;
+  text: string;
+  intent?: string | null;
+  read: boolean;
+  score: number;
+  comments: number;
+  created_ts: number;
+  saved_at: number;
+  updated_at?: number | null;
+}
+
+export interface RedditState {
+  schema: number;
+  subreddits: RedditSub[];
+  posts: RedditPost[];
+  saved: RedditSaved[];
+}
+
+export interface RedditRefreshResult {
+  subreddit_id: string;
+  name: string;
+  fetched: number;
+  added: number;
+  error?: string | null;
+}
+
+export interface RedditRefresh {
+  state: RedditState;
+  results: RedditRefreshResult[];
 }
 
 // W56 — reading a book: EPUB spine chapters (reflow) or PDF pages.

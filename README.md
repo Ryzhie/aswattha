@@ -137,7 +137,7 @@ Settings:
 
 | Module | What it is for |
 | --- | --- |
-| **Input** | A curated YouTube map (channels → videos → transcripts → what it is about, what you want from it) and an essays feed (Substack, Medium, any RSS → a reader → quote into a stream); books with Readwise-style resurfacing of old highlights; Reddit and X connectors; Cosmos and Pinterest for image reference; a lifetime input system; the existing study-site and vault archives connected in. |
+| **Input** | A curated YouTube map (channels → videos → transcripts → what it is about, what you want from it) and an essays feed (Substack, Medium, any RSS → a reader → quote into a stream); books with Readwise-style resurfacing of old highlights; a Reddit tab (the subreddits you follow → the week's top posts → a reader → a saved shelf); an X connector is not here — its API is paid; Cosmos and Pinterest for image reference; a lifetime input system; the existing study-site and vault archives connected in. |
 | **Practice** | Exam questions as their own object type — practised, graded against mark schemes, spaced-repetition, and a question generator that makes questions from what is being learned to challenge what is known. |
 | **Life** | Calendar, todos, goals, health stats, gym, water — a Tree of life view. |
 | **Internet** | A built-in, personalised Chromium-based browser with preconfigured extensions — the internet inside the app. |
@@ -149,7 +149,8 @@ make them from what you are learning, practise one at a time and each returns wh
 returns, blind recall, collisions, which arrow, and the record of attempts), **Input** (a
 curated YouTube map: channels → videos → transcripts → a quote into a stream — and an essays feed:
 Substack, Medium and RSS, read in the app and quoted into a stream — plus books: your reading
-list, its highlights and a daily resurfacing card), **Life** (one capture line
+list, its highlights and a daily resurfacing card, and Reddit: your subreddits' top posts of the
+week, a post on paper with a link out to the thread, and a saved shelf), **Life** (one capture line
 files calendar events, todos, money, water and pages, with goals and their next step — plus the
 Sunday reset, a three-step weekly close written into the stream, and a vision board of what you
 want with photos and a next step) and
@@ -244,6 +245,16 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   *Keep in mind* snoozes it one step out, *Let it go* archives it. A missed day costs nothing. The
   same line shows as a quiet callout on Today. Kept per vault in `.aswattha/books.json`. No ISBN or
   cover lookup yet.
+- **Input — Reddit** — add the subreddits you read (r/askphilosophy, r/stoicism — type them in,
+  anywhere in the Input surface's Reddit tab) and their top posts of the week land as a feed you
+  can search and filter: title, subreddit, score, comments and age, with a read mark and a
+  saved shelf beside it. A post opens on a paper page as the same reader the Essays and Internet
+  tabs use — its own text on the page, the thread a click away, the link post's piece one click
+  out — with one line for what you want from it. Press Save and it sits on the shelf with that
+  line, kept in the vault at `.aswattha/input/reddit.json`; delete it there like the essays tab.
+  Reddit's public listing JSON is read with a plain descriptive User-Agent: no login, no API
+  key, no telemetry, and a refusal (rate limit, blocked, offline) is one plain line. **X is not
+  here** — its API is paid; the plan line says so.
 - **Life** — one capture line at the top of the Life surface: type it the way you would say it
   ("dentist friday 3pm", "groceries $42", "drank 2 glasses of water", "read 10 pages",
   "gym tomorrow 7am", "gym 45min", "habit: read 20min", "todo: renew passport") and a

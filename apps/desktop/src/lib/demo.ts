@@ -15,6 +15,7 @@ import { createDemoLife } from "./lifeDemo";
 import { createDemoQuestions } from "./questionsDemo";
 import { createDemoEssays } from "./essaysDemo";
 import { createDemoWeb } from "./webDemo";
+import { createDemoReddit } from "./redditDemo";
 import { createDemoReading } from "./booksDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
 import { analyzeVoiceBlocks, rollupVaultVoice } from "./voice";
@@ -3625,6 +3626,7 @@ export function createDemoBackend(): Backend {
     }),
     ...createDemoEssays(),
     ...createDemoWeb(),
+    ...createDemoReddit(),
     ...createDemoReading(),
     async quoteInsert(input: QuoteInsertInput) {
       const block = await thought.insertQuote(

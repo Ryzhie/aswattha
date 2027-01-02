@@ -41,6 +41,7 @@ pub mod voice_api;
 pub mod youtube;
 pub mod essays;
 pub mod internet;
+pub mod reddit;
 pub mod vision;
 
 pub use boards::{BoardFile, BoardSummary};

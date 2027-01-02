@@ -2236,6 +2236,70 @@ async fn web_remove(state: State<'_, AppState>, id: String) -> Result<aswattha_a
     state.web_remove(&id).map_err(err)
 }
 
+// ----- W115: Input · Reddit -------------------------------------------------
+
+#[tauri::command]
+async fn reddit_state(state: State<'_, AppState>) -> Result<aswattha_app::reddit::RedditState, String> {
+    state.reddit_state().map_err(err)
+}
+
+#[tauri::command]
+async fn reddit_add_subreddit(
+    state: State<'_, AppState>,
+    input: String,
+) -> Result<aswattha_app::reddit::RedditState, String> {
+    let state = state.inner().clone();
+    blocking(move || state.reddit_add_subreddit(&input)).await
+}
+
+#[tauri::command]
+async fn reddit_remove_subreddit(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_app::reddit::RedditState, String> {
+    state.reddit_remove_subreddit(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn reddit_refresh(
+    state: State<'_, AppState>,
+    subreddit: Option<String>,
+) -> Result<aswattha_app::reddit::RedditRefresh, String> {
+    let state = state.inner().clone();
+    blocking(move || state.reddit_refresh(subreddit)).await
+}
+
+#[tauri::command]
+async fn reddit_save(state: State<'_, AppState>, id: String) -> Result<aswattha_app::reddit::RedditState, String> {
+    state.reddit_save(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn reddit_set_intent(
+    state: State<'_, AppState>,
+    id: String,
+    intent: Option<String>,
+) -> Result<aswattha_app::reddit::RedditState, String> {
+    state.reddit_set_intent(&id, intent.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn reddit_set_read(
+    state: State<'_, AppState>,
+    id: String,
+    read: bool,
+) -> Result<aswattha_app::reddit::RedditState, String> {
+    state.reddit_set_read(&id, read).map_err(err)
+}
+
+#[tauri::command]
+async fn reddit_remove_saved(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<aswattha_app::reddit::RedditState, String> {
+    state.reddit_remove_saved(&id).map_err(err)
+}
+
 #[tauri::command]
 async fn essays_state(state: State<'_, AppState>) -> Result<aswattha_app::essays::EssaysState, String> {
     state.essays_state().map_err(err)
@@ -3088,6 +3152,14 @@ fn main() {
             web_keep,
             web_set_intent,
             web_remove,
+            reddit_state,
+            reddit_add_subreddit,
+            reddit_remove_subreddit,
+            reddit_refresh,
+            reddit_save,
+            reddit_set_intent,
+            reddit_set_read,
+            reddit_remove_saved,
             essays_state,
             essays_add_subscription,
             essays_remove_subscription,

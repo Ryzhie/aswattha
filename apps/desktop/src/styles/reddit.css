@@ -1,0 +1,156 @@
+/* ==========================================================================
+W115 — Input · Reddit: the subreddit chips, the week's top posts as a feed,
+one post on a paper page (shares the Essays paper), and the saved shelf
+beside the feed. Spacing on the --s-* scale; hierarchy title → meta → quiet
+controls, as the Essays and Internet tabs.
+========================================================================== */
+
+.rdt-screen {
+  max-width: 1080px; margin: 0 auto; padding: 36px 48px 72px;
+  height: 100%; overflow-y: auto;
+}
+.rdt-wrap { min-width: 0; }
+
+/* ── The bar: search + add a subreddit ──────────────────────────────────── */
+.rdt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); margin-top: var(--s-6); }
+.rdt-search {
+  flex: 1 1 220px; max-width: 340px; display: flex; align-items: center; gap: var(--s-2);
+  height: 36px; padding: 0 var(--s-3);
+  border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--edge);
+  color: var(--dim);
+  transition: border-color var(--t-1) var(--ease);
+}
+.rdt-search:focus-within { border-color: var(--accent-line); }
+.rdt-search input {
+  flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none;
+  font: 400 var(--fs-small)/1 var(--font-sans); color: var(--ink);
+}
+.rdt-search input::placeholder { color: var(--faint); }
+
+.rdt-addform { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
+.rdt-add-input { flex: none; width: 200px; min-width: 0; max-width: none; }
+.rdt-firstrun { margin-top: var(--s-8); }
+.rdt-firstrun .rdt-addform { margin-left: 0; }
+.rdt-add-error {
+  flex-basis: 100%; margin: 4px 0 0;
+  font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--rose);
+}
+
+.rdt-chips { margin-top: var(--s-4); display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
+/* ── Feed + shelf: two columns, as the Internet tab ─────────────────────── */
+.rdt-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 296px;
+  gap: 32px; align-items: start; margin-top: var(--s-6);
+}
+.rdt-main { min-width: 0; }
+
+.rdt-list { list-style: none; margin: 0; padding: 0; }
+.rdt-row { display: flex; align-items: flex-start; gap: var(--s-3); border-top: 1px solid var(--edge-soft); }
+.rdt-row:last-child { border-bottom: 1px solid var(--edge-soft); }
+.rdt-row-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1);
+  padding: var(--s-4) var(--s-3); text-align: left;
+  background: transparent; border: 0; border-radius: var(--r-sm); color: inherit; cursor: pointer;
+  transition: background var(--t-1) var(--ease);
+}
+.rdt-row-open:hover { background: var(--raise); }
+.rdt-row-open:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.rdt-row-title {
+  font: 500 var(--fs-body)/1.35 var(--font-serif); color: var(--ink);
+  letter-spacing: -0.005em; overflow-wrap: anywhere;
+}
+.rdt-row.read .rdt-row-title { color: var(--dim); }
+.rdt-row-meta {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-3);
+  font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--dim);
+}
+.rdt-row-sub { color: var(--ink-2); font-weight: 500; }
+.rdt-row-author { color: var(--ink-2); }
+.rdt-row-stat { font-variant-numeric: tabular-nums; }
+
+/* ── Saved shelf ────────────────────────────────────────────────────────── */
+.rdt-shelf { border-left: 1px solid var(--edge-soft); padding-left: var(--s-5); min-width: 0; }
+.rdt-shelf-head {
+  display: flex; align-items: baseline; gap: var(--s-2);
+  padding-bottom: var(--s-2); border-bottom: 1px solid var(--edge-soft);
+}
+.rdt-shelf-head .t-eyebrow { color: var(--dim); }
+.rdt-shelf-count { font: 500 11px/1 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.rdt-shelf-empty { margin: var(--s-4) 0 0; font: 400 var(--fs-meta)/1.6 var(--font-sans); color: var(--dim); }
+.rdt-shelf-list { list-style: none; margin: 0; padding: 0; }
+.rdt-shelf-row { padding: var(--s-3) 0; border-bottom: 1px solid var(--edge-soft); }
+.rdt-shelf-top { display: flex; align-items: flex-start; gap: var(--s-2); }
+.rdt-shelf-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit;
+}
+.rdt-shelf-title {
+  font: 500 var(--fs-small)/1.4 var(--font-serif); color: var(--ink); overflow-wrap: anywhere;
+  transition: color var(--t-1) var(--ease);
+}
+.rdt-shelf-row.read .rdt-shelf-title { color: var(--dim); }
+.rdt-shelf-open:hover .rdt-shelf-title { color: var(--accent-hi); }
+.rdt-shelf-open:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; border-radius: var(--r-xs); }
+.rdt-shelf-meta { font: 400 10.5px/1.4 var(--font-mono); color: var(--dim); letter-spacing: .02em; }
+.rdt-shelf-tools { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.rdt-shelf-read, .rdt-shelf-remove {
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border: 1px solid transparent; border-radius: var(--r-sm); background: transparent;
+  color: var(--faint); cursor: pointer;
+  transition: color var(--t-1) var(--ease), background var(--t-1) var(--ease);
+}
+.rdt-shelf-read:hover { color: var(--ink); background: var(--raise); }
+.rdt-shelf-row.read .rdt-shelf-read { color: var(--accent); }
+.rdt-shelf-remove:hover { color: var(--rose); background: var(--raise); }
+.rdt-shelf-intent {
+  width: 100%; margin-top: var(--s-2); padding: 2px 0 4px;
+  border: 0; border-bottom: 1px solid transparent; background: transparent; outline: none;
+  font: 400 13px/1.45 var(--font-serif); font-style: italic; color: var(--ink-2);
+  transition: border-color var(--t-1) var(--ease);
+}
+.rdt-shelf-intent::placeholder { color: var(--faint); font-style: italic; }
+.rdt-shelf-intent:hover { border-bottom-color: var(--edge); }
+.rdt-shelf-intent:focus { border-bottom-color: var(--accent-line); }
+
+/* ── One post on paper (the Essays paper) ───────────────────────────────── */
+[data-testid="reddit-reader"] .rdr-title { white-space: normal; overflow: visible; text-overflow: clip; }
+.rdt-paper { width: min(100%, 720px); }
+.rdt-note {
+  margin: 0 0 var(--s-4); font: 400 16px/1.6 var(--font-serif); color: rgba(26, 23, 18, .68);
+  font-style: italic;
+}
+.rdt-linkrow { margin-top: var(--s-5); }
+.rdt-linkbtn {
+  display: inline-flex; align-items: center; gap: var(--s-2); height: 32px; padding: 0 var(--s-4);
+  border-radius: var(--r-pill); border: 1px solid rgba(26, 23, 18, .26); background: transparent;
+  color: #1a1712; font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.rdt-linkbtn:hover { background: rgba(26, 23, 18, .06); }
+.rdt-linkdomain { font: 400 11px/1 var(--font-mono); color: rgba(26, 23, 18, .55); }
+.rdt-foot {
+  margin-top: var(--s-7); padding-top: var(--s-3);
+  border-top: 1px solid rgba(26, 23, 18, .12);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.rdt-foot-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
+  color: #7a4a20; font: 500 var(--fs-meta)/1.4 var(--font-sans); cursor: pointer; text-align: left;
+}
+.rdt-foot-link:hover { text-decoration: underline; }
+.rdt-foot-url { font: 400 11px/1.5 var(--font-mono); color: rgba(26, 23, 18, .5); overflow-wrap: anywhere; }
+
+@media (max-width: 1320px) {
+  .rdt-body { grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
+  .rdt-shelf { border-left: 0; padding-left: 0; border-top: 1px solid var(--edge-soft); padding-top: var(--s-4); }
+  .rdt-shelf-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s-6); }
+}
+
+@media (max-width: 860px) {
+  .rdt-screen { padding: 28px 24px 56px; }
+  .rdt-addform { margin-left: 0; }
+  .rdt-add-input { flex: 1 1 160px; max-width: none; }
+  .rdt-paper { padding: 36px 28px 32px; }
+  .rdt-shelf-list { grid-template-columns: minmax(0, 1fr); }
+}

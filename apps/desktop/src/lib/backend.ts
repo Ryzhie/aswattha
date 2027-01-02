@@ -139,6 +139,8 @@ import type {
   LifeResetSaved,
   VisionState,
   YTVideo,
+  RedditState,
+  RedditRefresh,
 } from "./types";
 
 export function isTauri(): boolean {
@@ -424,6 +426,14 @@ function createTauriBackend(): Backend {
     webKeep: (input) => call<WebState>("web_keep", { input }),
     webSetIntent: (id, intent) => call<WebState>("web_set_intent", { id, intent }),
     webRemove: (id) => call<WebState>("web_remove", { id }),
+    redditState: () => call<RedditState>("reddit_state"),
+    redditAddSubreddit: (input) => call<RedditState>("reddit_add_subreddit", { input }),
+    redditRemoveSubreddit: (id) => call<RedditState>("reddit_remove_subreddit", { id }),
+    redditRefresh: (subreddit) => call<RedditRefresh>("reddit_refresh", { subreddit: subreddit ?? null }),
+    redditSave: (id) => call<RedditState>("reddit_save", { id }),
+    redditSetIntent: (id, intent) => call<RedditState>("reddit_set_intent", { id, intent }),
+    redditSetRead: (id, read) => call<RedditState>("reddit_set_read", { id, read }),
+    redditRemoveSaved: (id) => call<RedditState>("reddit_remove_saved", { id }),
     lifeState: () => call<LifeState>("life_state"),
     lifeCapture: (draft) => call<LifeCapture>("life_capture", { draft }),
     lifeTodoAdd: (text) => call<LifeState>("life_todo_add", { text }),
