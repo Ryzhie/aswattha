@@ -11,6 +11,7 @@ import { collectTagCounts, extractInlineTags, normalizeTag, normalizeTags, rewri
 import { createDemoLibrary } from "../library/demoLibrary";
 import { createDemoBooks } from "../library/booksDemo";
 import { createDemoYouTube } from "./youtubeDemo";
+import { createDemoLife } from "./lifeDemo";
 import { createDemoQuestions } from "./questionsDemo";
 import { createDemoEssays } from "./essaysDemo";
 import { alignNoteToOutline, createDemoThought, renderNoteBody } from "../editor/demoThought";
@@ -3609,6 +3610,7 @@ export function createDemoBackend(): Backend {
       return rollupVaultVoice(entries);
     },
     ...createDemoYouTube(),
+    ...createDemoLife(),
     ...createDemoQuestions({
       notes: () =>
         notes.map((n) => ({

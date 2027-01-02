@@ -50,7 +50,7 @@ function snapshotOf(vaultKey: string | null): ModuleState {
   if (cached) return cached;
   const row = rowOf(vaultKey);
   const next = {} as ModuleState;
-  for (const id of MODULE_IDS) next[id] = row[id] ?? MODULE_BY_ID[id].ready;
+  for (const id of MODULE_IDS) next[id] = row[id] ?? MODULE_BY_ID[id].defaultOn ?? MODULE_BY_ID[id].ready;
   snapshots.set(key, next);
   return next;
 }

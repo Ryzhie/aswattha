@@ -1,0 +1,130 @@
+// W110 — the browser demo vault's Life module. A small fixed week so the Life
+// surface can be exercised (and screenshot-tested) without a vault on disk;
+// the desktop vault keeps the real `.aswattha/life.json` store.
+
+import { addDays, isoDay, startOfDay } from "./life";
+import type { DayCount, LifeCapture, LifeDraft, LifeGoal, LifeState, LifeTodo, MoneyEntry } from "./types";
+
+export interface LifeBackendMethods {
+  lifeState(): Promise<LifeState>;
+  lifeCapture(draft: LifeDraft): Promise<LifeCapture>;
+  lifeTodoAdd(text: string): Promise<LifeState>;
+  lifeTodoSet(id: string, done: boolean): Promise<LifeState>;
+  lifeGoalAdd(title: string, nextStep?: string | null): Promise<LifeState>;
+  lifeGoalNext(id: string, nextStep: string | null): Promise<LifeState>;
+  lifeCountAdd(kind: "water" | "pages", delta: number, date?: string | null): Promise<LifeState>;
+}
+
+function demoState(now: Date = new Date()): LifeState {
+  const today = isoDay(now);
+  const tomorrow = isoDay(addDays(now, 1));
+  const plus2 = isoDay(addDays(now, 2));
+  const yesterday = isoDay(addDays(now, -1));
+  const events = [
+    { id: "evt_demo1", title: "Dentist", date: today, time: "15:00", created_at: 1 },
+    { id: "evt_demo2", title: "Gym", date: tomorrow, time: "07:00", created_at: 2 },
+    { id: "evt_demo3", title: "Call Sam", date: plus2, time: "11:30", created_at: 3 },
+  ];
+  const todos: LifeTodo[] = [
+    { id: "td_demo1", text: "Renew passport", done: false, due: today, created_at: 1, done_at: null },
+    { id: "td_demo2", text: "Send the form back to the council", done: false, due: null, created_at: 2, done_at: null },
+    { id: "td_demo3", text: "Book train tickets", done: true, due: null, created_at: 3, done_at: 4 },
+  ];
+  const money: MoneyEntry[] = [
+    { id: "mny_demo1", label: "Groceries", amount_cents: 4200, date: today, created_at: 2 },
+    { id: "mny_demo2", label: "Coffee", amount_cents: 380, date: today, created_at: 1 },
+    { id: "mny_demo3", label: "Train tickets", amount_cents: 1850, date: yesterday, created_at: 3 },
+  ];
+  const water: DayCount[] = [{ date: today, count: 2 }];
+  const pages: DayCount[] = [{ date: today, count: 10 }];
+  const goals: LifeGoal[] = [
+    { id: "gol_demo1", title: "Run a 10k", next_step: "Book a track session", created_at: 1 },
+    { id: "gol_demo2", title: "Read 24 books this year", next_step: "Finish the one on the desk", created_at: 2 },
+  ];
+  return { schema: 1, events, todos, money, water, pages, goals };
+}
+
+function clone(s: LifeState): LifeState {
+  return JSON.parse(JSON.stringify(s)) as LifeState;
+}
+
+function dayCount(list: DayCount[], date: string, delta: number): DayCount[] {
+  const hit = list.find((d) => d.date === date);
+  if (hit) return list.map((d) => (d.date === date ? { ...d, count: Math.max(0, d.count + delta) } : d));
+  return [...list, { date, count: Math.max(0, delta) }];
+}
+
+export function createDemoLife(): LifeBackendMethods {
+  let state = demoState();
+  const today = () => isoDay(startOfDay(new Date()));
+  return {
+    async lifeState() {
+      return clone(state);
+    },
+    async lifeCapture(draft: LifeDraft): Promise<LifeCapture> {
+      const date = draft.date || today();
+      switch (draft.kind) {
+        case "event":
+          state.events.push({ id: `evt_demo${state.events.length + 1}`, title: draft.title, date, time: draft.time ?? null, created_at: Date.now() });
+          break;
+        case "todo":
+          state.todos.push({ id: `td_demo${state.todos.length + 1}`, text: draft.title, done: false, due: draft.date ?? null, created_at: Date.now(), done_at: null });
+          break;
+        case "money":
+          state.money.push({ id: `mny_demo${state.money.length + 1}`, label: draft.title || "Spent", amount_cents: draft.amount_cents ?? 0, date, created_at: Date.now() });
+          break;
+        case "water":
+          state.water = dayCount(state.water, date, draft.count ?? 1);
+          break;
+        case "pages":
+          state.pages = dayCount(state.pages, date, draft.count ?? 1);
+          break;
+        case "goal":
+          state.goals.push({ id: `gol_demo${state.goals.length + 1}`, title: draft.title, next_step: null, created_at: Date.now() });
+          break;
+      }
+      return { state: clone(state), id: date };
+    },
+    async lifeTodoAdd(text: string) {
+      state.todos.push({ id: `td_demo${state.todos.length + 1}`, text: text.trim(), done: false, due: null, created_at: Date.now(), done_at: null });
+      return clone(state);
+    },
+    async lifeTodoSet(id: string, done: boolean) {
+      state.todos = state.todos.map((t) => (t.id === id ? { ...t, done, done_at: done ? Date.now() : null } : t));
+      return clone(state);
+    },
+    async lifeGoalAdd(title: string, nextStep?: string | null) {
+      state.goals.push({ id: `gol_demo${state.goals.length + 1}`, title: title.trim(), next_step: nextStep?.trim() || null, created_at: Date.now() });
+      return clone(state);
+    },
+    async lifeGoalNext(id: string, nextStep: string | null) {
+      state.goals = state.goals.map((g) => (g.id === id ? { ...g, next_step: nextStep?.trim() || null } : g));
+      return clone(state);
+    },
+    async lifeCountAdd(kind: "water" | "pages", delta: number, date?: string | null) {
+      const day = date || today();
+      state = {
+        ...state,
+        water: kind === "water" ? dayCount(state.water, day, delta) : state.water,
+        pages: kind === "pages" ? dayCount(state.pages, day, delta) : state.pages,
+      };
+      return clone(state);
+    },
+  };
+}
+
+export function emptyLifeBackend(): LifeBackendMethods {
+  const fail = (): never => {
+    throw new Error("The Life module is not available in the synthetic vault.");
+  };
+  let state: LifeState = { schema: 1, events: [], todos: [], money: [], water: [], pages: [], goals: [] };
+  return {
+    lifeState: async () => clone(state),
+    lifeCapture: async () => fail(),
+    lifeTodoAdd: async () => fail(),
+    lifeTodoSet: async () => fail(),
+    lifeGoalAdd: async () => fail(),
+    lifeGoalNext: async () => fail(),
+    lifeCountAdd: async (_kind, _delta, _date) => fail(),
+  };
+}

@@ -74,14 +74,23 @@ describe("the modules registry", () => {
     expect(names("practice")).toMatch(/question/);
     expect(names("practice")).toMatch(/generator/);
     expect(names("practice")).toMatch(/spaced repetition/);
-    for (const want of ["calendar", "todo", "goal", "health", "gym", "water"]) {
+    // W110 — Life shipped the capture line, calendar, todos, money, water and
+    // goals; they are in the "so far" line, not the plan.
+    expect(MODULE_BY_ID.life.now.toLowerCase()).toMatch(/capture line/);
+    expect(names("life")).not.toMatch(/calendar|todo|water/);
+    for (const want of ["health", "gym", "tree of life"]) {
       expect(names("life"), `life carries ${want}`).toMatch(want);
     }
     expect(names("internet")).toMatch(/browser/);
   });
 
-  it("is honest about what exists: Input (YouTube) and Practice are ready today", () => {
-    expect(MODULES.filter((m) => m.ready).map((m) => m.id)).toEqual(["input", "practice"]);
+  it("is honest about what exists: Input (YouTube), Practice and Life are ready today", () => {
+    expect(MODULES.filter((m) => m.ready).map((m) => m.id)).toEqual(["input", "practice", "life"]);
+  });
+
+  it("starts Life off by default even though it works (its switch is opt-in)", () => {
+    expect(MODULE_BY_ID.life.ready).toBe(true);
+    expect(MODULE_BY_ID.life.defaultOn).toBe(false);
   });
 
   it("finds a module by tab kind and nothing else", () => {
@@ -146,7 +155,7 @@ describe("the module switches", () => {
 });
 
 describe("the honest module surface", () => {
-  for (const id of ["life", "internet"] as const) {
+  for (const id of ["internet"] as const) {
     it(`${id} says what it is for, what exists so far, and what will come`, () => {
       const def = MODULE_BY_ID[id];
       const html = renderToStaticMarkup(<ModuleSurface def={def} />);
@@ -160,7 +169,7 @@ describe("the honest module surface", () => {
   }
 
   it("offers no dead controls: a surface with nothing to open renders no button", () => {
-    for (const id of ["life", "internet"] as const) {
+    for (const id of ["internet"] as const) {
       const html = renderToStaticMarkup(<ModuleSurface def={MODULE_BY_ID[id]} />);
       expect(html, `${id} has nothing to click yet`).not.toContain("<button");
       expect(html).not.toContain("<a ");

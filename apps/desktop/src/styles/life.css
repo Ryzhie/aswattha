@@ -1,0 +1,173 @@
+/* ==========================================================================
+W110 — Life: the capture line, Today, the week, todos, money, water & pages,
+goals. All spacing on the --s-* scale; hierarchy title → meta → quiet controls.
+========================================================================== */
+
+.life-screen {
+  max-width: 1080px; margin: 0 auto; padding: 36px 48px 72px;
+  height: 100%; overflow-y: auto;
+}
+.life-wrap { min-width: 0; }
+
+/* ── The capture line ───────────────────────────────────────────────────── */
+.life-capture { margin-top: var(--s-6); }
+.life-capture-bar {
+  display: flex; align-items: center; gap: var(--s-3);
+  height: 52px; padding: 0 var(--s-4);
+  border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-soft);
+  color: var(--dim);
+  transition: border-color var(--t-1) var(--ease);
+}
+.life-capture-bar:focus-within { border-color: var(--accent-line); }
+.life-capture-bar svg { flex: none; }
+.life-capture-input {
+  flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none;
+  font: 400 var(--fs-body)/1.3 var(--font-sans); color: var(--ink);
+}
+.life-capture-input::placeholder { color: var(--faint); }
+
+.life-parse {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3);
+  margin-top: var(--s-2); padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm); background: var(--raise); border: 1px solid var(--edge-soft);
+}
+.life-parse-result { display: inline-flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+.life-parse-kind {
+  flex: none; padding: 2px var(--s-2); border-radius: var(--r-pill);
+  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent-hi);
+  font: 500 var(--fs-meta)/1.4 var(--font-sans);
+}
+.life-parse-text { font: 400 var(--fs-small)/1.4 var(--font-sans); color: var(--ink-2); overflow-wrap: anywhere; }
+.life-fix { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
+.life-fix-label { margin-right: var(--s-1); font: 400 var(--fs-meta)/1.3 var(--font-sans); color: var(--dim); }
+.life-fix-chip {
+  height: 24px; padding: 0 var(--s-2); border-radius: var(--r-pill);
+  border: 1px solid var(--edge); background: transparent; color: var(--dim);
+  font: 500 var(--fs-meta)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.life-fix-chip:hover { color: var(--ink); background: var(--raise); }
+.life-fix-chip.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
+
+.life-error { margin: var(--s-3) 0 0; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--rose); }
+.life-quiet { margin: var(--s-2) 0 0; font: 400 var(--fs-small)/1.5 var(--font-sans); color: var(--dim); }
+
+/* ── Section header (eyebrow + quiet meta on the right) ─────────────────── */
+.life-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.life-sec-meta { font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--dim); }
+
+/* ── Today ──────────────────────────────────────────────────────────────── */
+.life-today { margin-top: var(--s-8); padding-top: var(--s-4); border-top: 1px solid var(--edge-soft); }
+.life-today-body { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-6); margin-top: var(--s-3); }
+.life-today-list { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.life-event-row { display: flex; align-items: baseline; gap: var(--s-3); padding: var(--s-1) 0; }
+.life-event-time { flex: none; width: 56px; font: 500 var(--fs-meta)/1.4 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.life-event-title { font: 500 var(--fs-body)/1.4 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
+
+.life-counters { flex: none; display: flex; gap: var(--s-3); }
+.life-counter {
+  min-width: 132px; padding: var(--s-3);
+  border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--edge);
+}
+.life-counter-label { display: block; font: 600 var(--fs-label)/1.3 var(--font-sans); color: var(--dim); }
+.life-counter-row { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+.life-counter-value { min-width: 24px; text-align: center; font: 600 var(--fs-heading)/1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.life-counter-unit { font: 400 var(--fs-meta)/1.3 var(--font-sans); color: var(--dim); }
+.life-counter-step {
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border-radius: var(--r-pill); border: 1px solid var(--edge); background: transparent;
+  color: var(--ink-2); font: 500 var(--fs-small)/1 var(--font-sans); cursor: pointer;
+  transition: background var(--t-1) var(--ease), color var(--t-1) var(--ease);
+}
+.life-counter-step:hover { background: var(--raise); color: var(--ink); }
+
+/* ── The two columns below Today ────────────────────────────────────────── */
+.life-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--s-10); margin-top: var(--s-8); }
+.life-col { min-width: 0; display: flex; flex-direction: column; gap: var(--s-10); }
+.life-sec { min-width: 0; }
+
+/* This week */
+.life-week { list-style: none; margin: var(--s-3) 0 0; padding: 0; }
+.life-day {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s-4); align-items: baseline;
+  padding: var(--s-2) 0; border-top: 1px solid var(--edge-soft);
+}
+.life-day:first-child { border-top: 0; }
+.life-day-name { font: 400 var(--fs-meta)/1.4 var(--font-sans); color: var(--dim); }
+.life-day.today .life-day-name { color: var(--ink); font-weight: 500; }
+.life-day-events { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.life-day-event { display: inline-flex; align-items: baseline; gap: var(--s-2); font: 400 var(--fs-small)/1.6 var(--font-serif); color: var(--ink-2); overflow-wrap: anywhere; }
+.life-day-event b { font: 500 var(--fs-meta)/1.4 var(--font-mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.life-day-empty { color: var(--ghost); }
+
+/* Todos */
+.life-add { margin-top: var(--s-3); }
+.life-input {
+  width: 100%; height: 32px; padding: 0 var(--s-3); border-radius: var(--r-sm);
+  border: 1px solid var(--edge); background: var(--panel); color: var(--ink);
+  font: 400 var(--fs-small)/1 var(--font-sans); outline: none;
+  transition: border-color var(--t-1) var(--ease);
+}
+.life-input::placeholder { color: var(--faint); }
+.life-input:focus { border-color: var(--accent-line); }
+.life-todos { list-style: none; margin: var(--s-3) 0 0; padding: 0; }
+.life-todo { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--edge-soft); }
+.life-todo:first-child { border-top: 0; }
+.life-tick {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
+  border-radius: var(--r-xs); border: 1px solid var(--edge-strong); background: transparent;
+  color: var(--accent-hi); cursor: pointer;
+  transition: background var(--t-1) var(--ease), border-color var(--t-1) var(--ease);
+}
+.life-tick:hover { border-color: var(--accent-line); background: var(--raise); }
+.life-todo.done .life-tick { background: var(--accent-soft); border-color: var(--accent-line); }
+.life-todo-text { flex: 1; min-width: 0; font: 400 var(--fs-small)/1.45 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+.life-todo.done .life-todo-text { color: var(--faint); text-decoration: line-through; }
+.life-todo-due { flex: none; font: 400 var(--fs-meta)/1.3 var(--font-sans); color: var(--dim); }
+
+/* Money */
+.life-money-total { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-3); }
+.life-money-total b { font: 600 var(--fs-title)/1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.life-money-total span { font: 400 var(--fs-meta)/1.3 var(--font-sans); color: var(--dim); }
+.life-money { list-style: none; margin: var(--s-3) 0 0; padding: 0; }
+.life-money-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s-3); align-items: baseline;
+  padding: var(--s-2) 0; border-top: 1px solid var(--edge-soft);
+}
+.life-money-row:first-child { border-top: 0; }
+.life-money-label { font: 400 var(--fs-small)/1.45 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+.life-money-date { font: 400 var(--fs-meta)/1.3 var(--font-sans); color: var(--dim); }
+.life-money-amount { font: 500 var(--fs-small)/1.4 var(--font-mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* Goals */
+.life-goals { list-style: none; margin: var(--s-3) 0 0; padding: 0; }
+.life-goal { padding: var(--s-2) 0; border-top: 1px solid var(--edge-soft); }
+.life-goal:first-child { border-top: 0; }
+.life-goal-title { font: 500 var(--fs-body)/1.4 var(--font-serif); color: var(--ink); overflow-wrap: anywhere; }
+.life-goal-next {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 0;
+  border: 0; background: none; color: var(--ink-2); cursor: pointer;
+  font: 400 var(--fs-small)/1.4 var(--font-serif); font-style: italic; text-align: left;
+}
+.life-goal-next:hover { color: var(--ink); }
+.life-goal-next.unset { color: var(--dim); font-style: normal; font-family: var(--font-sans); font-size: var(--fs-meta); }
+.life-goal-next svg { flex: none; color: var(--accent); }
+.life-goal-input { margin-top: var(--s-2); }
+.life-goalform { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s-2); margin-top: var(--s-4); align-items: center; }
+.life-goalform .life-input { min-width: 0; }
+
+/* Loading */
+.life-skel { margin-top: var(--s-6); display: flex; flex-direction: column; gap: var(--s-3); }
+.life-skel-row { height: 52px; border-radius: var(--r-md); background: var(--raise); }
+
+@media (max-width: 960px) {
+  .life-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
+  .life-goalform { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 860px) {
+  .life-screen { padding: var(--s-6) var(--s-6) var(--s-12); }
+  .life-today-body { flex-direction: column; }
+  .life-counters { flex-wrap: wrap; }
+}

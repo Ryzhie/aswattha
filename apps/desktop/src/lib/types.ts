@@ -963,6 +963,14 @@ export interface Backend {
   essaysSetIntent(essayId: string, intent: string | null): Promise<EssayEntry>;
   essaysSetSynthesis(essayId: string, synthesis: string | null): Promise<EssayEntry>;
   essaysSetRead(essayId: string, read: boolean): Promise<EssayEntry>;
+  // W110 — Life: one capture line files calendar / todos / money / water / pages / goals
+  lifeState(): Promise<LifeState>;
+  lifeCapture(draft: LifeDraft): Promise<LifeCapture>;
+  lifeTodoAdd(text: string): Promise<LifeState>;
+  lifeTodoSet(id: string, done: boolean): Promise<LifeState>;
+  lifeGoalAdd(title: string, nextStep?: string | null): Promise<LifeState>;
+  lifeGoalNext(id: string, nextStep: string | null): Promise<LifeState>;
+  lifeCountAdd(kind: "water" | "pages", delta: number, date?: string | null): Promise<LifeState>;
   // W105 — Shelf Spin: a shelf photo read into books, matched and saved.
   shelfOcr?(input: ShelfOcrInput): Promise<ShelfRead>;
   shelfMatch?(lines: ShelfLine[]): Promise<ShelfMatch[]>;
@@ -2489,4 +2497,74 @@ export interface QuestionGeneration {
   scope: QuestionScope;
   note_count: number;
   candidates: GeneratedQuestion[];
+}
+
+// ----- W110: Life -----------------------------------------------------------
+
+export type LifeKind = "event" | "todo" | "money" | "water" | "pages" | "goal";
+
+export interface LifeEvent {
+  id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM when the line named a time. */
+  time?: string | null;
+  created_at: number;
+}
+
+export interface LifeTodo {
+  id: string;
+  text: string;
+  done: boolean;
+  due?: string | null;
+  created_at: number;
+  done_at?: number | null;
+}
+
+export interface MoneyEntry {
+  id: string;
+  label: string;
+  /** Minor units (pence / cents). */
+  amount_cents: number;
+  /** YYYY-MM-DD */
+  date: string;
+  created_at: number;
+}
+
+export interface DayCount {
+  date: string;
+  count: number;
+}
+
+export interface LifeGoal {
+  id: string;
+  title: string;
+  next_step?: string | null;
+  created_at: number;
+}
+
+export interface LifeState {
+  schema: number;
+  events: LifeEvent[];
+  todos: LifeTodo[];
+  money: MoneyEntry[];
+  water: DayCount[];
+  pages: DayCount[];
+  goals: LifeGoal[];
+}
+
+/** What the parser made of one capture line — the shape the store files. */
+export interface LifeDraft {
+  kind: LifeKind;
+  title: string;
+  date?: string | null;
+  time?: string | null;
+  amount_cents?: number | null;
+  count?: number | null;
+}
+
+export interface LifeCapture {
+  state: LifeState;
+  id: string;
 }

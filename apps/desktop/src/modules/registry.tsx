@@ -29,6 +29,8 @@ export interface ModuleDef {
   now: string;
   /** True when something real already sits behind the switch — so it starts on. */
   ready: boolean;
+  /** Starts on in a fresh vault; defaults to `ready`. Life works but stays off by default. */
+  defaultOn?: boolean;
 }
 
 const InputSurface = lazy(() => import("./InputSurface").then((m) => ({ default: m.InputSurface })));
@@ -74,16 +76,13 @@ export const MODULES: ModuleDef[] = [
     icon: "sprout",
     surface: LifeSurface,
     willDo: [
-      { name: "Calendar", about: "the days ahead" },
-      { name: "Todos", about: "what is left to do" },
-      { name: "Goals", about: "what you are working towards" },
       { name: "Health", about: "mood, sleep, how you feel" },
       { name: "Gym", about: "workouts, logged" },
-      { name: "Water", about: "glasses through the day" },
       { name: "Tree of life", about: "all of it on one calm screen" },
     ],
-    now: "Nothing here yet — no calendar, no todos, no health record.",
-    ready: false,
+    now: "The capture line is here: type a line the way you'd say it — dentist friday 3pm, groceries $42, drank 2 glasses of water — and it files itself into Today, the week's calendar, todos, money, water & pages, and goals with a next step. Kept in .aswattha/life.json inside the vault.",
+    ready: true,
+    defaultOn: false,
   },
   {
     id: "internet",

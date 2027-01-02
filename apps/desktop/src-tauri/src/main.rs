@@ -1941,6 +1941,63 @@ async fn youtube_set_watched(
     state.youtube_set_watched(&video_id, watched).map_err(err)
 }
 
+// ----- W110: Life -----------------------------------------------------------
+
+#[tauri::command]
+async fn life_state(state: State<'_, AppState>) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_state().map_err(err)
+}
+
+#[tauri::command]
+async fn life_capture(
+    state: State<'_, AppState>,
+    draft: aswattha_app::life::LifeDraft,
+) -> Result<aswattha_app::life::LifeCapture, String> {
+    state.life_capture(draft).map_err(err)
+}
+
+#[tauri::command]
+async fn life_todo_add(state: State<'_, AppState>, text: String) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_todo_add(&text).map_err(err)
+}
+
+#[tauri::command]
+async fn life_todo_set(
+    state: State<'_, AppState>,
+    id: String,
+    done: bool,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_todo_set(&id, done).map_err(err)
+}
+
+#[tauri::command]
+async fn life_goal_add(
+    state: State<'_, AppState>,
+    title: String,
+    next_step: Option<String>,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_goal_add(&title, next_step.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn life_goal_next(
+    state: State<'_, AppState>,
+    id: String,
+    next_step: Option<String>,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_goal_next(&id, next_step.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+async fn life_count_add(
+    state: State<'_, AppState>,
+    kind: String,
+    delta: i64,
+    date: Option<String>,
+) -> Result<aswattha_app::life::LifeState, String> {
+    state.life_count_add(&kind, delta, date.as_deref()).map_err(err)
+}
+
 // ----- W109: Practice questions ---------------------------------------------
 
 #[tauri::command]
@@ -2805,6 +2862,13 @@ fn main() {
             youtube_transcript,
             youtube_set_intent,
             youtube_set_watched,
+            life_state,
+            life_capture,
+            life_todo_add,
+            life_todo_set,
+            life_goal_add,
+            life_goal_next,
+            life_count_add,
             question_state,
             question_add,
             question_delete,

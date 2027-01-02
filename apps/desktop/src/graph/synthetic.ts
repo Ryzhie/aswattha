@@ -8,6 +8,7 @@ import { mulberry32 } from "../lib/format";
 import { emptyBooksBackend } from "../library/booksDemo";
 import { emptyLibraryBackend } from "../library/demoLibrary";
 import { emptyYouTubeBackend } from "../lib/youtubeDemo";
+import { emptyLifeBackend } from "../lib/lifeDemo";
 import { emptyQuestionsBackend } from "../lib/questionsDemo";
 import { emptyEssaysBackend } from "../lib/essaysDemo";
 import type { ThoughtBackend } from "../editor/types";
@@ -393,6 +394,7 @@ export function createSyntheticBackend(count: number): Backend {
     ...emptyLibraryBackend(),
     ...emptyBooksBackend(),
     ...emptyYouTubeBackend(),
+    ...emptyLifeBackend(),
     ...emptyQuestionsBackend(),
     ...emptyEssaysBackend(),
     quoteMatch: async () => null,

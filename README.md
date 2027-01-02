@@ -144,12 +144,15 @@ Settings:
 
 Community plugins, in the spirit of Obsidian, are planned after these. The shell is here: **Settings →
 Modules** switches each module on or off for the vault, and a module that is on takes its place in
-the left rail. Two of them work today — **Practice** (questions as their own object: write one,
+the left rail. Three of them work today — **Practice** (questions as their own object: write one,
 make them from what you are learning, practise one at a time and each returns when due; plus
-returns, blind recall, collisions, which arrow, and the record of attempts) and **Input** (a
-curated YouTube map and an essays feed — Substack, Medium and RSS — both read in the app and
-quoted into a stream); **Life** and **Internet** carry an honest page that says what they will
-do and what exists so far, which is nothing yet.
+returns, blind recall, collisions, which arrow, and the record of attempts), **Input** (a
+curated YouTube map: channels → videos → transcripts → a quote into a stream — and an essays feed:
+Substack, Medium and RSS, read in the app and quoted into a stream) and **Life** (one capture line
+files calendar events, todos, money, water and pages, with goals and their next step);
+**Internet** carries an honest page that says what it will do and what exists so far, which is
+nothing yet. Life's switch is off by default — turn it on in Settings → Modules and it takes its
+place in the rail.
 
 ### The `.asw` format
 
@@ -228,6 +231,14 @@ Everything in this list is shipped in v0.3.8 and on `main`.
   progress, select a passage and Quote it into a stream (the locator chip carries the author and the
   title and lands back on the essay), and a Build on this field keeps your own synthesis — which
   rides with the quote. Everything is kept in the vault, local, no API keys.
+- **Life** — one capture line at the top of the Life surface: type it the way you would say it
+  ("dentist friday 3pm", "groceries $42", "drank 2 glasses of water", "read 10 pages", "gym tomorrow
+  7am", "todo: renew passport") and a deterministic local parser files it into the right list —
+  calendar event, todo, money entry, water count, pages read, or goal — showing what it parsed
+  with a one-tap fix. Around it: Today (what's due), the coming week, todos to add and tick, money
+  with this week's total, water & pages counters, and goals with a next step. Kept per vault in
+  `.aswattha/life.json`. No calendar sync or health APIs yet. Modules switch on and off in
+  Settings → Modules.
 - **Smart paste** — a pasted passage breaks into its component blocks (sentences, lists, headings,
   quotes) with inferred kinds and flow edges; `Ctrl+Z` restores the paste in one step, and
   *Paste as one note* keeps the blob whole if that is what you wanted.

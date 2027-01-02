@@ -1,6 +1,8 @@
-import { ModuleSurface } from "./ModuleSurface";
-import { MODULE_BY_ID } from "./registry";
+// W110 — the Life module's surface is the capture line and the lists it
+// feeds: Today, the week, todos, money, water & pages, goals.
+
+import { Life } from "../screens/Life";
 
 export function LifeSurface() {
-  return <ModuleSurface def={MODULE_BY_ID.life} />;
+  return <Life />;
 }

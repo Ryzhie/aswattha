@@ -27,6 +27,7 @@ pub mod flow;
 pub mod gemini;
 pub mod home;
 pub mod lexicon_api;
+pub mod life;
 pub mod library;
 pub mod practice;
 pub mod publish;

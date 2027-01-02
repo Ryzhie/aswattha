@@ -130,6 +130,8 @@ import type {
   YouTubeRefresh,
   YouTubeState,
   YTTranscript,
+  LifeState,
+  LifeCapture,
   YTVideo,
 } from "./types";
 
@@ -410,6 +412,13 @@ function createTauriBackend(): Backend {
     essaysSetIntent: (essayId, intent) => call<EssayEntry>("essays_set_intent", { essayId, intent }),
     essaysSetSynthesis: (essayId, synthesis) => call<EssayEntry>("essays_set_synthesis", { essayId, synthesis }),
     essaysSetRead: (essayId, read) => call<EssayEntry>("essays_set_read", { essayId, read }),
+    lifeState: () => call<LifeState>("life_state"),
+    lifeCapture: (draft) => call<LifeCapture>("life_capture", { draft }),
+    lifeTodoAdd: (text) => call<LifeState>("life_todo_add", { text }),
+    lifeTodoSet: (id, done) => call<LifeState>("life_todo_set", { id, done }),
+    lifeGoalAdd: (title, nextStep) => call<LifeState>("life_goal_add", { title, nextStep: nextStep ?? null }),
+    lifeGoalNext: (id, nextStep) => call<LifeState>("life_goal_next", { id, nextStep: nextStep ?? null }),
+    lifeCountAdd: (kind, delta, date) => call<LifeState>("life_count_add", { kind, delta, date: date ?? null }),
     thought: createTauriThought(call),
   };
 }
