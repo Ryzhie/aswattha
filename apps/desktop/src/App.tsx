@@ -28,6 +28,8 @@ import { Icon } from "./lib/icons";
 const PublishDialog = lazy(() => import("./publish/PublishDialog").then((m) => ({ default: m.PublishDialog })));
 import { UpdateHost } from "./components/UpdateDialog";
 import { PageRail } from "./components/PageRail";
+import { MODULE_IDS, useModules } from "./modules/prefs";
+import { moduleOf } from "./modules/registry";
 
 const NoteRail = lazy(() => import("./components/NoteRail").then((m) => ({ default: m.NoteRail })));
 import { useRailNote } from "./state/railFeed";
@@ -61,7 +63,6 @@ const Voice = screen(() => import("./screens/Voice"), "Voice");
 const Library = screen(() => import("./screens/Library"), "Library");
 const NoteEditor = screen(() => import("./screens/NoteEditor"), "NoteEditor");
 const Settings = screen(() => import("./screens/Settings"), "Settings");
-const Practice = screen(() => import("./screens/Practice"), "Practice");
 const Reader = screen(() => import("./screens/Reader"), "Reader");
 const SourceReader = screen(() => import("./screens/SourceReader"), "SourceReader");
 const Think = screen(() => import("./screens/Think"), "Think");
@@ -498,7 +499,14 @@ function renderViewInner(tab: Tab, active: boolean) {
     case "board":
       return tab.boardId ? <Board boardId={tab.boardId} active={active} /> : <BoardsShelf active={active} />;
     case "practice":
-      return <Practice />;
+    case "input":
+    case "life":
+    case "internet": {
+      const mod = moduleOf(tab.kind);
+      if (!mod) return null;
+      const Surface = mod.surface;
+      return <Surface />;
+    }
     case "wizard":
       return <FlowWizard />;
     case "source":
@@ -549,6 +557,13 @@ function Workspace() {
       /* ignore */
     }
   }, [railCollapsed]);
+  // W104 — a module switched off in Settings lets go of its place in the strip.
+  const moduleState = useModules(app.vault?.path ?? null);
+  useEffect(() => {
+    for (const id of MODULE_IDS) {
+      if (!moduleState[id] && tabs.some((t) => t.kind === id)) app.closeTab(id);
+    }
+  }, [moduleState, tabs, app]);
   const [visited, setVisited] = useState<Set<string>>(() => new Set(["home"]));
   useEffect(() => {
     for (const kind of [activeTab.kind, splitTab?.kind]) {

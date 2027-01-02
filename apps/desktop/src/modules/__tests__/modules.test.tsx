@@ -1,0 +1,164 @@
+// W104 — the modules shell: four switches, a registry that decides what each
+// one is, and an honest surface behind every switch that is not built yet.
+
+import { beforeEach, describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MODULE_BY_ID, MODULES, moduleOf } from "../registry";
+import { MODULE_IDS, moduleOn, resetModuleState, setModuleOn } from "../prefs";
+import { ModuleSurface } from "../ModuleSurface";
+
+class MemStorage {
+  private data = new Map<string, string>();
+  getItem(k: string) {
+    return this.data.has(k) ? this.data.get(k)! : null;
+  }
+  setItem(k: string, v: string) {
+    this.data.set(k, v);
+  }
+  removeItem(k: string) {
+    this.data.delete(k);
+  }
+  clear() {
+    this.data.clear();
+  }
+  key(i: number) {
+    return [...this.data.keys()][i] ?? null;
+  }
+  get length() {
+    return this.data.size;
+  }
+}
+
+beforeEach(() => {
+  (globalThis as unknown as { localStorage: MemStorage }).localStorage = new MemStorage();
+  resetModuleState();
+});
+
+describe("the modules registry", () => {
+  it("holds the four modules of the vision, in order", () => {
+    expect(MODULES.map((m) => m.id)).toEqual(["input", "practice", "life", "internet"]);
+    expect(MODULE_IDS).toEqual(["input", "practice", "life", "internet"]);
+  });
+
+  it("gives every module a name, one-line purpose, icon, surface and its coming work", () => {
+    const surfaces = new Set<unknown>();
+    for (const m of MODULES) {
+      expect(m.name.length, m.id).toBeGreaterThan(0);
+      expect(m.purpose.length, m.id).toBeGreaterThan(20);
+      expect(m.purpose, m.id).not.toContain("\n");
+      expect(m.icon.length, m.id).toBeGreaterThan(0);
+      expect(m.surface, `${m.id} has a surface`).toBeTruthy();
+      surfaces.add(m.surface);
+      expect(m.willDo.length, `${m.id} lists what it will do`).toBeGreaterThan(0);
+      for (const step of m.willDo) {
+        expect(step.name.length, m.id).toBeGreaterThan(0);
+        expect(step.about.length, m.id).toBeGreaterThan(0);
+      }
+      expect(m.now.length, `${m.id} says what exists so far`).toBeGreaterThan(0);
+    }
+    expect(surfaces.size, "each module opens its own surface").toBe(MODULES.length);
+  });
+
+  it("carries the north-star sub-features", () => {
+    const names = (id: (typeof MODULE_IDS)[number]) => MODULE_BY_ID[id].willDo.map((s) => s.name.toLowerCase()).join(" | ");
+    expect(names("input")).toMatch(/youtube/);
+    expect(names("input")).toMatch(/essay/);
+    expect(names("input")).toMatch(/book/);
+    expect(names("input")).toMatch(/reddit and x/);
+    expect(names("input")).toMatch(/cosmos and pinterest/);
+    expect(names("input")).toMatch(/archive/);
+    expect(names("practice")).toMatch(/question/);
+    expect(names("practice")).toMatch(/generator/);
+    expect(names("practice")).toMatch(/spaced repetition/);
+    for (const want of ["calendar", "todo", "goal", "health", "gym", "water"]) {
+      expect(names("life"), `life carries ${want}`).toMatch(want);
+    }
+    expect(names("internet")).toMatch(/browser/);
+  });
+
+  it("is honest about what exists: only Practice is ready today", () => {
+    expect(MODULES.filter((m) => m.ready).map((m) => m.id)).toEqual(["practice"]);
+  });
+
+  it("finds a module by tab kind and nothing else", () => {
+    expect(moduleOf("input")?.name).toBe("Input");
+    expect(moduleOf("home")).toBeUndefined();
+    expect(moduleOf("note")).toBeUndefined();
+  });
+});
+
+describe("the module switches", () => {
+  it("start off, except Practice which is already there", () => {
+    const vault = "/vaults/main";
+    expect(moduleOn(vault, "input")).toBe(false);
+    expect(moduleOn(vault, "life")).toBe(false);
+    expect(moduleOn(vault, "internet")).toBe(false);
+    expect(moduleOn(vault, "practice")).toBe(true);
+  });
+
+  it("remembers each vault's own switches", () => {
+    setModuleOn("/vaults/a", "input", true);
+    expect(moduleOn("/vaults/a", "input")).toBe(true);
+    expect(moduleOn("/vaults/b", "input")).toBe(false);
+
+    setModuleOn("/vaults/a", "practice", false);
+    expect(moduleOn("/vaults/a", "practice")).toBe(false);
+    expect(moduleOn("/vaults/b", "practice")).toBe(true);
+  });
+
+  it("persists to storage and is read back on the next launch", () => {
+    setModuleOn("/vaults/a", "life", true);
+    expect(localStorage.getItem("aswattha.modules.v1:/vaults/a")).toBe(JSON.stringify({ life: true }));
+
+    resetModuleState();
+    expect(moduleOn("/vaults/a", "life")).toBe(true);
+    expect(moduleOn("/vaults/a", "input")).toBe(false);
+  });
+
+  it("falls back to the defaults on a corrupt row", () => {
+    localStorage.setItem("aswattha.modules.v1:/vaults/a", "{ not json");
+    resetModuleState();
+    expect(moduleOn("/vaults/a", "input")).toBe(false);
+    expect(moduleOn("/vaults/a", "practice")).toBe(true);
+
+    localStorage.setItem("aswattha.modules.v1:/vaults/a", JSON.stringify({ input: "yes", practice: 1, nope: true }));
+    resetModuleState();
+    expect(moduleOn("/vaults/a", "input")).toBe(false);
+    expect(moduleOn("/vaults/a", "practice")).toBe(true);
+  });
+
+  it("treats no vault as its own set", () => {
+    expect(moduleOn(null, "input")).toBe(false);
+    setModuleOn(null, "internet", true);
+    expect(moduleOn(null, "internet")).toBe(true);
+    expect(moduleOn("/vaults/a", "internet")).toBe(false);
+  });
+});
+
+describe("the honest module surface", () => {
+  for (const id of ["input", "life", "internet"] as const) {
+    it(`${id} says what it is for, what exists so far, and what will come`, () => {
+      const def = MODULE_BY_ID[id];
+      const html = renderToStaticMarkup(<ModuleSurface def={def} />);
+      expect(html).toContain(`data-testid="module-surface-${id}"`);
+      expect(html).toContain(def.name);
+      expect(html).toContain(def.purpose);
+      expect(html).toContain("Not built yet");
+      expect(html).toContain(def.now);
+      for (const step of def.willDo) expect(html).toContain(step.name);
+    });
+  }
+
+  it("offers no dead controls: a surface with nothing to open renders no button", () => {
+    for (const id of ["life", "internet"] as const) {
+      const html = renderToStaticMarkup(<ModuleSurface def={MODULE_BY_ID[id]} />);
+      expect(html, `${id} has nothing to click yet`).not.toContain("<button");
+      expect(html).not.toContain("<a ");
+    }
+  });
+
+  it("renders the real action it is handed", () => {
+    const html = renderToStaticMarkup(<ModuleSurface def={MODULE_BY_ID.input} action={<button type="button">Open the Library</button>} />);
+    expect(html).toContain("Open the Library");
+  });
+});

@@ -4,6 +4,8 @@ import { BrandMark, Icon } from "../lib/icons";
 import { isTauri } from "../lib/backend";
 import { acknowledgeStill } from "../lib/loading";
 import { useApp, ZOOM_STEPS } from "../state/store";
+import { setModuleOn, useModules } from "../modules/prefs";
+import { MODULES, type ModuleDef } from "../modules/registry";
 import { roleOf } from "../graph/layout";
 import { siteDisplay } from "../sync/defaults";
 import { WALL_MAX, wallBleed } from "../lib/windowGlass";
@@ -11,6 +13,8 @@ import { useW12, type SettingsSection } from "../sync/SyncProvider";
 import type { AccentName, GlassLevel, LexiconHighlightBand, NightStyle, ThemeMode, Visibility } from "../sync/types";
 import type { GeminiStatus, SemanticStatus, TagSuggestion } from "../lib/types";
 import { HueBar, StatPlate } from "../components/Undertone";
+import { StateChip } from "../ui";
+import "../styles/modules.css";
 import { FigLeafMark, SprigRule } from "../ui/botanical";
 import "../styles/settings.css";
 import { openExternal } from "../lib/openExternal";
@@ -27,6 +31,7 @@ function buildDateLabel(iso: string): string {
 const NAV: Array<{ id: SettingsSection; label: string }> = [
   { id: "glance", label: "At a glance" },
   { id: "vault", label: "Vault" },
+  { id: "modules", label: "Modules" },
   { id: "github", label: "GitHub" },
   { id: "sync", label: "Sync & devices" },
   { id: "keys", label: "Keys" },
@@ -210,6 +215,45 @@ function ToggleRow({
   );
 }
 
+function ModuleCard({
+  def,
+  on,
+  onChange,
+}: {
+  def: ModuleDef;
+  on: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="s-card mod-card" data-testid={`module-card-${def.id}`} data-on={on ? "true" : "false"}>
+      <div className="mod-card-head">
+        <span className="mod-card-glyph" aria-hidden="true">
+          <Icon name={def.icon} size={18} />
+        </span>
+        <div className="mod-card-title">
+          <div className="mod-card-name">
+            {def.name}
+            <StateChip hue={def.ready ? "green" : "dim"}>{def.ready ? "Works today" : "Not built yet"}</StateChip>
+          </div>
+          <p className="mod-card-purpose">{def.purpose}</p>
+        </div>
+        <Switch checked={on} onChange={onChange} label={`${def.name} module`} testId={`module-switch-${def.id}`} />
+      </div>
+      <div className="mod-card-will">
+        <div className="t-eyebrow">What it will do</div>
+        <ul className="mod-will-list">
+          {def.willDo.map((step) => (
+            <li key={step.name}>
+              <span className="mod-will-name">{step.name}</span>
+              <span className="mod-will-about">{step.about}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function Seg<T extends string | number>({
   options,
   value,
@@ -321,6 +365,8 @@ export function Settings() {
   }, [pairing]);
 
   const vault = app.vault;
+  const moduleKey = vault?.path ?? null;
+  const moduleState = useModules(moduleKey);
   const notes = app.notes;
   const graph = app.graph;
   const aboutCounts = useMemo(
@@ -700,6 +746,26 @@ export function Settings() {
                   <i className="amber" />
                   <span>AI is off — every surface works without it.</span>
                 </p>
+              </div>
+            </>
+          )}
+
+          {section === "modules" && (
+            <>
+              <h2>Modules</h2>
+              <p className="sdesc">
+                Four parts of Aswattha, each its own switch. A module that is on takes a place in the rail and opens its
+                own screen; one that is off leaves no trace. Everything else in Aswattha works the same either way.
+              </p>
+              <div className="mod-cards">
+                {MODULES.map((m) => (
+                  <ModuleCard
+                    key={m.id}
+                    def={m}
+                    on={moduleState[m.id]}
+                    onChange={(next) => setModuleOn(moduleKey, m.id, next)}
+                  />
+                ))}
               </div>
             </>
           )}

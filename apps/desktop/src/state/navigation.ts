@@ -16,7 +16,11 @@ export type TabKind =
   | "voice"
   | "source"
   | "concept"
-  | "folder";
+  | "folder"
+  | "input"
+  | "life"
+  | "internet"
+  | "youtube";
 
 // A note tab keeps its sub-features inside itself: Stream is the note, the
 // rest are modes of the same note tab — never tabs of their own.
@@ -51,6 +55,8 @@ export interface NavLocation {
   conceptId?: string;
   /** W81 — the folder whose index page this tab shows (relative to `notes/`). */
   folderPath?: string;
+  /** W107 — the YouTube video this tab is showing (absent = the feed). */
+  videoId?: string;
   prefill?: string | null;
   title?: string;
   scroll?: number;
@@ -65,6 +71,7 @@ export interface NavTab {
   sourceId?: string;
   conceptId?: string;
   folderPath?: string;
+  videoId?: string;
   title: string;
   closable: boolean;
 }
@@ -97,6 +104,10 @@ const DEFAULT_TITLES: Record<TabKind, string> = {
   source: "Source",
   concept: "Concept",
   folder: "Folder index",
+  input: "Input",
+  life: "Life",
+  internet: "Internet",
+  youtube: "YouTube",
 };
 
 export function defaultTabTitle(kind: TabKind): string {
@@ -134,6 +145,7 @@ export function sameLocation(a: NavLocation, b: NavLocation): boolean {
     (a.sourceId ?? null) === (b.sourceId ?? null) &&
     (a.conceptId ?? null) === (b.conceptId ?? null) &&
     (a.folderPath ?? null) === (b.folderPath ?? null) &&
+    (a.videoId ?? null) === (b.videoId ?? null) &&
     (a.prefill ?? null) === (b.prefill ?? null)
   );
 }
@@ -215,6 +227,7 @@ export function locationFromTab(tab: NavTab, prefill?: string | null, noteMode?:
   if (tab.sourceId !== undefined) loc.sourceId = tab.sourceId;
   if (tab.conceptId !== undefined) loc.conceptId = tab.conceptId;
   if (tab.folderPath !== undefined) loc.folderPath = tab.folderPath;
+  if (tab.videoId !== undefined) loc.videoId = tab.videoId;
   if (PREFILL_KINDS.has(tab.kind)) loc.prefill = prefill ?? null;
   return loc;
 }
@@ -231,6 +244,7 @@ export function ensureTab<T extends NavTab>(tabs: T[], loc: NavLocation): { tabs
     ...(loc.sourceId !== undefined ? { sourceId: loc.sourceId } : {}),
     ...(loc.conceptId !== undefined ? { conceptId: loc.conceptId } : {}),
     ...(loc.folderPath !== undefined ? { folderPath: loc.folderPath } : {}),
+    ...(loc.videoId !== undefined ? { videoId: loc.videoId } : {}),
   } as T;
   return { tabs: [...tabs, tab], added: true };
 }

@@ -41,6 +41,9 @@ const TAB_KINDS: ReadonlySet<string> = new Set<TabKind>([
   "source",
   "concept",
   "folder",
+  "input",
+  "life",
+  "internet",
 ]);
 
 const LEGACY_NOTE_TOOLS: ReadonlySet<string> = new Set(["history", "cultivate", "reader"]);

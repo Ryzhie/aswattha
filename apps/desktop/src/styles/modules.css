@@ -1,0 +1,56 @@
+/* ==========================================================================
+W104 — the modules: the Settings cards, the rail entries and the honest
+surface a switched-on module opens before its features exist.
+========================================================================== */
+
+/* ── The module surface ─────────────────────────────────────────────────── */
+.mod-wrap { max-width: 920px; margin: 0 auto; padding: var(--s-6) var(--s-10) var(--s-16); }
+
+/* "So far" — the honest state: what exists today, or nothing yet. */
+.mod-so-far {
+  margin-top: var(--s-6); padding: var(--s-4); border-radius: var(--r-md);
+  background: var(--panel); border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--edge-hi), var(--shadow-soft);
+}
+.mod-so-far-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.mod-so-far-line { margin: var(--s-2) 0 0; max-width: 60ch; font: 400 var(--fs-small)/1.55 var(--font-sans); color: var(--ink-2); }
+.mod-so-far-action { margin-top: var(--s-3); }
+
+/* What this will do — the north-star's sub-features, one plain row each. */
+.mod-will { margin-top: var(--s-8); }
+.mod-will-list { list-style: none; margin: var(--s-3) 0 0; padding: 0; }
+.mod-will-list li {
+  display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--s-4);
+  padding: var(--s-2) 0; border-top: 1px solid var(--edge-soft); align-items: baseline;
+}
+.mod-will-list li:first-child { border-top: 0; }
+.mod-will-name { font: 500 var(--fs-small)/1.4 var(--font-sans); color: var(--ink); }
+.mod-will-about { font: 400 var(--fs-meta)/1.55 var(--font-sans); color: var(--dim); }
+
+/* ── Settings → Modules ─────────────────────────────────────────────────── */
+.mod-cards { display: flex; flex-direction: column; gap: var(--s-4); }
+.s-card.mod-card { padding: var(--s-4); margin-bottom: 0; }
+.mod-card-head { display: flex; align-items: flex-start; gap: var(--s-3); }
+.mod-card-glyph {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: var(--r-md); background: var(--raise); border: 1px solid var(--edge); color: var(--ink-2);
+}
+.mod-card-title { flex: 1; min-width: 0; }
+.mod-card-name { display: flex; align-items: center; gap: var(--s-2); font: 600 var(--fs-body)/1.4 var(--font-sans); color: var(--ink); }
+.mod-card-purpose { margin: var(--s-1) 0 0; max-width: 56ch; font: 400 var(--fs-meta)/1.5 var(--font-sans); color: var(--dim); }
+.mod-card-head .switch { margin-top: 3px; }
+.mod-card-will { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--edge); container-type: inline-size; }
+.mod-card-will > .t-eyebrow { margin-bottom: var(--s-2); }
+.mod-card-will .mod-will-list { margin: 0; }
+.mod-card-will .mod-will-list li { grid-template-columns: 160px minmax(0, 1fr); padding: var(--s-1) 0; border-top: 0; }
+
+/* When the settings column narrows (a side panel, a small window) the card's
+   name/about pair drops to one column instead of squeezing the clause. */
+@container (max-width: 520px) {
+  .mod-card-will .mod-will-list li { grid-template-columns: 1fr; gap: var(--s-1); }
+}
+
+@media (max-width: 860px) {
+  .mod-wrap { padding: var(--s-5) var(--s-6) var(--s-12); }
+  .mod-will-list li, .mod-card-will .mod-will-list li { grid-template-columns: 1fr; gap: var(--s-1); }
+}

@@ -22,6 +22,10 @@ export const TAB_ICON: Record<TabKind, IconName> = {
   source: "book",
   concept: "branch",
   folder: "folderOpen",
+  input: "download",
+  life: "sprout",
+  internet: "globe",
+  youtube: "play",
 };
 
 const TAB_DRAG_TYPE = "application/x-aswattha-tab";

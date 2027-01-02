@@ -1,8 +1,12 @@
 import { Icon, type IconName } from "../lib/icons";
 import { useApp, type SurfaceKind } from "../state/store";
+import { useModules } from "../modules/prefs";
+import { MODULES } from "../modules/registry";
 
 // The six primary surfaces live in the left rail (the ribbon): one icon each,
-// always visible, never scrolling away with the content tab strip.
+// always visible, never scrolling away with the content tab strip. Below them
+// sit the modules that are switched on in Settings → Modules — the place each
+// one opens is its own entry in the registry.
 export type RailKind = SurfaceKind | "board";
 
 export const SURFACES: { key: RailKind; icon: IconName; label: string; shortcut: string }[] = [
@@ -24,6 +28,8 @@ export function openSurfaceKey(app: ReturnType<typeof useApp>, key: RailKind) {
 export function SurfaceRail({ collapsed }: { collapsed: boolean }) {
   const app = useApp();
   const focused = app.focusedTab;
+  const switched = useModules(app.vault?.path ?? null);
+  const modules = MODULES.filter((m) => switched[m.id]);
   return (
     <nav
       className="vrail"
@@ -46,6 +52,25 @@ export function SurfaceRail({ collapsed }: { collapsed: boolean }) {
             <span className="vrail-tip" role="tooltip" aria-hidden="true">
               {s.label}
               <kbd>{s.shortcut}</kbd>
+            </span>
+          </button>
+        );
+      })}
+      {modules.length > 0 && <span className="vrail-sep" aria-hidden="true" />}
+      {modules.map((m) => {
+        const active = focused != null && focused.kind === m.id;
+        return (
+          <button
+            key={m.id}
+            className={`vrail-btn${active ? " active" : ""}`}
+            onClick={() => app.openSurface(m.id)}
+            aria-label={m.name}
+            aria-current={active ? "page" : undefined}
+            data-testid={`surface-${m.id}`}
+          >
+            <Icon name={m.icon} size={20} />
+            <span className="vrail-tip" role="tooltip" aria-hidden="true">
+              {m.name}
             </span>
           </button>
         );

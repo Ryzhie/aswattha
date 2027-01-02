@@ -76,5 +76,10 @@ fi
 mkdir -p "$HOME/Applications/appimage"
 install -m755 "$OUTDIR/$NAME" "$HOME/Applications/appimage/$NAME"
 ln -sfn "$HOME/Applications/appimage/$NAME" "$HOME/Applications/Aswattha.AppImage"
+
+# The launcher keeps copies of the old picture under a hash name
+# (appimagekit_*aswattha*.png) — refresh them so the dock and menu show the
+# icon of the build just installed.
+"$REPO_ROOT/packaging/scripts/refresh-icons.sh"
 echo "released ${TAG}: $(gh release view "$TAG" -R "$REPO" --json url --jq .url)"
 echo "installed: $HOME/Applications/Aswattha.AppImage -> $HOME/Applications/appimage/$NAME"

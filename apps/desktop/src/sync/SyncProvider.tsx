@@ -19,6 +19,7 @@ import type { AppSettings, PairingView, SyncView, UpdateProgress, UpdateStatus }
 export type SettingsSection =
   | "glance"
   | "vault"
+  | "modules"
   | "github"
   | "sync"
   | "keys"

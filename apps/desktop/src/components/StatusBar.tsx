@@ -5,6 +5,7 @@ import { boardStatusText, useBoardStatus } from "../canvas/boardStatus";
 import { useApp } from "../state/store";
 import { useW12 } from "../sync/SyncProvider";
 import { UpdateNotice } from "./UpdateDialog";
+import { MODULE_BY_ID } from "../modules/registry";
 
 function useTicker(ms: number) {
   const [now, setNow] = useState(Date.now());
@@ -205,7 +206,8 @@ function StatusBarImpl() {
   } else if (activeTab.kind === "settings") {
     left = (
       <span className="sitem">
-        Settings <span className="sink">·</span> glance <span className="sink">·</span> vault <span className="sink">·</span> github{" "}
+        Settings <span className="sink">·</span> glance <span className="sink">·</span> vault <span className="sink">·</span> modules{" "}
+        <span className="sink">·</span> github{" "}
         <span className="sink">·</span> sync <span className="sink">·</span> keys <span className="sink">·</span> appearance{" "}
         <span className="sink">·</span> editor <span className="sink">·</span> publish <span className="sink">·</span> about{" "}
         <span className="sink">·</span> advanced
@@ -239,6 +241,19 @@ function StatusBarImpl() {
     right = (
       <>
         <span className="sitem">claims · wagers · highlights · recall · collisions</span>
+        {syncItem}
+      </>
+    );
+  } else if (activeTab.kind === "input" || activeTab.kind === "life" || activeTab.kind === "internet") {
+    const mod = MODULE_BY_ID[activeTab.kind];
+    left = (
+      <span className="sitem">
+        {mod.name} <span className="sink">·</span> module
+      </span>
+    );
+    right = (
+      <>
+        <span className="sitem">{mod.ready ? "works today" : "not built yet"}</span>
         {syncItem}
       </>
     );

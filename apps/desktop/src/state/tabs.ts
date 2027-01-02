@@ -29,7 +29,7 @@ export const OPEN_TABS_KEY = "aswattha.opentabs.v1";
 
 const TAB_KINDS = new Set([
   "home", "explore", "think", "note", "settings", "board", "practice", "wizard", "library", "lexicon", "voice", "source",
-  "concept", "folder",
+  "concept", "folder", "input", "life", "internet", "youtube",
 ]);
 
 export interface OpenTabs {

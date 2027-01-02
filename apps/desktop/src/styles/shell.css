@@ -126,6 +126,9 @@ html[data-theme="day"] .sync-pill .dot { box-shadow: none; }
   width: 0; padding: 0; overflow: hidden; opacity: 0; pointer-events: none;
   border-right-color: transparent;
 }
+/* W104 — the hairline that sets the switched-on modules apart from the six
+   fixed surfaces above them. */
+.vrail-sep { flex: none; width: 16px; height: 1px; margin: 4px 0; background: var(--edge); }
 .vrail-btn {
   position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center;
   border-radius: 10px; color: var(--dim);
