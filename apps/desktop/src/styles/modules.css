@@ -46,7 +46,7 @@ surface a switched-on module opens before its features exist.
 
 /* When the settings column narrows (a side panel, a small window) the card's
    name/about pair drops to one column instead of squeezing the clause. */
-@container (max-width: 520px) {
+@container (max-width: 460px) {
   .mod-card-will .mod-will-list li { grid-template-columns: 1fr; gap: var(--s-1); }
 }
 
