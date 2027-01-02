@@ -142,8 +142,12 @@ Settings:
 | **Life** | Calendar, todos, goals, health stats, gym, water — a Tree of life view. |
 | **Internet** | A built-in, personalised Chromium-based browser with preconfigured extensions — the internet inside the app. |
 
-Community plugins, in the spirit of Obsidian, are planned after these. None of the modules above is
-built yet; what is built is in the tour and the list below.
+Community plugins, in the spirit of Obsidian, are planned after these. The shell is here: **Settings →
+Modules** switches each module on or off for the vault, and a module that is on takes its place in
+the left rail. Two of them work today — **Practice** (returns, blind recall, collisions, which
+arrow, and the record of attempts) and **Input** (a curated YouTube map: channels → videos →
+transcripts → a quote into a stream); **Life** and **Internet** carry an honest page that says what
+they will do and what exists so far, which is nothing yet.
 
 ### The `.asw` format
 
