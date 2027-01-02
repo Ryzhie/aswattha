@@ -320,7 +320,7 @@ dependencies = [
 
 [[package]]
 name = "aswattha-desktop"
-version = "0.3.11"
+version = "0.3.12"
 dependencies = [
  "aswattha-app",
  "aswattha-core",
